@@ -55,6 +55,7 @@ pub struct AppsProvider {
     /// from the system costs about half a millisecond a bundle, too much to repeat for every
     /// app on each rescan.
     names: Mutex<HashMap<PathBuf, (Option<SystemTime>, Names)>>,
+    pinned: std::sync::RwLock<Vec<PathBuf>>,
     rows: Rows,
 }
 
@@ -86,7 +87,23 @@ impl AppsProvider {
             index: Mutex::new(None),
             revision: AtomicU64::new(0),
             names: Mutex::new(HashMap::new()),
+            pinned: std::sync::RwLock::new(Vec::new()),
         }
+    }
+
+    /// Set the app bundle paths that stay above usage-ranked results for an empty query.
+    pub fn set_pinned(&self, pinned: Vec<PathBuf>) {
+        *self.pinned.write().unwrap_or_else(|e| e.into_inner()) = pinned;
+    }
+
+    /// Set the app bundle paths, returning whether the list changed.
+    pub fn set_pinned_if_changed(&self, pinned: Vec<PathBuf>) -> bool {
+        let mut current = self.pinned.write().unwrap_or_else(|e| e.into_inner());
+        if *current == pinned {
+            return false;
+        }
+        *current = pinned;
+        true
     }
 
     /// These bundles only, each with the name Finder shows and the names Spotlight adds,
@@ -181,7 +198,14 @@ impl AppsProvider {
 
 impl Provider for AppsProvider {
     fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
-        emit(rank(&self.apps(), &request.query, request.limit, &self.rows));
+        let pinned = self.pinned.read().unwrap_or_else(|e| e.into_inner()).clone();
+        emit(rank(
+            &self.apps(),
+            &request.query,
+            request.limit,
+            &self.rows,
+            &pinned,
+        ));
         Ok(())
     }
 }
@@ -227,7 +251,7 @@ const ALIAS_PENALTY: i32 = 8;
 /// title or by a package's sorter instead, the rows carry no score, so the usage history keeps
 /// that order. An app matched through an alias shows the alias in its subtitle, since its
 /// title doesn't contain the query. A package's matcher sees every name and alias in one batch.
-fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
+fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows, pinned: &[PathBuf]) -> Vec<Item> {
     let stages = rows.filters.current();
     let matcher = &*stages.matcher;
     let batch = stages.batch_matcher.as_ref().and_then(|_| {
@@ -286,6 +310,14 @@ fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
             false
         }
     };
+    if query.trim().is_empty() {
+        hits.sort_by_key(|(_, _, _, app)| {
+            pinned
+                .iter()
+                .position(|path| path == &app.path)
+                .map_or((1, usize::MAX), |index| (0, index))
+        });
+    }
     hits.truncate(limit);
     hits.into_iter()
         .map(|(score, alias, positions, app)| {
@@ -294,7 +326,12 @@ fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
                 *subtitle = format!("{alias} · {subtitle}");
             }
             Item {
-                score: (!by_title).then_some(score),
+                // Give pins a stable lead after the session applies its usage-history boost.
+                score: (!by_title).then_some(if query.trim().is_empty() && pinned.contains(&app.path) {
+                    i32::MAX - 10_000
+                } else {
+                    score
+                }),
                 completion: None,
                 ..item
             }
@@ -407,7 +444,7 @@ mod tests {
     }
 
     fn rank(apps: &[App], query: &str, limit: usize) -> Vec<Item> {
-        super::rank(apps, query, limit, &rows())
+        super::rank(apps, query, limit, &rows(), &[])
     }
 
     static NEXT_TREE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -653,7 +690,7 @@ mod tests {
             )),
             kinds: crate::kinds::native(),
         };
-        let items = super::rank(&apps, "saf", 10, &rows);
+        let items = super::rank(&apps, "saf", 10, &rows, &[]);
         let titles: Vec<_> = items.iter().map(Item::display_title).collect();
         assert_eq!(titles, ["Safari", "Notes"]);
         assert_eq!(items[0].matched, [0, 1, 2]);
@@ -669,7 +706,7 @@ mod tests {
     fn sorted_by_title_matches_keep_alphabetical_order_without_scores() {
         let apps = [app("Safari", &[]), app("Hush Safe", &[]), app("safety", &[])];
         let rows = Rows::native();
-        let relevance: Vec<_> = super::rank(&apps, "saf", 2, &rows)
+        let relevance: Vec<_> = super::rank(&apps, "saf", 2, &rows, &[])
             .iter()
             .map(|item| (item.display_title().to_owned(), item.score.is_some()))
             .collect();
@@ -678,7 +715,7 @@ mod tests {
             dupin_core::filter::fuzzy(),
             Sorter::Title,
         ));
-        let titled: Vec<_> = super::rank(&apps, "saf", 2, &rows)
+        let titled: Vec<_> = super::rank(&apps, "saf", 2, &rows, &[])
             .iter()
             .map(|item| (item.display_title().to_owned(), item.score))
             .collect();
@@ -729,7 +766,7 @@ mod tests {
             rows.filters.set(stages);
         };
         compose(true);
-        let found = super::rank(&apps, "notes", 10, &rows);
+        let found = super::rank(&apps, "notes", 10, &rows, &[]);
         let titles: Vec<_> = found.iter().map(Item::display_title).collect();
         assert_eq!(
             titles,
@@ -739,7 +776,7 @@ mod tests {
         assert_eq!(text_subtitle(&found[0]), "iCal Notes · /Applications");
         assert!(found.iter().all(|item| item.score.is_none()));
         compose(false);
-        let fallen_back = super::rank(&apps, "saf", 10, &rows);
+        let fallen_back = super::rank(&apps, "saf", 10, &rows, &[]);
         assert_eq!(fallen_back.len(), 1);
         assert_eq!(fallen_back[0].display_title(), "Safari");
         assert!(fallen_back[0].score.is_some(), "the native stages rank as ever");

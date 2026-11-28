@@ -45,6 +45,9 @@ pub struct Config {
     pub selection_hotkey: String,
     pub bindings: BTreeMap<String, HotkeyTarget>,
     pub show_recent: bool,
+    /// Application bundle paths pinned above the other app results for an empty query.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pinned_apps: Vec<String>,
     /// The most files a Spotlight search shows.
     pub file_limit: usize,
     /// Directories to rank lower in file search. Relative names match directory components;
@@ -114,6 +117,7 @@ impl Default for Config {
             selection_hotkey: String::new(),
             bindings: BTreeMap::new(),
             show_recent: true,
+            pinned_apps: Vec::new(),
             file_limit: files::DEFAULT_LIMIT,
             file_demotions: files::default_demotions(),
             dictionary_keywords: dictionary::default_keywords(),
