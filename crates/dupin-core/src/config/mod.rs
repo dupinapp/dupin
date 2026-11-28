@@ -46,7 +46,6 @@ pub struct Config {
     pub bindings: BTreeMap<String, HotkeyTarget>,
     pub show_recent: bool,
     /// App bundle paths pinned to the top of the recent items shown before typing.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pinned_apps: Vec<String>,
     /// The most files a Spotlight search shows.
     pub file_limit: usize,
