@@ -63,7 +63,7 @@ fn collect_items(
             if let Some(item) = apps.get(path) {
                 return Some(item.clone());
             }
-            if path.extension().is_some_and(|extension| extension == "app") {
+            if path.is_dir() && path.extension().is_some_and(|extension| extension == "app") {
                 let title = path.file_stem()?.to_string_lossy().into_owned();
                 return Some(Item {
                     icon: Some(dupin_core::Icon::File(path.to_owned())),
