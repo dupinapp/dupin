@@ -507,11 +507,11 @@ fn result_row(
         },
     )
     .on_press_tx(move |s: &mut Ui, tx| s.open(&id, tx));
-    let is_app = s
-        .session
-        .origins()
-        .get(index)
-        .is_some_and(|origin| origin.as_str() == crate::features::apps::APPS)
+    let is_app = s.session.origins().get(index).is_some_and(|origin| {
+        [crate::features::apps::APPS, crate::features::recent::RECENT].contains(&origin.as_str())
+    }) && std::path::Path::new(&item.id)
+        .extension()
+        .is_some_and(|extension| extension == "app")
         && item
             .action("open")
             .is_some_and(|action| matches!(action, dupin_core::Action::Open(_)));

@@ -8,6 +8,7 @@ Show the panel with an empty query.
 
 ## What you see
 
+- Apps you pinned, in the order you pinned them. Right-click an app row to pin or unpin it.
 - Up to ten apps and files from your usage history, ranked by how recently and how often you used them.
 
 <picture>
