@@ -241,7 +241,7 @@ pub(crate) fn run() {
                 use objc2_app_kit::NSWindowCollectionBehavior as Behavior;
 
                 let collection_behavior =
-                    (Behavior::MoveToActiveSpace | Behavior::FullScreenAuxiliary).bits() as usize;
+                    (Behavior::MoveToActiveSpace | Behavior::FullScreenAuxiliary).bits();
                 WindowSpec::from_app("prefs", prefs)
                     .configured_options(
                         WindowOptions {
