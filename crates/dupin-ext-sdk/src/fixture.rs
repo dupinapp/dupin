@@ -245,6 +245,11 @@ pub struct Replies {
     /// Left out, listing or quitting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
+    /// The reminders a read sees, completed or not, in the reminders service's shape; completing
+    /// one marks it completed at the fixture's `now`. Left out, reading or completing them fails
+    /// as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reminders: Option<Vec<Value>>,
     /// Your decision on each declared scope, named as grant files name it, such as
     /// `http:https://api.github.com` or `clipboard:read`. A scope left out is allowed.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

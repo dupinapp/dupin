@@ -1528,8 +1528,8 @@ fn validate(items: &[Row], limit: usize) -> Result<(), String> {
 }
 
 /// Fails unless every link that `items` open, other than a web URL or a Dictionary word, came
-/// from one of the call's own replies, so only a package that read an event can show it in
-/// Calendar, and only that one.
+/// from one of the call's own replies, so only a package that read an event or a reminder can
+/// show it in Calendar or Reminders, and only that one.
 fn issued<'a>(
     actions: impl IntoIterator<Item = &'a RowAction>,
     services: &dyn Services,
@@ -1545,10 +1545,10 @@ fn issued<'a>(
     Err(RunError::Failed(
         Diagnostic::new(
             "invalid-url",
-            "an `open` action names a calendar link that no `calendar.events` reply in this search gave",
+            "an `open` action names a link that no `calendar.events` or `reminders.list` reply in this search gave",
         )
         .file(package.entry())
-        .hint("Open the `link` of an event `calendar.events` returned while answering this query."),
+        .hint("Open the `link` of an event or reminder a read returned while answering this query."),
     ))
 }
 

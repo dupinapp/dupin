@@ -11,8 +11,8 @@ use dupin_extension_bridge::{
     Base, Bridge, Broker, Failure, Local, OsAccess, OsPermission, PackageStorage, Scope, Trigger,
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
-use dupin_host_services::{apps, calendar, clipboard, context, dictionary, exec, windows};
-use dupin_mac::privacy::CalendarAccess;
+use dupin_host_services::{apps, calendar, clipboard, context, dictionary, exec, reminders, windows};
+use dupin_mac::privacy::{EventKit, EventKitAccess};
 use serde_json::Value;
 
 use crate::scripts::catalog::Catalog;
@@ -70,7 +70,7 @@ pub const DEBUG_KEY_FILE_ENV: &str = "DUPIN_DEBUG_STORAGE_KEY_FILE";
 pub struct Platform {
     pub scripts: Arc<RwLock<Catalog>>,
     pub runner: Runner,
-    pub calendar_access: CalendarAccess,
+    pub event_kit: EventKitAccess,
     /// Clipboard history's settings, whose ignored apps and limits every extension follows.
     pub clipboard: Arc<RwLock<dupin_core::config::Clipboard>>,
     /// The app the panel opened over, whose focused window the `windows` capability moves.
@@ -161,8 +161,15 @@ pub fn open(platform: Platform) -> Bridge {
         calculator: Box::new(platform.calculator),
         snippets: Box::new(crate::snippets::library()),
         calendar: Box::new(Calendars(calendar::Calendar::new(dupin_mac::EventStore::new(
-            platform.calendar_access,
+            platform.event_kit.clone(),
         )))),
+        // A recording never reads the reminders of the Mac that records it.
+        reminders: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording reads no reminders")),
+            false => Box::new(Reminders(reminders::Service::new(dupin_mac::ReminderStore::new(
+                platform.event_kit,
+            )))),
+        },
         windows: Box::new(Windows(windows::Service::new(
             dupin_mac::window_management::Windows(platform.front.clone()),
         ))),
@@ -216,22 +223,23 @@ pub fn read_grants(bridge: &Bridge) {
 /// the user's grants again while they couldn't be read, as a locked Keychain may have been
 /// unlocked since. Reading what macOS allows never prompts, so this runs at startup, when the panel shows and when
 /// Settings regains focus.
-pub fn refresh_os_access(bridge: &Bridge, calendar: &CalendarAccess) {
+pub fn refresh_os_access(bridge: &Bridge, event_kit: &EventKitAccess) {
     bridge.reload();
     read_grants(bridge);
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     for permission in OsPermission::ALL {
-        bridge.set_os_access(permission, os_access(permission, calendar));
+        bridge.set_os_access(permission, os_access(permission, event_kit));
     }
 }
 
 /// The broker's view of the Settings → Permissions row `permission` joins.
-pub fn os_access(permission: OsPermission, calendar: &CalendarAccess) -> OsAccess {
+pub fn os_access(permission: OsPermission, event_kit: &EventKitAccess) -> OsAccess {
     use dupin_mac::privacy::Permission;
     match Permission::of(permission) {
-        Permission::Calendars => calendar.status().os_access(),
+        Permission::Calendars => event_kit.status(EventKit::Events).os_access(),
+        Permission::Reminders => event_kit.status(EventKit::Reminders).os_access(),
         row => row.status().os_access(),
     }
 }
@@ -359,6 +367,19 @@ impl services::Calendar for Calendars {
         let bounds = calendar::Bounds::of(scope)
             .ok_or_else(|| Failure::new("failed", "the permit isn't for calendars"))?;
         encoded(self.0.events(&query, bounds).map_err(Failure::from)?)
+    }
+}
+
+struct Reminders(reminders::Service<dupin_mac::ReminderStore>);
+
+impl services::Reminders for Reminders {
+    fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure> {
+        let query = reminders::Query::new(query, completed_days, Some(limit)).map_err(Failure::from)?;
+        encoded(self.0.list(&query).map_err(Failure::from)?)
+    }
+
+    fn complete(&self, id: &str) -> Result<Value, Failure> {
+        encoded(self.0.complete(id).map_err(Failure::from)?)
     }
 }
 

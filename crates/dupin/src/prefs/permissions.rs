@@ -2,7 +2,7 @@
 //! whether macOS grants it, with controls to request or manage access.
 
 use dupin_core::Config;
-use dupin_mac::privacy::{Access, CalendarAccess, Permission, PermissionStatus};
+use dupin_mac::privacy::{Access, EventKit, EventKitAccess, Permission, PermissionStatus};
 use rune::{El, Icon, row};
 use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
@@ -11,9 +11,10 @@ use super::controls::{card, note, setting};
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
-const ROW_ORDER: [Permission; 3] = [
+const ROW_ORDER: [Permission; 4] = [
     Permission::Accessibility,
     Permission::Calendars,
+    Permission::Reminders,
     Permission::Pasteboard,
 ];
 const REQUEST_ORDER: [Capability; 3] = [
@@ -38,7 +39,7 @@ pub(super) fn available() -> bool {
 
 /// Status reads are cheap and never prompt, so the page rereads them whenever Settings gains
 /// focus, such as on returning from System Settings.
-pub(super) fn read(calendar: &CalendarAccess) -> Vec<PermissionStatus> {
+pub(super) fn read(event_kit: &EventKitAccess) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
             if rune::tooling::is_headless() {
@@ -48,7 +49,8 @@ pub(super) fn read(calendar: &CalendarAccess) -> Vec<PermissionStatus> {
                 Permission::Accessibility | Permission::Pasteboard => {
                     PermissionStatus::Access(permission.status())
                 }
-                Permission::Calendars => calendar.status(),
+                Permission::Calendars => event_kit.status(EventKit::Events),
+                Permission::Reminders => event_kit.status(EventKit::Reminders),
             }
         })
         .collect()
@@ -58,6 +60,7 @@ fn glyph(permission: Permission) -> &'static Icon {
     match permission {
         Permission::Accessibility => &icons::ACCESSIBILITY,
         Permission::Calendars => &icons::CALENDAR,
+        Permission::Reminders => &icons::CHECKLIST,
         Permission::Pasteboard => &icons::CLIPBOARD,
     }
 }
@@ -88,12 +91,13 @@ fn used_by(features: &[&str]) -> Option<String> {
     }
 }
 
-fn request_access(calendar: &CalendarAccess, capability: Capability) {
+fn request_access(event_kit: &EventKitAccess, capability: Capability) {
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     match capability {
-        Capability::Permission(Permission::Calendars) => calendar.request(),
+        Capability::Permission(Permission::Calendars) => event_kit.request(EventKit::Events),
+        Capability::Permission(Permission::Reminders) => event_kit.request(EventKit::Reminders),
         Capability::Permission(permission @ Permission::Accessibility) => {
             if permission.status() == Access::NotDetermined {
                 dupin_mac::accessibility::request_once();
@@ -128,7 +132,7 @@ fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capa
 
 pub(super) fn settings_changed(s: &mut Prefs, before: &Config) {
     request_enabled(before, &s.config, |request| {
-        request_access(&s.calendar_access, request);
+        request_access(&s.event_kit, request);
     });
     s.refresh_permissions();
 }
@@ -146,7 +150,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
             Button::new("Request Access")
                 .on_press(move |s: &mut Prefs| {
-                    request_access(&s.calendar_access, Capability::Permission(permission));
+                    request_access(&s.event_kit, Capability::Permission(permission));
                     s.refresh_permissions();
                 })
                 .build(k)
@@ -173,6 +177,9 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
             }
             Permission::Calendars => detail = "Turn on Calendar search in Search to use it.".into(),
+            Permission::Reminders => {
+                detail = "Turn on the extensions folder in Extensions to use it.".into();
+            }
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
         }
     }
@@ -304,6 +311,10 @@ mod tests {
                 (
                     Permission::Calendars,
                     vec!["extensions that read calendars", "calendar search"],
+                ),
+                (
+                    Permission::Reminders,
+                    vec!["extensions that read or complete reminders"],
                 ),
                 (
                     Permission::Pasteboard,

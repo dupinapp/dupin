@@ -27,8 +27,8 @@ use std::time::{Instant, SystemTime};
 pub use dupin_broker::{
     AppsAccess, Base, Broker, BrokerError, Capabilities, ClipboardAccess, ConsentReason, ConsentState,
     Denial, FilesKind, Generation, GrantSource, Local, LocalStore, MemoryLocal, OsAccess, OsConsumer,
-    OsPermission, PackageId, Permit, Reconciliation, Request, Revision, SaveError, Scope, ScopeKey,
-    StorageOp, StoreError, Trigger, WindowsAccess,
+    OsPermission, PackageId, Permit, Reconciliation, RemindersAccess, Request, Revision, SaveError, Scope,
+    ScopeKey, StorageOp, StoreError, Trigger, WindowsAccess,
 };
 pub use dupin_extension_host::HostRequest;
 use dupin_extension_host::Services as HostServices;

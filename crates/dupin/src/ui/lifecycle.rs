@@ -91,7 +91,7 @@ impl Ui {
         crate::trace::summoned();
         if !self.shown && !rune::tooling::is_headless() {
             self.front.capture();
-            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.calendar_access);
+            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.event_kit);
         }
         if let Some(problem) = self.backdrop.refresh() {
             crate::log::warn(problem);

@@ -13,7 +13,7 @@ use dupin_broker::{
     Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, exec, files, windows};
+use dupin_host_services::{apps, calendar, exec, files, reminders, windows};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -207,6 +207,14 @@ struct Range {
     query: Option<String>,
     limit: Option<u64>,
     order: Option<calendar::Order>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RemindersRead {
+    query: Option<String>,
+    completed_days: Option<u32>,
+    limit: Option<u64>,
 }
 
 /// The app a guest names, by its process or by its bundle's absolute path.
@@ -503,6 +511,38 @@ impl Session {
                     _ => services.quit(&target, op == "apps.forceQuit")?,
                 };
                 Ok(json!({ "outcome": outcome }))
+            }
+            "reminders.list" => {
+                let RemindersRead {
+                    query,
+                    completed_days,
+                    limit,
+                } = decode(args)?;
+                if let Some(query) = &query {
+                    bounded(query, "query", MAX_QUERY_BYTES)?;
+                }
+                let completed_days = completed_days.unwrap_or(0);
+                let permit = self.permit(&Request::RemindersRead { completed_days }, asker)?;
+                let limit = limit.map_or(reminders::MAX_REMINDERS, |limit| {
+                    (limit as usize).min(reminders::MAX_REMINDERS)
+                });
+                let listed = self
+                    .bridge
+                    .services
+                    .reminders
+                    .list(query.as_deref(), completed_days, limit)?;
+                self.release(&permit, asker)?;
+                self.issue_links(&listed);
+                Ok(json!({ "reminders": listed }))
+            }
+            "reminders.complete" => {
+                let Id { id } = decode(args)?;
+                bounded(&id, "id", reminders::MAX_ID_BYTES)?;
+                let permit = self.permit(&Request::RemindersComplete, asker)?;
+                // Completing it is the effect, so the permit is checked again just before it.
+                self.release(&permit, asker)?;
+                let reminder = self.bridge.services.reminders.complete(&id)?;
+                Ok(json!({ "reminder": reminder }))
             }
             "context.frontmost" => {
                 let Nothing {} = decode(args)?;

@@ -698,12 +698,14 @@ pub(crate) fn check_file(file: &str) -> Result<(), String> {
 
 /// What a row may open: a web URL; a `dict://` URL, which only shows a word in Dictionary; or,
 /// outside a catalogue, which reaches no host service, the `link` the calendar service gave an
-/// event, which only shows that event in Calendar.
+/// event or the reminders service gave a reminder, which only shows it in Calendar or Reminders.
 pub(crate) fn is_openable(url: &str, source: Source) -> bool {
     if url.len() > MAX_URL_BYTES {
         return false;
     }
-    is_web_url(url) || is_dictionary_url(url) || (source == Source::Search && is_calendar_link(url))
+    is_web_url(url)
+        || is_dictionary_url(url)
+        || (source == Source::Search && (is_calendar_link(url) || is_reminder_link(url)))
 }
 
 /// Whether `url` only shows a word in Dictionary, which any row may open without a host
@@ -725,8 +727,18 @@ fn is_calendar_link(url: &str) -> bool {
         })
 }
 
+fn is_reminder_link(url: &str) -> bool {
+    url.strip_prefix(REMINDER_LINK).is_some_and(|reminder| {
+        !reminder.is_empty()
+            && reminder
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"%-._~".contains(&byte))
+    })
+}
+
 const CALENDAR_LINK: &str = "ical://ekevent/";
 const CALENDAR_LINK_QUERY: &str = "?method=show&options=more";
+const REMINDER_LINK: &str = "x-apple-reminderkit://REMCDReminder/";
 
 /// The name of an export in the package's `actions` object.
 pub(crate) fn check_handler(handler: &str) -> Result<(), String> {

@@ -22,7 +22,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, context, exec, windows};
+use dupin_host_services::{apps, calendar, context, exec, reminders, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -82,6 +82,7 @@ struct State {
     windows: Option<windows::Service<windows::Fixture>>,
     context: Option<context::Service<context::Fixture>>,
     apps: Option<apps::Service<apps::Fixture>>,
+    reminders: Option<reminders::Service<reminders::Fixture>>,
     /// The snippets the fixture hands the package, which its `snippets` calls change.
     snippets: Mutex<Snippets>,
     /// What watches the clipboard, by subscription, which a headless launcher hands the
@@ -196,6 +197,11 @@ impl Replier {
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
+        let reminders = replies
+            .reminders
+            .as_ref()
+            .map(|reply| reminders_fixture(reply, now))
+            .transpose()?;
         let state = Arc::new(State {
             replies: replies.clone(),
             now,
@@ -206,6 +212,7 @@ impl Replier {
             windows,
             context,
             apps,
+            reminders,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
             subscriptions: AtomicU64::default(),
@@ -227,6 +234,7 @@ impl Replier {
             windows: shared(),
             context: shared(),
             apps: shared(),
+            reminders: shared(),
         }
     }
 
@@ -571,6 +579,21 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     )))
 }
 
+/// The reminders service a fixture's `replies.reminders` describes, read as the service's own
+/// shape, with macOS allowing it as the fixture's grants assume.
+fn reminders_fixture(
+    reply: &[Value],
+    now: i64,
+) -> Result<reminders::Service<reminders::Fixture>, Diagnostic> {
+    let listed = serde_json::from_value(Value::from(reply.to_vec()))
+        .map_err(|error| Diagnostic::new("invalid-fixture", error.to_string()).field("replies.reminders"))?;
+    Ok(reminders::Service::new(reminders::Fixture::new(
+        OsAccess::Allowed,
+        now,
+        listed,
+    )))
+}
+
 /// Each record's data, oldest first; blobs are left out.
 fn records(store: &Store) -> Result<Vec<Value>, dupin_storage::Error> {
     let mut records = Vec::new();
@@ -849,6 +872,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or quitting running apps".into()))
     }
 
+    fn reminders(&self) -> Result<&reminders::Service<reminders::Fixture>, Failure> {
+        self.0
+            .reminders
+            .as_ref()
+            .ok_or_else(|| missing("reading or completing reminders".into()))
+    }
+
     fn context(&self) -> Result<&context::Service<context::Fixture>, Failure> {
         self.0
             .context
@@ -886,6 +916,17 @@ impl services::Apps for Shared {
 
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
         encoded(self.apps()?.quit(target, force))
+    }
+}
+
+impl services::Reminders for Shared {
+    fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure> {
+        let query = reminders::Query::new(query, completed_days, Some(limit))?;
+        encoded(self.reminders()?.list(&query)?)
+    }
+
+    fn complete(&self, id: &str) -> Result<Value, Failure> {
+        encoded(self.reminders()?.complete(id)?)
     }
 }
 

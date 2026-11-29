@@ -179,7 +179,7 @@ pub struct Ui {
     /// results yet.
     headless_acting: usize,
     extensions: Extensions,
-    calendar_access: dupin_mac::privacy::CalendarAccess,
+    event_kit: dupin_mac::privacy::EventKitAccess,
     _apps_watcher: Option<AppsWatcher>,
     pub(crate) clipboard: crate::clipboard::Clipboard,
     apps_provider: Arc<AppsProvider>,
@@ -219,7 +219,7 @@ impl Ui {
         updater: crate::update::Updater,
         configuration: Configuration,
         history: History,
-        calendar_access: dupin_mac::privacy::CalendarAccess,
+        event_kit: dupin_mac::privacy::EventKitAccess,
         quick_look: Rc<RefCell<Option<Previewer>>>,
         running: Arc<AtomicUsize>,
     ) -> Ui {
@@ -256,7 +256,7 @@ impl Ui {
             apps_provider.clone(),
             &composition,
             history,
-            (!rune::tooling::is_headless()).then(|| calendar_access.clone()),
+            (!rune::tooling::is_headless()).then(|| event_kit.clone()),
         )
         .expect("built-in command registration is valid");
         let runner = crate::scripts::runner::Runner::new(
@@ -273,7 +273,7 @@ impl Ui {
         let bridge = crate::extensions::access::open(crate::extensions::access::Platform {
             scripts: registration.scripts.clone(),
             runner: runner.clone(),
-            calendar_access: calendar_access.clone(),
+            event_kit: event_kit.clone(),
             clipboard: clipboard.settings(),
             front: front.clone(),
             calculator: currency.calculator(),
@@ -284,7 +284,7 @@ impl Ui {
             let me = me.clone();
             move |notice| me.update(move |ui, tx| ui.extension_access_changed(notice, tx))
         });
-        crate::extensions::access::refresh_os_access(&bridge, &calendar_access);
+        crate::extensions::access::refresh_os_access(&bridge, &event_kit);
         crate::snippets::library().on_change({
             let (me, prefs) = (me.clone(), prefs.clone());
             move || {
@@ -391,7 +391,7 @@ impl Ui {
             deadlines: HashMap::new(),
             headless_acting: 0,
             extensions: Extensions::new(bridge, registration.ports),
-            calendar_access,
+            event_kit,
             _apps_watcher: apps_watcher,
             clipboard,
             apps_provider,

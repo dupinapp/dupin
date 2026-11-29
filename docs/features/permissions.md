@@ -8,13 +8,13 @@ Open **Settings → Permissions** (<kbd>⌘,</kbd> in the panel). An extension's
 
 ## What you see
 
-- One row each for Accessibility, Calendars and Paste from Other Apps.
+- One row each for Accessibility, Calendars, Reminders and Paste from Other Apps.
 - Under each, the features and installed extensions that use it, with extensions you haven't allowed marked.
 - Its status, such as **Allowed**, **Not asked yet**, **Denied**, **Restricted** or **Add only**.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/permissions-dark.png" />
-<img alt="Settings → Permissions: Accessibility, Calendars and Paste from Other Apps, each with its status and a Request Access button." src="../images/settings/permissions-light.png" width="760" />
+<img alt="Settings → Permissions: Accessibility, Calendars, Reminders and Paste from Other Apps, each with its status and a Request Access button." src="../images/settings/permissions-light.png" width="760" />
 </picture>
 
 ## What you can do
@@ -38,7 +38,7 @@ Open **Settings → Permissions** (<kbd>⌘,</kbd> in the panel). An extension's
 <details>
 <summary>When the status refreshes</summary>
 
-Dupin refreshes the status when the Calendar request finishes and when Settings regains focus. While a request is open the row shows **Waiting for macOS**; it can also show **Request incomplete**, **Not allowed**, **Unknown** or **Unavailable**.
+Dupin refreshes the status when the Calendars or Reminders request finishes and when Settings regains focus. While a request is open the row shows **Waiting for macOS**; it can also show **Request incomplete**, **Not allowed**, **Unknown** or **Unavailable**.
 
 </details>
 

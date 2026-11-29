@@ -7,6 +7,7 @@ use dupin_extension_bridge::{
     Bridge, ConsentReason, ConsentRequest, ConsentState, GrantSource, OsAccess, OsPermission, PackageId,
     Scope, ScopeEntry,
 };
+use dupin_mac::privacy::EventKit;
 use rune::{El, Icon, col, el, row, text};
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, Kit, Switch};
 
@@ -367,6 +368,7 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Calculator => &icons::CALCULATOR,
         Scope::Snippets => &icons::QUOTE,
         Scope::Calendar { .. } => &icons::CALENDAR,
+        Scope::Reminders { .. } | Scope::RemindersComplete => &icons::CHECKLIST,
         Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } => &icons::PANEL,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
     }
@@ -495,7 +497,8 @@ impl Prefs {
             return;
         }
         match permission {
-            OsPermission::Calendars => self.calendar_access.request(),
+            OsPermission::Calendars => self.event_kit.request(EventKit::Events),
+            OsPermission::Reminders => self.event_kit.request(EventKit::Reminders),
             OsPermission::Pasteboard => {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }

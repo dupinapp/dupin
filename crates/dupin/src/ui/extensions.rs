@@ -784,7 +784,11 @@ impl Ui {
             ExtensionRequest::RequestAccess { scope } => {
                 match pending(&scope).and_then(|request| request.permission) {
                     Some(dupin_extension_bridge::OsPermission::Calendars) => {
-                        self.calendar_access.request();
+                        self.event_kit.request(dupin_mac::privacy::EventKit::Events);
+                        Ok(String::new())
+                    }
+                    Some(dupin_extension_bridge::OsPermission::Reminders) => {
+                        self.event_kit.request(dupin_mac::privacy::EventKit::Reminders);
                         Ok(String::new())
                     }
                     Some(dupin_extension_bridge::OsPermission::Pasteboard) => {

@@ -15,11 +15,14 @@ use crate::accessibility;
 const PRIVACY_SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.preference.security";
 const CALENDARS_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars";
+const REMINDERS_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
     Accessibility,
     Calendars,
+    Reminders,
     /// Pasting from other apps without the system's prompt: the pasteboard access policy.
     Pasteboard,
 }
@@ -35,7 +38,7 @@ pub enum Access {
     Denied,
     /// A configuration profile or parental controls decide, not the user.
     Restricted,
-    /// Calendars: Dupin may add events but not read them.
+    /// Calendars or Reminders: Dupin may add but not read them.
     WriteOnly,
     Unknown,
 }
@@ -46,6 +49,7 @@ impl Permission {
         match self {
             Permission::Accessibility => "Accessibility",
             Permission::Calendars => "Calendars",
+            Permission::Reminders => "Reminders",
             Permission::Pasteboard => "Paste from Other Apps",
         }
     }
@@ -54,6 +58,7 @@ impl Permission {
     pub const fn of(permission: OsPermission) -> Self {
         match permission {
             OsPermission::Calendars => Self::Calendars,
+            OsPermission::Reminders => Self::Reminders,
             OsPermission::Pasteboard => Self::Pasteboard,
             OsPermission::Accessibility => Self::Accessibility,
         }
@@ -65,7 +70,8 @@ impl Permission {
             Permission::Accessibility if accessibility::is_trusted() => Access::Allowed,
             Permission::Accessibility if accessibility::was_requested() => Access::NotAllowed,
             Permission::Accessibility => Access::NotDetermined,
-            Permission::Calendars => calendar_access(calendar_authorization().0),
+            Permission::Calendars => event_kit_access(authorization(EventKit::Events).0),
+            Permission::Reminders => event_kit_access(authorization(EventKit::Reminders).0),
             Permission::Pasteboard => crate::clipboard::policy_access(),
         }
     }
@@ -75,6 +81,7 @@ impl Permission {
         match self {
             Permission::Accessibility => accessibility::SETTINGS_URL,
             Permission::Calendars => CALENDARS_SETTINGS_URL,
+            Permission::Reminders => REMINDERS_SETTINGS_URL,
             // The per-app pasteboard list has no documented anchor.
             Permission::Pasteboard => PRIVACY_SETTINGS_URL,
         }
@@ -142,49 +149,79 @@ impl Prompt {
     }
 }
 
-struct CalendarAccessInner {
-    prompt: Mutex<Prompt>,
+/// What EventKit keeps, each behind a macOS permission of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventKit {
+    Events,
+    Reminders,
+}
+
+impl EventKit {
+    pub const fn permission(self) -> Permission {
+        match self {
+            Self::Events => Permission::Calendars,
+            Self::Reminders => Permission::Reminders,
+        }
+    }
+
+    fn entity(self) -> EKEntityType {
+        match self {
+            Self::Events => EKEntityType::Event,
+            Self::Reminders => EKEntityType::Reminder,
+        }
+    }
+
+    /// The Info.plist key without which macOS refuses to ask.
+    fn usage_key(self) -> &'static str {
+        match self {
+            Self::Events => "NSCalendarsFullAccessUsageDescription",
+            Self::Reminders => "NSRemindersFullAccessUsageDescription",
+        }
+    }
+}
+
+struct EventKitAccessInner {
+    /// Calendars' prompt, then Reminders'.
+    prompts: Mutex<[Prompt; 2]>,
     changed: Box<dyn Fn() + Send + Sync>,
 }
 
-/// Coordinates the Calendar prompt across the launcher and Settings.
+/// Coordinates the Calendars and Reminders prompts across the launcher and Settings.
 #[derive(Clone)]
-pub struct CalendarAccess(Arc<CalendarAccessInner>);
+pub struct EventKitAccess(Arc<EventKitAccessInner>);
 
-impl CalendarAccess {
+impl EventKitAccess {
     pub fn new(changed: impl Fn() + Send + Sync + 'static) -> Self {
-        Self(Arc::new(CalendarAccessInner {
-            prompt: Mutex::default(),
+        Self(Arc::new(EventKitAccessInner {
+            prompts: Mutex::default(),
             changed: Box::new(changed),
         }))
     }
 
-    pub fn status(&self) -> PermissionStatus {
-        self.0
-            .prompt
-            .lock()
-            .unwrap()
-            .status(Permission::Calendars.status())
+    pub fn status(&self, kind: EventKit) -> PermissionStatus {
+        self.0.prompts.lock().unwrap()[kind as usize].status(kind.permission().status())
     }
 
     /// Request full access after an explicit press in Settings.
-    pub fn request(&self) {
-        self.start(true, || Permission::Calendars.status(), queue_calendar_request);
+    pub fn request(&self, kind: EventKit) {
+        self.start(kind, true, || kind.permission().status(), queue_request);
     }
 
     /// Requests access the first time a feature that needs it is used, if macOS hasn't been
     /// asked, and otherwise only reads the status.
-    pub fn request_on_use(&self) -> PermissionStatus {
-        self.start(false, || Permission::Calendars.status(), queue_calendar_request)
+    pub fn request_on_use(&self, kind: EventKit) -> PermissionStatus {
+        self.start(kind, false, || kind.permission().status(), queue_request)
     }
 
     fn start(
         &self,
+        kind: EventKit,
         explicit: bool,
         status: impl FnOnce() -> Access,
-        request: impl FnOnce(Self) -> bool,
+        request: impl FnOnce(Self, EventKit) -> bool,
     ) -> PermissionStatus {
-        let mut prompt = self.0.prompt.lock().unwrap();
+        let mut prompts = self.0.prompts.lock().unwrap();
+        let prompt = &mut prompts[kind as usize];
         let status = prompt.status(status());
         if status != PermissionStatus::Access(Access::NotDetermined)
             && !(explicit && status == PermissionStatus::RequestIncomplete)
@@ -192,32 +229,32 @@ impl CalendarAccess {
             return status;
         }
         *prompt = Prompt::Pending;
-        drop(prompt);
-        if request(self.clone()) {
+        drop(prompts);
+        if request(self.clone(), kind) {
             PermissionStatus::Requesting
         } else {
-            self.finish(Prompt::Unavailable);
+            self.finish(kind, Prompt::Unavailable);
             PermissionStatus::Unavailable
         }
     }
 
-    fn finish(&self, prompt: Prompt) {
-        *self.0.prompt.lock().unwrap() = prompt;
+    fn finish(&self, kind: EventKit, prompt: Prompt) {
+        self.0.prompts.lock().unwrap()[kind as usize] = prompt;
         (self.0.changed)();
     }
 }
 
-fn queue_calendar_request(access: CalendarAccess) -> bool {
+fn queue_request(access: EventKitAccess, kind: EventKit) -> bool {
     if NSBundle::mainBundle()
-        .objectForInfoDictionaryKey(&NSString::from_str("NSCalendarsFullAccessUsageDescription"))
+        .objectForInfoDictionaryKey(&NSString::from_str(kind.usage_key()))
         .is_none()
     {
         return false;
     }
 
     let request = RcBlock::new(move || {
-        if Permission::Calendars.status() != Access::NotDetermined {
-            access.finish(Prompt::Finished);
+        if kind.permission().status() != Access::NotDetermined {
+            access.finish(kind, Prompt::Finished);
             return;
         }
         // The launcher panel can be key while another app is active.
@@ -228,14 +265,21 @@ fn queue_calendar_request(access: CalendarAccess) -> bool {
         }
         let access = access.clone();
         let completion = RcBlock::new(move |_: Bool, _: *mut NSError| {
-            access.finish(Prompt::Finished);
+            access.finish(kind, Prompt::Finished);
         });
         thread_local! {
             static REQUEST_STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
         }
         // EventKit copies the completion block. Keep the store on the main thread for its lifetime.
         REQUEST_STORE.with(|store| unsafe {
-            store.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&completion));
+            match kind {
+                EventKit::Events => {
+                    store.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&completion));
+                }
+                EventKit::Reminders => {
+                    store.requestFullAccessToRemindersWithCompletion(RcBlock::as_ptr(&completion));
+                }
+            }
         });
     });
     // SAFETY: The copied block only captures thread-safe state.
@@ -243,14 +287,14 @@ fn queue_calendar_request(access: CalendarAccess) -> bool {
     true
 }
 
-pub(crate) fn calendar_authorization() -> EKAuthorizationStatus {
-    // SAFETY: This status query neither requests access nor reads calendar events.
-    unsafe { EKEventStore::authorizationStatusForEntityType(EKEntityType::Event) }
+pub(crate) fn authorization(kind: EventKit) -> EKAuthorizationStatus {
+    // SAFETY: This status query neither requests access nor reads events or reminders.
+    unsafe { EKEventStore::authorizationStatusForEntityType(kind.entity()) }
 }
 
 /// `EKAuthorizationStatus`; macOS 14 renamed `authorized` (3) to `fullAccess` and added
 /// `writeOnly` (4).
-fn calendar_access(raw: isize) -> Access {
+fn event_kit_access(raw: isize) -> Access {
     match raw {
         0 => Access::NotDetermined,
         1 => Access::Restricted,
@@ -270,7 +314,7 @@ mod tests {
     #[test]
     fn calendar_requests_are_shared_and_only_an_explicit_press_retries() {
         let notifications = Arc::new(AtomicUsize::new(0));
-        let access = CalendarAccess::new({
+        let access = EventKitAccess::new({
             let notifications = notifications.clone();
             move || {
                 notifications.fetch_add(1, Ordering::Relaxed);
@@ -278,80 +322,132 @@ mod tests {
         });
         let status = Cell::new(Access::NotDetermined);
         let pending = Cell::new(None);
-        let request = |access| {
+        let request = |access, kind| {
+            assert_eq!(kind, EventKit::Events);
             assert!(pending.replace(Some(access)).is_none());
             true
         };
+        let events = EventKit::Events;
 
         assert_eq!(
-            access.start(false, || status.get(), request),
+            access.start(events, false, || status.get(), request),
             PermissionStatus::Requesting
         );
         assert_eq!(
-            access.clone().start(true, || status.get(), request),
+            access.clone().start(events, true, || status.get(), request),
             PermissionStatus::Requesting
         );
-        pending.take().unwrap().finish(Prompt::Finished);
+        pending.take().unwrap().finish(events, Prompt::Finished);
         assert_eq!(notifications.load(Ordering::Relaxed), 1);
         assert_eq!(
-            access.start(false, || status.get(), |_| panic!("search retried the request")),
+            access.start(
+                events,
+                false,
+                || status.get(),
+                |_, _| panic!("search retried the request")
+            ),
             PermissionStatus::RequestIncomplete
         );
         assert_eq!(
-            access.start(true, || status.get(), request),
+            access.start(events, true, || status.get(), request),
             PermissionStatus::Requesting
         );
         status.set(Access::Allowed);
-        pending.take().unwrap().finish(Prompt::Finished);
+        pending.take().unwrap().finish(events, Prompt::Finished);
         assert_eq!(notifications.load(Ordering::Relaxed), 2);
         assert_eq!(
-            access.start(false, || status.get(), |_| panic!("asked after full access")),
+            access.start(
+                events,
+                false,
+                || status.get(),
+                |_, _| panic!("asked after full access")
+            ),
             PermissionStatus::Access(Access::Allowed)
         );
     }
 
     #[test]
-    fn settled_calendar_permissions_never_start_a_request() {
-        let access = CalendarAccess::new(|| {});
-        for status in [
-            Access::Allowed,
-            Access::Denied,
-            Access::Restricted,
-            Access::WriteOnly,
-        ] {
-            for explicit in [false, true] {
-                assert_eq!(
-                    access.start(explicit, || status, |_| panic!("asked after macOS decided")),
-                    PermissionStatus::Access(status)
-                );
+    fn a_calendar_request_leaves_the_reminders_prompt_alone() {
+        let access = EventKitAccess::new(|| {});
+        let undetermined = || Access::NotDetermined;
+        assert_eq!(
+            access.start(EventKit::Events, true, undetermined, |_, _| true),
+            PermissionStatus::Requesting
+        );
+        assert_eq!(
+            access.start(EventKit::Reminders, false, undetermined, |_, kind| {
+                assert_eq!(kind, EventKit::Reminders);
+                true
+            }),
+            PermissionStatus::Requesting,
+            "Reminders hasn't been asked, whatever Calendars is waiting for"
+        );
+        access.finish(EventKit::Reminders, Prompt::Finished);
+        assert_eq!(
+            access.start(EventKit::Events, true, undetermined, |_, _| panic!(
+                "asked again while waiting"
+            )),
+            PermissionStatus::Requesting
+        );
+        assert_eq!(
+            access.start(EventKit::Reminders, false, undetermined, |_, _| panic!(
+                "asked again on use"
+            )),
+            PermissionStatus::RequestIncomplete
+        );
+    }
+
+    #[test]
+    fn settled_event_kit_permissions_never_start_a_request() {
+        let access = EventKitAccess::new(|| {});
+        for kind in [EventKit::Events, EventKit::Reminders] {
+            for status in [
+                Access::Allowed,
+                Access::Denied,
+                Access::Restricted,
+                Access::WriteOnly,
+            ] {
+                for explicit in [false, true] {
+                    assert_eq!(
+                        access.start(
+                            kind,
+                            explicit,
+                            || status,
+                            |_, _| panic!("asked after macOS decided")
+                        ),
+                        PermissionStatus::Access(status)
+                    );
+                }
             }
         }
     }
 
     #[test]
     fn calendar_request_unavailable_does_not_leave_a_pending_prompt() {
-        let access = CalendarAccess::new(|| {});
+        let access = EventKitAccess::new(|| {});
+        let events = EventKit::Events;
         assert_eq!(
-            access.start(false, || Access::NotDetermined, |_| false),
+            access.start(events, false, || Access::NotDetermined, |_, _| false),
             PermissionStatus::Unavailable
         );
         assert_eq!(
             access.start(
+                events,
                 true,
                 || Access::NotDetermined,
-                |_| panic!("retried unavailable request")
+                |_, _| panic!("retried unavailable request")
             ),
             PermissionStatus::Unavailable
         );
     }
 
     #[test]
-    fn calendar_statuses_map_to_access() {
-        assert_eq!(calendar_access(0), Access::NotDetermined);
-        assert_eq!(calendar_access(2), Access::Denied);
-        assert_eq!(calendar_access(3), Access::Allowed);
-        assert_eq!(calendar_access(4), Access::WriteOnly);
-        assert_eq!(calendar_access(9), Access::Unknown);
+    fn event_kit_statuses_map_to_access() {
+        assert_eq!(event_kit_access(0), Access::NotDetermined);
+        assert_eq!(event_kit_access(2), Access::Denied);
+        assert_eq!(event_kit_access(3), Access::Allowed);
+        assert_eq!(event_kit_access(4), Access::WriteOnly);
+        assert_eq!(event_kit_access(9), Access::Unknown);
     }
 
     #[test]
@@ -359,6 +455,7 @@ mod tests {
         for (permission, anchor) in [
             (Permission::Accessibility, "Privacy_Accessibility"),
             (Permission::Calendars, "?Privacy_Calendars"),
+            (Permission::Reminders, "?Privacy_Reminders"),
             (Permission::Pasteboard, "com.apple.preference.security"),
         ] {
             let url = permission.settings_url();
@@ -370,6 +467,7 @@ mod tests {
     #[test]
     fn extension_permissions_join_their_settings_rows() {
         assert_eq!(Permission::of(OsPermission::Calendars), Permission::Calendars);
+        assert_eq!(Permission::of(OsPermission::Reminders), Permission::Reminders);
         assert_eq!(Permission::of(OsPermission::Pasteboard), Permission::Pasteboard);
         assert_eq!(
             Permission::of(OsPermission::Accessibility),

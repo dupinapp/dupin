@@ -848,7 +848,7 @@ fn an_environment_fixes_the_clock_and_random_numbers_from_module_load_on() {
 }
 
 #[test]
-fn rows_open_web_urls_dictionary_words_and_calendar_event_links_only() {
+fn rows_open_web_urls_dictionary_words_and_calendar_and_reminder_links_only() {
     use crate::row::{Source, is_openable};
     for url in [
         "https://example.com/",
@@ -861,9 +861,10 @@ fn rows_open_web_urls_dictionary_words_and_calendar_event_links_only() {
     for url in [
         "ical://ekevent/20261123T100000Z/7F3C%3A1?method=show&options=more",
         "ical://ekevent/shared%2Fmeeting%3F?method=show&options=more",
+        "x-apple-reminderkit://REMCDReminder/5E3B9C1A-4F2D-4C1B-9E7A-2B6D8F0C1A3E",
     ] {
         assert!(is_openable(url, Source::Search), "{url}");
-        // A catalogue reaches no host service, so no calendar link reached it.
+        // A catalogue reaches no host service, so no calendar or reminder link reached it.
         assert!(!is_openable(url, Source::Items), "{url}");
     }
     for url in [
@@ -874,6 +875,10 @@ fn rows_open_web_urls_dictionary_words_and_calendar_event_links_only() {
         "ical://ekevent/a b?method=show&options=more",
         "ical://ekevent/a?method=edit",
         "ical://calendar/a?method=show&options=more",
+        "x-apple-reminderkit://REMCDReminder/",
+        "x-apple-reminderkit://REMCDReminder/a b",
+        "x-apple-reminderkit://REMCDReminder/a?edit",
+        "x-apple-reminderkit://REMCDList/a",
         "webcal://example.com/feed.ics",
         "x-apple.systempreferences:com.apple.preference.security",
         "file:///etc/passwd",

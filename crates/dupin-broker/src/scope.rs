@@ -319,6 +319,25 @@ impl AppsAccess {
     }
 }
 
+/// The user's reminders, as the Reminders app keeps them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RemindersAccess {
+    /// Listing the ones not yet completed, and those completed within the declared days.
+    Read,
+    /// Marking one of them completed.
+    Complete,
+}
+
+impl RemindersAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Complete => "complete",
+        }
+    }
+}
+
 /// What Dupin noted about where the user was when the panel opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -428,6 +447,8 @@ pub enum StorageOp {
 pub enum OsPermission {
     /// Full access to calendar events.
     Calendars,
+    /// Full access to reminders.
+    Reminders,
     /// Reading the general pasteboard without the system's paste prompt.
     Pasteboard,
     /// Posting key events, such as ⌘V into the front app, and reading and moving other apps'
@@ -436,12 +457,18 @@ pub enum OsPermission {
 }
 
 impl OsPermission {
-    pub const ALL: [Self; 3] = [Self::Calendars, Self::Pasteboard, Self::Accessibility];
+    pub const ALL: [Self; 4] = [
+        Self::Calendars,
+        Self::Reminders,
+        Self::Pasteboard,
+        Self::Accessibility,
+    ];
 
     /// The name System Settings lists it under.
     pub fn name(self) -> &'static str {
         match self {
             Self::Calendars => "Calendars",
+            Self::Reminders => "Reminders",
             Self::Pasteboard => "Paste from Other Apps",
             Self::Accessibility => "Accessibility",
         }
@@ -526,6 +553,13 @@ pub enum Scope {
     Apps {
         access: AppsAccess,
     },
+    /// Reading the reminders not yet completed, and those completed within `completed_days`
+    /// of today.
+    Reminders {
+        completed_days: u32,
+    },
+    /// Marking a reminder completed.
+    RemindersComplete,
     /// Fields of the rows of one kind that Dupin's own sources show, which the package's
     /// filters and kind actions receive. Another package's rows never reach it.
     Rows {
@@ -554,6 +588,8 @@ impl Scope {
             Self::Windows { access } => ScopeKey::Windows(*access),
             Self::Context { access } => ScopeKey::Context(*access),
             Self::Apps { access } => ScopeKey::Apps(*access),
+            Self::Reminders { .. } => ScopeKey::Reminders(RemindersAccess::Read),
+            Self::RemindersComplete => ScopeKey::Reminders(RemindersAccess::Complete),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         }
@@ -636,7 +672,8 @@ impl Scope {
             (Self::Dictionary, Self::Dictionary)
             | (Self::StorageSync, Self::StorageSync)
             | (Self::Calculator, Self::Calculator)
-            | (Self::Snippets, Self::Snippets) => true,
+            | (Self::Snippets, Self::Snippets)
+            | (Self::RemindersComplete, Self::RemindersComplete) => true,
             (
                 Self::Calendar {
                     past_days,
@@ -650,6 +687,9 @@ impl Scope {
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
+            (Self::Reminders { completed_days }, Self::Reminders { completed_days: c }) => {
+                completed_days >= c
+            }
             (Self::Rows { kind, fields }, Self::Rows { kind: k, fields: f }) => {
                 kind == k && fields.is_superset(f)
             }
@@ -661,6 +701,7 @@ impl Scope {
     pub fn os_permission(&self) -> Option<OsPermission> {
         match self {
             Self::Calendar { .. } => Some(OsPermission::Calendars),
+            Self::Reminders { .. } | Self::RemindersComplete => Some(OsPermission::Reminders),
             Self::Clipboard {
                 access: ClipboardAccess::Read | ClipboardAccess::Watch,
             } => Some(OsPermission::Pasteboard),
@@ -813,6 +854,13 @@ impl fmt::Display for Scope {
                 AppsAccess::Read => f.write_str("see which apps are running"),
                 AppsAccess::Control => f.write_str("hide, quit and force quit running apps"),
             },
+            Self::Reminders { completed_days: 0 } => f.write_str("read your reminders that aren't completed"),
+            Self::Reminders { completed_days } => write!(
+                f,
+                "read your reminders that aren't completed and those completed in the last {}",
+                days(*completed_days)
+            ),
+            Self::RemindersComplete => f.write_str("mark your reminders as completed"),
             Self::Rows { kind, fields } => write!(
                 f,
                 "see the {} of {} Dupin finds, where you compose its filters or actions",
@@ -846,6 +894,7 @@ pub enum ScopeKey {
     Windows(WindowsAccess),
     Context(ContextAccess),
     Apps(AppsAccess),
+    Reminders(RemindersAccess),
     Rows(RowKind),
     Query,
 }
@@ -867,6 +916,7 @@ impl fmt::Display for ScopeKey {
             Self::Windows(access) => write!(f, "windows:{}", access.as_str()),
             Self::Context(access) => write!(f, "context:{}", access.as_str()),
             Self::Apps(access) => write!(f, "apps:{}", access.as_str()),
+            Self::Reminders(access) => write!(f, "reminders:{}", access.as_str()),
             Self::Rows(kind) => write!(f, "rows:{}", kind.as_str()),
             Self::Query => f.write_str("query"),
         }
@@ -903,6 +953,8 @@ impl FromStr for ScopeKey {
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),
             Some(("apps", "control")) => Self::Apps(AppsAccess::Control),
+            Some(("reminders", "read")) => Self::Reminders(RemindersAccess::Read),
+            Some(("reminders", "complete")) => Self::Reminders(RemindersAccess::Complete),
             Some(("rows", kind)) => Self::Rows(
                 RowKind::ALL
                     .into_iter()

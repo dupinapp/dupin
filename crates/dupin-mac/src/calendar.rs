@@ -9,18 +9,19 @@ use objc2_foundation::{
     NSString, NSTimeZone, NSURL,
 };
 
-use crate::privacy::{CalendarAccess, calendar_authorization};
+use crate::privacy::{EventKit, EventKitAccess, authorization};
 
 /// When the fixture events are laid out around, in milliseconds: 23 November 2026, 08:00 UTC.
 pub const FIXTURE_CLOCK: i64 = 1_795_420_800_000;
 const FIXTURE_NOW: f64 = FIXTURE_CLOCK as f64 / 1000.0;
 
 thread_local! {
-    static STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
+    /// Each thread's own store, since EventKit's objects stay with the store that made them.
+    pub(crate) static STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
 }
 
 enum Source {
-    EventKit(CalendarAccess),
+    EventKit(EventKitAccess),
     Fixtures,
 }
 
@@ -29,7 +30,7 @@ enum Source {
 pub struct EventStore(Source);
 
 impl EventStore {
-    pub fn new(access: CalendarAccess) -> Self {
+    pub fn new(access: EventKitAccess) -> Self {
         Self(Source::EventKit(access))
     }
 
@@ -95,7 +96,7 @@ fn read_events(
 }
 
 /// The calendar's color in sRGB.
-fn color(calendar: &EKCalendar) -> Option<String> {
+pub(crate) fn color(calendar: &EKCalendar) -> Option<String> {
     // SAFETY: `color` and the NSColor methods below take no arguments but the color space and
     // return an object or a CGFloat, as declared.
     unsafe {
@@ -115,7 +116,7 @@ fn color(calendar: &EKCalendar) -> Option<String> {
 impl Calendars for EventStore {
     fn access(&self) -> OsAccess {
         match &self.0 {
-            Source::EventKit(access) => access.status().os_access(),
+            Source::EventKit(access) => access.status(EventKit::Events).os_access(),
             Source::Fixtures => OsAccess::Allowed,
         }
     }
@@ -134,7 +135,7 @@ impl Calendars for EventStore {
                 Source::EventKit(_) => {
                     let events = STORE.with(|store| read_events(store, &date(start), &date(end), &|| false));
                     // EventKit answers with no events when access was taken away meanwhile.
-                    if calendar_authorization() != EKAuthorizationStatus::FullAccess {
+                    if authorization(EventKit::Events) != EKAuthorizationStatus::FullAccess {
                         return Err(ServiceError::PermissionDenied(service::PERMISSION));
                     }
                     events
@@ -219,11 +220,11 @@ impl EventStore {
     }
 }
 
-fn date(at: Millis) -> Retained<NSDate> {
+pub(crate) fn date(at: Millis) -> Retained<NSDate> {
     NSDate::dateWithTimeIntervalSince1970(at as f64 / 1000.0)
 }
 
-fn millis(date: &NSDate) -> Millis {
+pub(crate) fn millis(date: &NSDate) -> Millis {
     (date.timeIntervalSince1970() * 1000.0).round() as Millis
 }
 
@@ -271,7 +272,7 @@ impl Event {
 }
 
 /// The day an event starts, as a section heading names it.
-struct Days {
+pub(crate) struct Days {
     calendar: Retained<NSCalendar>,
     year: isize,
     same_year: Retained<NSDateFormatter>,
@@ -280,7 +281,7 @@ struct Days {
 
 impl Days {
     /// Writes dates in `calendar`'s time zone.
-    fn new(now: &NSDate, calendar: &NSCalendar) -> Self {
+    pub(crate) fn new(now: &NSDate, calendar: &NSCalendar) -> Self {
         let zone = calendar.timeZone();
         let formatter = |template: &str| {
             let formatter = NSDateFormatter::new();
@@ -296,12 +297,12 @@ impl Days {
         }
     }
 
-    fn at(&mut self, now: &NSDate) {
+    pub(crate) fn at(&mut self, now: &NSDate) {
         self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
     }
 
     /// The weekday and date, with the year when it isn't this year.
-    fn date(&self, date: &NSDate) -> String {
+    pub(crate) fn date(&self, date: &NSDate) -> String {
         if self.calendar.component_fromDate(NSCalendarUnit::Year, date) == self.year {
             self.same_year.stringFromDate(date).to_string()
         } else {

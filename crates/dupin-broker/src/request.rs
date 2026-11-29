@@ -1,8 +1,8 @@
 use std::path::{Component, Path};
 
 use crate::scope::{
-    AppsAccess, ClipboardAccess, ContextAccess, FilesAccess, Method, Origin, RowField, RowKind, Scope,
-    ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, ClipboardAccess, ContextAccess, FilesAccess, Method, Origin, RemindersAccess, RowField,
+    RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 
 /// One operation a host service is about to perform for a package.
@@ -47,6 +47,12 @@ pub enum Request {
     Context(ContextAccess),
     /// Listing the running apps, or hiding or quitting one.
     Apps(AppsAccess),
+    /// Listing the reminders not yet completed and, `completed_days` back, those completed.
+    RemindersRead {
+        completed_days: u32,
+    },
+    /// Marking one reminder completed.
+    RemindersComplete,
     /// Handing the package `field` of rows of `kind` that Dupin's own sources found.
     Rows {
         kind: RowKind,
@@ -86,6 +92,8 @@ impl Request {
             Self::Windows(access) => ScopeKey::Windows(*access),
             Self::Context(access) => ScopeKey::Context(*access),
             Self::Apps(access) => ScopeKey::Apps(*access),
+            Self::RemindersRead { .. } => ScopeKey::Reminders(RemindersAccess::Read),
+            Self::RemindersComplete => ScopeKey::Reminders(RemindersAccess::Complete),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         })
@@ -97,7 +105,7 @@ impl Request {
         match self {
             Self::Http { method, .. } => method.mutates(),
             Self::Exec { .. } => !matches!(declared, Scope::Exec { background: true, .. }),
-            Self::Script { .. } | Self::SnippetsWrite => true,
+            Self::Script { .. } | Self::SnippetsWrite | Self::RemindersComplete => true,
             Self::Clipboard(access) => *access != ClipboardAccess::Watch,
             Self::Windows(access) => *access == WindowsAccess::Arrange,
             Self::Apps(access) => *access == AppsAccess::Control,
@@ -107,6 +115,7 @@ impl Request {
             | Self::DictionaryLookup
             | Self::CalculatorEvaluate
             | Self::CalendarRead { .. }
+            | Self::RemindersRead { .. }
             | Self::Context(_)
             | Self::Rows { .. }
             | Self::Query => false,
@@ -150,6 +159,13 @@ impl Request {
                 },
             ) => (past_days > past || future_days > future)
                 .then(|| format!("calendar reads are limited to {past} days back and {future} days ahead")),
+            (
+                Self::RemindersRead { completed_days },
+                Scope::Reminders {
+                    completed_days: declared,
+                },
+            ) => (completed_days > declared)
+                .then(|| format!("reminders completed more than {declared} days ago aren't declared")),
             (Self::Rows { field, .. }, Scope::Rows { kind, fields }) => (!fields.contains(field))
                 .then(|| format!("the {} of {} rows isn't declared", field.as_str(), kind.as_str())),
             _ => None,

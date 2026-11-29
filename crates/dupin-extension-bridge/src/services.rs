@@ -227,6 +227,16 @@ pub trait Apps: Send + Sync {
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure>;
 }
 
+pub trait Reminders: Send + Sync {
+    /// The reminders not yet completed and, when `completed_days` isn't 0, those completed today
+    /// and the days before it, whose title or list holds every word of `query`: at most `limit`
+    /// in the reminders service's order, as a JSON array whose dates are milliseconds since the
+    /// epoch.
+    fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure>;
+    /// Marks reminder `id` completed: the reminder as it is then, or `null` when none has that ID.
+    fn complete(&self, id: &str) -> Result<Value, Failure>;
+}
+
 /// What a host service is missing, such as one a headless run has no use for.
 pub struct Unavailable(pub &'static str);
 
@@ -355,6 +365,15 @@ impl Apps for Unavailable {
     }
 }
 
+impl Reminders for Unavailable {
+    fn list(&self, _query: Option<&str>, _completed_days: u32, _limit: usize) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+    fn complete(&self, _id: &str) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+}
+
 impl From<dupin_host_services::ServiceError> for Failure {
     fn from(error: dupin_host_services::ServiceError) -> Self {
         Failure {
@@ -377,6 +396,7 @@ pub struct Services {
     pub windows: Box<dyn Windows>,
     pub context: Box<dyn Context>,
     pub apps: Box<dyn Apps>,
+    pub reminders: Box<dyn Reminders>,
 }
 
 impl Services {
@@ -394,6 +414,7 @@ impl Services {
             windows: Box::new(Unavailable("windows aren't available")),
             context: Box::new(Unavailable("what you were using isn't available")),
             apps: Box::new(Unavailable("the running apps aren't available")),
+            reminders: Box::new(Unavailable("reminders aren't available")),
         }
     }
 }
@@ -653,6 +674,58 @@ pub(crate) mod fixture {
         }
         fn quit(&self, target: &super::apps::Target, force: bool) -> Result<Value, Failure> {
             Ok(serde_json::to_value(self.0.quit(target, force)).unwrap())
+        }
+    }
+
+    /// Two reminders not yet completed, one due, and one completed an hour ago.
+    pub(crate) struct Reminders(
+        dupin_host_services::reminders::Service<dupin_host_services::reminders::Fixture>,
+    );
+
+    impl Reminders {
+        pub(crate) fn new(now: i64) -> Self {
+            use dupin_host_services::reminders::{Due, Fixture, Labels, List, Reminder, Service};
+            let reminder = |id: &str, title: &str| Reminder {
+                id: id.into(),
+                title: title.into(),
+                list: List {
+                    name: "Home".into(),
+                    color: None,
+                },
+                due: None,
+                priority: None,
+                completed: None,
+                link: Some(format!("x-apple-reminderkit://REMCDReminder/{id}")),
+            };
+            Self(Service::new(Fixture::new(
+                dupin_broker::OsAccess::Allowed,
+                now,
+                vec![
+                    Reminder {
+                        due: Some(Due {
+                            at: now,
+                            all_day: false,
+                            labels: Labels::default(),
+                        }),
+                        ..reminder("milk", "Buy milk")
+                    },
+                    reminder("bins", "Put the bins out"),
+                    Reminder {
+                        completed: Some(now - 3_600_000),
+                        ..reminder("plants", "Water the plants")
+                    },
+                ],
+            )))
+        }
+    }
+
+    impl super::Reminders for Arc<Reminders> {
+        fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure> {
+            let query = dupin_host_services::reminders::Query::new(query, completed_days, Some(limit))?;
+            Ok(serde_json::to_value(self.0.list(&query)?).unwrap())
+        }
+        fn complete(&self, id: &str) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.complete(id)?).unwrap())
         }
     }
 
