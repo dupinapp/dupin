@@ -826,15 +826,13 @@ mod tests {
         subprocess("exit", &dir, "/unused-race");
         let path = dir.join("control.sock");
         let barrier = Arc::new(std::sync::Barrier::new(4));
-        let workers: Vec<_> = (0..4)
-            .map(|_| {
-                let (path, barrier) = (path.clone(), barrier.clone());
-                std::thread::spawn(move || {
-                    barrier.wait();
-                    Server::bind(path, |call| call.finish(Ok(Value::Null)))
-                })
+        let workers = Vec::from_fn(4, |_| {
+            let (path, barrier) = (path.clone(), barrier.clone());
+            std::thread::spawn(move || {
+                barrier.wait();
+                Server::bind(path, |call| call.finish(Ok(Value::Null)))
             })
-            .collect();
+        });
         let mut servers = Vec::new();
         for worker in workers {
             match worker.join().unwrap() {

@@ -1174,9 +1174,7 @@ mod tests {
                 large.subtitle = "x".repeat(MAX_PAGE_BYTES - 64);
                 vec![large]
             } else {
-                (0..MAX_PAGE_ROWS)
-                    .map(|index| row(&format!("{sent}-{index}"), "Light"))
-                    .collect()
+                Vec::from_fn(MAX_PAGE_ROWS, |index| row(&format!("{sent}-{index}"), "Light"))
             };
             let change = if sent == 1 {
                 PageChange::Reset { rows }
