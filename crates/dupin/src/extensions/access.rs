@@ -11,7 +11,7 @@ use dupin_extension_bridge::{
     Base, Bridge, Broker, Failure, Local, OsAccess, OsPermission, PackageStorage, Scope, Trigger,
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
-use dupin_host_services::{apps, calendar, clipboard, context, dictionary, exec, windows};
+use dupin_host_services::{apps, bluetooth, calendar, clipboard, context, dictionary, exec, windows};
 use dupin_mac::privacy::CalendarAccess;
 use serde_json::Value;
 
@@ -176,6 +176,13 @@ pub fn open(platform: Platform) -> Bridge {
                 dupin_mac::running_apps::RunningApps,
             ))),
         },
+        // A recording never lists the devices paired with the Mac that records it.
+        bluetooth: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording lists no Bluetooth devices")),
+            false => Box::new(PairedDevices(bluetooth::Service::new(
+                dupin_mac::bluetooth::PairedDevices,
+            ))),
+        },
     };
     let bridge = match base_path() {
         Some(base) => Bridge::open(&base, Box::new(super::grants::Shared), services),
@@ -245,6 +252,15 @@ pub fn request_accessibility() {
     if dupin_mac::privacy::Permission::Accessibility.status() == dupin_mac::privacy::Access::NotDetermined {
         dupin_mac::accessibility::request_once();
     }
+}
+
+/// Asks macOS for Bluetooth access, which an extension's `bluetooth` scopes need, on a
+/// deliberate press. macOS shows its prompt only while it hasn't been asked.
+pub fn request_bluetooth() {
+    if cfg!(test) || rune::tooling::is_headless() {
+        return;
+    }
+    dupin_mac::bluetooth::request_access();
 }
 
 fn encoded(value: impl serde::Serialize) -> Result<Value, Failure> {
@@ -391,6 +407,18 @@ impl services::Apps for RunningApps {
 
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
         encoded(self.0.quit(target, force))
+    }
+}
+
+struct PairedDevices(bluetooth::Service<dupin_mac::bluetooth::PairedDevices>);
+
+impl services::Bluetooth for PairedDevices {
+    fn devices(&self) -> Result<Value, Failure> {
+        encoded(self.0.devices()?)
+    }
+
+    fn set_connected(&self, address: &bluetooth::Address, connect: bool) -> Result<Value, Failure> {
+        encoded(self.0.set_connected(address, connect)?)
     }
 }
 
