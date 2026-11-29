@@ -1067,6 +1067,11 @@ impl<'a> Sandbox<'a> {
                 }
                 continue;
             }
+            // QuickJS keeps an exception it couldn't deliver, as when it runs out of memory while
+            // rejecting the promise, so that is why the promise never settles.
+            if ctx.has_exception() {
+                return Err(self.thrown(ctx, rquickjs::Error::Exception, stage));
+            }
             return Err(Failure::Report(
                 Diagnostic::new(
                     "unsettled",
