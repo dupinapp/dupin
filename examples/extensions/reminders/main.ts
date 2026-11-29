@@ -26,6 +26,22 @@ const PRIORITY: Record<NonNullable<Reminder['priority']>, string> = {
 	low: 'Low',
 };
 
+/** The longest title a toast quotes, leaving room for the rest of it within its 512 bytes. */
+const MAX_QUOTED_BYTES = 480;
+
+/** `text` cut to `max` UTF-8 bytes, with an ellipsis when it was cut. */
+function clipped(text: string, max: number): string {
+	let bytes = 0;
+	let kept = '';
+	for (const char of text) {
+		const code = char.codePointAt(0) ?? 0;
+		bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+		if (bytes > max) return `${kept}…`;
+		kept += char;
+	}
+	return kept;
+}
+
 /** The local day `time` falls on, counted from the epoch. */
 function dayOf(time: number): number {
 	const date = new Date(time);
@@ -47,13 +63,16 @@ function row(reminder: Reminder, section: string): Item {
 	const title = reminder.title.trim();
 	const { due } = reminder;
 	const when = due === null ? null : section === TODAY ? due.labels.time : due.labels.date;
-	const actions: Action[] = [{ title: 'Complete', run: 'complete', data: { id: reminder.id } }];
+	const shown = title === '' ? 'Untitled reminder' : reminder.title;
+	const actions: Action[] = [
+		{ title: 'Complete', run: 'complete', data: { id: reminder.id, title: shown } },
+	];
 	if (reminder.link !== null) actions.push({ title: 'Open in Reminders', open: reminder.link });
 	if (title !== '') actions.push({ title: 'Copy Title', copy: reminder.title });
 	const accessories: Accessory[] = [];
 	if (reminder.priority !== null) accessories.push({ tag: PRIORITY[reminder.priority] });
 	const item: Item = {
-		title: title === '' ? 'Untitled reminder' : reminder.title,
+		title: shown,
 		subtitle: when === null ? reminder.list.name : `${when} · ${reminder.list.name}`,
 		accessories,
 		actions,
@@ -89,10 +108,10 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 
 export const actions: Actions = {
 	async complete(data) {
-		const { id } = data as { id: string };
-		const completed = await reminders.complete(id);
-		if (completed === null) return { type: 'refresh', toast: 'That reminder is no longer there' };
-		const title = completed.title.trim() === '' ? 'Untitled reminder' : completed.title;
-		return { type: 'refresh', toast: `Completed “${title}”` };
+		const { id, title } = data as { id: string; title: string };
+		if (!(await reminders.complete(id))) {
+			return { type: 'refresh', toast: 'That reminder is no longer there' };
+		}
+		return { type: 'refresh', toast: `Completed “${clipped(title, MAX_QUOTED_BYTES)}”` };
 	},
 };
