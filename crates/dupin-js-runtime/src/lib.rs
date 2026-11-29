@@ -1067,6 +1067,11 @@ impl<'a> Sandbox<'a> {
                 }
                 continue;
             }
+            // QuickJS can raise an error, such as running out of memory while loading the
+            // module, outside the promise, which then never settles; that error is the answer.
+            if ctx.has_exception() {
+                return Err(self.thrown(ctx, rquickjs::Error::Exception, stage));
+            }
             return Err(Failure::Report(
                 Diagnostic::new(
                     "unsettled",
