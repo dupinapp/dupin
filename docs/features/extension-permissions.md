@@ -529,7 +529,7 @@ With `query`, a search sends the extension only what matches.
 
 ```js
 const open = await reminders.list(); // not yet completed, soonest due first
-const done = await reminders.complete(open[0].id); // the reminder, now completed, or null
+const found = await reminders.complete(open[0].id); // true, or false when no reminder has that ID
 ```
 
 <details>
@@ -541,7 +541,7 @@ const done = await reminders.complete(open[0].id); // the reminder, now complete
 | `completedDays`         | Also those completed today and the days before it, up to the declared `completedDays`; more is `out-of-scope`, not quietly narrowed. |
 | `limit`                 | At most 500 reminders, which is also the default.                                                                                    |
 
-Reminders not yet completed come first, the soonest due first, those due at the same time by priority and those with no due date after them; then the completed ones, the latest completed first. Listing may run while you type. `reminders.complete(id)` needs an action you chose; it resolves to the reminder as it is then, already completed or not, or `null` when no reminder has that ID. It never changes a calendar event, whatever ID it is given.
+Reminders not yet completed come first, the soonest due first, those due at the same time by priority and those with no due date after them; then the completed ones, the latest completed first. Listing may run while you type. `reminders.complete(id)` needs an action you chose; it resolves to `true`, also for one already completed, or `false` when no reminder has that ID, and hands back nothing else of it, so completing never reads more than `read` allows. It never changes a calendar event, whatever ID it is given.
 
 </details>
 

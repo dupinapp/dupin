@@ -1626,7 +1626,7 @@ fn a_search_reads_reminders_within_the_declared_days_but_only_a_chosen_action_co
              }
              export const actions = {
                async complete(data) {
-                 const done = await report(async () => { const done = await reminders.complete(data.id); return done && done.completed; });
+                 const done = await report(() => reminders.complete(data.id));
                  return { type: 'toast', text: `${done} ${await report(() => titles({}))}` };
                },
              };",
@@ -1665,11 +1665,11 @@ fn a_search_reads_reminders_within_the_declared_days_but_only_a_chosen_action_co
     };
     assert_eq!(
         toast(serde_json::json!({ "id": "milk" })),
-        r#"ok "1970-01-01T12:00:00.000Z" ok "Put the bins out""#
+        r#"ok true ok "Put the bins out""#
     );
     assert_eq!(
         toast(serde_json::json!({ "id": "missing" })),
-        r#"ok null ok "Put the bins out""#
+        r#"ok false ok "Put the bins out""#
     );
     assert!(toast(serde_json::json!({ "id": "" })).starts_with("invalid"));
     world

@@ -106,16 +106,18 @@ fn a_query_matches_every_word_in_the_title_or_list_and_the_limit_keeps_the_first
 #[test]
 fn completing_marks_the_reminder_completed_and_an_unknown_id_finds_nothing() {
     let service = fixture(OsAccess::Allowed);
-    let completed = service.complete("invoice").unwrap().unwrap();
-    assert_eq!(completed.completed, Some(NOW));
+    assert_eq!(service.complete("invoice"), Ok(true));
+    let completed = |service: &Service<Fixture>| service.backend.reminders()[3].completed;
+    assert_eq!(completed(&service), Some(NOW));
+    assert_eq!(service.complete("invoice"), Ok(true));
     assert_eq!(
-        service.complete("invoice").unwrap().unwrap().completed,
+        completed(&service),
         Some(NOW),
         "completing it again changes nothing"
     );
     assert!(!ids(&read(&service, None, 0)).contains(&"invoice"));
     assert_eq!(ids(&read(&service, None, 1))[3..], ["invoice", "milk"]);
-    assert_eq!(service.complete("missing"), Ok(None));
+    assert_eq!(service.complete("missing"), Ok(false));
     for invalid in ["", "a\nb", &"x".repeat(MAX_ID_BYTES + 1)] {
         assert!(
             matches!(service.complete(invalid), Err(ServiceError::Invalid(_))),

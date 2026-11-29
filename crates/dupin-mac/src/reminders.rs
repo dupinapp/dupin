@@ -9,8 +9,8 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2::{Message as _, msg_send};
 use objc2_event_kit::{EKAuthorizationStatus, EKEventStore, EKReminder};
 use objc2_foundation::{
-    NSArray, NSCalendar, NSCalendarOptions, NSCalendarUnit, NSDate, NSDateComponentUndefined,
-    NSDateComponents, NSDateFormatter, NSLocale, NSPredicate, NSString,
+    NSArray, NSCalendar, NSCalendarIdentifierGregorian, NSCalendarOptions, NSCalendarUnit, NSDate,
+    NSDateComponentUndefined, NSDateComponents, NSDateFormatter, NSLocale, NSPredicate, NSString,
 };
 
 use crate::calendar::{Days, STORE, color, date, millis};
@@ -53,33 +53,36 @@ impl Reminders for ReminderStore {
     }
 
     fn reminders(&self, completed_since: Option<Millis>) -> Result<Vec<service::Reminder>, ServiceError> {
-        let mut reminders = STORE.with(|store| {
-            // SAFETY: Neither predicate names a calendar, so each reads every list.
-            let incomplete = unsafe {
-                store.predicateForIncompleteRemindersWithDueDateStarting_ending_calendars(None, None, None)
-            };
-            fetch(store, &incomplete)
-        })?;
-        if let Some(since) = completed_since {
-            let completed = STORE.with(|store| {
-                let since = date(since);
-                // SAFETY: As above, with a start and no end.
-                let completed = unsafe {
-                    store.predicateForCompletedRemindersWithCompletionDateStarting_ending_calendars(
-                        Some(&since),
-                        None,
-                        None,
-                    )
+        autoreleasepool(|_| {
+            let mut reminders = STORE.with(|store| {
+                // SAFETY: Neither predicate names a calendar, so each reads every list.
+                let incomplete = unsafe {
+                    store
+                        .predicateForIncompleteRemindersWithDueDateStarting_ending_calendars(None, None, None)
                 };
-                fetch(store, &completed)
+                fetch(store, &incomplete)
             })?;
-            reminders.extend(completed);
-        }
-        // EventKit answers with no reminders when access was taken away meanwhile.
-        if authorization(EventKit::Reminders) != EKAuthorizationStatus::FullAccess {
-            return Err(ServiceError::PermissionDenied(service::PERMISSION));
-        }
-        Ok(reminders)
+            if let Some(since) = completed_since {
+                let completed = STORE.with(|store| {
+                    let since = date(since);
+                    // SAFETY: As above, with a start and no end.
+                    let completed = unsafe {
+                        store.predicateForCompletedRemindersWithCompletionDateStarting_ending_calendars(
+                            Some(&since),
+                            None,
+                            None,
+                        )
+                    };
+                    fetch(store, &completed)
+                })?;
+                reminders.extend(completed);
+            }
+            // EventKit answers with no reminders when access was taken away meanwhile.
+            if authorization(EventKit::Reminders) != EKAuthorizationStatus::FullAccess {
+                return Err(ServiceError::PermissionDenied(service::PERMISSION));
+            }
+            Ok(reminders)
+        })
     }
 
     fn describe(&self, reminders: &mut [service::Reminder]) {
@@ -110,14 +113,14 @@ impl Reminders for ReminderStore {
         })
     }
 
-    fn complete(&self, id: &str) -> Result<Option<service::Reminder>, ServiceError> {
+    fn complete(&self, id: &str) -> Result<bool, ServiceError> {
         autoreleasepool(|_| {
             STORE.with(|store| {
                 // SAFETY: The identifier is a string, as the method takes.
                 let item = unsafe { store.calendarItemWithIdentifier(&NSString::from_str(id)) };
                 // An event's identifier finds the event, which this never changes.
                 let Some(reminder) = item.and_then(|item| item.downcast::<EKReminder>().ok()) else {
-                    return Ok(None);
+                    return Ok(false);
                 };
                 // SAFETY: Each is a plain property of a reminder this thread's store read.
                 unsafe {
@@ -133,7 +136,7 @@ impl Reminders for ReminderStore {
                 if authorization(EventKit::Reminders) != EKAuthorizationStatus::FullAccess {
                     return Err(ServiceError::PermissionDenied(service::PERMISSION));
                 }
-                Ok(Some(read(&reminder, &NSCalendar::currentCalendar())))
+                Ok(true)
             })
         })
     }
@@ -145,7 +148,7 @@ fn fetch(store: &EKEventStore, predicate: &NSPredicate) -> Result<Vec<service::R
     let (sender, received) = mpsc::channel();
     let completion = RcBlock::new(move |reminders: *mut NSArray<EKReminder>| {
         autoreleasepool(|_| {
-            let calendar = NSCalendar::currentCalendar();
+            let calendar = due_calendar();
             // SAFETY: EventKit hands the completion an array of reminders, or nil.
             let reminders = unsafe { reminders.as_ref() };
             let read = reminders
@@ -190,6 +193,16 @@ fn read(reminder: &EKReminder, calendar: &NSCalendar) -> service::Reminder {
             id,
         }
     }
+}
+
+/// What due-date components are read in: EventKit's are always Gregorian, whatever calendar
+/// the user's is, in the user's time zone unless they name one of their own.
+fn due_calendar() -> Retained<NSCalendar> {
+    // SAFETY: The identifier is Foundation's own constant.
+    let gregorian = NSCalendar::calendarWithIdentifier(unsafe { NSCalendarIdentifierGregorian })
+        .expect("Foundation knows the Gregorian calendar");
+    gregorian.setTimeZone(&NSCalendar::currentCalendar().timeZone());
+    gregorian
 }
 
 /// When the components say a reminder is due: at a time, or on a day when they name no hour.
@@ -323,8 +336,13 @@ mod tests {
     }
 
     #[test]
-    fn components_without_an_hour_are_due_on_their_day() {
-        let calendar = NSCalendar::currentCalendar();
+    fn components_are_read_as_gregorian_and_without_an_hour_are_due_on_their_day() {
+        let calendar = due_calendar();
+        assert_eq!(
+            calendar.calendarIdentifier().to_string(),
+            "gregorian",
+            "whatever calendar the user's is"
+        );
         calendar.setTimeZone(&NSTimeZone::timeZoneForSecondsFromGMT(0));
         let components = NSDateComponents::new();
         components.setYear(2026);
@@ -338,6 +356,12 @@ mod tests {
         let timed = due(&components, &calendar).unwrap();
         assert!(!timed.all_day);
         assert_eq!(timed.at, day.at + 9 * HOUR + HOUR / 2);
+        components.setTimeZone(Some(&NSTimeZone::timeZoneForSecondsFromGMT(3600)));
+        assert_eq!(
+            due(&components, &calendar).unwrap().at,
+            timed.at - HOUR,
+            "a time zone of its own wins"
+        );
     }
 
     #[test]

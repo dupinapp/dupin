@@ -541,8 +541,8 @@ impl Session {
                 let permit = self.permit(&Request::RemindersComplete, asker)?;
                 // Completing it is the effect, so the permit is checked again just before it.
                 self.release(&permit, asker)?;
-                let reminder = self.bridge.services.reminders.complete(&id)?;
-                Ok(json!({ "reminder": reminder }))
+                let completed = self.bridge.services.reminders.complete(&id)?;
+                Ok(json!({ "completed": completed }))
             }
             "context.frontmost" => {
                 let Nothing {} = decode(args)?;

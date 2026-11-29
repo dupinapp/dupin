@@ -151,9 +151,8 @@ pub trait Reminders: Send + Sync {
     fn describe(&self, reminders: &mut [Reminder]) {
         let _ = reminders;
     }
-    /// Marks reminder `id` completed, and returns it as it is then, or none when no reminder
-    /// has that ID.
-    fn complete(&self, id: &str) -> Result<Option<Reminder>, ServiceError>;
+    /// Marks reminder `id` completed, and says whether a reminder has that ID.
+    fn complete(&self, id: &str) -> Result<bool, ServiceError>;
 }
 
 pub struct Service<R> {
@@ -204,22 +203,17 @@ impl<R: Reminders> Service<R> {
         Ok(reminders.into_iter().map(Reminder::bounded).collect())
     }
 
-    /// Marks reminder `id` completed: the reminder as it is then, or none when no reminder has
-    /// that ID. Completing one already completed changes nothing.
-    pub fn complete(&self, id: &str) -> Result<Option<Reminder>, ServiceError> {
+    /// Marks reminder `id` completed, and says whether a reminder has that ID. Completing one
+    /// already completed changes nothing. It hands back nothing of the reminder, since
+    /// completing one never lets a package read it.
+    pub fn complete(&self, id: &str) -> Result<bool, ServiceError> {
         if id.is_empty() || id.len() > MAX_ID_BYTES || id.chars().any(char::is_control) {
             return Err(ServiceError::Invalid(format!(
                 "an ID is 1–{MAX_ID_BYTES} bytes without control characters"
             )));
         }
         self.allowed()?;
-        let Some(reminder) = self.backend.complete(id)? else {
-            return Ok(None);
-        };
-        let mut reminders = [reminder];
-        self.backend.describe(&mut reminders);
-        let [reminder] = reminders;
-        Ok(Some(reminder.bounded()))
+        self.backend.complete(id)
     }
 }
 
@@ -313,13 +307,13 @@ impl Reminders for Fixture {
             .collect())
     }
 
-    fn complete(&self, id: &str) -> Result<Option<Reminder>, ServiceError> {
+    fn complete(&self, id: &str) -> Result<bool, ServiceError> {
         let mut reminders = self.reminders();
         let Some(reminder) = reminders.iter_mut().find(|reminder| reminder.id == id) else {
-            return Ok(None);
+            return Ok(false);
         };
         reminder.completed.get_or_insert(self.now);
-        Ok(Some(reminder.clone()))
+        Ok(true)
     }
 }
 

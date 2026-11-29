@@ -233,8 +233,8 @@ pub trait Reminders: Send + Sync {
     /// in the reminders service's order, as a JSON array whose dates are milliseconds since the
     /// epoch.
     fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure>;
-    /// Marks reminder `id` completed: the reminder as it is then, or `null` when none has that ID.
-    fn complete(&self, id: &str) -> Result<Value, Failure>;
+    /// Marks reminder `id` completed, and says whether a reminder has that ID.
+    fn complete(&self, id: &str) -> Result<bool, Failure>;
 }
 
 /// What a host service is missing, such as one a headless run has no use for.
@@ -369,7 +369,7 @@ impl Reminders for Unavailable {
     fn list(&self, _query: Option<&str>, _completed_days: u32, _limit: usize) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn complete(&self, _id: &str) -> Result<Value, Failure> {
+    fn complete(&self, _id: &str) -> Result<bool, Failure> {
         Err(self.failure())
     }
 }
@@ -724,8 +724,8 @@ pub(crate) mod fixture {
             let query = dupin_host_services::reminders::Query::new(query, completed_days, Some(limit))?;
             Ok(serde_json::to_value(self.0.list(&query)?).unwrap())
         }
-        fn complete(&self, id: &str) -> Result<Value, Failure> {
-            Ok(serde_json::to_value(self.0.complete(id)?).unwrap())
+        fn complete(&self, id: &str) -> Result<bool, Failure> {
+            Ok(self.0.complete(id)?)
         }
     }
 

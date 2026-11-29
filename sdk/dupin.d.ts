@@ -1126,9 +1126,9 @@ declare module 'dupin' {
 		list(options?: { query?: string; completedDays?: number; limit?: number }): Promise<Reminder[]>;
 		/**
 		 * Needs `complete`, and an action the user chose. Marks the reminder completed and resolves
-		 * to it as it is then, or `null` when no reminder has that ID.
+		 * to whether a reminder has that ID; it hands back nothing else of the reminder.
 		 */
-		complete(id: string): Promise<Reminder | null>;
+		complete(id: string): Promise<boolean>;
 	};
 
 	/** An app that runs now with a place in the Dock. */

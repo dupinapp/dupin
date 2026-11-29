@@ -925,8 +925,8 @@ impl services::Reminders for Shared {
         encoded(self.reminders()?.list(&query)?)
     }
 
-    fn complete(&self, id: &str) -> Result<Value, Failure> {
-        encoded(self.reminders()?.complete(id)?)
+    fn complete(&self, id: &str) -> Result<bool, Failure> {
+        Ok(self.reminders()?.complete(id)?)
     }
 }
 

@@ -288,7 +288,7 @@ export const reminders = Object.freeze({
 		return listed.reminders.map(reminder);
 	},
 	async complete(id) {
-		return reminder((await call('reminders.complete', { id })).reminder);
+		return (await call('reminders.complete', { id })).completed;
 	},
 });
 

@@ -378,8 +378,8 @@ impl services::Reminders for Reminders {
         encoded(self.0.list(&query).map_err(Failure::from)?)
     }
 
-    fn complete(&self, id: &str) -> Result<Value, Failure> {
-        encoded(self.0.complete(id).map_err(Failure::from)?)
+    fn complete(&self, id: &str) -> Result<bool, Failure> {
+        self.0.complete(id).map_err(Failure::from)
     }
 }
 
