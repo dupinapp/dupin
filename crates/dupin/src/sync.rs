@@ -641,7 +641,7 @@ impl Worker {
             DeviceInfo {
                 name: dupin_mac::machine::computer_name().unwrap_or_else(|| "Mac".into()),
                 platform: "macos".into(),
-                version: env!("CARGO_PKG_VERSION").into(),
+                version: dupin_mac::bundle::info_string("CFBundleShortVersionString").unwrap_or_default(),
             },
             Arc::new(dupin_storage::SystemClock),
         )
