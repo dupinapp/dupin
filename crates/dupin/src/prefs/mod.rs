@@ -773,7 +773,11 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    fn state(current: Rc<RefCell<Config>>, settings: Arc<crate::settings::Service>, welcome: bool) -> Prefs {
+    pub(super) fn state(
+        current: Rc<RefCell<Config>>,
+        settings: Arc<crate::settings::Service>,
+        welcome: bool,
+    ) -> Prefs {
         let panel = rune::App::new(rune::AppSpec::new(
             "test panel",
             (1.0, 1.0),

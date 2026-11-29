@@ -306,7 +306,8 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
     }
     if s.access.is_some() {
         for (i, extension) in s.extensions.0.iter().enumerate() {
-            let (title, words) = (&extension.title, &extension.keyword);
+            let title = &extension.title;
+            let words = extension.keyword.as_deref().unwrap_or("");
             consider(
                 Page::Extensions,
                 title,
