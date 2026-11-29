@@ -11,6 +11,7 @@ let
         statix.enable = true;
         rustfmt = {
           enable = true;
+          package = import ./rust-toolchain.nix { inherit inputs pkgs; };
           edition = "2024";
         };
         typos = {

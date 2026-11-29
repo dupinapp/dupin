@@ -1,15 +1,24 @@
 { inputs, ... }:
 {
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      rustToolchain,
+      ...
+    }:
     let
       native = pkgs.callPackage ../package.nix {
+        rustPlatform = pkgs.makeRustPlatform {
+          cargo = rustToolchain;
+          rustc = rustToolchain;
+        };
         cargoVendorDir = import ./cargo-vendor.nix { craneLib = inputs.crane.mkLib pkgs; };
       };
       rolldown = pkgs.callPackage ./rolldown.nix { };
       changelogithub = pkgs.callPackage ./changelogithub { };
       dupin = import ./cargo-artifacts.nix {
-        inherit pkgs;
+        inherit pkgs rustToolchain;
         inherit (inputs) crane;
         inherit native rolldown;
         inherit (config.packages) cargo-hawk;
@@ -31,6 +40,7 @@
           '';
     in
     {
+      _module.args.rustToolchain = import ./rust-toolchain.nix { inherit inputs pkgs; };
       packages = {
         inherit
           dupin

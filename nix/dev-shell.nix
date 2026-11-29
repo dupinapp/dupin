@@ -1,14 +1,18 @@
 {
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      rustToolchain,
+      ...
+    }:
     {
       devShells.default = pkgs.mkShell {
         inputsFrom = [ config.packages.dupin.baseline ];
         packages =
           with pkgs;
           [
-            clippy
-            rustfmt
+            rustToolchain
             rust-analyzer
             nushell
             nodejs
