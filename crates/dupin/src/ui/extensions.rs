@@ -68,9 +68,9 @@ impl Extensions {
         }
     }
 
-    /// Build the catalogue rows of each package that needs `os_consumers`' macOS access again
-    /// on next use, as after macOS answered a request for it.
-    pub(super) fn forget_os_consumers_catalogues(&self) {
+    /// Build the catalogue rows of each package that needs macOS access again on next use, as
+    /// after macOS answered a request for it: whether `current` lists one of them.
+    pub(super) fn forget_os_consumers_catalogues(&self, current: &CommandId) -> bool {
         let consumers: Vec<_> = self
             .bridge
             .os_consumers()
@@ -82,6 +82,9 @@ impl Extensions {
                 extension.forget_catalogue();
             }
         }
+        consumers
+            .iter()
+            .any(|package| self.lists_catalogue_of(current, package))
     }
 
     /// The package that answers `command`, if an extension does.

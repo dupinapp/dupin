@@ -9,9 +9,12 @@ impl Ui {
         // know first.
         crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
         // What a package read before macOS answered, such as an empty contacts list, is read
-        // again, and whatever the panel shows now is searched again with it.
-        self.extensions.forget_os_consumers_catalogues();
-        let effects = self.session.refresh();
-        self.apply(effects, tx);
+        // again, and only a search that shows it, or Calendar's, is searched again with it.
+        let current = self.session.command_id().clone();
+        let listed = self.extensions.forget_os_consumers_catalogues(&current);
+        if listed || current.as_str() == crate::features::calendar::CALENDAR {
+            let effects = self.session.refresh();
+            self.apply(effects, tx);
+        }
     }
 }
