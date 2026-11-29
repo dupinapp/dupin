@@ -68,6 +68,22 @@ impl Extensions {
         }
     }
 
+    /// Build the catalogue rows of each package that needs `os_consumers`' macOS access again
+    /// on next use, as after macOS answered a request for it.
+    pub(super) fn forget_os_consumers_catalogues(&self) {
+        let consumers: Vec<_> = self
+            .bridge
+            .os_consumers()
+            .into_iter()
+            .map(|consumer| consumer.package)
+            .collect();
+        for (extension, _) in self.registered.values() {
+            if consumers.contains(&extension.package) {
+                extension.forget_catalogue();
+            }
+        }
+    }
+
     /// The package that answers `command`, if an extension does.
     pub(super) fn package(&self, command: &CommandId) -> Option<&str> {
         self.registered

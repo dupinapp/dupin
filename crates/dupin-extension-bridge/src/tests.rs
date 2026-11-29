@@ -879,6 +879,10 @@ fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
     world
         .bridge
         .set_os_access(OsPermission::Contacts, OsAccess::Allowed);
+    assert!(
+        world.bridge.pending(Some(&world.id)).is_empty(),
+        "macOS's answer takes the request for it off the panel"
+    );
     assert_eq!(
         world.first(""),
         r#"ok "Ada Lovelace+1" ok "facetime:+442079460000" ok null invalid"#
