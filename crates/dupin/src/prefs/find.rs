@@ -1,0 +1,739 @@
+//! Search across settings pages, without invoking the matched controls.
+use std::{ops::Range, sync::OnceLock};
+
+use rune::{El, Key, KeyEvent, TextEdit, TextHighlight, Tx, col, icon, row, text, text_input};
+use rune_kit::Kit;
+use unicode_normalization::UnicodeNormalization;
+use unicode_segmentation::UnicodeSegmentation;
+
+use super::{Page, Prefs, permissions};
+use crate::icons;
+
+const FIELD: &str = "settings-search";
+
+pub(super) struct Find {
+    query: TextEdit,
+    selected: usize,
+    pub(super) revealed: Option<String>,
+}
+
+impl Default for Find {
+    fn default() -> Self {
+        Self {
+            query: TextEdit::new(""),
+            selected: 0,
+            revealed: None,
+        }
+    }
+}
+
+pub(super) struct ResultRow {
+    page: Page,
+    title: String,
+    target: Option<String>,
+    matched_aliases: Vec<String>,
+}
+
+// Use the same row key for rendering and navigation, without changing control keys.
+pub(super) fn anchor(label: &str) -> String {
+    format!("setting-row-{label}")
+}
+
+const SETTINGS: &[(Page, &str, &str)] = &[
+    (
+        Page::General,
+        "Hotkey",
+        "shortcut keyboard show dupin launcher ショートカット",
+    ),
+    (
+        Page::General,
+        "Selection hotkey",
+        "shortcut keyboard search selected text",
+    ),
+    (Page::General, "Display", "screen monitor active ディスプレイ"),
+    (Page::General, "Position", "center top placement 位置"),
+    (
+        Page::General,
+        "Input source",
+        "keyboard language IME ASCII Roman 日本語 入力",
+    ),
+    (
+        Page::General,
+        "Launch at login",
+        "startup start automatically 起動",
+    ),
+    (
+        Page::General,
+        "System Command Automation",
+        "macOS AppleScript system commands 自動化",
+    ),
+    (
+        Page::General,
+        "Configuration",
+        "config.toml open file folder 設定ファイル",
+    ),
+    (
+        Page::General,
+        "Move up the list",
+        "keyboard navigation previous 上へ",
+    ),
+    (
+        Page::General,
+        "Move down the list",
+        "keyboard navigation next 下へ",
+    ),
+    (
+        Page::General,
+        "Anonymous usage ping",
+        "telemetry analytics privacy 匿名 利用統計",
+    ),
+    (Page::General, "Relaunch Dupin", "restart reload config 再起動"),
+    (Page::Search, "Calculator", "math units convert 計算 電卓"),
+    (
+        Page::Search,
+        "Currency conversion",
+        "exchange rate money 為替 通貨",
+    ),
+    (Page::Search, "Show recent items", "frequent apps files 履歴"),
+    (Page::Search, "Files shown", "Spotlight result limit ファイル"),
+    (Page::Search, "Calendar search", "events meetings カレンダー"),
+    (
+        Page::Search,
+        "Clipboard history",
+        "copy paste clip クリップボード 履歴",
+    ),
+    (
+        Page::Search,
+        "Keep copies for",
+        "clipboard history retention duration expiry 保存期間",
+    ),
+    (
+        Page::Search,
+        "Clipboard images",
+        "screenshots PNG 画像 クリップボード",
+    ),
+    (
+        Page::Search,
+        "Clipboard files",
+        "Finder locations ファイル クリップボード",
+    ),
+    (
+        Page::Search,
+        "Paste snippets",
+        "text expansion snippet スニペット",
+    ),
+    (
+        Page::Extensions,
+        "Extensions folder",
+        "toggle enable plugins directory 拡張機能 フォルダ",
+    ),
+    (
+        Page::Appearance,
+        "Palette",
+        "theme color dark light 外観 色 テーマ",
+    ),
+    (
+        Page::Appearance,
+        "Font",
+        "typeface family text size typography フォント フォントサイズ 書体 文字",
+    ),
+    (Page::Appearance, "Width", "panel size narrow wide 幅"),
+    (
+        Page::Appearance,
+        "Rows",
+        "height density compact comfy spacious 行 高さ",
+    ),
+    (Page::Appearance, "Corners", "corner radius rounded 角丸"),
+    (
+        Page::Appearance,
+        "Backdrop",
+        "background wallpaper animation shader 背景",
+    ),
+    (Page::Appearance, "Shaders folder", "WGSL directory シェーダー"),
+    (
+        Page::Updates,
+        "Install updates automatically",
+        "check for updates version 更新 アップデート",
+    ),
+];
+
+// Normalize width, case, and separators; a query such as "ＣＯＲＮＥＲ-radius"
+// behaves like "corner radius". Search is local and does not touch the filesystem.
+fn folded_chars(value: &str) -> impl Iterator<Item = char> + '_ {
+    value
+        .nfkc()
+        .flat_map(char::to_lowercase)
+        .map(|ch| if ch.is_alphanumeric() { ch } else { ' ' })
+}
+
+fn normalize(value: &str) -> String {
+    folded_chars(value)
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn page_words(page: Page) -> &'static str {
+    match page {
+        Page::General => "preferences 一般 基本 設定",
+        Page::Search => "検索 探す",
+        Page::Keywords => "shortcut command trigger キーワード",
+        Page::Snippets => "templates text expansion 定型文 スニペット",
+        Page::Snapshots => "saved results history 保存 履歴 スナップショット",
+        Page::Appearance => "look style 外観 見た目",
+        Page::Extensions => "plugin 拡張機能",
+        Page::Permissions => "privacy 権限",
+        Page::Sync => "devices vault synchronize 同期",
+        Page::Updates => "version 更新 アップデート",
+    }
+}
+
+struct Normalized {
+    label: String,
+    aliases: String,
+    page: String,
+}
+
+impl Normalized {
+    fn new(page: Page, title: &str, aliases: &str) -> Self {
+        Self {
+            label: normalize(title),
+            aliases: normalize(aliases),
+            page: normalize(page.title()),
+        }
+    }
+
+    fn rank(&self, query: &str, terms: &[&str]) -> Option<(u8, usize)> {
+        if self.label == query {
+            return Some((0, 0));
+        }
+        if self.label.starts_with(query) {
+            return Some((1, 0));
+        }
+        let mut total = 0;
+        let mut worst = 0;
+        for term in terms {
+            let score = if self.label.split_whitespace().any(|word| word.starts_with(term)) {
+                2
+            } else if self.label.contains(term) {
+                3
+            } else if self.aliases.split_whitespace().any(|word| word.starts_with(term)) {
+                4
+            } else if self.aliases.contains(term) {
+                5
+            } else if self.page.contains(term) {
+                6
+            } else {
+                return None;
+            };
+            worst = worst.max(score);
+            total += usize::from(score);
+        }
+        Some((worst, total))
+    }
+}
+
+pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
+    static INDEX: OnceLock<Vec<Normalized>> = OnceLock::new();
+    let query = normalize(&s.find.query.text);
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let terms: Vec<_> = query.split_whitespace().collect();
+    let mut found = Vec::new();
+    let mut consider = |page: Page, title: &str, words: &str, index: &Normalized, target: Option<String>| {
+        if let Some(score) = index.rank(&query, &terms) {
+            let matched_aliases = words
+                .split_whitespace()
+                .filter(|word| {
+                    let normalized = normalize(word);
+                    terms
+                        .iter()
+                        .any(|term| !index.label.contains(term) && normalized.contains(term))
+                })
+                .take(3)
+                .map(str::to_owned)
+                .collect();
+            found.push((
+                score,
+                ResultRow {
+                    page,
+                    title: title.into(),
+                    target,
+                    matched_aliases,
+                },
+            ));
+        }
+    };
+    let has_updates = s.updater.available();
+    for page in super::sidebar_pages().chain(has_updates.then_some(Page::Updates)) {
+        let words = page_words(page);
+        consider(
+            page,
+            page.title(),
+            words,
+            &Normalized::new(page, page.title(), words),
+            None,
+        );
+    }
+    let index = INDEX.get_or_init(|| {
+        SETTINGS
+            .iter()
+            .map(|&(page, title, words)| Normalized::new(page, title, words))
+            .collect()
+    });
+    for (&(page, title, words), index) in SETTINGS.iter().zip(index) {
+        if page != Page::Updates || has_updates {
+            consider(page, title, words, index, Some(anchor(title)));
+        }
+    }
+    for permission in permissions::used_permissions() {
+        use dupin_mac::privacy::Permission::*;
+        let words = match permission {
+            Accessibility => "permission screen control keyboard アクセシビリティ",
+            Calendars => "events permission カレンダー",
+            Pasteboard => "clipboard paste permission クリップボード",
+        };
+        let title = permission.name();
+        consider(
+            Page::Permissions,
+            title,
+            words,
+            &Normalized::new(Page::Permissions, title, words),
+            Some(anchor(title)),
+        );
+    }
+    if s.access.is_some() {
+        for (i, extension) in s.extensions.0.iter().enumerate() {
+            let (title, words) = (&extension.title, &extension.keyword);
+            consider(
+                Page::Extensions,
+                title,
+                words,
+                &Normalized::new(Page::Extensions, title, words),
+                Some(format!("extension-{i}")),
+            );
+        }
+    }
+    found.sort_by_key(|(score, _)| *score);
+    found.into_iter().map(|(_, entry)| entry).collect()
+}
+
+fn match_ranges(value: &str, terms: &[&str]) -> Vec<Range<usize>> {
+    let mut folded = String::new();
+    let mut boundaries = Vec::new();
+    for (start, grapheme) in value.grapheme_indices(true) {
+        let old_len = folded.len();
+        folded.extend(folded_chars(grapheme));
+        boundaries.extend((old_len..folded.len()).map(|_| start..start + grapheme.len()));
+    }
+    let mut ranges: Vec<_> = terms
+        .iter()
+        .flat_map(|term| {
+            folded
+                .match_indices(term)
+                .map(|(i, hit)| boundaries[i].start..boundaries[i + hit.len() - 1].end)
+        })
+        .collect();
+    ranges.sort_unstable_by_key(|r| r.start);
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for r in ranges {
+        if let Some(previous) = merged.last_mut()
+            && r.start <= previous.end
+        {
+            previous.end = previous.end.max(r.end);
+        } else {
+            merged.push(r);
+        }
+    }
+    merged
+}
+
+fn marked(value: &str, terms: &[&str], k: &Kit) -> El {
+    text(value).text_highlights(
+        match_ranges(value, terms)
+            .into_iter()
+            .map(|range| TextHighlight::new(range, k.alpha(k.c.text_accent, 0.17)).color(k.c.text_accent)),
+    )
+}
+
+pub(super) fn page_match_count(entries: &[ResultRow], page: Page) -> usize {
+    entries.iter().filter(|entry| entry.page == page).count()
+}
+
+pub(super) fn selected_page(s: &Prefs, entries: &[ResultRow]) -> Option<Page> {
+    entries
+        .get(s.find.selected.min(entries.len().saturating_sub(1)))
+        .map(|entry| entry.page)
+}
+
+impl Prefs {
+    fn reveal_search_result(&mut self, entry: &ResultRow, tx: &mut Tx) {
+        self.show(entry.page);
+        if let Some(target) = &entry.target {
+            self.find.revealed = Some(entry.title.clone());
+            tx.scroll_center(target);
+        } else {
+            tx.scroll_to_instant("page-body", 0.0, 0.0);
+        }
+    }
+
+    pub(super) fn search_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        if event.key != Key::Command('f') || self.welcome.is_some() {
+            return false;
+        }
+        tx.focus(FIELD, true);
+        true
+    }
+
+    fn search_field_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        if self.search_shortcut(event, tx) {
+            return true;
+        }
+        match event.key {
+            Key::Escape if !self.find.query.text.is_empty() => {
+                self.find = Find::default();
+                tx.focus(FIELD, false);
+            }
+            Key::Up | Key::Down | Key::Enter if self.find.active() => {
+                let entries = results(self);
+                if !entries.is_empty() {
+                    let i = self.find.selected.min(entries.len() - 1);
+                    match event.key {
+                        Key::Enter => self.reveal_search_result(&entries[i], tx),
+                        Key::Up | Key::Down => {
+                            self.find.selected = if event.key == Key::Up {
+                                i.saturating_sub(1)
+                            } else {
+                                (i + 1).min(entries.len() - 1)
+                            };
+                            tx.scroll_into_view(result_key(self.find.selected));
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl Find {
+    pub(super) fn active(&self) -> bool {
+        !self.query.text.trim().is_empty()
+    }
+}
+
+pub(super) fn field(s: &Prefs, k: &Kit) -> El {
+    row()
+        .w_full()
+        .h(30.0)
+        .mb(8.0)
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(k.radius.sm)
+        .fill(k.c.layer_02)
+        .child(icon(&icons::SEARCH, 14.0).color(k.c.icon_muted))
+        .child(
+            text_input(&s.find.query, k.ty.ui)
+                .key(FIELD)
+                .role("searchbox")
+                .label("Search settings")
+                .grow(1.0)
+                .min_w(0.0)
+                .single_line()
+                .placeholder("Search settings", k.c.text_muted)
+                .color(k.c.text_base)
+                .on_edit(|s: &mut Prefs| &mut s.find.query)
+                .on_input_change(|s: &mut Prefs, tx| {
+                    s.find.selected = 0;
+                    s.find.revealed = None;
+                    tx.scroll_to_instant("search-body", 0.0, 0.0);
+                })
+                .on_input_key(Prefs::search_field_key),
+        )
+        .children((!s.find.query.text.is_empty()).then(|| {
+            row()
+                .key("clear-settings-search")
+                .role("button")
+                .label("Clear settings search")
+                .focusable(true)
+                .focus_ring(2.0, 0.0, k.c.border_focus)
+                .w(18.0)
+                .h(18.0)
+                .center()
+                .radius(k.radius.sm)
+                .hover(k.c.hover)
+                .child(text("×").font(k.ty.ui).color(k.c.text_muted).a11y_hidden())
+                .on_press_tx(|s: &mut Prefs, tx| {
+                    s.find = Find::default();
+                    tx.focus(FIELD, false);
+                })
+        }))
+}
+
+fn result_key(index: usize) -> String {
+    format!("settings-result-{index}")
+}
+
+pub(super) fn rows(s: &Prefs, k: &Kit, entries: Vec<ResultRow>) -> Vec<El> {
+    let query = normalize(&s.find.query.text);
+    let terms: Vec<_> = query.split_whitespace().collect();
+    if entries.is_empty() {
+        return vec![super::controls::note(
+            k,
+            "No settings found. Try a setting name or a shorter keyword.",
+        )];
+    }
+    let selected = s.find.selected.min(entries.len() - 1);
+    let count = entries.len();
+    let list = entries.into_iter().enumerate().fold(
+        col().key("settings-results").role("list").w_full().gap(4.0),
+        |list, (i, entry)| {
+            let label = format!("{}, {}", entry.title, entry.page.title());
+            let aliases = entry.matched_aliases.join(" · ");
+            let mut result = row()
+                .key(result_key(i))
+                .role("button")
+                .label(label)
+                .focusable(true)
+                .focus_ring(2.0, 0.0, k.c.border_focus)
+                .w_full()
+                .h(if aliases.is_empty() { 42.0 } else { 54.0 })
+                .px(12.0)
+                .gap(10.0)
+                .center_y()
+                .radius(k.radius.sm)
+                .hover(k.c.hover)
+                .press(k.c.pressed)
+                .child(icon(entry.page.icon(), 15.0).color(if i == selected {
+                    k.c.icon_accent
+                } else {
+                    k.c.icon_muted
+                }))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .child(
+                            marked(&entry.title, &terms, k)
+                                .font(k.ty.ui_medium)
+                                .color(k.c.text_base)
+                                .truncate(),
+                        )
+                        .children((!aliases.is_empty()).then(|| {
+                            marked(&aliases, &terms, k)
+                                .font(k.ty.small)
+                                .color(k.c.text_muted)
+                                .truncate()
+                        })),
+                )
+                .child(
+                    marked(entry.page.title(), &terms, k)
+                        .font(k.ty.small)
+                        .color(k.c.text_muted),
+                )
+                .on_press_tx(move |s: &mut Prefs, tx| s.reveal_search_result(&entry, tx));
+            if i == selected {
+                result = result.fill(k.c.layer_02).border(1.0, k.c.border_focus);
+            }
+            list.child(result)
+        },
+    );
+    vec![
+        super::controls::note(
+            k,
+            &format!(
+                "{count} {}  ·  ↑↓ Select  ·  Return Open",
+                if count == 1 { "match" } else { "matches" }
+            ),
+        ),
+        list,
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+    use dupin_core::Config;
+    use rune::{Env, Runtime};
+
+    fn app() -> Runtime<Prefs> {
+        let current = Rc::new(RefCell::new(Config::default()));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        Runtime::new(
+            super::super::tests::state(current, settings, false),
+            super::super::view,
+            super::super::SIZE,
+            Env::default(),
+        )
+    }
+
+    fn click(runtime: &mut Runtime<Prefs>, key: &str) {
+        let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("missing {key}"));
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(0.0);
+    }
+
+    fn press(runtime: &mut Runtime<Prefs>, key: Key) {
+        runtime.key(KeyEvent {
+            key,
+            mods: Default::default(),
+        });
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn ranking_prefers_visible_labels_and_accepts_partial_normalized_words() {
+        let q = normalize("ＣＬＩＰ－ｉｍ");
+        assert_eq!(q, "clip im");
+        let terms: Vec<_> = q.split_whitespace().collect();
+        let direct = Normalized::new(Page::Search, "Clipboard images", "screen capture");
+        let alias = Normalized::new(Page::Search, "Other setting", "clipboard images");
+        assert!(direct.rank(&q, &terms).unwrap() < alias.rank(&q, &terms).unwrap());
+        assert!(direct.rank("clipboard audio", &["clipboard", "audio"]).is_none());
+        assert_eq!(match_ranges("Clipboard images", &terms), vec![0..4, 10..12]);
+        assert_eq!(match_ranges("フォントサイズ", &["フォント"]), vec![0..12]);
+        let q = normalize("ﾌｫﾝﾄ");
+        assert_eq!(q, "フォント");
+        assert_eq!(match_ranges("ﾌｫﾝﾄサイズ", &[&q]), vec![0..12]);
+    }
+
+    #[test]
+    fn partial_search_marks_sidebar_then_preserves_revealed_setting() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("ＦＯＮ");
+        runtime.frame(0.0);
+        assert!(runtime.find("page-appearance-matches").is_some());
+        assert!(runtime.find("page-general-matches").is_none());
+        press(&mut runtime, Key::Enter);
+        runtime.frame(1.0);
+        assert!(runtime.find("revealed-setting").is_some());
+        assert!(runtime.find(&anchor("Font")).is_some());
+        assert!(runtime.find("page-appearance-matches").is_none());
+    }
+
+    #[test]
+    #[ignore = "manual search timing; not a CI threshold"]
+    fn measure_warm_search() {
+        let mut runtime = app();
+        runtime.update(|state, _| {
+            let inputs = ["font", "ＣＬＩＰ－ｉｍ", "フォント", "corner radius", "no-match"];
+            for input in inputs {
+                state.find.query.text = input.into();
+                std::hint::black_box(results(state));
+                let start = std::time::Instant::now();
+                for _ in 0..1_000 {
+                    std::hint::black_box(results(state));
+                }
+                eprintln!(
+                    "{input}: mean {:?} including rank, match collection and sorting",
+                    start.elapsed() / 1_000
+                );
+            }
+        });
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn extensions_folder_is_indexed_under_its_current_page() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("ext fold");
+        runtime.frame(0.0);
+        assert!(runtime.find("page-extensions-matches").is_some());
+        assert!(runtime.find("page-search-matches").is_none());
+        // Checking the destination here avoids opening macOS permissions / pasteboard
+        // from the headless test process; the control itself is exercised in the page tests.
+        runtime.update(|state, _| {
+            let hit = results(state)
+                .into_iter()
+                .next()
+                .expect("Extensions folder result");
+            assert!(hit.page == Page::Extensions);
+            assert_eq!(hit.target, Some(anchor("Extensions folder")));
+        });
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn settings_search_is_available_from_snapshots() {
+        let mut runtime = app();
+        runtime.update(|s, _| s.show(Page::Snapshots));
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("snapsh");
+        runtime.frame(0.0);
+        assert!(runtime.find("search-body").is_some());
+        assert!(runtime.find("page-snapshots-matches").is_some());
+        press(&mut runtime, Key::Enter);
+        runtime.frame(0.0);
+        assert!(runtime.find("search-body").is_none());
+        runtime.update(|s, _| assert!(s.page == Page::Snapshots));
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn typing_alias_then_enter_reveals_the_matched_row() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("corner radius");
+        runtime.frame(0.0);
+        assert!(runtime.find("search-body").is_some());
+        press(&mut runtime, Key::Enter);
+        runtime.frame(1.0);
+        assert!(runtime.find("search-body").is_none());
+        let (_, y) = runtime.find(&anchor("Corners")).unwrap();
+        assert!(
+            (52.0..475.0).contains(&y),
+            "Corners was not scrolled into view, y={y}"
+        );
+    }
+
+    #[test]
+    fn result_navigation_and_escape_do_not_change_config() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("clipboard");
+        runtime.frame(0.0);
+        press(&mut runtime, Key::Down);
+        press(&mut runtime, Key::Enter);
+        runtime.frame(1.0);
+        assert!(runtime.find(&anchor("Clipboard images")).is_some());
+        click(&mut runtime, FIELD);
+        runtime.paste("nothing matches this");
+        runtime.frame(0.0);
+        assert!(runtime.find("settings-result-0").is_none());
+        press(&mut runtime, Key::Escape);
+        assert!(runtime.find("search-body").is_none());
+        runtime.update(|s, _| {
+            assert!(s.page == Page::Search);
+            assert_eq!(s.config.clipboard.enabled, Config::default().clipboard.enabled);
+        });
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn clicking_a_japanese_keyword_result_replaces_the_search_with_the_setting() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("フォント");
+        runtime.frame(0.0);
+        click(&mut runtime, "settings-result-0");
+        assert!(runtime.find("search-body").is_none());
+        assert!(runtime.find(&anchor("Font")).is_some());
+    }
+}

@@ -26,7 +26,7 @@ fn uses_of(permission: Permission) -> impl Iterator<Item = &'static PermissionUs
     permission_uses().filter(move |usage| usage.capability.settings_permission() == permission)
 }
 
-fn used_permissions() -> impl Iterator<Item = Permission> {
+pub(super) fn used_permissions() -> impl Iterator<Item = Permission> {
     ROW_ORDER
         .into_iter()
         .filter(|&permission| uses_of(permission).next().is_some())

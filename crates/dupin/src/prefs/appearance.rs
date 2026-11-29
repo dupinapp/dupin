@@ -286,6 +286,7 @@ fn segments(
 
 fn theme_row(s: &Prefs, k: &Kit, name: &str, controls: El, locked: bool) -> El {
     row()
+        .key(super::find::anchor(name))
         .w_full()
         .h(40.0)
         .px(ROW_PX)
