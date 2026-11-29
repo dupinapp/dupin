@@ -62,9 +62,8 @@
               commit-title = {
                 enable = true;
                 name = "commit title";
-                entry = "${lib.getExe pkgs.nushell} --no-config-file scripts/commit-title.nu message";
+                entry = "${lib.getExe pkgs.nushell} --no-config-file ${../scripts/commit-title.nu} message";
                 pass_filenames = true;
-                always_run = true;
                 stages = [ "commit-msg" ];
               };
               treefmt-check = {

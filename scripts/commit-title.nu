@@ -18,8 +18,15 @@ const TYPES = [
     test
 ]
 
-# Subjects Git writes itself, for a merge, a revert or an autosquash.
-const GIT_PREFIXES = ['Merge ' 'Revert "' 'fixup! ' 'squash! ' 'amend! ']
+# Subjects Git writes itself, for a merge, a revert, a reapply or an autosquash.
+const GIT_PREFIXES = [
+    'Merge '
+    'Revert "'
+    'Reapply "'
+    'fixup! '
+    'squash! '
+    'amend! '
+]
 
 def main []: nothing -> nothing {
     help main
