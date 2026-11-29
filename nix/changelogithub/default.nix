@@ -17,6 +17,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     fileset = lib.fileset.unions [
       ./package.json
       ./pnpm-lock.yaml
+      ./pnpm-workspace.yaml
     ];
   };
 
@@ -24,7 +25,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     pnpm = pnpm_12;
     fetcherVersion = 5;
-    hash = "sha256-saWVLAPs6U0Nge6eiVPY0TalUOf9fn5jaIdBfXBnQbo=";
+    hash = "sha256-nITCeWjN5p9fKO+otzB+D3MZb38Sw464NULAE/Zp8c4=";
   };
 
   nativeBuildInputs = [
