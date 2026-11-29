@@ -64,16 +64,6 @@ const SETTINGS: &[(Page, &str, &str)] = &[
     ),
     (
         Page::General,
-        "System Command Automation",
-        "macOS AppleScript system commands 自動化",
-    ),
-    (
-        Page::General,
-        "Configuration",
-        "config.toml open file folder 設定ファイル",
-    ),
-    (
-        Page::General,
         "Move up the list",
         "keyboard navigation previous 上へ",
     ),
@@ -82,12 +72,6 @@ const SETTINGS: &[(Page, &str, &str)] = &[
         "Move down the list",
         "keyboard navigation next 下へ",
     ),
-    (
-        Page::General,
-        "Anonymous usage ping",
-        "telemetry analytics privacy 匿名 利用統計",
-    ),
-    (Page::General, "Relaunch Dupin", "restart reload config 再起動"),
     (Page::Search, "Calculator", "math units convert 計算 電卓"),
     (
         Page::Search,
@@ -155,6 +139,26 @@ const SETTINGS: &[(Page, &str, &str)] = &[
         "Install updates automatically",
         "check for updates version 更新 アップデート",
     ),
+];
+
+// These controls are built only while the General page's disclosure is expanded.
+const GENERAL_ADVANCED: &[(Page, &str, &str)] = &[
+    (
+        Page::General,
+        "System Command Automation",
+        "macOS AppleScript system commands 自動化",
+    ),
+    (
+        Page::General,
+        "Configuration",
+        "config.toml open file folder 設定ファイル",
+    ),
+    (
+        Page::General,
+        "Anonymous usage ping",
+        "telemetry analytics privacy 匿名 利用統計",
+    ),
+    (Page::General, "Relaunch Dupin", "restart reload config 再起動"),
 ];
 
 // Normalize width, case, and separators; a query such as "ＣＯＲＮＥＲ-radius"
@@ -280,10 +284,11 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
     let index = INDEX.get_or_init(|| {
         SETTINGS
             .iter()
+            .chain(GENERAL_ADVANCED)
             .map(|&(page, title, words)| Normalized::new(page, title, words))
             .collect()
     });
-    for (&(page, title, words), index) in SETTINGS.iter().zip(index) {
+    for (&(page, title, words), index) in SETTINGS.iter().chain(GENERAL_ADVANCED).zip(index) {
         if page != Page::Updates || has_updates {
             consider(page, title, words, index, Some(anchor(title)));
         }
@@ -373,6 +378,11 @@ impl Prefs {
     fn reveal_search_result(&mut self, entry: &ResultRow, tx: &mut Tx) {
         self.show(entry.page);
         if let Some(target) = &entry.target {
+            if entry.page == Page::General
+                && GENERAL_ADVANCED.iter().any(|(_, title, _)| *title == entry.title)
+            {
+                self.advanced = true;
+            }
             self.find.revealed = Some(entry.title.clone());
             tx.scroll_center(target);
         } else {
@@ -721,6 +731,37 @@ mod tests {
         assert!(runtime.find(&anchor("Font")).is_some());
         runtime.update(|state, _| assert!(state.welcome.is_none()));
         runtime.frame(0.0);
+    }
+
+    #[test]
+    fn search_opens_collapsed_advanced_controls_without_changing_values() {
+        for (query, title) in [
+            ("匿名", "Anonymous usage ping"),
+            ("設定ファイル", "Configuration"),
+            ("自動化", "System Command Automation"),
+            ("再起動", "Relaunch Dupin"),
+        ] {
+            let mut runtime = app_at(super::super::MIN_SIZE);
+            runtime.frame(0.0);
+            assert!(runtime.find(&anchor(title)).is_none());
+            click(&mut runtime, FIELD);
+            runtime.paste(query);
+            runtime.frame(0.0);
+            press(&mut runtime, Key::Enter);
+            runtime.frame(1.0);
+            let (_, y) = runtime
+                .find(&anchor(title))
+                .expect("Advanced control was not revealed");
+            assert!(
+                (super::super::TITLE_HEIGHT..(super::super::MIN_SIZE.1 - 8.0)).contains(&y),
+                "{title} at y={y}"
+            );
+            runtime.update(|s, _| {
+                assert!(s.advanced);
+                assert_eq!(s.config.telemetry, Config::default().telemetry);
+            });
+            runtime.frame(0.0);
+        }
     }
 
     #[test]
