@@ -1,0 +1,16 @@
+{
+	"name": "contacts",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Contacts",
+		"keyword": "contact",
+		"icon": "sf:person.crop.circle",
+		"main": "main.ts",
+		"capabilities": {
+			"contacts": [
+				"read"
+			]
+		}
+	}
+}
