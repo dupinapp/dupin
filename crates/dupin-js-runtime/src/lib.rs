@@ -1072,6 +1072,11 @@ impl<'a> Sandbox<'a> {
                 }
                 continue;
             }
+            // A module resumed from a top-level `await` runs in a job, and QuickJS leaves the
+            // exception pending there too when it runs out of memory.
+            if ctx.has_exception() {
+                return Err(self.thrown(ctx, rquickjs::Error::Exception, stage));
+            }
             return Err(Failure::Report(
                 Diagnostic::new(
                     "unsettled",
