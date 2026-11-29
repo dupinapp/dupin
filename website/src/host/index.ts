@@ -10,7 +10,7 @@ import type { Component } from 'svelte';
 import Docs from '../pages/Docs.svelte';
 import NotFound from '../pages/NotFound.svelte';
 import { pages, type PageName, type PageProps } from '../pages/index.ts';
-import { downloadMarkdown, homeMarkdown, sponsorsMarkdown } from '../markdown.ts';
+import { demoMarkdown, downloadMarkdown, homeMarkdown, sponsorsMarkdown } from ../markdown.ts;
 import { docComponents } from '../docs/components.ts';
 import { keepSidebarScroll } from '../docs/sidebar-scroll.ts';
 import { imageRoute, imageTypes, linkedImages } from '../docs/links.ts';
@@ -40,6 +40,10 @@ const downloadCard = { title: `Download ${siteName}`, subtitle: 'For Apple silic
 const sponsorsCard = {
 	title: `${siteName} sponsors`,
 	subtitle: 'Who keeps Dupin free and open source',
+};
+const demoCard = {
+	title: `See ${siteName} work`,
+	subtitle: 'Type into a live panel, or pick a feature',
 };
 
 // The card of a docs page: its title over the section it sits in.
@@ -373,9 +377,30 @@ const staticRoutes: OxContentCustomHostRoute[] = [
 			};
 		},
 	},
+	{
+		path: '/demo',
+		async render(context) {
+			return {
+				...renderPage(
+					context,
+					{
+						name: 'demo',
+						title: `See ${siteName} work`,
+						description: `Type into a live ${siteName} panel over its backdrop shaders, and watch recordings of each feature in the app.`,
+						pathname: '/demo/',
+						markdown: demoMarkdown,
+						image: await ogImage('/demo/', demoCard),
+					},
+					{},
+				),
+				lastUpdatedPaths: ['src/pages/DemoGallery.svelte', 'src/recordings.ts'],
+			};
+		},
+	},
 	cardRoute('/', homeCard),
 	cardRoute('/download/', downloadCard),
 	cardRoute('/sponsors/', sponsorsCard),
+	cardRoute('/demo/', demoCard),
 	{
 		path: '/favicon.svg',
 		async render(context) {

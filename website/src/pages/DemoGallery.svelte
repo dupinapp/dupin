@@ -1,0 +1,267 @@
+<script lang="ts">
+	import Clip from '../components/Clip.svelte';
+	import Footer from '../components/Footer.svelte';
+	import Nav from '../components/Nav.svelte';
+	import { features, type Feature } from '../recordings.ts';
+
+	// Cards of different sizes, as a bento: the live backdrop demo is the big one, and each
+	// recording opens in front of the page when picked. A card is a button, so Return and Space
+	// open it; the dialog takes Esc and holds focus until it closes.
+	const sizes: Record<string, string> = {
+		apps: 'wide',
+		keywords: 'tall',
+		clipboard: 'wide',
+	};
+
+	let dialog = $state<HTMLDialogElement>();
+	let open = $state<Feature>();
+
+	const show = (feature: Feature) => {
+		open = feature;
+		dialog?.showModal();
+	};
+	const close = () => dialog?.close();
+</script>
+
+<Nav />
+<main class="gallery">
+	<header class="gallery-head">
+		<h1 class="display">See Dupin work</h1>
+		<p>Type into the panel, or pick a card to see a feature in the app.</p>
+	</header>
+
+	<div class="bento">
+		<figure class="card live" data-launcher-demo="backdrops">
+			<canvas id="dupin-backdrops" aria-label="A Dupin panel over its backdrop shader"></canvas>
+			<figcaption>
+				<strong>Backdrops</strong> run live here, on the Rust the app draws them with. Type to pick one;
+				<kbd>↑</kbd> <kbd>↓</kbd> move and <kbd>↩</kbd> plays its entrance.
+				<a href="/docs/features/shaders/">Write your own →</a>
+			</figcaption>
+		</figure>
+		{#each features as feature (feature.id)}
+			<button type="button" class="card tile {sizes[feature.id] ?? ''}" onclick={() => show(feature)}>
+				<img src={feature.recording.poster} alt="" loading="lazy" />
+				<span class="tile-label">
+					{feature.title}{#if feature.key}&nbsp;<kbd>{feature.key}</kbd>{/if}
+				</span>
+			</button>
+		{/each}
+	</div>
+</main>
+<Footer />
+
+<dialog bind:this={dialog} class="feature" onclose={() => (open = undefined)} onclick={(event) => event.target === dialog && close()}>
+	{#if open}
+		<div class="feature-body">
+			<button type="button" class="feature-close" aria-label="Close" onclick={close}>×</button>
+			<h2>{open.title}</h2>
+			<p>{open.blurb}</p>
+			<Clip
+				class="feature-clip"
+				src={open.recording.src}
+				poster={open.recording.poster}
+				width={680}
+				height={578}
+				preload="auto"
+				label={open.recording.label}
+			/>
+			<a class="feature-docs" href={open.docs}>Read the docs →</a>
+		</div>
+	{/if}
+</dialog>
+
+<style>
+	.gallery {
+		max-width: 1040px;
+		margin: 0 auto;
+		padding: 56px 20px 72px;
+	}
+
+	.gallery-head {
+		margin-bottom: 32px;
+	}
+
+	.gallery-head p {
+		color: var(--fg-muted);
+	}
+
+	.bento {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-auto-rows: 200px;
+		grid-auto-flow: dense;
+		gap: 12px;
+	}
+
+	.card {
+		position: relative;
+		overflow: hidden;
+		margin: 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--bg-card);
+	}
+
+	.live {
+		grid-column: span 2;
+		grid-row: span 2;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 12px;
+		padding: 16px;
+	}
+
+	.live canvas {
+		display: block;
+		width: 100%;
+	}
+
+	.live figcaption {
+		color: var(--fg-dim);
+		font-size: 13px;
+		line-height: 1.5;
+	}
+
+	.live figcaption strong {
+		color: var(--fg);
+	}
+
+	.tile {
+		padding: 0;
+		cursor: pointer;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		transition:
+			transform 0.2s var(--ease-out),
+			border-color 0.2s ease;
+	}
+
+	.tile:hover,
+	.tile:focus-visible {
+		transform: scale(1.015);
+		border-color: var(--border-strong);
+	}
+
+	.tile.wide {
+		grid-column: span 2;
+	}
+
+	.tile.tall {
+		grid-row: span 2;
+	}
+
+	.tile img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center 70%;
+		opacity: 0.85;
+	}
+
+	.tile-label {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		padding: 40px 16px 14px;
+		background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+		font-weight: 600;
+	}
+
+	.feature {
+		width: min(760px, calc(100vw - 32px));
+		max-height: calc(100vh - 48px);
+		padding: 0;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-lg);
+		background: var(--bg-elev);
+		color: var(--fg);
+	}
+
+	.feature[open] {
+		animation: rise 0.22s var(--ease-out);
+	}
+
+	.feature::backdrop {
+		background: rgba(0, 0, 0, 0.55);
+		backdrop-filter: blur(14px);
+	}
+
+	.feature-body {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 28px;
+	}
+
+	.feature-body h2 {
+		margin: 0;
+	}
+
+	.feature-body p {
+		margin: 0;
+		color: var(--fg-muted);
+	}
+
+	.feature-body :global(.feature-clip) {
+		width: 100%;
+		height: auto;
+		border-radius: var(--radius);
+	}
+
+	.feature-close {
+		position: absolute;
+		top: 16px;
+		right: 16px;
+		width: 32px;
+		height: 32px;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: var(--fg-muted);
+		font-size: 22px;
+		cursor: pointer;
+	}
+
+	.feature-docs {
+		color: var(--accent);
+	}
+
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: scale(0.96) translateY(8px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.feature[open] {
+			animation: none;
+		}
+		.tile {
+			transition: none;
+		}
+	}
+
+	@media (max-width: 760px) {
+		.bento {
+			grid-template-columns: minmax(0, 1fr);
+			grid-auto-rows: 180px;
+		}
+		.live,
+		.tile.wide,
+		.tile.tall {
+			grid-column: auto;
+			grid-row: auto;
+		}
+		.live {
+			grid-row: span 3;
+		}
+	}
+</style>

@@ -14,6 +14,7 @@
 			<span>Dupin</span>
 		</a>
 		<nav class="nav-links">
+			<a href="/demo/">Demo</a>
 			<a href="/docs/">Docs</a>
 			<a href="/download/">Download</a>
 			<a href="/sponsors/">Sponsors</a>
