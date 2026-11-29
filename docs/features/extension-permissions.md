@@ -525,7 +525,7 @@ With `query`, a search sends the extension only what matches.
 
 ## Reminders
 
-`"reminders": { "access": ["read", "complete"], "completedDays": 7 }` lets `reminders.list({ query, completedDays, limit })` read the reminders you haven't completed, and those you completed today and in the `completedDays` − 1 days before it, and `reminders.complete(id)` mark one completed from an action you chose. Without `completedDays`, a read sees no completed reminders. Both need macOS Reminders access, which only **Request Access** asks for.
+`"reminders": { "access": ["read", "complete"], "completedDays": 7 }` lets `reminders.list({ query, completedDays, limit })` read the reminders you haven't completed, and those you completed today and in the `completedDays` − 1 days before it, and `reminders.complete(id)` mark one completed from an action you chose. Without `completedDays`, a read sees no completed reminders. Both need macOS Reminders access, which only **Request Access** asks for. The [Reminders example](../../examples/extensions/reminders) is written this way.
 
 ```js
 const open = await reminders.list(); // not yet completed, soonest due first

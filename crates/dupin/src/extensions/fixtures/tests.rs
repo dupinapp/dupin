@@ -882,6 +882,7 @@ fn every_example_with_fixtures_passes_them() {
             "notes-js",
             "port",
             "proc",
+            "reminders",
             "repo",
             "window-management"
         ]
