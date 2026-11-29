@@ -169,16 +169,17 @@ declare module 'dupin' {
 	 * when the action is chosen, so the package never sees the clipboard; other braces stay as
 	 * written. Only a bundled package that replaces a built-in gets templates; any other's text
 	 * is copied or pasted as written. `paste` needs the `clipboard: ['paste']` scope, and copies
-	 * without it.
+	 * without it. `alternate` makes ⌘Enter choose the action, for at most one action of an item.
 	 */
-	export type Action =
+	export type Action = (
 		| { title: string; copy: string; template?: boolean }
 		| { title: string; paste: string; template?: boolean }
 		| { title: string; open: string }
 		/** Shows the file at the absolute path selected in Finder; it opens nothing. */
 		| { title: string; reveal: string }
 		| PushAction
-		| ItemAction;
+		| ItemAction
+	) & { alternate?: boolean };
 
 	/**
 	 * Opens `views[push.view](ctx)` on a page of its own above the list, titled with the

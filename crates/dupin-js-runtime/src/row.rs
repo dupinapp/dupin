@@ -571,10 +571,9 @@ pub(crate) fn validate_actions(actions: &[RowAction], source: Source) -> Result<
         if action.template && !matches!(action.effect, RowEffect::Copy { .. } | RowEffect::Paste { .. }) {
             return Err("only a copy or paste action can be a template".into());
         }
-        if (action.alternate || action.confirm.is_some() || action.needs_file)
-            && !matches!(action.effect, RowEffect::Run { .. })
+        if (action.confirm.is_some() || action.needs_file) && !matches!(action.effect, RowEffect::Run { .. })
         {
-            return Err("only a `run` action is `alternate`, asks to `confirm` or `needsFile`".into());
+            return Err("only a `run` action asks to `confirm` or `needsFile`".into());
         }
         if let Some(confirm) = &action.confirm {
             line("actions.confirm", confirm, MAX_ACTION_TITLE_BYTES)?;

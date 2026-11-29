@@ -411,7 +411,7 @@ Each action has a one-line `title` of up to 512 bytes and exactly one of:
 | Option      | On              | Does                                                                                    |
 | ----------- | --------------- | --------------------------------------------------------------------------------------- |
 | `data`      | `run`           | Up to 4 KiB of JSON, nested 16 levels deep, handed to the function.                     |
-| `alternate` | `run`           | `true` makes ⌘Enter run it, for one action of an item.                                  |
+| `alternate` | any             | `true` makes ⌘Enter choose it, for one action of an item.                               |
 | `confirm`   | `run`           | A question Dupin asks first, with the action's title as the button and Cancel selected. |
 | `needsFile` | `run`           | In a catalogue, `true` leaves it out while the item's `file` is gone.                   |
 | `template`  | `copy`, `paste` | Only for a bundled extension that replaces a built-in; see [Templates](#templates).     |
