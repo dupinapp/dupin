@@ -1067,6 +1067,11 @@ impl<'a> Sandbox<'a> {
                 }
                 continue;
             }
+            // QuickJS leaves the exception pending instead of rejecting the promise when it
+            // runs out of memory settling it, so the promise only looks unsettled.
+            if ctx.has_exception() {
+                return Err(self.thrown(ctx, rquickjs::Error::Exception, stage));
+            }
             return Err(Failure::Report(
                 Diagnostic::new(
                     "unsettled",
