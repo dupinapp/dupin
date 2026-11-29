@@ -1,5 +1,11 @@
 { inputs, ... }:
 {
+  # The autofix.ci workflow relocks Cargo.lock on a Linux runner.
+  flake.packages.x86_64-linux.rust-toolchain = import ./rust-toolchain.nix {
+    inherit inputs;
+    pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+  };
+
   perSystem =
     {
       config,
@@ -49,6 +55,7 @@
           changelogithub
           rolldown
           ;
+        rust-toolchain = rustToolchain;
         dupin-latency = dupin.latencyBinary;
         dupin-search-quality = dupin.searchQualityBinary;
         # What scripts/package-app.nu signs: the one build that can send the usage ping.
