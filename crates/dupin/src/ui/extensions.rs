@@ -68,13 +68,18 @@ impl Extensions {
         }
     }
 
-    /// Build the catalogue rows of each package that needs macOS access again on next use, as
+    /// Build the catalogue rows of each package that needs `permission` again on next use, as
     /// after macOS answered a request for it: whether `current` lists one of them.
-    pub(super) fn forget_os_consumers_catalogues(&self, current: &CommandId) -> bool {
+    pub(super) fn forget_os_consumers_catalogues(
+        &self,
+        permission: dupin_mac::privacy::Permission,
+        current: &CommandId,
+    ) -> bool {
         let consumers: Vec<_> = self
             .bridge
             .os_consumers()
             .into_iter()
+            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
             .map(|consumer| consumer.package)
             .collect();
         for (extension, _) in self.registered.values() {

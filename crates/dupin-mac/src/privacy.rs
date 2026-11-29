@@ -163,7 +163,7 @@ impl Prompt {
 
 struct PromptsInner {
     prompts: Mutex<HashMap<Permission, Prompt>>,
-    changed: Box<dyn Fn() + Send + Sync>,
+    changed: Box<dyn Fn(Permission) + Send + Sync>,
 }
 
 /// Coordinates the prompts macOS shows for Calendars and Contacts across the launcher and
@@ -174,7 +174,8 @@ struct PromptsInner {
 pub struct Prompts(Arc<PromptsInner>);
 
 impl Prompts {
-    pub fn new(changed: impl Fn() + Send + Sync + 'static) -> Self {
+    /// `changed` hears which permission's request finished.
+    pub fn new(changed: impl Fn(Permission) + Send + Sync + 'static) -> Self {
         Self(Arc::new(PromptsInner {
             prompts: Mutex::default(),
             changed: Box::new(changed),
@@ -233,7 +234,7 @@ impl Prompts {
 
     fn finish(&self, permission: Permission, prompt: Prompt) {
         self.0.prompts.lock().unwrap().insert(permission, prompt);
-        (self.0.changed)();
+        (self.0.changed)(permission);
     }
 }
 
@@ -334,7 +335,8 @@ mod tests {
         let notifications = Arc::new(AtomicUsize::new(0));
         let access = Prompts::new({
             let notifications = notifications.clone();
-            move || {
+            move |permission| {
+                assert_eq!(permission, Permission::Calendars);
                 notifications.fetch_add(1, Ordering::Relaxed);
             }
         });
@@ -386,7 +388,7 @@ mod tests {
 
     #[test]
     fn each_permission_has_its_own_prompt() {
-        let access = Prompts::new(|| {});
+        let access = Prompts::new(|_| {});
         assert_eq!(
             access.start(
                 Permission::Calendars,
@@ -427,7 +429,7 @@ mod tests {
 
     #[test]
     fn settled_calendar_permissions_never_start_a_request() {
-        let access = Prompts::new(|| {});
+        let access = Prompts::new(|_| {});
         for status in [
             Access::Allowed,
             Access::Denied,
@@ -450,7 +452,7 @@ mod tests {
 
     #[test]
     fn calendar_request_unavailable_does_not_leave_a_pending_prompt() {
-        let access = Prompts::new(|| {});
+        let access = Prompts::new(|_| {});
         assert_eq!(
             access.start(
                 Permission::Calendars,

@@ -98,8 +98,8 @@ pub(crate) fn run() {
     let prompts = dupin_mac::privacy::Prompts::new({
         let panel = handle.clone();
         let prefs = prefs_handle.clone();
-        move || {
-            panel.update(ui::Ui::os_access_changed);
+        move |permission| {
+            panel.update(move |ui, tx| ui.os_access_changed(permission, tx));
             prefs.update(|s, _| s.refresh_permissions());
         }
     });

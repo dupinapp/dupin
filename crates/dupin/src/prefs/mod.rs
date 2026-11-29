@@ -727,7 +727,7 @@ mod tests {
             updater,
             settings,
             welcome,
-            Prompts::new(|| {}),
+            Prompts::new(|_| {}),
         )
     }
 
