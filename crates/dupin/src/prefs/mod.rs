@@ -290,6 +290,7 @@ impl Prefs {
     /// Keys no focused element took, which the Snapshots page uses while it shows.
     pub fn key(&mut self, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
         self.search_shortcut(ev, tx)
+            || self.cancel_search(ev, tx)
             || (self.welcome.is_none()
                 && !self.find.active()
                 && self.page == Page::Snapshots

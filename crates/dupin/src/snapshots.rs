@@ -380,7 +380,9 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64) -> El {
                 .fill(c.layer_02)
                 .on_edit(|p: &mut Prefs| &mut p.snapshots.query)
                 .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.snapshots.filter(tx))
-                .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.snapshots.key(ev, tx)),
+                .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| {
+                    p.search_shortcut(ev, tx) || p.snapshots.key(ev, tx)
+                }),
         )
         .child(list);
     row()

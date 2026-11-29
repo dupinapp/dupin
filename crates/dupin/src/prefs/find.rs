@@ -52,6 +52,7 @@ const SETTINGS: &[(Page, &str, &str)] = &[
     ),
     (Page::General, "Display", "screen monitor active ディスプレイ"),
     (Page::General, "Position", "center top placement 位置"),
+    (Page::General, "Rows", "result count number limit 表示件数"),
     (
         Page::General,
         "Input source",
@@ -390,7 +391,7 @@ impl Prefs {
         }
     }
 
-    pub(super) fn search_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    pub(crate) fn search_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
         if event.key != Key::Command('f') {
             return false;
         }
@@ -398,15 +399,24 @@ impl Prefs {
         true
     }
 
+    fn clear_settings_search(&mut self, tx: &mut Tx) {
+        self.find = Find::default();
+        tx.focus(FIELD, false);
+    }
+
+    pub(super) fn cancel_search(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        if event.key != Key::Escape || self.find.query.text.is_empty() {
+            return false;
+        }
+        self.clear_settings_search(tx);
+        true
+    }
+
     fn search_field_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.search_shortcut(event, tx) {
+        if self.search_shortcut(event, tx) || self.cancel_search(event, tx) {
             return true;
         }
         match event.key {
-            Key::Escape if !self.find.query.text.is_empty() => {
-                self.find = Find::default();
-                tx.focus(FIELD, false);
-            }
             Key::Up | Key::Down | Key::Enter if self.find.active() => {
                 let entries = results(self);
                 if !entries.is_empty() {
@@ -682,11 +692,30 @@ mod tests {
     }
 
     #[test]
+    fn rows_can_be_found_on_both_pages() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("rows");
+        runtime.frame(0.0);
+        assert!(runtime.find("page-general-matches").is_some());
+        assert!(runtime.find("page-appearance-matches").is_some());
+        click(&mut runtime, FIELD);
+        runtime.update(|state, _| state.find.query.text = "general rows".into());
+        runtime.frame(0.0);
+        press(&mut runtime, Key::Enter);
+        runtime.frame(1.0);
+        assert!(runtime.find(&anchor("Rows")).is_some());
+        runtime.update(|state, _| assert!(state.page == Page::General));
+    }
+
+    #[test]
     fn settings_search_is_available_from_snapshots() {
         let mut runtime = app();
         runtime.update(|s, _| s.show(Page::Snapshots));
         runtime.frame(0.0);
-        click(&mut runtime, FIELD);
+        click(&mut runtime, "snapshot-search");
+        press(&mut runtime, Key::Command('f'));
         runtime.paste("snapsh");
         runtime.frame(0.0);
         assert!(runtime.find("search-body").is_some());
@@ -718,6 +747,8 @@ mod tests {
         runtime.frame(0.0);
         assert!(runtime.find("search-body").is_some());
         assert!(runtime.find("page-appearance-matches").is_some());
+        runtime.update(|_, tx| tx.focus("clear-settings-search", false));
+        runtime.frame(0.0);
         press(&mut runtime, Key::Escape);
         assert!(runtime.find("search-body").is_none());
         runtime.update(|state, _| assert!(state.welcome.is_some()));
