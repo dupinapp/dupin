@@ -26,7 +26,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         snippet_paste_setting(s, k),
     ];
     rows.extend(snippet_accessibility(s, k));
-    let mut body = vec![card(k, rows)];
+    let mut body = vec![card(k, rows), super::clipboard_apps::exclusions(s, k)];
     body.extend(
         s.scripts_notice
             .as_deref()
@@ -178,7 +178,7 @@ fn clipboard_setting(s: &Prefs, k: &Kit) -> El {
         k,
         &icons::CLIPBOARD,
         "Clipboard history",
-        Some("Keeps what you copy, encrypted on this Mac; type clip and Space to search it"),
+        Some("Record new copies on this Mac. Turning this off clears the saved history."),
         clipboard,
         s.lock_note(locked),
     )

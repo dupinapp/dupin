@@ -20,7 +20,7 @@ Press <kbd>⌘,</kbd> in the panel, or type `dupin settings` and press <kbd>↩<
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/search-dark.png" />
-<img alt="Settings → Search: switches for the calculator, currency conversion, recent items, calendar search, clipboard history and snippet pasting." src="../images/settings/search-light.png" width="760" />
+<img alt="Settings → Search: switches for the calculator, currency conversion, recent items, calendar search, clipboard history and snippet pasting, with app exclusions below." src="../images/settings/search-light.png" width="760" />
 </picture>
 
 ## What you can do
