@@ -25,7 +25,7 @@ pub struct PackageInfo {
     /// package. One the launcher refuses names none; its check reports it.
     pub(crate) shaders: Vec<String>,
     /// The package has no `dupin.keyword` and contributes shaders: it runs no JavaScript.
-    pub shader_pack: bool,
+    pub(crate) shader_pack: bool,
 }
 
 impl PackageInfo {

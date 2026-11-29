@@ -7,9 +7,9 @@ use crate::Error;
 
 const PACKAGE_JSON: &str = "package.json";
 /// Shaders one package may contribute.
-pub const MAX_SHADERS: usize = 16;
+const MAX_SHADERS: usize = 16;
 /// The longest shader file, as the launcher's backdrop compiles it.
-pub const MAX_SHADER_BYTES: u64 = 32 * 1024;
+pub(crate) const MAX_SHADER_BYTES: u64 = 32 * 1024;
 const HINT: &str = "`shaders` takes `{ \"<name>\": { \"title\": \"<title>\", \"file\": \"<file>.wgsl\" } }`; see docs/features/shaders.md.";
 /// The keys only a package that runs JavaScript reads, which a shader pack can't hold.
 const CODE_KEYS: [&str; 7] = [
