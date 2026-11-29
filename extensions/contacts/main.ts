@@ -18,6 +18,11 @@ import type {
 const TTL_SECONDS = 300;
 /** The most contacts one read, and one part of the catalogue, holds. */
 const PAGE = 500;
+/**
+ * Stop reading into a part past this much row text, below the 1 MiB a part may carry; one read
+ * of contacts makes rows of at most about 768 KiB.
+ */
+const PART_TEXT_BYTES = 192 * 1024;
 /** What a catalogue item's `keywords` hold. */
 const MAX_KEYWORDS = 16;
 const MAX_KEYWORD_BYTES = 64;
@@ -58,19 +63,31 @@ function row(contact: Contact): CatalogueItem {
 }
 
 /**
- * Every contact, in the order Contacts lists them, a page per part. Until macOS and you allow
+ * Every contact, in the order Contacts lists them, a part at a time. Until macOS and you allow
  * reading them, the list is empty and Dupin lists the request to allow it, then reads it again.
  */
 export async function items(ctx: ItemsContext): Promise<CatalogueList | CatalogueUpdate> {
 	const offset = ctx.reason === 'more' ? Number(ctx.cursor ?? 0) : 0;
 	try {
-		const page = await contacts.list({ offset, limit: PAGE });
-		const rows = page.contacts.map(row);
-		const next = page.next === null ? {} : { more: true, cursor: String(page.next) };
+		// A read stops early at its own text budget, so a part takes as many reads as fit, and a
+		// list of long contacts doesn't need more parts than Dupin takes.
+		const rows: CatalogueItem[] = [];
+		let text = 0;
+		let next: number | null = offset;
+		while (next !== null && rows.length < PAGE && text < PART_TEXT_BYTES) {
+			const page = await contacts.list({ offset: next, limit: PAGE - rows.length });
+			for (const contact of page.contacts) {
+				const item = row(contact);
+				rows.push(item);
+				text += bytes(JSON.stringify(item));
+			}
+			next = page.next;
+		}
+		const more = next === null ? {} : { more: true, cursor: String(next) };
 		// The first part replaces what Dupin holds; each further part adds to it.
 		return offset === 0
-			? { items: rows, ttl: TTL_SECONDS, ...next }
-			: { type: 'update', append: rows, ttl: TTL_SECONDS, ...next };
+			? { items: rows, ttl: TTL_SECONDS, ...more }
+			: { type: 'update', append: rows, ttl: TTL_SECONDS, ...more };
 	} catch (error) {
 		if (error instanceof DupinError && error.code === 'needs-consent') return { items: [] };
 		throw error;
