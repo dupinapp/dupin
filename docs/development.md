@@ -30,7 +30,7 @@ just footprint   # the peak-footprint budget (see Peak memory)
 ```sh
 cargo run -p dupin
 cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --config 'build.warnings="deny"'
 cargo run -p dupin-mac --example search -- in invoice # a provider from the terminal: apps, files or in
 ```
 
@@ -103,7 +103,7 @@ blacksmith auth status
 blacksmith --org <account> testbox warmup .github/workflows/testbox-dev.yml \
   --ref <pushed-branch> --job dev --idle-timeout 15
 blacksmith --org <account> testbox run --id <id> \
-  'nix develop --command cargo clippy --workspace --all-targets -- -D warnings'
+  "nix develop --command cargo clippy --workspace --all-targets --config 'build.warnings=\"deny\"'"
 blacksmith --org <account> testbox run --id <id> \
   'nix develop --command cargo test --workspace'
 blacksmith --org <account> testbox stop --id <id>
