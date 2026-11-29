@@ -1710,7 +1710,7 @@ fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
                 .map(|acted| acted.effect)
         })
     };
-    wait_for(|| world.bluetooth.attempts.load(Ordering::Relaxed) == 1);
+    wait_for(|| world.bluetooth.attempts.lock().unwrap().len() == 1);
     world
         .bridge
         .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
@@ -1720,6 +1720,62 @@ fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
         Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked"),
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["read", "connect"] }),
+        &guest(
+            "export const actions = {
+               async both(data) {
+                 const done = await Promise.all([
+                   report(() => bluetooth.connect(data)),
+                   report(() => bluetooth.disconnect(data)),
+                 ]);
+                 return { type: 'toast', text: done.join(' ') };
+               },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:read");
+    world.grant("bluetooth:connect");
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.bluetooth.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world
+                .act("both", serde_json::json!({ "address": "AA:BB:CC:DD:EE:01" }))
+                .map(|acted| acted.effect)
+        })
+    };
+    wait_for(|| {
+        world.bluetooth.attempts.lock().unwrap().len() == 1
+            && world.bluetooth.requests.load(Ordering::Relaxed) == 2
+    });
+    world
+        .bridge
+        .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    match acting.join().unwrap().unwrap() {
+        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked revoked"),
+        other => panic!("{other:?}"),
+    }
+    let attempts = world.bluetooth.attempts.lock().unwrap().clone();
+    assert_eq!(attempts.len(), 1, "the queued request never reached the device");
+    let devices = services::Bluetooth::devices(&world.bluetooth).unwrap();
+    assert_eq!(
+        devices[0]["connected"], attempts[0],
+        "the headphones stay as the first request left them"
+    );
 }
 
 fn world_with_document() -> World {

@@ -231,8 +231,14 @@ pub trait Bluetooth: Send + Sync {
     /// The paired devices, as a JSON array.
     fn devices(&self) -> Result<Value, Failure>;
     /// Connects the paired device at `address`, or with `connect` false disconnects it: what it
-    /// did, or `null` when no paired device has that address.
-    fn set_connected(&self, address: &bluetooth::Address, connect: bool) -> Result<Value, Failure>;
+    /// did, or `null` when no paired device has that address. `proceed` is asked just before the
+    /// device is changed, and its error leaves the device as it was.
+    fn set_connected(
+        &self,
+        address: &bluetooth::Address,
+        connect: bool,
+        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure>;
 }
 
 /// What a host service is missing, such as one a headless run has no use for.
@@ -367,7 +373,12 @@ impl Bluetooth for Unavailable {
     fn devices(&self) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn set_connected(&self, _address: &bluetooth::Address, _connect: bool) -> Result<Value, Failure> {
+    fn set_connected(
+        &self,
+        _address: &bluetooth::Address,
+        _connect: bool,
+        _proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -679,9 +690,34 @@ pub(crate) mod fixture {
     /// refuses to disconnect. While `hold` is set, connecting or disconnecting returns only
     /// once it is sent to or dropped, after the device has changed.
     pub(crate) struct Bluetooth {
-        service: super::bluetooth::Service<super::bluetooth::Fixture>,
-        pub(crate) hold: Mutex<Option<mpsc::Receiver<()>>>,
-        pub(crate) attempts: AtomicUsize,
+        service: super::bluetooth::Service<HeldDevices>,
+        pub(crate) hold: Arc<Mutex<Option<mpsc::Receiver<()>>>>,
+        /// Whether each attempt that reached a device connects it.
+        pub(crate) attempts: Arc<Mutex<Vec<bool>>>,
+        /// The requests that reached the service, past the bridge's checks.
+        pub(crate) requests: AtomicUsize,
+    }
+
+    struct HeldDevices {
+        devices: super::bluetooth::Fixture,
+        hold: Arc<Mutex<Option<mpsc::Receiver<()>>>>,
+        attempts: Arc<Mutex<Vec<bool>>>,
+    }
+
+    impl super::bluetooth::Bluetooth for HeldDevices {
+        fn access(&self) -> dupin_broker::OsAccess {
+            self.devices.access()
+        }
+        fn paired(&self) -> Vec<super::bluetooth::Device> {
+            self.devices.paired()
+        }
+        fn set_connected(&self, address: &super::bluetooth::Address, connect: bool) {
+            self.devices.set_connected(address, connect);
+            self.attempts.lock().unwrap().push(connect);
+            if let Some(hold) = &*self.hold.lock().unwrap() {
+                let _ = hold.recv();
+            }
+        }
     }
 
     impl Default for Bluetooth {
@@ -693,7 +729,7 @@ pub(crate) mod fixture {
                 connected,
                 kind,
             };
-            let service = super::bluetooth::Service::new(super::bluetooth::Fixture::new(
+            let devices = super::bluetooth::Fixture::new(
                 vec![
                     device(
                         "Headphones",
@@ -709,11 +745,18 @@ pub(crate) mod fixture {
                     ),
                 ],
                 vec![address("AA:BB:CC:DD:EE:02")],
-            ));
+            );
+            let hold = Arc::default();
+            let attempts = Arc::default();
             Self {
-                service,
-                hold: Mutex::default(),
-                attempts: AtomicUsize::default(),
+                service: super::bluetooth::Service::new(HeldDevices {
+                    devices,
+                    hold: Arc::clone(&hold),
+                    attempts: Arc::clone(&attempts),
+                }),
+                hold,
+                attempts,
+                requests: AtomicUsize::default(),
             }
         }
     }
@@ -726,12 +769,10 @@ pub(crate) mod fixture {
             &self,
             address: &super::bluetooth::Address,
             connect: bool,
+            proceed: &mut dyn FnMut() -> Result<(), Failure>,
         ) -> Result<Value, Failure> {
-            let outcome = self.service.set_connected(address, connect)?;
-            self.attempts.fetch_add(1, Ordering::Relaxed);
-            if let Some(hold) = &*self.hold.lock().unwrap() {
-                let _ = hold.recv();
-            }
+            self.requests.fetch_add(1, Ordering::Relaxed);
+            let outcome = self.service.set_connected(address, connect, proceed)?;
             Ok(serde_json::to_value(outcome).unwrap())
         }
     }

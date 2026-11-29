@@ -9,19 +9,21 @@
 //! own. The main thread can wait on an extension call, so it is never that thread.
 
 use std::cell::{Cell, OnceCell};
+use std::collections::HashSet;
+use std::ffi::c_int;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::{OnceLock, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use dupin_host_services::OsAccess;
 use dupin_host_services::bluetooth::{Address, Bluetooth, Device, Kind};
-use objc2::MainThreadMarker;
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, define_class, msg_send};
 use objc2_app_kit::NSApplication;
 use objc2_core_bluetooth::{CBCentralManager, CBManager, CBManagerAuthorization};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFRunLoopTimer, kCFRunLoopDefaultMode};
-use objc2_foundation::NSOperationQueue;
+use objc2_foundation::{NSObject, NSObjectProtocol, NSOperationQueue};
 use objc2_io_bluetooth::{self as io, IOBluetoothDevice};
 
 use crate::privacy::{Access, PermissionStatus};
@@ -30,10 +32,12 @@ pub(crate) const SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth";
 
 /// IOKit's `kIOReturnSuccess`, which objc2-io-bluetooth doesn't export.
-const K_IO_RETURN_SUCCESS: std::ffi::c_int = 0;
-/// How long a connection may take to show as made or closed once IOBluetooth returns.
+const K_IO_RETURN_SUCCESS: c_int = 0;
+/// How long a connection may take to open, within the time a chosen action has.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a connection may take to show as closed once IOBluetooth returns.
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
-const SETTLE_SLICE: Duration = Duration::from_millis(50);
+const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// macOS's answer for Bluetooth access, read without prompting.
 pub(crate) fn access() -> Access {
@@ -65,12 +69,12 @@ fn authorization(raw: CBManagerAuthorization) -> Access {
     }
 }
 
-/// Asks macOS for Bluetooth access, on a deliberate press, while it hasn't been asked, and
-/// reports whether it asked. macOS shows its prompt when the app first makes a Bluetooth
-/// manager; the answer is read again when Settings or the panel regains focus.
-pub fn request_access() -> bool {
+/// Asks macOS for Bluetooth access, on a deliberate press, while it hasn't been asked. macOS
+/// shows its prompt when the app first makes a Bluetooth manager; the answer is read again
+/// when Settings or the panel regains focus.
+pub fn request_access() {
     if status() != PermissionStatus::Access(Access::NotDetermined) {
-        return false;
+        return;
     }
     let request = RcBlock::new(|| {
         let main = MainThreadMarker::new().expect("NSOperationQueue.mainQueue runs on the main thread");
@@ -88,7 +92,6 @@ pub fn request_access() -> bool {
     });
     // SAFETY: The block captures nothing.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&request) };
-    true
 }
 
 /// The bluetooth service's backend: IOBluetooth's paired devices.
@@ -111,6 +114,54 @@ unsafe impl Sync for RunLoop {}
 thread_local! {
     static QUEUE: OnceCell<mpsc::Receiver<Job>> = const { OnceCell::new() };
     static RUNNING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Each connection being opened, kept alive until IOBluetooth reports how it ended. IOBluetooth
+/// reports on the main thread's run loop, not on the thread that opened it.
+static OPENING: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// The devices whose latest attempt to connect failed.
+static FAILED: LazyLock<Mutex<HashSet<Address>>> = LazyLock::new(Mutex::default);
+
+struct Held(Retained<Opener>);
+
+// SAFETY: An opener holds only its address, and NSObject's retain and release work from any
+// thread; IOBluetooth calls it on the main thread.
+unsafe impl Send for Held {}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+define_class!(
+    /// The target IOBluetooth tells when the connection it opens for a device is made or failed.
+    #[unsafe(super(NSObject))]
+    #[name = "DupinBluetoothOpener"]
+    #[ivars = Address]
+    struct Opener;
+
+    unsafe impl NSObjectProtocol for Opener {}
+
+    impl Opener {
+        #[unsafe(method(connectionComplete:status:))]
+        fn connection_complete(&self, _device: Option<&IOBluetoothDevice>, status: c_int) {
+            if status != K_IO_RETURN_SUCCESS {
+                locked(&FAILED).insert(self.ivars().clone());
+            }
+            let finished = {
+                let mut opening = locked(&OPENING);
+                let index = opening.iter().position(|held| std::ptr::eq(&*held.0, self));
+                index.map(|index| opening.swap_remove(index))
+            };
+            drop(finished);
+        }
+    }
+);
+
+impl Opener {
+    fn new(address: Address) -> Retained<Self> {
+        // SAFETY: NSObject's init takes nothing.
+        unsafe { msg_send![super(Self::alloc().set_ivars(address)), init] }
+    }
 }
 
 /// Runs `job` on the Bluetooth thread, started on first use, and waits for its answer.
@@ -211,33 +262,78 @@ impl Bluetooth for PairedDevices {
     }
 
     fn set_connected(&self, address: &Address, connect: bool) {
+        let target = address.clone();
+        if !on_bluetooth_thread(move || autoreleasepool(|_| start(&target, connect))) {
+            return;
+        }
         let address = address.clone();
-        on_bluetooth_thread(move || {
+        let bound = if connect { CONNECT_TIMEOUT } else { SETTLE_TIMEOUT };
+        poll(bound, move || {
             autoreleasepool(|_| {
-                let Some((device, _)) = paired().into_iter().find(|(_, listed)| listed == &address) else {
-                    return;
+                let Some((device, _)) = find(&address) else {
+                    return Some(());
                 };
-                // SAFETY: Both are synchronous and return once the baseband connection is made
-                // or closed, or the attempt failed; the service reads the outcome from the list
-                // again.
-                unsafe {
-                    match (connect, device.isConnected()) {
-                        // A failed open, such as a page timeout, already took its full time;
-                        // waiting for the link would only hold up every other request.
-                        (true, false) => {
-                            if device.openConnection() != K_IO_RETURN_SUCCESS {
-                                return;
-                            }
-                        }
-                        (false, true) => {
-                            device.closeConnection();
-                        }
-                        _ => return,
-                    }
-                }
-                settle(&device, connect);
-            });
+                // SAFETY: Reading whether a paired device is connected.
+                let settled = unsafe { device.isConnected() } == connect
+                    || connect && locked(&FAILED).contains(&address);
+                settled.then_some(())
+            })
         });
+    }
+}
+
+fn find(address: &Address) -> Option<(Retained<IOBluetoothDevice>, Address)> {
+    paired().into_iter().find(|(_, listed)| listed == address)
+}
+
+/// Starts connecting or disconnecting the paired device at `address`, and reports whether it
+/// started.
+fn start(address: &Address, connect: bool) -> bool {
+    let Some((device, _)) = find(address) else {
+        return false;
+    };
+    // SAFETY: Opening with a target only issues the request and returns; the opener is kept
+    // until IOBluetooth reports how it ended. Closing returns once the connection is closed or
+    // the attempt failed.
+    unsafe {
+        match (connect, device.isConnected()) {
+            (true, false) => {
+                locked(&FAILED).remove(address);
+                let opener = Opener::new(address.clone());
+                if device.openConnection_(Some(&opener)) != K_IO_RETURN_SUCCESS {
+                    return false;
+                }
+                locked(&OPENING).push(Held(opener));
+            }
+            (false, true) => {
+                // Its answer can be success while the link stays up, so the link is watched
+                // whatever it answers.
+                device.closeConnection();
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Asks `check` on the Bluetooth thread every [`POLL_INTERVAL`] until it answers or `bound`
+/// passes, waiting on the caller's thread in between so the Bluetooth thread serves the jobs of
+/// other requests meanwhile.
+fn poll<T: Send + 'static>(
+    bound: Duration,
+    check: impl Fn() -> Option<T> + Send + Sync + 'static,
+) -> Option<T> {
+    let check = Arc::new(check);
+    let deadline = Instant::now() + bound;
+    loop {
+        let asked = check.clone();
+        if let Some(answer) = on_bluetooth_thread(move || asked()) {
+            return Some(answer);
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(POLL_INTERVAL);
     }
 }
 
@@ -261,21 +357,6 @@ fn listed((device, address): (Retained<IOBluetoothDevice>, Address)) -> Device {
         name,
         address,
         connected,
-    }
-}
-
-/// Waits, running the Bluetooth thread's run loop, until `device` shows as `connected`: it can
-/// return from opening or closing the connection before it does.
-fn settle(device: &IOBluetoothDevice, connected: bool) {
-    let deadline = Instant::now() + SETTLE_TIMEOUT;
-    // SAFETY: Reading whether the device is connected; the default mode is a constant
-    // CoreFoundation defines.
-    while unsafe { device.isConnected() } != connected && Instant::now() < deadline {
-        CFRunLoop::run_in_mode(
-            unsafe { kCFRunLoopDefaultMode },
-            SETTLE_SLICE.as_secs_f64(),
-            false,
-        );
     }
 }
 
@@ -352,6 +433,26 @@ mod tests {
             .is_err();
         assert!(panicked, "a job's panic reaches its caller");
         assert_eq!(on_bluetooth_thread(|| 1), 1, "the thread outlives a failing job");
+    }
+
+    #[test]
+    fn a_job_runs_promptly_while_another_caller_polls() {
+        let (polling, started) = mpsc::channel();
+        let poller = std::thread::spawn(move || {
+            poll(Duration::from_secs(1), move || {
+                let _ = polling.send(());
+                None::<()>
+            })
+        });
+        started.recv().unwrap();
+        let asked = Instant::now();
+        on_bluetooth_thread(|| ());
+        assert!(
+            asked.elapsed() < Duration::from_millis(250),
+            "{:?}",
+            asked.elapsed()
+        );
+        assert_eq!(poller.join().unwrap(), None, "a poll ends at its bound");
     }
 
     #[test]

@@ -522,13 +522,22 @@ impl Session {
                 let DeviceArgs { address } = decode(args)?;
                 let address = bluetooth::Address::parse(&address)?;
                 let permit = self.permit(&Request::Bluetooth(BluetoothAccess::Connect), asker)?;
-                // Connecting is the effect, so the permit is checked again just before it.
-                self.release(&permit, asker)?;
-                let outcome = self
-                    .bridge
-                    .services
-                    .bluetooth
-                    .set_connected(&address, op == "bluetooth.connect")?;
+                // Connecting is the effect, so the permit is checked again just before it, once
+                // any connect queued ahead of this one has finished.
+                let mut proceed = || {
+                    if Instant::now() >= deadline {
+                        return Err(Failure::new(
+                            "timeout",
+                            "the call has no time left to connect or disconnect",
+                        ));
+                    }
+                    self.release(&permit, asker)
+                };
+                let outcome = self.bridge.services.bluetooth.set_connected(
+                    &address,
+                    op == "bluetooth.connect",
+                    &mut proceed,
+                )?;
                 self.release(&permit, asker)?;
                 Ok(json!({ "outcome": outcome }))
             }

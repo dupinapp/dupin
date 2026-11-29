@@ -108,9 +108,7 @@ fn request_access(calendar: &CalendarAccess, capability: Capability) {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
         }
-        Capability::Permission(Permission::Bluetooth) => {
-            dupin_mac::bluetooth::request_access();
-        }
+        Capability::Permission(Permission::Bluetooth) => dupin_mac::bluetooth::request_access(),
         Capability::PostEvent => {
             if !dupin_mac::paste::allowed() {
                 dupin_mac::paste::request_once();

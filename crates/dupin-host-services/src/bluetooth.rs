@@ -7,6 +7,7 @@
 //! device the paired list holds, so a package can't pair or reach anything else.
 
 use std::fmt;
+use std::sync::{Mutex, PoisonError};
 
 use dupin_broker::{OsAccess, OsPermission};
 use serde::{Deserialize, Serialize};
@@ -124,11 +125,17 @@ pub trait Bluetooth: Send + Sync {
 
 pub struct Service<B> {
     backend: B,
+    /// Held by one connect or disconnect at a time, from its last check until its outcome is
+    /// read, so a request waiting behind another is checked only once its turn comes.
+    turn: Mutex<()>,
 }
 
 impl<B: Bluetooth> Service<B> {
     pub fn new(backend: B) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            turn: Mutex::new(()),
+        }
     }
 
     pub fn devices(&self) -> Result<Vec<Device>, ServiceError> {
@@ -137,12 +144,20 @@ impl<B: Bluetooth> Service<B> {
     }
 
     /// Connects the paired device at `address`, or with `connect` false disconnects it; none
-    /// when no paired device has that address, before or after the attempt.
-    pub fn set_connected(&self, address: &Address, connect: bool) -> Result<Option<Outcome>, ServiceError> {
+    /// when no paired device has that address, before or after the attempt. `proceed` is asked
+    /// just before the device is changed, and its error leaves the device as it was.
+    pub fn set_connected<E: From<ServiceError>>(
+        &self,
+        address: &Address,
+        connect: bool,
+        proceed: impl FnOnce() -> Result<(), E>,
+    ) -> Result<Option<Outcome>, E> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         self.allowed()?;
         if self.find(address).is_none() {
             return Ok(None);
         }
+        proceed()?;
         self.backend.set_connected(address, connect);
         let Some(device) = self.find(address) else {
             return Ok(None);
@@ -258,6 +273,10 @@ mod tests {
         Address::parse(text).unwrap()
     }
 
+    fn go() -> Result<(), ServiceError> {
+        Ok(())
+    }
+
     fn device(name: &str, text: &str, connected: bool) -> Device {
         Device {
             name: name.into(),
@@ -302,17 +321,17 @@ mod tests {
     fn a_request_reaches_only_a_paired_device_and_reports_it_as_it_ended() {
         let service = service(Vec::new());
         assert_eq!(
-            service.set_connected(&address("AA:BB:CC:DD:EE:99"), true),
+            service.set_connected(&address("AA:BB:CC:DD:EE:99"), true, go),
             Ok(None),
             "an unpaired address"
         );
         let connected = service
-            .set_connected(&address("aa:bb:cc:dd:ee:01"), true)
+            .set_connected(&address("aa:bb:cc:dd:ee:01"), true, go)
             .unwrap()
             .unwrap();
         assert_eq!((connected.device.connected, connected.done), (true, true));
         let disconnected = service
-            .set_connected(&address("AA:BB:CC:DD:EE:02"), false)
+            .set_connected(&address("AA:BB:CC:DD:EE:02"), false, go)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -333,10 +352,53 @@ mod tests {
     }
 
     #[test]
+    fn a_request_waiting_for_its_turn_is_checked_when_its_turn_comes() {
+        let service = std::sync::Arc::new(service(Vec::new()));
+        let headphones = || address("AA:BB:CC:DD:EE:01");
+        let (entered, holding) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let first = {
+            let service = service.clone();
+            std::thread::spawn(move || {
+                service.set_connected(&headphones(), true, || {
+                    entered.send(()).unwrap();
+                    let _ = held.recv();
+                    go()
+                })
+            })
+        };
+        holding.recv().unwrap();
+        let second = {
+            let service = service.clone();
+            std::thread::spawn(move || {
+                service.set_connected(&headphones(), false, || {
+                    assert!(
+                        service.backend.paired()[0].connected,
+                        "the first request's outcome is read before this one is checked"
+                    );
+                    Err(ServiceError::Failed("revoked".into()))
+                })
+            })
+        };
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        release.send(()).unwrap();
+        let connected = first.join().unwrap().unwrap().unwrap();
+        assert_eq!((connected.device.connected, connected.done), (true, true));
+        assert_eq!(
+            second.join().unwrap(),
+            Err(ServiceError::Failed("revoked".into()))
+        );
+        assert!(
+            service.backend.paired()[0].connected,
+            "the refused request changed nothing"
+        );
+    }
+
+    #[test]
     fn a_device_that_refuses_stays_as_it_was_and_isnt_done() {
         let service = service(vec![address("AA:BB:CC:DD:EE:01")]);
         let refused = service
-            .set_connected(&address("AA:BB:CC:DD:EE:01"), true)
+            .set_connected(&address("AA:BB:CC:DD:EE:01"), true, go)
             .unwrap()
             .unwrap();
         assert_eq!((refused.device.connected, refused.done), (false, false));
@@ -348,7 +410,7 @@ mod tests {
         fixture.unpair = vec![address("AA:BB:CC:DD:EE:01")];
         let service = Service::new(fixture);
         assert_eq!(
-            service.set_connected(&address("AA:BB:CC:DD:EE:01"), true),
+            service.set_connected(&address("AA:BB:CC:DD:EE:01"), true, go),
             Ok(None)
         );
         assert_eq!(service.devices(), Ok(Vec::new()));
@@ -370,7 +432,7 @@ mod tests {
             let service = Service::new(fixture);
             assert_eq!(service.devices(), Err(error.clone()));
             assert_eq!(
-                service.set_connected(&address("AA:BB:CC:DD:EE:01"), true),
+                service.set_connected(&address("AA:BB:CC:DD:EE:01"), true, go),
                 Err(error)
             );
             assert!(!service.backend.paired()[0].connected);

@@ -418,8 +418,13 @@ impl services::Bluetooth for PairedDevices {
         encoded(self.0.devices()?)
     }
 
-    fn set_connected(&self, address: &bluetooth::Address, connect: bool) -> Result<Value, Failure> {
-        encoded(self.0.set_connected(address, connect)?)
+    fn set_connected(
+        &self,
+        address: &bluetooth::Address,
+        connect: bool,
+        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
+        encoded(self.0.set_connected(address, connect, proceed)?)
     }
 }
 

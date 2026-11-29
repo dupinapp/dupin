@@ -927,8 +927,13 @@ impl services::Bluetooth for Shared {
         encoded(self.bluetooth()?.devices()?)
     }
 
-    fn set_connected(&self, address: &bluetooth::Address, connect: bool) -> Result<Value, Failure> {
-        encoded(self.bluetooth()?.set_connected(address, connect)?)
+    fn set_connected(
+        &self,
+        address: &bluetooth::Address,
+        connect: bool,
+        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
+        encoded(self.bluetooth()?.set_connected(address, connect, proceed)?)
     }
 }
 
