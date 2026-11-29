@@ -1,5 +1,5 @@
 import { calendar, DupinError } from 'dupin';
-import type { CalendarEvent, Item, List, SearchContext, Section } from 'dupin';
+import type { Action, CalendarEvent, Item, List, SearchContext, Section } from 'dupin';
 
 const MAX_ROWS = 30;
 const UPCOMING_DAYS = 7;
@@ -9,6 +9,8 @@ const MAX_ID_BYTES = 128;
 /** The longest query the calendar service matches. */
 const MAX_QUERY_CHARS = 200;
 const EARLIER = 'Earlier';
+/** How soon a meeting starts for the list to put it first, so ↩ joins it. */
+const JOIN_AHEAD_MS = 15 * 60_000;
 
 /** The same wall-clock time `days` later, across daylight saving changes. */
 function daysAfter(date: Date, days: number): Date {
@@ -54,8 +56,32 @@ function row(placed: Placed, ended: boolean, heading: number): Item {
 		subtitle: `${time} · ${event.calendar.name}`,
 	};
 	if (event.id.length <= MAX_ID_BYTES) item.id = event.id;
-	if (event.link !== null) item.actions = [{ title: 'Open in Calendar', open: event.link }];
+	const actions: Action[] = [];
+	if (event.conference !== null) actions.push({ title: 'Join Meeting', open: event.conference });
+	if (event.link !== null) {
+		actions.push({ title: 'Open in Calendar', open: event.link, alternate: actions.length > 0 });
+	}
+	if (actions.length > 0) item.actions = actions;
 	return item;
+}
+
+/**
+ * The meeting to list first: one with a call to join that is under way or starts within
+ * `JOIN_AHEAD_MS`, the one whose start is nearest now, so a meeting about to begin wins over
+ * one ending, and one just begun over one still to come.
+ */
+function joinable(events: Placed[], now: number): Placed | undefined {
+	let best: Placed | undefined;
+	for (const each of events) {
+		if (each.event.conference === null || each.event.allDay) continue;
+		if (each.start > now + JOIN_AHEAD_MS || each.end <= now) continue;
+		const nearer =
+			best === undefined ||
+			Math.abs(each.start - now) < Math.abs(best.start - now) ||
+			(Math.abs(each.start - now) === Math.abs(best.start - now) && each.start < best.start);
+		if (nearer) best = each;
+	}
+	return best;
 }
 
 export async function search(query: string, ctx: SearchContext): Promise<List> {
@@ -91,7 +117,15 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 		if (last?.title === title) last.items.push(item);
 		else sections.push({ title, items: [item] });
 	};
+	const next = joinable(upcoming, now.getTime());
+	if (next !== undefined) {
+		add(
+			next.start <= now.getTime() ? 'Now' : 'Next',
+			row(next, false, dayOf(Math.max(next.start, now.getTime()))),
+		);
+	}
 	for (const each of upcoming) {
+		if (each === next) continue;
 		// An event already under way is listed under today.
 		const heading = dayOf(Math.max(each.start, now.getTime()));
 		const title =

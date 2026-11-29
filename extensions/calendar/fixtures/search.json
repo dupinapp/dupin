@@ -20,6 +20,7 @@
 				"location": "Meeting room",
 				"url": null,
 				"link": "ical://ekevent/20261120T140000Z/review?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Friday 20 November",
 					"time": "14:00 – 15:00",
@@ -39,6 +40,7 @@
 				"location": "Lisbon",
 				"url": null,
 				"link": "ical://ekevent/20261122T090000Z/trip?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Sunday 22 November",
 					"time": null,
@@ -58,6 +60,7 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261123T070000Z/standup?method=show&options=more",
+				"conference": "https://meet.google.com/abc-defg-hij",
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "07:00 – 08:30",
@@ -77,6 +80,7 @@
 				"location": "Studio",
 				"url": null,
 				"link": "ical://ekevent/20261123T100000Z/planning?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "10:00 – 11:00",
@@ -96,6 +100,7 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261124T000000Z/holiday?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Tuesday 24 November",
 					"time": "All day",
@@ -115,6 +120,7 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261124T090000Z/untitled?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Tuesday 24 November",
 					"time": "09:00 – 10:00",
@@ -134,6 +140,7 @@
 				"location": "High Street",
 				"url": null,
 				"link": "ical://ekevent/20261125T100000Z/dentist?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Wednesday 25 November",
 					"time": "10:00 – 10:30",
@@ -153,6 +160,7 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261126T110000Z/sync?method=show&options=more",
+				"conference": "https://us02web.zoom.us/j/81234567890?pwd=AbCdEf123.1",
 				"labels": {
 					"day": "Thursday 26 November",
 					"time": "11:00 – 12:00",
@@ -172,6 +180,7 @@
 				"location": "Berlin",
 				"url": null,
 				"link": "ical://ekevent/20261210T000000Z/conference?method=show&options=more",
+				"conference": null,
 				"labels": {
 					"day": "Thursday 10 December",
 					"time": "All day",
@@ -203,6 +212,10 @@
 						"subtitle": "11:00 – 12:00 · Work",
 						"section": "Thursday 26 November",
 						"actions": [
+							{
+								"title": "Join Meeting",
+								"url": "https://us02web.zoom.us/j/81234567890?pwd=AbCdEf123.1"
+							},
 							{
 								"title": "Open in Calendar",
 								"url": "ical://ekevent/20261126T110000Z/sync?method=show&options=more"
