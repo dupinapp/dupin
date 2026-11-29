@@ -783,8 +783,12 @@ impl Ui {
             },
             ExtensionRequest::RequestAccess { scope } => {
                 match pending(&scope).and_then(|request| request.permission) {
-                    Some(dupin_extension_bridge::OsPermission::Calendars) => {
-                        self.calendar_access.request();
+                    Some(
+                        permission @ (dupin_extension_bridge::OsPermission::Calendars
+                        | dupin_extension_bridge::OsPermission::Contacts),
+                    ) => {
+                        self.prompts
+                            .request(dupin_mac::privacy::Permission::of(permission));
                         Ok(String::new())
                     }
                     Some(dupin_extension_bridge::OsPermission::Pasteboard) => {

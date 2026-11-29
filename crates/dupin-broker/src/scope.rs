@@ -319,6 +319,22 @@ impl AppsAccess {
     }
 }
 
+/// The people in the user's contacts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContactsAccess {
+    /// Reading each contact's name, organisation, email addresses and phone numbers.
+    Read,
+}
+
+impl ContactsAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+        }
+    }
+}
+
 /// What Dupin noted about where the user was when the panel opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -433,10 +449,17 @@ pub enum OsPermission {
     /// Posting key events, such as ⌘V into the front app, and reading and moving other apps'
     /// windows.
     Accessibility,
+    /// Reading the people in Contacts.
+    Contacts,
 }
 
 impl OsPermission {
-    pub const ALL: [Self; 3] = [Self::Calendars, Self::Pasteboard, Self::Accessibility];
+    pub const ALL: [Self; 4] = [
+        Self::Calendars,
+        Self::Pasteboard,
+        Self::Accessibility,
+        Self::Contacts,
+    ];
 
     /// The name System Settings lists it under.
     pub fn name(self) -> &'static str {
@@ -444,6 +467,7 @@ impl OsPermission {
             Self::Calendars => "Calendars",
             Self::Pasteboard => "Paste from Other Apps",
             Self::Accessibility => "Accessibility",
+            Self::Contacts => "Contacts",
         }
     }
 }
@@ -526,6 +550,9 @@ pub enum Scope {
     Apps {
         access: AppsAccess,
     },
+    Contacts {
+        access: ContactsAccess,
+    },
     /// Fields of the rows of one kind that Dupin's own sources show, which the package's
     /// filters and kind actions receive. Another package's rows never reach it.
     Rows {
@@ -554,6 +581,7 @@ impl Scope {
             Self::Windows { access } => ScopeKey::Windows(*access),
             Self::Context { access } => ScopeKey::Context(*access),
             Self::Apps { access } => ScopeKey::Apps(*access),
+            Self::Contacts { access } => ScopeKey::Contacts(*access),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         }
@@ -650,6 +678,7 @@ impl Scope {
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
+            (Self::Contacts { access }, Self::Contacts { access: a }) => access == a,
             (Self::Rows { kind, fields }, Self::Rows { kind: k, fields: f }) => {
                 kind == k && fields.is_superset(f)
             }
@@ -661,6 +690,7 @@ impl Scope {
     pub fn os_permission(&self) -> Option<OsPermission> {
         match self {
             Self::Calendar { .. } => Some(OsPermission::Calendars),
+            Self::Contacts { .. } => Some(OsPermission::Contacts),
             Self::Clipboard {
                 access: ClipboardAccess::Read | ClipboardAccess::Watch,
             } => Some(OsPermission::Pasteboard),
@@ -813,6 +843,11 @@ impl fmt::Display for Scope {
                 AppsAccess::Read => f.write_str("see which apps are running"),
                 AppsAccess::Control => f.write_str("hide, quit and force quit running apps"),
             },
+            Self::Contacts { access } => match access {
+                ContactsAccess::Read => {
+                    f.write_str("read your contacts' names, companies, emails and phone numbers")
+                }
+            },
             Self::Rows { kind, fields } => write!(
                 f,
                 "see the {} of {} Dupin finds, where you compose its filters or actions",
@@ -846,6 +881,7 @@ pub enum ScopeKey {
     Windows(WindowsAccess),
     Context(ContextAccess),
     Apps(AppsAccess),
+    Contacts(ContactsAccess),
     Rows(RowKind),
     Query,
 }
@@ -867,6 +903,7 @@ impl fmt::Display for ScopeKey {
             Self::Windows(access) => write!(f, "windows:{}", access.as_str()),
             Self::Context(access) => write!(f, "context:{}", access.as_str()),
             Self::Apps(access) => write!(f, "apps:{}", access.as_str()),
+            Self::Contacts(access) => write!(f, "contacts:{}", access.as_str()),
             Self::Rows(kind) => write!(f, "rows:{}", kind.as_str()),
             Self::Query => f.write_str("query"),
         }
@@ -903,6 +940,7 @@ impl FromStr for ScopeKey {
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),
             Some(("apps", "control")) => Self::Apps(AppsAccess::Control),
+            Some(("contacts", "read")) => Self::Contacts(ContactsAccess::Read),
             Some(("rows", kind)) => Self::Rows(
                 RowKind::ALL
                     .into_iter()

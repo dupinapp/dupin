@@ -1,8 +1,8 @@
 //! A broker bridge for one fixture: the package installed at its revision with the fixture's
 //! consent, behind host services that answer from the fixture's `replies` alone. Requests go
 //! through the same decoding and broker checks as the launcher's; only the services differ, and
-//! none of them reaches the network, a program, the clipboard, calendars, windows or Dupin's
-//! storage.
+//! none of them reaches the network, a program, the clipboard, calendars, contacts, windows or
+//! Dupin's storage.
 //! A `files` scope is bound to a scratch folder holding the fixture's files, and `storage` to
 //! a scratch store sealed with a throwaway key, seeded with the fixture's records.
 //!
@@ -22,7 +22,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, context, exec, windows};
+use dupin_host_services::{apps, calendar, contacts, context, exec, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -82,6 +82,7 @@ struct State {
     windows: Option<windows::Service<windows::Fixture>>,
     context: Option<context::Service<context::Fixture>>,
     apps: Option<apps::Service<apps::Fixture>>,
+    contacts: Option<contacts::Service<contacts::Fixture>>,
     /// The snippets the fixture hands the package, which its `snippets` calls change.
     snippets: Mutex<Snippets>,
     /// What watches the clipboard, by subscription, which a headless launcher hands the
@@ -196,6 +197,7 @@ impl Replier {
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
+        let contacts = replies.contacts.as_ref().map(contacts_fixture).transpose()?;
         let state = Arc::new(State {
             replies: replies.clone(),
             now,
@@ -206,6 +208,7 @@ impl Replier {
             windows,
             context,
             apps,
+            contacts,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
             subscriptions: AtomicU64::default(),
@@ -227,6 +230,7 @@ impl Replier {
             windows: shared(),
             context: shared(),
             apps: shared(),
+            contacts: shared(),
         }
     }
 
@@ -571,6 +575,17 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     )))
 }
 
+/// The contacts service a fixture's `replies.contacts` describes, read as the service reads
+/// cards, with macOS allowing access as it does for every fixture.
+fn contacts_fixture(reply: &Value) -> Result<contacts::Service<contacts::Fixture>, Diagnostic> {
+    let cards = serde_json::from_value(reply.clone())
+        .map_err(|error| Diagnostic::new("invalid-fixture", error.to_string()).field("replies.contacts"))?;
+    Ok(contacts::Service::new(contacts::Fixture {
+        access: OsAccess::Allowed,
+        cards,
+    }))
+}
+
 /// Each record's data, oldest first; blobs are left out.
 fn records(store: &Store) -> Result<Vec<Value>, dupin_storage::Error> {
     let mut records = Vec::new();
@@ -849,6 +864,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or quitting running apps".into()))
     }
 
+    fn contacts(&self) -> Result<&contacts::Service<contacts::Fixture>, Failure> {
+        self.0
+            .contacts
+            .as_ref()
+            .ok_or_else(|| missing("reading contacts".into()))
+    }
+
     fn context(&self) -> Result<&context::Service<context::Fixture>, Failure> {
         self.0
             .context
@@ -886,6 +908,16 @@ impl services::Apps for Shared {
 
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
         encoded(self.apps()?.quit(target, force))
+    }
+}
+
+impl services::Contacts for Shared {
+    fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure> {
+        encoded(self.contacts()?.list(offset, limit)?)
+    }
+
+    fn get(&self, id: &str) -> Result<Value, Failure> {
+        encoded(self.contacts()?.get(id)?)
     }
 }
 

@@ -67,6 +67,7 @@ let
             "windows"
             "context"
             "apps"
+            "contacts"
           ]
         then
           map (access: "${kind}:${access}") declared

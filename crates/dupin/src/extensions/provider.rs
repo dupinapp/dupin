@@ -1310,7 +1310,7 @@ script = "app"
             ),
             (
                 "export function search() { return [{ title: 'x', url: 'file:///' }]; }",
-                "main.js: `items[0].url` must be an http or https URL with a host, a dict:// URL, or a calendar event's `link`",
+                "main.js: `items[0].url` must be an http or https URL with a host, a dict:// URL, or a link a calendar event or contact came with",
             ),
         ] {
             let (_folder, provider) = javascript(source);

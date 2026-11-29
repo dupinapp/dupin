@@ -218,6 +218,14 @@ pub trait Context: Send + Sync {
     fn document(&self) -> Result<Value, Failure>;
 }
 
+pub trait Contacts: Send + Sync {
+    /// Up to `limit` contacts from the `offset`th, in the contacts service's shape, as
+    /// `{ contacts, next }`.
+    fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure>;
+    /// The contact with `id`, or `null` when no contact has it.
+    fn get(&self, id: &str) -> Result<Value, Failure>;
+}
+
 pub trait Apps: Send + Sync {
     /// The regular apps that run now, as a JSON array.
     fn running(&self) -> Result<Value, Failure>;
@@ -343,6 +351,15 @@ impl Context for Unavailable {
     }
 }
 
+impl Contacts for Unavailable {
+    fn list(&self, _offset: usize, _limit: Option<usize>) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+    fn get(&self, _id: &str) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+}
+
 impl Apps for Unavailable {
     fn running(&self) -> Result<Value, Failure> {
         Err(self.failure())
@@ -377,6 +394,7 @@ pub struct Services {
     pub windows: Box<dyn Windows>,
     pub context: Box<dyn Context>,
     pub apps: Box<dyn Apps>,
+    pub contacts: Box<dyn Contacts>,
 }
 
 impl Services {
@@ -394,6 +412,7 @@ impl Services {
             windows: Box::new(Unavailable("windows aren't available")),
             context: Box::new(Unavailable("what you were using isn't available")),
             apps: Box::new(Unavailable("the running apps aren't available")),
+            contacts: Box::new(Unavailable("contacts aren't available")),
         }
     }
 }
@@ -621,6 +640,48 @@ pub(crate) mod fixture {
         fn set_frame(&self, frame: super::windows::Frame) -> Result<Value, Failure> {
             self.moves.lock().unwrap().push(frame);
             Ok(serde_json::to_value(frame).unwrap())
+        }
+    }
+
+    /// Ada, with an address and a number, and Grace, with neither.
+    pub(crate) struct Contacts(
+        dupin_host_services::contacts::Service<dupin_host_services::contacts::Fixture>,
+    );
+
+    impl Default for Contacts {
+        fn default() -> Self {
+            let entry = |value: &str| dupin_host_services::contacts::Entry {
+                label: None,
+                value: value.into(),
+            };
+            Self(dupin_host_services::contacts::Service::new(
+                dupin_host_services::contacts::Fixture {
+                    access: dupin_broker::OsAccess::Allowed,
+                    cards: vec![
+                        dupin_host_services::contacts::Card {
+                            id: "ada".into(),
+                            name: "Ada Lovelace".into(),
+                            organization: None,
+                            emails: vec![entry("ada@example.com")],
+                            phones: vec![entry("+44 20 7946 0000")],
+                        },
+                        dupin_host_services::contacts::Card {
+                            id: "grace".into(),
+                            name: "Grace Hopper".into(),
+                            ..dupin_host_services::contacts::Card::default()
+                        },
+                    ],
+                },
+            ))
+        }
+    }
+
+    impl super::Contacts for Contacts {
+        fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.list(offset, limit)?).unwrap())
+        }
+        fn get(&self, id: &str) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.get(id)?).unwrap())
         }
     }
 

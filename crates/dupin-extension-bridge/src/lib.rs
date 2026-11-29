@@ -26,9 +26,9 @@ use std::time::{Instant, SystemTime};
 
 pub use dupin_broker::{
     AppsAccess, Base, Broker, BrokerError, Capabilities, ClipboardAccess, ConsentReason, ConsentState,
-    Denial, FilesKind, Generation, GrantSource, Local, LocalStore, MemoryLocal, OsAccess, OsConsumer,
-    OsPermission, PackageId, Permit, Reconciliation, Request, Revision, SaveError, Scope, ScopeKey,
-    StorageOp, StoreError, Trigger, WindowsAccess,
+    ContactsAccess, Denial, FilesKind, Generation, GrantSource, Local, LocalStore, MemoryLocal, OsAccess,
+    OsConsumer, OsPermission, PackageId, Permit, Reconciliation, Request, Revision, SaveError, Scope,
+    ScopeKey, StorageOp, StoreError, Trigger, WindowsAccess,
 };
 pub use dupin_extension_host::HostRequest;
 use dupin_extension_host::Services as HostServices;
@@ -116,22 +116,17 @@ pub struct Session {
     trigger: Trigger,
     /// The package's own storage namespace, for the origin it was installed from.
     namespace: String,
-    /// The calendar event links this call's replies gave the guest, the only ones not on the
-    /// web its rows may open.
+    /// The links this call's replies gave the guest, such as a calendar event's or a contact's
+    /// address, the only ones not on the web its rows may open.
     links: Mutex<HashSet<String>>,
 }
 
 impl Session {
-    fn issue_links(&self, events: &serde_json::Value) {
-        let links = events
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|event| event.get("link")?.as_str());
+    fn issue_links<'a>(&self, links: impl IntoIterator<Item = &'a str>) {
         self.links
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .extend(links.map(str::to_owned));
+            .extend(links.into_iter().map(str::to_owned));
     }
 }
 

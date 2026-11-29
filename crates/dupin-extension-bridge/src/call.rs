@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{
-    AppsAccess, ClipboardAccess, ConsentState, ContextAccess, FilesAccess, FilesKind, Method, Permit,
-    Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, ClipboardAccess, ConsentState, ContactsAccess, ContextAccess, FilesAccess, FilesKind, Method,
+    Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, exec, files, windows};
+use dupin_host_services::{apps, calendar, contacts, exec, files, windows};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -61,6 +61,27 @@ fn bounded(text: &str, name: &str, max: usize) -> Result<(), Failure> {
         return Err(Failure::invalid(format!("`{name}` is longer than {max} bytes")));
     }
     Ok(())
+}
+
+/// The `link` of each event a calendar read returned.
+fn event_links(events: &Value) -> impl Iterator<Item = &str> {
+    events
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|event| event.get("link")?.as_str())
+}
+
+/// What a contact the contacts service returned links to: the contact in Contacts, and a
+/// message, a call and a FaceTime call to each of its addresses and numbers.
+fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
+    let entries = |field: &'static str| contact.get(field).and_then(Value::as_array).into_iter().flatten();
+    contact
+        .get("link")
+        .into_iter()
+        .chain(entries("emails").filter_map(|email| email.get("url")))
+        .chain(entries("phones").flat_map(|phone| phone.get("url").into_iter().chain(phone.get("facetime"))))
+        .filter_map(Value::as_str)
 }
 
 fn scope_name(name: &str) -> Result<ScopeName, Failure> {
@@ -207,6 +228,19 @@ struct Range {
     query: Option<String>,
     limit: Option<u64>,
     order: Option<calendar::Order>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContactsPage {
+    offset: Option<u32>,
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContactId {
+    id: String,
 }
 
 /// The app a guest names, by its process or by its bundle's absolute path.
@@ -456,8 +490,30 @@ impl Session {
                     permit.scope(),
                 )?;
                 self.release(&permit, asker)?;
-                self.issue_links(&events);
+                self.issue_links(event_links(&events));
                 Ok(json!({ "events": events }))
+            }
+            "contacts.list" => {
+                let ContactsPage { offset, limit } = decode(args)?;
+                let permit = self.permit(&Request::Contacts(ContactsAccess::Read), asker)?;
+                let page = self.bridge.services.contacts.list(
+                    offset.unwrap_or_default() as usize,
+                    limit.map(|limit| limit as usize),
+                )?;
+                self.release(&permit, asker)?;
+                if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
+                    self.issue_links(listed.iter().flat_map(contact_links));
+                }
+                Ok(page)
+            }
+            "contacts.get" => {
+                let ContactId { id } = decode(args)?;
+                bounded(&id, "id", contacts::MAX_ID_BYTES)?;
+                let permit = self.permit(&Request::Contacts(ContactsAccess::Read), asker)?;
+                let contact = self.bridge.services.contacts.get(&id)?;
+                self.release(&permit, asker)?;
+                self.issue_links(contact_links(&contact));
+                Ok(json!({ "contact": contact }))
             }
             "windows.displays" => {
                 let Nothing {} = decode(args)?;

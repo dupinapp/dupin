@@ -245,6 +245,11 @@ pub struct Replies {
     /// Left out, listing or quitting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
+    /// The contacts a read sees, in the order Contacts lists them, as the contacts service
+    /// reads cards: `[{ id, name?, organization?, emails?, phones? }]`, each address and number
+    /// `{ label?, value }`. Left out, reading them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<Value>,
     /// Your decision on each declared scope, named as grant files name it, such as
     /// `http:https://api.github.com` or `clipboard:read`. A scope left out is allowed.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

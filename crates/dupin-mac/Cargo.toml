@@ -92,6 +92,17 @@ objc2-event-kit = { version = "0.3", default-features = false, features = [
 	"EKObject",
 	"EKTypes",
 ] }
+objc2-contacts = { version = "0.3", default-features = false, features = [
+	"std",
+	"block2",
+	"CNContact",
+	"CNContactFetchRequest",
+	"CNContactFormatter",
+	"CNContactStore",
+	"CNFetchRequest",
+	"CNLabeledValue",
+	"CNPhoneNumber",
+] }
 objc2-service-management = { workspace = true, features = [
 	"objc2",
 	"objc2-foundation",

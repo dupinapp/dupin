@@ -63,6 +63,7 @@ pub fn permission_id(permission: OsPermission) -> &'static str {
         OsPermission::Calendars => "calendars",
         OsPermission::Pasteboard => "pasteboard",
         OsPermission::Accessibility => "accessibility",
+        OsPermission::Contacts => "contacts",
     }
 }
 
@@ -117,4 +118,13 @@ pub(crate) fn bounded(mut text: String, max: usize) -> String {
         text.truncate(end);
     }
     text
+}
+
+/// `text` with each run of spaces, line breaks and other control characters as one space,
+/// since a title pasted from an invitation, or a name from a shared card, may carry them.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split(|ch: char| ch.is_whitespace() || ch.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }

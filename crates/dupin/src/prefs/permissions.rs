@@ -2,7 +2,7 @@
 //! whether macOS grants it, with controls to request or manage access.
 
 use dupin_core::Config;
-use dupin_mac::privacy::{Access, CalendarAccess, Permission, PermissionStatus};
+use dupin_mac::privacy::{Access, Permission, PermissionStatus, Prompts};
 use rune::{El, Icon, row};
 use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
@@ -11,9 +11,10 @@ use super::controls::{card, note, setting};
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
-const ROW_ORDER: [Permission; 3] = [
+const ROW_ORDER: [Permission; 4] = [
     Permission::Accessibility,
     Permission::Calendars,
+    Permission::Contacts,
     Permission::Pasteboard,
 ];
 const REQUEST_ORDER: [Capability; 3] = [
@@ -38,18 +39,13 @@ pub(super) fn available() -> bool {
 
 /// Status reads are cheap and never prompt, so the page rereads them whenever Settings gains
 /// focus, such as on returning from System Settings.
-pub(super) fn read(calendar: &CalendarAccess) -> Vec<PermissionStatus> {
+pub(super) fn read(prompts: &Prompts) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
             if rune::tooling::is_headless() {
                 return PermissionStatus::Access(Access::NotDetermined);
             }
-            match permission {
-                Permission::Accessibility | Permission::Pasteboard => {
-                    PermissionStatus::Access(permission.status())
-                }
-                Permission::Calendars => calendar.status(),
-            }
+            prompts.status(permission)
         })
         .collect()
 }
@@ -58,6 +54,7 @@ fn glyph(permission: Permission) -> &'static Icon {
     match permission {
         Permission::Accessibility => &icons::ACCESSIBILITY,
         Permission::Calendars => &icons::CALENDAR,
+        Permission::Contacts => &icons::CONTACTS,
         Permission::Pasteboard => &icons::CLIPBOARD,
     }
 }
@@ -88,12 +85,14 @@ fn used_by(features: &[&str]) -> Option<String> {
     }
 }
 
-fn request_access(calendar: &CalendarAccess, capability: Capability) {
+fn request_access(prompts: &Prompts, capability: Capability) {
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     match capability {
-        Capability::Permission(Permission::Calendars) => calendar.request(),
+        Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) => {
+            prompts.request(permission);
+        }
         Capability::Permission(permission @ Permission::Accessibility) => {
             if permission.status() == Access::NotDetermined {
                 dupin_mac::accessibility::request_once();
@@ -128,7 +127,7 @@ fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capa
 
 pub(super) fn settings_changed(s: &mut Prefs, before: &Config) {
     request_enabled(before, &s.config, |request| {
-        request_access(&s.calendar_access, request);
+        request_access(&s.prompts, request);
     });
     s.refresh_permissions();
 }
@@ -146,7 +145,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
             Button::new("Request Access")
                 .on_press(move |s: &mut Prefs| {
-                    request_access(&s.calendar_access, Capability::Permission(permission));
+                    request_access(&s.prompts, Capability::Permission(permission));
                     s.refresh_permissions();
                 })
                 .build(k)
@@ -173,6 +172,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
             }
             Permission::Calendars => detail = "Turn on Calendar search in Search to use it.".into(),
+            Permission::Contacts => detail = "Turn on extensions in Settings → Extensions to use it.".into(),
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
         }
     }
@@ -305,6 +305,7 @@ mod tests {
                     Permission::Calendars,
                     vec!["extensions that read calendars", "calendar search"],
                 ),
+                (Permission::Contacts, vec!["extensions that read contacts"]),
                 (
                     Permission::Pasteboard,
                     vec!["extensions that read the clipboard", "clipboard history"],

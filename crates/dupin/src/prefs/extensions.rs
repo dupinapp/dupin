@@ -367,6 +367,7 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Calculator => &icons::CALCULATOR,
         Scope::Snippets => &icons::QUOTE,
         Scope::Calendar { .. } => &icons::CALENDAR,
+        Scope::Contacts { .. } => &icons::CONTACTS,
         Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } => &icons::PANEL,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
     }
@@ -495,7 +496,10 @@ impl Prefs {
             return;
         }
         match permission {
-            OsPermission::Calendars => self.calendar_access.request(),
+            OsPermission::Calendars | OsPermission::Contacts => {
+                self.prompts
+                    .request(dupin_mac::privacy::Permission::of(permission));
+            }
             OsPermission::Pasteboard => {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }

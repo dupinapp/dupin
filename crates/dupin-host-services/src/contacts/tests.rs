@@ -1,0 +1,294 @@
+use super::*;
+
+const ADA: &str = "410FE041-5C4E-48DA-B4DE-04C15EA3DBAC:ABPerson";
+
+fn entry(label: &str, value: &str) -> Entry {
+    Entry {
+        label: (!label.is_empty()).then(|| label.into()),
+        value: value.into(),
+    }
+}
+
+fn card(id: &str, name: &str) -> Card {
+    Card {
+        id: id.into(),
+        name: name.into(),
+        ..Card::default()
+    }
+}
+
+fn service(access: OsAccess, cards: Vec<Card>) -> Service<Fixture> {
+    Service::new(Fixture { access, cards })
+}
+
+#[test]
+fn a_contact_carries_its_links_built_from_what_was_validated() {
+    let contacts = service(
+        OsAccess::Allowed,
+        vec![Card {
+            organization: Some("Analytical Engines".into()),
+            emails: vec![entry("work", "ada@example.com")],
+            phones: vec![entry("mobile", "+44 (20) 7946-0000")],
+            ..card(ADA, "Ada Lovelace")
+        }],
+    );
+    assert_eq!(
+        contacts.get(ADA).unwrap(),
+        Some(Contact {
+            id: ADA.into(),
+            name: "Ada Lovelace".into(),
+            organization: Some("Analytical Engines".into()),
+            emails: vec![Email {
+                label: Some("work".into()),
+                address: "ada@example.com".into(),
+                url: "mailto:ada@example.com".into(),
+            }],
+            phones: vec![Phone {
+                label: Some("mobile".into()),
+                number: "+44 (20) 7946-0000".into(),
+                url: "tel:+442079460000".into(),
+                facetime: "facetime:+442079460000".into(),
+            }],
+            link: format!("addressbook://{ADA}"),
+        })
+    );
+    let value = serde_json::to_value(contacts.get(ADA).unwrap()).unwrap();
+    assert_eq!(value["phones"][0]["facetime"], "facetime:+442079460000");
+    assert_eq!(value["organization"], "Analytical Engines");
+}
+
+#[test]
+fn a_name_is_one_bounded_line_and_a_card_without_one_is_named_by_what_it_has() {
+    let long = "A".repeat(MAX_NAME_BYTES + 10);
+    let contacts = service(
+        OsAccess::Allowed,
+        vec![
+            card("multi", "Grace\n\tHopper\u{7}"),
+            card("long", &long),
+            Card {
+                organization: Some("Acme".into()),
+                ..card("company", "")
+            },
+            Card {
+                emails: vec![entry("", "nobody@example.com")],
+                ..card("address", " ")
+            },
+            Card {
+                phones: vec![entry("", "020 7946 0000")],
+                ..card("number", "")
+            },
+            card("nameless", ""),
+            Card {
+                organization: Some("Self".into()),
+                ..card("same", "Self")
+            },
+        ],
+    );
+    let page = contacts.list(0, None).unwrap();
+    let names: Vec<_> = page
+        .contacts
+        .iter()
+        .map(|contact| {
+            (
+                contact.id.as_str(),
+                contact.name.len(),
+                contact.organization.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("multi", "Grace Hopper".len(), None),
+            ("long", MAX_NAME_BYTES, None),
+            ("company", 4, None),
+            ("address", "nobody@example.com".len(), None),
+            ("number", "020 7946 0000".len(), None),
+            ("same", 4, None),
+        ],
+        "a card with nothing to name it by is left out, and an organisation that is the name isn't repeated"
+    );
+    assert_eq!(page.contacts[0].name, "Grace Hopper");
+    assert_eq!(page.next, None);
+}
+
+#[test]
+fn only_addresses_a_message_can_go_to_are_kept_and_nothing_can_add_to_the_message() {
+    let contacts = service(
+        OsAccess::Allowed,
+        vec![Card {
+            emails: [
+                "ada@example.com",
+                "  spaced@example.com  ",
+                "first.last+tag@example.co.uk",
+                "o'brien@example.com",
+                "x?cc=y&body=z@example.com",
+                "two@at@example.com",
+                "a,b@example.com",
+                "\"quoted\"@example.com",
+                "no-at.example.com",
+                "@example.com",
+                "ada@localhost",
+                "two words@example.com",
+                "ada@example.com.",
+                &format!("{}@example.com", "a".repeat(MAX_ADDRESS_BYTES)),
+            ]
+            .into_iter()
+            .map(|address| entry("", address))
+            .collect(),
+            ..card(ADA, "Ada")
+        }],
+    );
+    let emails: Vec<_> = contacts.get(ADA).unwrap().unwrap().emails;
+    let urls: Vec<_> = emails.iter().map(|email| email.url.as_str()).collect();
+    assert_eq!(
+        urls,
+        [
+            "mailto:ada@example.com",
+            "mailto:spaced@example.com",
+            "mailto:first.last+tag@example.co.uk",
+            "mailto:o%27brien@example.com",
+            "mailto:x%3Fcc%3Dy%26body%3Dz@example.com",
+        ]
+    );
+    assert_eq!(emails[1].address, "spaced@example.com");
+}
+
+#[test]
+fn a_number_dials_its_digits_up_to_an_extension_and_one_it_cant_dial_is_left_out() {
+    let contacts = service(
+        OsAccess::Allowed,
+        vec![Card {
+            phones: [
+                "+1 (555) 010-9999",
+                "555.010.9999 x42",
+                "020 7946 0000;ext=1",
+                "112",
+                "12",
+                "1-800-FLOWERS",
+                "++44 20",
+                "",
+            ]
+            .into_iter()
+            .map(|number| entry("", number))
+            .collect(),
+            ..card(ADA, "Ada")
+        }],
+    );
+    let phones: Vec<_> = contacts
+        .get(ADA)
+        .unwrap()
+        .unwrap()
+        .phones
+        .into_iter()
+        .map(|phone| phone.url)
+        .collect();
+    assert_eq!(
+        phones,
+        ["tel:+15550109999", "tel:5550109999", "tel:02079460000", "tel:112"]
+    );
+}
+
+#[test]
+fn entries_and_labels_are_bounded() {
+    let contacts = service(
+        OsAccess::Allowed,
+        vec![Card {
+            emails: (0..MAX_ENTRIES + 4)
+                .map(|index| entry(&"l".repeat(MAX_LABEL_BYTES * 2), &format!("a{index}@example.com")))
+                .collect(),
+            phones: (0..MAX_ENTRIES + 4)
+                .map(|index| entry("home", &format!("555 01{index:02}")))
+                .collect(),
+            organization: Some("O".repeat(MAX_ORGANIZATION_BYTES * 2)),
+            ..card(ADA, "Ada")
+        }],
+    );
+    let contact = contacts.get(ADA).unwrap().unwrap();
+    assert_eq!(contact.emails.len(), MAX_ENTRIES);
+    assert_eq!(contact.phones.len(), MAX_ENTRIES);
+    assert_eq!(contact.emails[0].label.as_ref().unwrap().len(), MAX_LABEL_BYTES);
+    assert_eq!(contact.organization.unwrap().len(), MAX_ORGANIZATION_BYTES);
+}
+
+#[test]
+fn ids_that_cant_go_into_a_link_are_refused_or_left_out() {
+    let contacts = service(
+        OsAccess::Allowed,
+        vec![
+            card("ok:ABPerson", "Ok"),
+            card("bad/id", "Bad"),
+            card("", "Empty"),
+        ],
+    );
+    let ids: Vec<_> = contacts
+        .list(0, None)
+        .unwrap()
+        .contacts
+        .into_iter()
+        .map(|contact| contact.id)
+        .collect();
+    assert_eq!(ids, ["ok:ABPerson"]);
+    for id in ["", "bad/id", "a b", &"a".repeat(MAX_ID_BYTES + 1), "x?y"] {
+        assert!(matches!(contacts.get(id), Err(ServiceError::Invalid(_))), "{id}");
+    }
+    assert_eq!(contacts.get("missing").unwrap(), None);
+}
+
+#[test]
+fn pages_follow_on_by_offset_within_the_limit() {
+    let cards: Vec<_> = (0..5)
+        .map(|index| card(&format!("c{index}"), &format!("Contact {index}")))
+        .collect();
+    let contacts = service(OsAccess::Allowed, cards);
+    let first = contacts.list(0, Some(2)).unwrap();
+    assert_eq!(first.contacts.len(), 2);
+    assert_eq!(first.next, Some(2));
+    let last = contacts.list(4, Some(2)).unwrap();
+    assert_eq!(last.contacts[0].id, "c4");
+    assert_eq!(last.next, None);
+    assert_eq!(contacts.list(10, Some(2)).unwrap().contacts, []);
+    for limit in [0, MAX_CONTACTS + 1] {
+        assert!(matches!(
+            contacts.list(0, Some(limit)),
+            Err(ServiceError::Invalid(_))
+        ));
+    }
+}
+
+#[test]
+fn reads_without_access_return_structured_errors_and_never_reach_a_card() {
+    struct Unasked(OsAccess);
+    impl Contacts for Unasked {
+        fn access(&self) -> OsAccess {
+            self.0
+        }
+        fn cards(&self, _: usize, _: usize) -> Result<(Vec<Card>, bool), ServiceError> {
+            panic!("read contacts without access")
+        }
+        fn card(&self, _: &str) -> Result<Option<Card>, ServiceError> {
+            panic!("read a contact without access")
+        }
+    }
+    for (access, expected) in [
+        (
+            OsAccess::NotDetermined,
+            ServiceError::NeedsPermission(OsPermission::Contacts),
+        ),
+        (
+            OsAccess::Denied,
+            ServiceError::PermissionDenied(OsPermission::Contacts),
+        ),
+        (
+            OsAccess::Restricted,
+            ServiceError::PermissionRestricted(OsPermission::Contacts),
+        ),
+    ] {
+        let contacts = Service::new(Unasked(access));
+        assert_eq!(contacts.list(0, None), Err(expected.clone()));
+        assert_eq!(contacts.get(ADA), Err(expected));
+    }
+    let needs = serde_json::to_value(ServiceError::NeedsPermission(OsPermission::Contacts)).unwrap();
+    assert_eq!(needs["code"], "needs-permission");
+    assert_eq!(needs["permission"], "contacts");
+}

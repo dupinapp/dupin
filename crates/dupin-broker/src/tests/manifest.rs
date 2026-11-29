@@ -373,6 +373,31 @@ fn apps_declares_read_and_control_only() {
 }
 
 #[test]
+fn contacts_declares_read_only() {
+    for (declared, expected) in [
+        (
+            json!({ "contacts": ["write"] }),
+            ("invalid-value", "capabilities.contacts[0]"),
+        ),
+        (json!({ "contacts": [] }), ("empty", "capabilities.contacts")),
+        (
+            json!({ "contacts": ["read", "read"] }),
+            ("duplicate", "capabilities.contacts[1]"),
+        ),
+        (
+            json!({ "contacts": "read" }),
+            ("invalid-type", "capabilities.contacts"),
+        ),
+    ] {
+        assert_eq!(
+            problem(declared.clone()),
+            (expected.0, expected.1.into()),
+            "{declared}"
+        );
+    }
+}
+
+#[test]
 fn context_declares_frontmost_and_document_only() {
     for (declared, expected) in [
         (
