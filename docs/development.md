@@ -246,7 +246,7 @@ dupin.app/docs is this folder, rendered when the website builds (`just website::
 
 ## Backdrop demo
 
-dupin.app/shaders/ runs the built-in and example backdrop shaders in the browser, behind a panel the visitor types into. `crates/dupin-web` draws it with Rune's web target, over the same `dupin-shader` and `dupin-backdrop` crates the app draws its backdrop with, so a change to the shader pipeline reaches both. `just web-demo` builds it for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo`, which the site serves and git ignores; the Website workflow runs it before `website::check`. Without it the page still builds and says the demo couldn't start.
+The [Shaders](./features/shaders.md) page on dupin.app runs the built-in and example backdrop shaders in the browser, behind a panel the visitor types into. `crates/dupin-web` draws it with Rune's web target, over the same `dupin-shader` and `dupin-backdrop` crates the app draws its backdrop with, so a change to the shader pipeline reaches both. `just web-demo` builds it for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo`, which the site serves and git ignores; the Website workflow runs it before `website::check`. Without it the site still builds, and the page says the demo couldn't start.
 
 ## Documentation images
 
