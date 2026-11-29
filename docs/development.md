@@ -171,7 +171,8 @@ should stay leaves that depend on `serde` and `libc`, as the extension crates
 do, rather than on `dupin-core`, `dupin-mac` or Rune. The exception is code a
 second target needs: `dupin-shader` and `dupin-backdrop` depend on Rune because
 the website's [backdrop demo](#backdrop-demo) builds them for the browser, and
-must not depend on `dupin-core` or `dupin-mac`, which don't build there.
+must not depend on `dupin-mac`, which doesn't build there. `dupin-core` builds
+for `wasm32-unknown-unknown`, but its clocks and threads aren't the browser's.
 
 CI's `build` job builds Clippy and the tests, Hawk and the release app in one
 `nix build`. Across 59 recent successful runs, that step took 143–191 seconds
