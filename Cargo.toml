@@ -113,6 +113,12 @@ lto = "thin"
 codegen-units = 16
 strip = false
 
+# The website's wasm demo: the release build, unstripped, because wasm-bindgen reads which wasm
+# features the module uses from a section stripping removes. wasm-bindgen drops the names itself.
+[profile.web]
+inherits = "release"
+strip = false
+
 [profile.profiling]
 inherits = "release"
 debug = true

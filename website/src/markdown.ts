@@ -91,3 +91,10 @@ macOS gives a shortcut to only one app, so take ⌘Space back before you open Du
 
 ${freeHotkeySteps.map((step, i) => `${i + 1}. ${step}`).join('\n')}
 `;
+
+export const shadersMarkdown = `# Backdrops
+
+A backdrop is a WGSL shader ${siteName} draws behind its panel. This page runs the built-in Flow shader and the example shaders in the browser, behind a panel you type into, with the renderer the app is built from.
+
+- [Shaders](${siteUrl}/docs/features/shaders/): how to pick one and write your own
+`;
