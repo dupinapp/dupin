@@ -1167,8 +1167,8 @@ declare module 'dupin' {
 		/**
 		 * Up to `limit` contacts (200 by default, 500 at most) from the `offset`th, in the order
 		 * Contacts lists them, and the `offset` of the next page, or `null` after the last. A
-		 * card without a name, organisation, address or number is left out, so a page may hold
-		 * fewer.
+		 * card without a name, organisation, address or number is left out, and a page stops early
+		 * once it holds 256 KiB of text, so it may hold fewer.
 		 */
 		list(page?: { offset?: number; limit?: number }): Promise<{
 			readonly contacts: readonly Contact[];

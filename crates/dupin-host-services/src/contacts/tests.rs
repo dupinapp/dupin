@@ -292,3 +292,26 @@ fn reads_without_access_return_structured_errors_and_never_reach_a_card() {
     assert_eq!(needs["code"], "needs-permission");
     assert_eq!(needs["permission"], "contacts");
 }
+
+#[test]
+fn a_page_stops_at_its_text_budget_and_the_next_starts_where_it_stopped() {
+    let long = |index: usize| Card {
+        organization: Some("O".repeat(MAX_ORGANIZATION_BYTES)),
+        emails: (0..MAX_ENTRIES)
+            .map(|entry| self::entry("", &format!("{}{index}x{entry}@example.com", "a".repeat(200))))
+            .collect(),
+        ..card(&format!("c{index}"), &"N".repeat(MAX_NAME_BYTES))
+    };
+    let contacts = service(OsAccess::Allowed, (0..MAX_CONTACTS).map(long).collect());
+    let first = contacts.list(0, Some(MAX_CONTACTS)).unwrap();
+    let held = first.contacts.len();
+    assert!(held > 0 && held < MAX_CONTACTS, "{held}");
+    assert!(first.contacts.iter().map(Contact::text_bytes).sum::<usize>() <= MAX_PAGE_TEXT_BYTES);
+    assert!(
+        serde_json::to_vec(&first).unwrap().len() < 2 * MAX_PAGE_TEXT_BYTES,
+        "the reply fits well inside the bridge's"
+    );
+    assert_eq!(first.next, Some(held));
+    let second = contacts.list(held, Some(MAX_CONTACTS)).unwrap();
+    assert_eq!(second.contacts[0].id, format!("c{held}"));
+}

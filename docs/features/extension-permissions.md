@@ -540,7 +540,7 @@ const person = await contacts.get(people[0].id); // the same contact, or null
 | `contacts.list({ offset, limit })` | `{ contacts, next }`: up to `limit` contacts (200 by default, 500 at most) from the `offset`th, in the order Contacts lists them, and the `offset` of the next page, or `null` after the last. |
 | `contacts.get(id)`                 | The contact with `id`, or `null` when no contact has it. An `id` that isn't 1–128 bytes of letters, digits, `-`, `_`, `.` and `:` fails with `invalid`.                                        |
 
-Contacts are the unified cards Contacts shows, in your sort order. A card with no name, organisation, address or number, or whose identifier can't go in a link, is left out, so a page may hold fewer than `limit`.
+Contacts are the unified cards Contacts shows, in your sort order. A card with no name, organisation, address or number, or whose identifier can't go in a link, is left out, and a page stops early once it holds 256 KiB of text, so it may hold fewer than `limit`; `next` is always where the next page starts.
 
 ```json
 {

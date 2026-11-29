@@ -30,6 +30,9 @@ pub const MAX_ADDRESS_BYTES: usize = 254;
 pub const MAX_NUMBER_BYTES: usize = 64;
 /// Of each contact's email addresses, and of its phone numbers.
 pub const MAX_ENTRIES: usize = 16;
+/// The most text one page holds, so a page of the longest contacts still fits the bridge's
+/// reply and a catalogue part of rows made from it; the next page starts where it stopped.
+pub const MAX_PAGE_TEXT_BYTES: usize = 256 * 1024;
 /// The fewest digits a number dials with.
 const MIN_DIGITS: usize = 3;
 
@@ -124,8 +127,9 @@ impl<C: Contacts> Service<C> {
         Self { backend }
     }
 
-    /// Up to `limit` contacts from `offset`, [`DEFAULT_CONTACTS`] without one. A card with no
-    /// valid ID, or nothing to name it by, is left out, so a page may hold fewer.
+    /// Up to `limit` contacts from `offset`, [`DEFAULT_CONTACTS`] without one, and fewer once
+    /// they hold [`MAX_PAGE_TEXT_BYTES`] of text. A card with no valid ID, or nothing to name it
+    /// by, is left out, so a page may hold fewer.
     pub fn list(&self, offset: usize, limit: Option<usize>) -> Result<Page, ServiceError> {
         let limit = limit.unwrap_or(DEFAULT_CONTACTS);
         if !(1..=MAX_CONTACTS).contains(&limit) {
@@ -133,10 +137,22 @@ impl<C: Contacts> Service<C> {
         }
         self.allowed()?;
         let (cards, more) = self.backend.cards(offset, limit)?;
-        let read = cards.len().min(limit);
+        let available = cards.len().min(limit);
+        let (mut contacts, mut text, mut read) = (Vec::new(), 0, 0);
+        for card in cards.into_iter().take(limit) {
+            if let Some(contact) = Contact::of(card) {
+                let bytes = contact.text_bytes();
+                if !contacts.is_empty() && text + bytes > MAX_PAGE_TEXT_BYTES {
+                    break;
+                }
+                text += bytes;
+                contacts.push(contact);
+            }
+            read += 1;
+        }
         Ok(Page {
-            contacts: cards.into_iter().take(limit).filter_map(Contact::of).collect(),
-            next: more.then(|| offset.saturating_add(read)),
+            contacts,
+            next: (more || read < available).then(|| offset.saturating_add(read)),
         })
     }
 
@@ -196,6 +212,29 @@ impl Contact {
             emails,
             phones,
         })
+    }
+}
+
+impl Contact {
+    /// The text the contact carries, as its JSON spells it out.
+    fn text_bytes(&self) -> usize {
+        let label = |label: &Option<String>| label.as_ref().map_or(0, String::len);
+        self.id.len()
+            + self.name.len()
+            + self.organization.as_ref().map_or(0, String::len)
+            + self.link.len()
+            + self
+                .emails
+                .iter()
+                .map(|email| label(&email.label) + email.address.len() + email.url.len())
+                .sum::<usize>()
+            + self
+                .phones
+                .iter()
+                .map(|phone| {
+                    label(&phone.label) + phone.number.len() + phone.url.len() + phone.facetime.len()
+                })
+                .sum::<usize>()
     }
 }
 
