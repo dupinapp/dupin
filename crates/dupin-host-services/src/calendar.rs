@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::service::{ServiceError, bounded};
 
+mod conference;
+
+pub use conference::conference;
+
 pub const DEFAULT_EVENTS: usize = 100;
 pub const MAX_EVENTS: usize = 500;
 pub const MAX_QUERY_CHARS: usize = 200;
@@ -41,6 +45,9 @@ pub struct Event {
     pub url: Option<String>,
     /// Opens this occurrence in the Mac's Calendar.
     pub link: Option<String>,
+    /// Joins the event's video call: an `https` link of a provider [`conference`] knows,
+    /// found in the event's URL, location or notes. The notes themselves never leave the host.
+    pub conference: Option<String>,
     pub labels: Labels,
 }
 
@@ -171,8 +178,9 @@ pub trait Calendars: Send + Sync {
     fn day_offset(&self, at: Millis) -> Result<i64, ServiceError>;
     /// Events overlapping `start..end`, in any order.
     fn events(&self, start: Millis, end: Millis) -> Result<Vec<Event>, ServiceError>;
-    /// Fills in the `link` and `labels` of the events a read returns, once the rest are left
-    /// out, since writing dates takes far longer than matching them.
+    /// Fills in the `link` and `labels` of the events a read returns, and a `conference` found
+    /// only in their notes, once the rest are left out, since writing dates and reading notes
+    /// take far longer than matching them.
     fn describe(&self, events: &mut [Event]) {
         let _ = events;
     }
@@ -261,6 +269,7 @@ impl Event {
                 .map(|location| bounded(location, MAX_TEXT_BYTES)),
             url: self.url.filter(|url| url.len() <= MAX_URL_BYTES),
             link: self.link.filter(|link| link.len() <= MAX_URL_BYTES),
+            conference: self.conference.and_then(|url| conference::joins(&url)),
             ..self
         }
     }

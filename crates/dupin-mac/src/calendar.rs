@@ -48,7 +48,38 @@ struct Event {
     all_day: bool,
     occurrence: Option<Retained<NSDate>>,
     url: Option<String>,
+    /// The link that joins its video call, when its URL or location has one.
+    conference: Option<String>,
+    /// Where to look for that link otherwise, which `describe` reads only for the events a read
+    /// returns.
+    notes: Option<Notes>,
     color: Option<String>,
+}
+
+/// An event's notes, left unread until they are needed: reading and scanning them for every
+/// event in a search's range would cost each keystroke more than matching does.
+enum Notes {
+    EventKit(Retained<EKEvent>),
+    Fixture(&'static str),
+}
+
+impl Notes {
+    fn conference(&self) -> Option<String> {
+        match self {
+            // SAFETY: `notes` takes no arguments and returns a string or nil, as declared.
+            Self::EventKit(event) => {
+                unsafe { event.notes() }.and_then(|notes| service::conference(None, "", &notes.to_string()))
+            }
+            Self::Fixture(notes) => service::conference(None, "", notes),
+        }
+    }
+}
+
+thread_local! {
+    /// The notes of the last read's events without a link in their URL or location, by the id
+    /// the service gives the event, for the `describe` that follows the read on this thread.
+    static UNREAD_NOTES: std::cell::RefCell<std::collections::HashMap<String, Notes>> =
+        std::cell::RefCell::default();
 }
 
 fn read_events(
@@ -73,22 +104,27 @@ fn read_events(
             let end: Option<Retained<NSDate>> = msg_send![&*event, endDate];
             let title: Option<Retained<NSString>> = msg_send![&*event, title];
             let url: Option<Retained<NSURL>> = msg_send![&*event, URL];
+            let url = url
+                .and_then(|url| url.absoluteString())
+                .map(|url| url.to_string());
+            let location = event
+                .location()
+                .map_or_else(String::new, |location| location.to_string());
+            let conference = service::conference(url.as_deref(), &location, "");
             let calendar = event.calendar();
             Some(Event {
                 id: event.calendarItemIdentifier().to_string(),
                 title: title.map_or_else(String::new, |title| title.to_string()),
-                location: event
-                    .location()
-                    .map_or_else(String::new, |location| location.to_string()),
+                notes: conference.is_none().then(|| Notes::EventKit(event.retain())),
+                conference,
+                location,
+                url,
                 color: calendar.as_deref().and_then(color),
                 calendar: calendar.map_or_else(|| "Calendar".into(), |calendar| calendar.title().to_string()),
                 start: start?,
                 end: end?,
                 all_day: event.isAllDay(),
                 occurrence: event.occurrenceDate(),
-                url: url
-                    .and_then(|url| url.absoluteString())
-                    .map(|url| url.to_string()),
             })
         })
         .collect()
@@ -141,15 +177,34 @@ impl Calendars for EventStore {
                 }
                 Source::Fixtures => fixture_events(&self.clock().0),
             };
-            Ok(events.into_iter().map(Event::into_service).collect())
+            let mut unread = std::collections::HashMap::new();
+            let events = events
+                .into_iter()
+                .map(|mut event| {
+                    let notes = event.notes.take();
+                    let event = event.into_service();
+                    if let Some(notes) = notes {
+                        unread.insert(event.id.clone(), notes);
+                    }
+                    event
+                })
+                .collect();
+            UNREAD_NOTES.set(unread);
+            Ok(events)
         })
     }
 
     fn describe(&self, events: &mut [service::Event]) {
+        let mut unread = UNREAD_NOTES.take();
         if events.is_empty() {
             return;
         }
         autoreleasepool(|_| {
+            for event in events.iter_mut() {
+                if let Some(notes) = unread.remove(&event.id) {
+                    event.conference = notes.conference();
+                }
+            }
             let (now, calendar) = self.clock();
             let zone = calendar.timeZone();
             let key = format!(
@@ -244,6 +299,7 @@ impl Event {
             },
             location: Some(self.location).filter(|location| !location.is_empty()),
             url: self.url,
+            conference: self.conference,
             title: self.title,
         }
     }
@@ -265,6 +321,8 @@ impl Event {
             all_day: event.all_day,
             occurrence,
             url: None,
+            conference: None,
+            notes: None,
             color: None,
         }
     }
@@ -440,17 +498,37 @@ impl Links {
     }
 }
 
+/// Design review's notes, as Google Calendar writes a Meet link into an event it syncs.
+const FIXTURE_MEET_NOTES: &str = "Walk through the new panel.\n\n\
+    -::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-\n\
+    Join with Google Meet: https://meet.google.com/abc-defg-hij\n\
+    Or dial: (GB) +44 20 3956 0467 PIN: 123 456 789#\n\
+    More phone numbers: https://tel.meet/abc-defg-hij?pin=1234567890123\n\n\
+    Learn more about Meet at: https://support.google.com/a/users/answer/9282720\n\n\
+    Please do not edit this section.\n\
+    -::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-";
+
 fn fixture_events(now: &NSDate) -> Vec<Event> {
     [
-        ("Project planning", "Studio", "Work", 7_200, 10_800, false),
-        ("Design review", "Meeting room", "Work", 28_800, 30_600, false),
-        ("Out of office", "", "Personal", 57_600, 144_000, true),
-        ("Dentist", "High Street", "Personal", 180_000, 181_800, false),
+        ("Project planning", "Studio", "", "Work", 7_200, 10_800, false),
+        (
+            "Design review",
+            "Meeting room",
+            FIXTURE_MEET_NOTES,
+            "Work",
+            28_800,
+            30_600,
+            false,
+        ),
+        ("Out of office", "", "", "Personal", 57_600, 144_000, true),
+        ("Dentist", "High Street", "", "Personal", 180_000, 181_800, false),
     ]
     .into_iter()
-    .map(|(title, location, calendar, start, end, all_day)| Event {
+    .map(|(title, location, notes, calendar, start, end, all_day)| Event {
         id: title.replace(' ', "-").to_lowercase(),
         title: title.into(),
+        conference: service::conference(None, location, ""),
+        notes: (!notes.is_empty()).then_some(Notes::Fixture(notes)),
         location: location.into(),
         calendar: calendar.into(),
         start: now.dateByAddingTimeInterval(f64::from(start)),
@@ -587,6 +665,11 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Design review"]
         );
+        assert_eq!(
+            events[0].conference.as_deref(),
+            Some("https://meet.google.com/abc-defg-hij"),
+            "the Meet link Google wrote into the notes, without the notes"
+        );
         assert!(matches!(
             service.events(
                 &query,
@@ -649,6 +732,7 @@ mod tests {
                 Some("https://example.com/plan"),
             )
         );
+        assert_eq!(planning.conference, None);
         let holiday = service_event(events.nth(1).unwrap());
         assert!(holiday.all_day);
         assert_eq!(holiday.location, None);

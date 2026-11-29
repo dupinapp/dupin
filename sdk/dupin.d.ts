@@ -979,6 +979,12 @@ declare module 'dupin' {
 		readonly url: string | null;
 		/** Shows this occurrence in Calendar, as an `open` action of the `search` that read it. */
 		readonly link: string | null;
+		/**
+		 * Joins the event's video call: an `https` link to a Google Meet, Zoom, Microsoft Teams,
+		 * FaceTime or Webex meeting, found in the event's URL, location or notes. The notes
+		 * themselves are never handed over.
+		 */
+		readonly conference: string | null;
 		/** Its dates as this Mac's locale and time zone write them, since the guest has no `Intl`. */
 		readonly labels: {
 			/** The day it starts, such as `Wednesday 25 November`, with the year when it isn't this year. */

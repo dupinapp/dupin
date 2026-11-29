@@ -1,0 +1,282 @@
+use super::*;
+
+const MEET: &str = "https://meet.google.com/abc-defg-hij";
+
+fn in_notes(notes: &str) -> Option<String> {
+    conference(None, "", notes)
+}
+
+#[test]
+fn google_meet_comes_from_the_block_google_adds_to_the_notes() {
+    let notes = "Agenda in the doc.\n\n\
+        -::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-\n\
+        Join with Google Meet: https://meet.google.com/abc-defg-hij\n\
+        Or dial: (GB) +44 20 3956 0467 PIN: 123 456 789#\n\
+        More phone numbers: https://tel.meet/abc-defg-hij?pin=1234567890123\n\n\
+        Learn more about Meet at: https://support.google.com/a/users/answer/9282720\n\n\
+        Please do not edit this section.\n\
+        -::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-";
+    assert_eq!(in_notes(notes).as_deref(), Some(MEET));
+    let tel_first = "More phone numbers: https://tel.meet/abc-defg-hij?pin=1\nJoin: https://meet.google.com/abc-defg-hij?authuser=0";
+    assert_eq!(
+        in_notes(tel_first).as_deref(),
+        Some("https://meet.google.com/abc-defg-hij?authuser=0")
+    );
+}
+
+#[test]
+fn meet_links_must_name_a_meeting_code() {
+    for link in [
+        "https://meet.google.com/",
+        "https://meet.google.com",
+        "https://meet.google.com/new",
+        "https://meet.google.com/landing",
+        "https://meet.google.com/abc-defg-hi",
+        "https://meet.google.com/abc-defg-hij/extra",
+        "https://meet.google.com/ab1-defg-hij",
+        "https://meet.google.com.example.com/abc-defg-hij",
+        "https://notmeet.google.com/abc-defg-hij",
+    ] {
+        assert_eq!(in_notes(link), None, "{link}");
+    }
+}
+
+#[test]
+fn zoom_invites_keep_the_passcode_in_the_link() {
+    let notes = "ryoppippi is inviting you to a scheduled Zoom meeting.\n\n\
+        Join Zoom Meeting\n\
+        https://us02web.zoom.us/j/81234567890?pwd=AbCdEfGhIjKlMnOpQrStUvWxYz123.1\n\n\
+        Meeting ID: 812 3456 7890\n\
+        Passcode: 123456\n\n\
+        ---\n\n\
+        One tap mobile\n\
+        +442034815237,,81234567890#,,,,*123456# United Kingdom\n\n\
+        Find your local number: https://us02web.zoom.us/u/kbXyZ";
+    assert_eq!(
+        in_notes(notes).as_deref(),
+        Some("https://us02web.zoom.us/j/81234567890?pwd=AbCdEfGhIjKlMnOpQrStUvWxYz123.1")
+    );
+    assert_eq!(
+        in_notes("Personal room: https://company.zoom.us/my/ryo.").as_deref(),
+        Some("https://company.zoom.us/my/ryo")
+    );
+    assert_eq!(
+        in_notes("https://zoom.us/w/912345678?tk=abc").as_deref(),
+        Some("https://zoom.us/w/912345678?tk=abc")
+    );
+}
+
+#[test]
+fn other_zoom_pages_are_not_meetings() {
+    for link in [
+        "https://zoom.us/",
+        "https://zoom.us/pricing",
+        "https://zoom.us/j/",
+        "https://zoom.us/j/abc",
+        "https://zoom.us/j/12345",
+        "https://us02web.zoom.us/u/kbXyZ",
+        "https://us02web.zoom.us/s/81234567890",
+        "https://notzoom.us/j/81234567890",
+        "https://zoom.us.example.com/j/81234567890",
+        "https://zoom.example.com/j/81234567890",
+    ] {
+        assert_eq!(in_notes(link), None, "{link}");
+    }
+}
+
+#[test]
+fn teams_links_come_out_of_the_angle_brackets_outlook_writes() {
+    let link = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjQ0YzJhZTct%40thread.v2/0?context=%7b%22Tid%22%3a%2272f988bf%22%2c%22Oid%22%3a%22e3f2%22%7d";
+    let notes = format!(
+        "________________________________________________________________________________\n\
+         Microsoft Teams meeting\n\
+         Join on your computer, mobile app or room device\n\
+         Click here to join the meeting<{link}>\n\
+         Meeting ID: 123 456 789 012\n\
+         Passcode: aBc123\n\
+         Learn More<https://aka.ms/JoinTeamsMeeting> | Meeting options<https://teams.microsoft.com/meetingOptions/?organizerId=e3f2>\n\
+         ________________________________________________________________________________"
+    );
+    assert_eq!(in_notes(&notes).as_deref(), Some(link));
+    assert_eq!(
+        in_notes("Join: https://teams.microsoft.com/meet/2551234567890?p=AbCdEf").as_deref(),
+        Some("https://teams.microsoft.com/meet/2551234567890?p=AbCdEf")
+    );
+    assert_eq!(
+        in_notes("https://teams.live.com/meet/9876543210123?p=xyz").as_deref(),
+        Some("https://teams.live.com/meet/9876543210123?p=xyz")
+    );
+    for other in [
+        "https://teams.microsoft.com/",
+        "https://teams.microsoft.com/l/channel/19%3aabc/General",
+        "https://teams.microsoft.com/l/meetup-join/",
+        "https://teams.microsoft.com/meetingOptions/?organizerId=e3f2",
+        "https://teams.live.com/",
+    ] {
+        assert_eq!(in_notes(other), None, "{other}");
+    }
+}
+
+#[test]
+fn facetime_links_keep_the_key_in_their_fragment() {
+    let link = "https://facetime.apple.com/join#v=1&p=AbCdEf123&k=XyZ987";
+    assert_eq!(in_notes(&format!("FaceTime: {link}")).as_deref(), Some(link));
+    assert_eq!(in_notes("https://facetime.apple.com/join"), None);
+    assert_eq!(in_notes("https://facetime.apple.com/"), None);
+}
+
+#[test]
+fn webex_links_name_a_meeting_on_a_site() {
+    for link in [
+        "https://acme.webex.com/meet/ryo",
+        "https://acme.webex.com/join/ryo",
+        "https://acme.webex.com/acme/j.php?MTID=m1234567890abcdef",
+    ] {
+        assert_eq!(in_notes(link).as_deref(), Some(link), "{link}");
+    }
+    for other in [
+        "https://www.webex.com/meet/ryo",
+        "https://webex.com/meet/ryo",
+        "https://acme.webex.com/",
+        "https://acme.webex.com/acme/j.php",
+        "https://acme.webex.com/acme/j.php?MTID=",
+        "https://acme.webex.com/acme/j.php?XMTID=m123",
+        "https://acme.webex.com/acme/j.php?next=MTID=m123",
+        "https://acme.webex.com/webappng/sites/acme/dashboard",
+    ] {
+        assert_eq!(in_notes(other), None, "{other}");
+    }
+}
+
+#[test]
+fn the_events_url_wins_then_its_location_then_its_notes() {
+    let zoom = "https://zoom.us/j/81234567890";
+    let teams = "https://teams.live.com/meet/9876543210123";
+    assert_eq!(conference(Some(zoom), teams, MEET).as_deref(), Some(zoom));
+    assert_eq!(
+        conference(Some("https://example.com/agenda"), teams, MEET).as_deref(),
+        Some(teams)
+    );
+    assert_eq!(conference(None, "Meeting room 4", MEET).as_deref(), Some(MEET));
+    assert_eq!(conference(None, "Meeting room 4", "Bring snacks"), None);
+}
+
+#[test]
+fn links_are_found_inside_prose_and_markup() {
+    for text in [
+        "(https://meet.google.com/abc-defg-hij).",
+        "Join here: https://meet.google.com/abc-defg-hij, then wait",
+        "[Join](https://meet.google.com/abc-defg-hij)",
+        "<a href=\"https://meet.google.com/abc-defg-hij\">Join</a>",
+        "'https://meet.google.com/abc-defg-hij'",
+        "Lien : https://meet.google.com/abc-defg-hij !",
+        "Join—https://meet.google.com/abc-defg-hij—now",
+        "Join:https://meet.google.com/abc-defg-hij\u{3002}",
+    ] {
+        assert_eq!(in_notes(text).as_deref(), Some(MEET), "{text}");
+    }
+}
+
+#[test]
+fn links_are_canonical_https_and_nothing_two_parsers_read_differently() {
+    assert_eq!(
+        in_notes("HTTPS://MEET.Google.COM/abc-defg-hij").as_deref(),
+        Some(MEET)
+    );
+    assert_eq!(
+        in_notes("https://meet.google.com:443/abc-defg-hij").as_deref(),
+        Some(MEET)
+    );
+    for link in [
+        "http://meet.google.com/abc-defg-hij",
+        "https://user@meet.google.com/abc-defg-hij",
+        "https://evil.example@meet.google.com/abc-defg-hij",
+        "https://meet.google.com:8443/abc-defg-hij",
+        "https://meet.google.com:/abc-defg-hij",
+        "https://meet.google.com./abc-defg-hij",
+        "https://meet..google.com/abc-defg-hij",
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting%zz/0",
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting%4",
+        "ftp://meet.google.com/abc-defg-hij",
+        "meet.google.com/abc-defg-hij",
+    ] {
+        assert_eq!(in_notes(link), None, "{link}");
+    }
+}
+
+#[test]
+fn a_link_too_long_to_hand_over_is_skipped_for_the_next() {
+    let long = format!("https://zoom.us/j/81234567890?pwd={}", "a".repeat(MAX_URL_BYTES));
+    assert_eq!(in_notes(&long), None);
+    assert_eq!(in_notes(&format!("{long}\n{MEET}")).as_deref(), Some(MEET));
+    let prefix = "https://zoom.us/j/81234567890?pwd=";
+    let longest = format!("{prefix}{}", "a".repeat(MAX_URL_BYTES - prefix.len()));
+    assert_eq!(in_notes(&longest), Some(longest));
+}
+
+#[test]
+fn unrelated_links_and_text_find_nothing() {
+    for notes in [
+        "",
+        "https://",
+        "https:// meet.google.com/abc-defg-hij",
+        "Agenda: https://docs.google.com/document/d/1AbC/edit",
+        "https://support.google.com/a/users/answer/9282720",
+        "Dial in: +44 20 3956 0467",
+        "zoom.us/j/81234567890",
+        "httpsx://meet.google.com/abc-defg-hij",
+    ] {
+        assert_eq!(in_notes(notes), None, "{notes}");
+    }
+}
+
+#[test]
+fn a_canonical_link_joins_again_unchanged() {
+    for link in [
+        MEET,
+        "https://us02web.zoom.us/j/81234567890?pwd=Ab.1",
+        "https://facetime.apple.com/join#v=1&p=Ab&k=Cd",
+    ] {
+        assert_eq!(joins(link).as_deref(), Some(link));
+    }
+    assert_eq!(joins(" https://meet.google.com/abc-defg-hij"), None);
+    assert_eq!(joins("https://meet.google.com/abc-defg-hij\\"), None);
+}
+
+#[test]
+fn dot_segments_a_browser_would_resolve_away_are_refused() {
+    for link in [
+        "https://zoom.us/j/../pricing",
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting/../../../l/channel/x",
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting/%2e%2e/%2E%2e/x",
+        "https://zoom.us/my/./..",
+        "https://zoom.us/my/%2E",
+        "https://acme.webex.com/../j.php?MTID=m1",
+        "https://teams.microsoft.com/l/meetup-join/example/..",
+        "https://teams.microsoft.com/l/meetup-join/example/.",
+    ] {
+        assert_eq!(in_notes(link), None, "{link}");
+    }
+}
+
+#[test]
+fn a_link_left_empty_by_its_trailing_punctuation_gives_way_to_the_next() {
+    for first in [
+        "https://acme.webex.com/meet/!",
+        "https://zoom.us/my/?",
+        "https://zoom.us/my/.,",
+    ] {
+        assert_eq!(
+            in_notes(&format!("{first} {MEET}")).as_deref(),
+            Some(MEET),
+            "{first}"
+        );
+    }
+}
+
+#[test]
+fn repeated_schemes_are_each_scanned_once() {
+    let text = "https://".repeat(10_000);
+    assert_eq!(in_notes(&text), None);
+    assert_eq!(in_notes(&format!("{text} {MEET}")).as_deref(), Some(MEET));
+}

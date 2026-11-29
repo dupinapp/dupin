@@ -17,6 +17,7 @@ fn event(id: &str, title: &str, calendar: &str, start: Millis, end: Millis) -> E
         location: None,
         url: None,
         link: None,
+        conference: None,
         labels: Labels::default(),
     }
 }
@@ -29,6 +30,7 @@ fn fixture(access: OsAccess) -> Fixture {
             Event {
                 location: Some("Meeting room".into()),
                 url: Some("https://example.com/review".into()),
+                conference: Some("https://meet.google.com/abc-defg-hij".into()),
                 ..event(
                     "review",
                     "Design review",
@@ -284,6 +286,7 @@ fn events_serialize_for_javascript_within_their_bounds() {
             location: Some("  ".into()),
             url: Some(format!("https://example.com/{}", "a".repeat(MAX_URL_BYTES))),
             link: Some(format!("ical://ekevent/{}", "a".repeat(MAX_URL_BYTES))),
+            conference: Some("https://example.com/not-a-call".into()),
             calendar: CalendarInfo {
                 name: "Work".into(),
                 color: Some("red".into()),
@@ -298,6 +301,7 @@ fn events_serialize_for_javascript_within_their_bounds() {
     assert_eq!(event.location, None);
     assert_eq!(event.url, None);
     assert_eq!(event.link, None);
+    assert_eq!(event.conference, None);
     assert_eq!(event.calendar.color, None);
 
     let json = serde_json::to_value(&fixture(OsAccess::Allowed).events[0]).unwrap();
@@ -313,6 +317,7 @@ fn events_serialize_for_javascript_within_their_bounds() {
             "location": "Meeting room",
             "url": "https://example.com/review",
             "link": null,
+            "conference": "https://meet.google.com/abc-defg-hij",
             "labels": { "day": "", "time": null, "dates": "" },
         })
     );
