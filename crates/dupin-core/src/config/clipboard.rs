@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields, try_from = "ClipboardValues")]
 pub struct Clipboard {
     pub enabled: bool,
+    /// Whether the user chose to preserve the current history while recording is off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_history_when_disabled: bool,
     /// Parent of the dedicated clipboard storage directory, applied on restart.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub storage_folder: Option<PathBuf>,
@@ -101,6 +104,7 @@ impl Default for Clipboard {
     fn default() -> Self {
         Self {
             enabled: false,
+            keep_history_when_disabled: false,
             storage_folder: None,
             max_entries: 200,
             max_entry_bytes: 64 * 1024,
@@ -120,6 +124,7 @@ impl Default for Clipboard {
 #[serde(default, deny_unknown_fields)]
 struct ClipboardValues {
     enabled: bool,
+    keep_history_when_disabled: bool,
     storage_folder: Option<PathBuf>,
     max_entries: usize,
     max_entry_bytes: usize,
@@ -134,6 +139,7 @@ impl Default for ClipboardValues {
     fn default() -> Self {
         let Clipboard {
             enabled,
+            keep_history_when_disabled,
             storage_folder,
             max_entries,
             max_entry_bytes,
@@ -145,6 +151,7 @@ impl Default for ClipboardValues {
         } = Clipboard::default();
         Self {
             enabled,
+            keep_history_when_disabled,
             storage_folder,
             max_entries,
             max_entry_bytes,
@@ -179,6 +186,7 @@ impl TryFrom<ClipboardValues> for Clipboard {
         }
         Ok(Self {
             enabled: v.enabled,
+            keep_history_when_disabled: v.keep_history_when_disabled,
             storage_folder: v.storage_folder,
             max_entries: v.max_entries,
             max_entry_bytes: v.max_entry_bytes,

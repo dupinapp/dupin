@@ -2,7 +2,7 @@
 
 use dupin_core::config::DEFAULT_IGNORED_CLIPBOARD_APPS;
 use rune::El;
-use rune_kit::{Button, Kit, Switch};
+use rune_kit::{Button, ButtonVariant, Kit, Switch};
 
 use super::Prefs;
 use super::controls::{card, setting, setting_with_lock};
@@ -81,9 +81,8 @@ fn set_ignored(s: &mut Prefs, id: &str, ignored: bool) {
 #[derive(Default)]
 pub(super) struct HistoryControls {
     pub(super) active_folder: Option<std::path::PathBuf>,
-    confirm_clear: bool,
-    clearing: bool,
     notice: Option<String>,
+    turn_off_pending: bool,
 }
 
 impl HistoryControls {
@@ -101,31 +100,89 @@ pub(super) fn recording(s: &Prefs, k: &Kit) -> El {
     let switch = Switch::new(enabled)
         .label("Clipboard history")
         .hide_label()
-        .disabled(locked || s.clipboard_history.clearing)
+        .disabled(locked)
         .on_toggle(|s: &mut Prefs| {
-            if !s.locked("clipboard") && !s.clipboard_history.clearing {
-                s.set(|c| c.clipboard.enabled = !c.clipboard.enabled);
-                s.clipboard_history.confirm_clear = false;
-                s.clipboard_history.notice = None;
+            if s.locked("clipboard") {
+                return;
+            }
+            if s.config.clipboard.enabled {
+                s.clipboard_history.turn_off_pending = !s.clipboard_history.turn_off_pending;
+            } else {
+                s.clipboard_history.turn_off_pending = false;
+                s.set(|c| {
+                    c.clipboard.enabled = true;
+                    c.clipboard.keep_history_when_disabled = false;
+                });
             }
         })
         .build(k)
         .key("clipboard-history-switch");
+
     setting_with_lock(
         k,
         &icons::CLIPBOARD,
         "Clipboard history",
-        Some("Record new copies. Turning off recording keeps your existing history."),
+        Some(if !enabled && s.config.clipboard.keep_history_when_disabled {
+            "Recording is off. Existing history was kept."
+        } else {
+            "Keeps copies encrypted on this Mac; type clip and Space to search it."
+        }),
         switch,
         s.lock_note(locked),
     )
 }
 
+pub(super) fn turn_off_choice(s: &Prefs, k: &Kit) -> Option<El> {
+    if !s.clipboard_history.turn_off_pending || !s.config.clipboard.enabled || s.locked("clipboard") {
+        return None;
+    }
+    let controls = rune::row()
+        .gap(6.0)
+        .child(
+            Button::new("Cancel")
+                .on_press(|s: &mut Prefs| {
+                    s.clipboard_history.turn_off_pending = false;
+                })
+                .build(k)
+                .key("clipboard-off-cancel"),
+        )
+        .child(
+            Button::new("Keep History")
+                .on_press(|s: &mut Prefs| turn_off(s, true))
+                .build(k)
+                .key("clipboard-off-keep"),
+        )
+        .child(
+            Button::new("Delete History")
+                .variant(ButtonVariant::Danger)
+                .on_press(|s: &mut Prefs| turn_off(s, false))
+                .build(k)
+                .key("clipboard-off-delete"),
+        );
+    Some(setting_with_lock(
+        k,
+        &icons::CLIPBOARD,
+        "Turn off clipboard history?",
+        Some("Stop recording new copies. Choose what happens to saved copies in the current location."),
+        controls,
+        None,
+    ))
+}
+
+fn turn_off(s: &mut Prefs, keep: bool) {
+    if s.clipboard_history.turn_off_pending && s.config.clipboard.enabled && !s.locked("clipboard") {
+        s.clipboard_history.turn_off_pending = false;
+        s.set(|c| {
+            c.clipboard.enabled = false;
+            c.clipboard.keep_history_when_disabled = keep;
+        });
+    }
+}
+
 pub(super) fn storage(s: &Prefs, k: &Kit) -> El {
-    use rune::{row, text};
+    use rune::{col, row, text};
 
     let locked = s.locked("clipboard");
-    let enabled = s.config.clipboard.enabled;
     let configured = s.config.clipboard.storage_folder.as_deref();
     let active = s.clipboard_history.active_folder.as_deref();
     let describe_path = |folder: Option<&std::path::Path>| {
@@ -138,18 +195,17 @@ pub(super) fn storage(s: &Prefs, k: &Kit) -> El {
             .unwrap_or_else(|| "Storage is unavailable".into())
     };
     let path = describe_path(active);
-    let busy = s.clipboard_history.clearing;
     let controls = row()
         .gap(6.0)
         .child(
             Button::new("Change…")
-                .disabled(locked || busy)
+                .disabled(locked)
                 .on_press(change_folder)
                 .build(k),
         )
         .children(configured.is_some().then(|| {
             Button::new("Use Default")
-                .disabled(locked || busy)
+                .disabled(locked)
                 .on_press(|s: &mut Prefs| {
                     if !s.locked("clipboard") {
                         s.set(|c| c.clipboard.storage_folder = None);
@@ -157,72 +213,39 @@ pub(super) fn storage(s: &Prefs, k: &Kit) -> El {
                 })
                 .build(k)
         }));
-    let mut rows = vec![setting_with_lock(
+    let active_detail = format!("Current folder: {path}");
+    let heading = setting_with_lock(
         k,
         &icons::FOLDER,
         "History storage",
-        None,
+        Some(&active_detail),
         controls,
         s.lock_note(locked),
-    )];
-    let text_row = |line: String| {
+    );
+    let detail = if configured != active {
+        format!("After restart: {}", describe_path(configured))
+    } else {
+        "Changes apply after restart. Existing history is not moved.".to_owned()
+    };
+    let text_line = |line: String| {
         text(line)
-            .mx(super::controls::ROW_PX)
-            .my(8.0)
+            .mx(super::controls::ROW_PX + 28.0)
             .font(super::controls::DESCRIPTION)
             .color(k.c.text_muted)
             .wrap()
     };
-    rows.push(text_row(path));
-    if configured != active {
-        let next = describe_path(configured);
-        rows.push(text_row(format!(
-            "After restart: {next}\nThe current history stays where it is."
-        )));
-    } else {
-        rows.push(text_row(
-            "Changing folders takes effect after restart. Existing history is not moved or deleted.".into(),
-        ));
-    }
-
-    let confirm = s.clipboard_history.confirm_clear && !enabled;
-    let clear = Button::new(if confirm {
-        "Confirm Delete"
-    } else {
-        "Delete History…"
-    })
-    .disabled(locked || enabled || busy)
-    .on_press(clear_history)
-    .build(k)
-    .key("clipboard-delete-history");
-    rows.push(setting(
-        k,
-        &icons::CLIPBOARD,
-        "Delete saved history",
-        Some(if enabled {
-            "Turn recording off to delete clipboard history here."
-        } else if confirm {
-            "Permanently delete clipboard history in the current storage location?"
-        } else {
-            "Recording is off. Delete the saved history, or leave it for next time."
-        }),
-        row()
-            .gap(6.0)
-            .children(confirm.then(|| {
-                Button::new("Cancel")
-                    .on_press(|s: &mut Prefs| s.clipboard_history.confirm_clear = false)
-                    .build(k)
-            }))
-            .child(clear),
-    ));
-    if let Some(notice) = &s.clipboard_history.notice {
-        rows.push(text_row(notice.clone()));
-    }
-    card(k, rows).key("clipboard-history-storage")
+    col().key("clipboard-history-storage").child(heading).child(
+        col().mb(10.0).gap(4.0).child(text_line(detail)).children(
+            s.clipboard_history
+                .notice
+                .as_ref()
+                .map(|notice| text_line(notice.clone())),
+        ),
+    )
 }
 
 fn change_folder(s: &mut Prefs) {
-    if s.locked("clipboard") || s.clipboard_history.clearing {
+    if s.locked("clipboard") {
         return;
     }
     let Some(folder) = super::extensions::pick(
@@ -244,29 +267,4 @@ fn change_folder(s: &mut Prefs) {
             s.clipboard_history.notice = Some("Choose an available folder.".into());
         }
     }
-}
-
-fn clear_history(s: &mut Prefs) {
-    if s.locked("clipboard") || s.config.clipboard.enabled || s.clipboard_history.clearing {
-        return;
-    }
-    if !s.clipboard_history.confirm_clear {
-        s.clipboard_history.confirm_clear = true;
-        return;
-    }
-    s.clipboard_history.confirm_clear = false;
-    s.clipboard_history.clearing = true;
-    s.clipboard_history.notice = Some("Deleting saved clipboard history…".into());
-    let settings = s.me.clone();
-    s.panel.update(move |ui, _| {
-        ui.delete_paused_clipboard_history(move |result| {
-            settings.update(move |s, _| {
-                s.clipboard_history.clearing = false;
-                s.clipboard_history.notice = Some(match result {
-                    Ok(()) => "Clipboard history deleted from the current location.".into(),
-                    Err(problem) => format!("Could not clear clipboard history: {problem}"),
-                });
-            });
-        });
-    });
 }

@@ -279,6 +279,7 @@ impl Ui {
             calculator: currency.calculator(),
         });
         composition.guests().set_bridge(bridge.clone());
+        clipboard.start(&bridge);
         bridge.set_listener({
             let me = me.clone();
             move |notice| me.update(move |ui, tx| ui.extension_access_changed(notice, tx))

@@ -13,23 +13,31 @@ const FILE_LIMIT: &str = "file-limit";
 const CLIPBOARD_RETENTION: &str = "clipboard-retention";
 
 pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
-    let mut rows = vec![
-        calculator_setting(s, k),
-        currency_setting(s, k),
-        recent_setting(s, k),
-        file_limit_setting(s, k),
-        calendar_setting(s, k),
-        super::clipboard_apps::recording(s, k),
+    let general = card(
+        k,
+        vec![
+            calculator_setting(s, k),
+            currency_setting(s, k),
+            recent_setting(s, k),
+            file_limit_setting(s, k),
+            calendar_setting(s, k),
+        ],
+    );
+    let mut clipboard = vec![super::clipboard_apps::recording(s, k)];
+    clipboard.extend(super::clipboard_apps::turn_off_choice(s, k));
+    clipboard.extend([
+        super::clipboard_apps::storage(s, k),
         clipboard_retention_setting(s, k),
         clipboard_images_setting(s, k),
         clipboard_files_setting(s, k),
-        snippet_paste_setting(s, k),
-    ];
-    rows.extend(snippet_accessibility(s, k));
+    ]);
+    let mut snippets = vec![snippet_paste_setting(s, k)];
+    snippets.extend(snippet_accessibility(s, k));
     let mut body = vec![
-        card(k, rows),
-        super::clipboard_apps::storage(s, k),
+        general,
+        card(k, clipboard),
         super::clipboard_apps::exclusions(s, k),
+        card(k, snippets),
     ];
     body.extend(
         s.scripts_notice

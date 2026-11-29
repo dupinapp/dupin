@@ -28,20 +28,47 @@ impl Clipboard {
         self.settings.clone()
     }
 
-    pub fn is_enabled(&self) -> bool {
-        self.enabled
+    /// Deletes what the history stored while it is off, however that came about: turned off in
+    /// the config file while Dupin was quit, or a deletion that quitting cut short. Nothing runs
+    /// for the history yet, so this waits for nothing.
+    pub fn start(&self, bridge: &Bridge) {
+        if !self.enabled
+            && !self
+                .settings
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .keep_history_when_disabled
+        {
+            delete(bridge);
+        }
     }
 
-    /// Stopping recording leaves existing data unless the user explicitly deletes it.
-    pub fn apply(&mut self, config: &config::Clipboard) -> bool {
-        *self
-            .settings
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = config.clone();
+    /// Follows `config`, and deletes what the history stored when it was turned off. Returns
+    /// whether the history was turned on or off.
+    pub fn apply(&mut self, config: &config::Clipboard, bridge: &Bridge) -> bool {
+        let was_keeping = {
+            let mut settings = self
+                .settings
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let previous = settings.keep_history_when_disabled;
+            *settings = config.clone();
+            previous
+        };
         let toggled = self.enabled != config.enabled;
         self.enabled = config.enabled;
+        if (toggled || was_keeping) && !config.enabled && !config.keep_history_when_disabled {
+            forget(bridge);
+        }
         toggled
     }
+}
+
+/// Deletes what the history stored off the panel's thread, since deleting waits for the
+/// history's requests already running.
+fn forget(bridge: &Bridge) {
+    let bridge = bridge.clone();
+    std::thread::spawn(move || delete(&bridge));
 }
 
 const FOLDER: &str = "Dupin Clipboard History";
@@ -66,20 +93,11 @@ fn history_namespaces() -> [String; 2] {
     history_packages().map(|(id, origin)| dupin_extension_bridge::storage::namespace(&id, origin))
 }
 
-pub(crate) fn delete(bridge: &Bridge) -> Result<(), String> {
-    let errors: Vec<_> = history_packages()
-        .into_iter()
-        .filter_map(|(id, origin)| {
-            bridge
-                .delete_data(&id, origin)
-                .err()
-                .map(|error| error.to_string())
-        })
-        .collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("; "))
+fn delete(bridge: &Bridge) {
+    for (id, origin) in history_packages() {
+        if let Err(error) = bridge.delete_data(&id, origin) {
+            crate::log::warn(&format!("couldn't delete the stored clipboard history: {error}"));
+        }
     }
 }
 
@@ -351,19 +369,33 @@ mod tests {
     }
 
     #[test]
-    fn pausing_or_starting_disabled_keeps_history_and_explicit_delete_clears_it() {
+    fn choosing_keep_survives_disabling_and_restart_but_can_be_cleared() {
         let root = tempfile::tempdir().unwrap();
         let (bridge, namespace) = stored_history(root.path());
         let mut config = config::Clipboard::default();
         config.enabled = true;
         let mut clipboard = Clipboard::new(&config);
+        config.enabled = false;
+        config.keep_history_when_disabled = true;
+        assert!(clipboard.apply(&config, &bridge));
+        Clipboard::new(&config).start(&bridge);
+        assert!(namespace.exists());
+        config.keep_history_when_disabled = false;
+        Clipboard::new(&config).start(&bridge);
+        assert!(!namespace.exists());
+    }
+
+    #[test]
+    fn a_history_that_starts_off_deletes_what_it_stored_before() {
+        let root = tempfile::tempdir().unwrap();
+        let (bridge, namespace) = stored_history(root.path());
+        let mut config = config::Clipboard::default();
+        config.enabled = true;
+        Clipboard::new(&config).start(&bridge);
+        assert!(namespace.exists(), "kept while on");
 
         config.enabled = false;
-        assert!(clipboard.apply(&config));
-        assert!(namespace.exists(), "pausing does not delete");
-        assert!(!Clipboard::new(&config).is_enabled());
-        assert!(namespace.exists(), "starting paused does not delete");
-        delete(&bridge).unwrap();
-        assert!(!namespace.exists(), "explicit deletion clears");
+        Clipboard::new(&config).start(&bridge);
+        assert!(!namespace.exists(), "deleted at start while off");
     }
 }

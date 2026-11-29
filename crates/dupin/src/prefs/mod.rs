@@ -1250,30 +1250,33 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_history_can_be_paused_without_choosing_delete() {
+    fn clipboard_switch_waits_for_a_keep_or_delete_choice() {
         use rune::accesskit::Action;
-        let mut config = Config::default();
-        config.clipboard.enabled = true;
-        let current = Rc::new(RefCell::new(config));
-        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
-        let mut s = state(current.clone(), settings, false);
-        s.show(Page::Search);
-        let mut runtime = rune::Runtime::new(s, view, MIN_SIZE, rune::Env::default());
-        runtime.frame(0.0);
-        assert!(runtime.accessibility_action("clipboard-history-switch", Action::Click, None));
-        runtime.frame(0.0);
-        assert!(!current.borrow().clipboard.enabled);
-        let has = |rt: &rune::Runtime<Prefs>, label: &str| {
-            rt.accessibility_tree()
-                .nodes
-                .iter()
-                .any(|(_, node)| node.label() == Some(label))
-        };
-        assert!(!has(&runtime, "Confirm Delete"));
-        assert!(runtime.accessibility_action("clipboard-delete-history", Action::Click, None));
-        runtime.frame(0.0);
-        assert!(has(&runtime, "Confirm Delete"));
-        assert!(has(&runtime, "Cancel"));
+        for (choice, keep) in [("clipboard-off-keep", true), ("clipboard-off-delete", false)] {
+            let mut config = Config::default();
+            config.clipboard.enabled = true;
+            let current = Rc::new(RefCell::new(config));
+            let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+            let mut s = state(current.clone(), settings, false);
+            s.show(Page::Search);
+            let mut runtime = rune::Runtime::new(s, view, MIN_SIZE, rune::Env::default());
+            runtime.frame(0.0);
+            let click = |rt: &mut rune::Runtime<Prefs>, key| {
+                assert!(rt.accessibility_action(key, Action::Click, None));
+                rt.frame(0.0);
+            };
+            click(&mut runtime, "clipboard-history-switch");
+            assert!(current.borrow().clipboard.enabled);
+            click(&mut runtime, "clipboard-off-cancel");
+            assert!(current.borrow().clipboard.enabled);
+            click(&mut runtime, "clipboard-history-switch");
+            click(&mut runtime, choice);
+            assert!(!current.borrow().clipboard.enabled);
+            assert_eq!(current.borrow().clipboard.keep_history_when_disabled, keep);
+            click(&mut runtime, "clipboard-history-switch");
+            assert!(current.borrow().clipboard.enabled);
+            assert!(!current.borrow().clipboard.keep_history_when_disabled);
+        }
     }
 
     #[test]
