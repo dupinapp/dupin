@@ -68,11 +68,7 @@ pub fn update_types(dir: &Path) -> Result<Types, Diagnostic> {
         let unwritable = |error: std::io::Error| {
             Diagnostic::new("unwritable", format!("Couldn't write it: {error}")).file(DECLARATIONS_FILE)
         };
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&staged)
-            .map_err(unwritable)?;
+        let mut file = std::fs::File::create_new(&staged).map_err(unwritable)?;
         file.write_all(DECLARATIONS.as_bytes())
             .and_then(|()| std::fs::rename(&staged, dir.join(DECLARATIONS_FILE)))
             .map_err(|error| {

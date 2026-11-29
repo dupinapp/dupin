@@ -48,7 +48,7 @@ impl FileTransfers {
         let destination = folder.join(name);
         match rename_across_parents(path, &destination, rename_exclusive) {
             Ok(()) => Ok(destination),
-            Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
                 self.move_across_volumes(path, &folder, destination)
             }
             Err(error) => Err(move_problem(error, &destination)),
@@ -429,12 +429,7 @@ pub fn compress(path: &Path) -> Result<PathBuf, String> {
         parent_folder(path)?,
         file_name::archive_names(name),
         |destination| {
-            archive = Some(
-                OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(destination)?,
-            );
+            archive = Some(fs::File::create_new(destination)?);
             Ok(())
         },
     )?;
@@ -1154,11 +1149,7 @@ mod tests {
         let source = dir.file("report.pdf", "r");
         let victim = dir.file("victim", "keep");
         let destination = dir.0.join("report.pdf.zip");
-        let archive = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&destination)
-            .unwrap();
+        let archive = fs::File::create_new(&destination).unwrap();
         fs::remove_file(&destination).unwrap();
         std::os::unix::fs::symlink(&victim, &destination).unwrap();
 
