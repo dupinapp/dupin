@@ -3,6 +3,7 @@ import type {
 	Actions,
 	CatalogueItem,
 	CatalogueList,
+	CatalogueUpdate,
 	Contact,
 	Item,
 	ItemsContext,
@@ -60,15 +61,16 @@ function row(contact: Contact): CatalogueItem {
  * Every contact, in the order Contacts lists them, a page per part. Until macOS and you allow
  * reading them, the list is empty and Dupin lists the request to allow it, then reads it again.
  */
-export async function items(ctx: ItemsContext): Promise<CatalogueList> {
+export async function items(ctx: ItemsContext): Promise<CatalogueList | CatalogueUpdate> {
 	const offset = ctx.reason === 'more' ? Number(ctx.cursor ?? 0) : 0;
 	try {
 		const page = await contacts.list({ offset, limit: PAGE });
-		return {
-			items: page.contacts.map(row),
-			ttl: TTL_SECONDS,
-			...(page.next === null ? {} : { more: true, cursor: String(page.next) }),
-		};
+		const rows = page.contacts.map(row);
+		const next = page.next === null ? {} : { more: true, cursor: String(page.next) };
+		// The first part replaces what Dupin holds; each further part adds to it.
+		return offset === 0
+			? { items: rows, ttl: TTL_SECONDS, ...next }
+			: { type: 'update', append: rows, ttl: TTL_SECONDS, ...next };
 	} catch (error) {
 		if (error instanceof DupinError && error.code === 'needs-consent') return { items: [] };
 		throw error;
