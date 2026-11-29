@@ -41,7 +41,10 @@
 		</figure>
 		{#each features as feature (feature.id)}
 			<button type="button" class="card tile {sizes[feature.id] ?? ''}" onclick={() => show(feature)}>
-				<img src={feature.recording.poster} alt="" loading="lazy" />
+				<!-- The whole recording, fitted in, over a blurred copy that fills whatever shape the card
+				     has, so the panel is never cut at the card's edge. -->
+				<img class="tile-fill" src={feature.recording.poster} alt="" loading="lazy" />
+				<img class="tile-shot" src={feature.recording.poster} alt="" loading="lazy" />
 				<span class="tile-label">
 					{feature.title}{#if feature.key}&nbsp;<kbd>{feature.key}</kbd>{/if}
 				</span>
@@ -158,9 +161,17 @@
 		inset: 0;
 		width: 100%;
 		height: 100%;
+	}
+
+	.tile-fill {
 		object-fit: cover;
-		object-position: center 70%;
-		opacity: 0.85;
+		filter: blur(24px) brightness(0.55);
+		transform: scale(1.15);
+	}
+
+	.tile-shot {
+		object-fit: contain;
+		padding: 10px 10px 36px;
 	}
 
 	.tile-label {
