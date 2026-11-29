@@ -22,7 +22,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, context, exec, windows};
+use dupin_host_services::{apps, audio, calendar, context, exec, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -82,6 +82,7 @@ struct State {
     windows: Option<windows::Service<windows::Fixture>>,
     context: Option<context::Service<context::Fixture>>,
     apps: Option<apps::Service<apps::Fixture>>,
+    audio: Option<audio::Service<audio::Fixture>>,
     /// The snippets the fixture hands the package, which its `snippets` calls change.
     snippets: Mutex<Snippets>,
     /// What watches the clipboard, by subscription, which a headless launcher hands the
@@ -196,6 +197,7 @@ impl Replier {
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
+        let audio = replies.audio.as_ref().map(audio_fixture).transpose()?;
         let state = Arc::new(State {
             replies: replies.clone(),
             now,
@@ -206,6 +208,7 @@ impl Replier {
             windows,
             context,
             apps,
+            audio,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
             subscriptions: AtomicU64::default(),
@@ -227,6 +230,7 @@ impl Replier {
             windows: shared(),
             context: shared(),
             apps: shared(),
+            audio: shared(),
         }
     }
 
@@ -571,6 +575,13 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     )))
 }
 
+/// The audio service a fixture's `replies.audio` describes, read as the service's own shapes.
+fn audio_fixture(reply: &Value) -> Result<audio::Service<audio::Fixture>, Diagnostic> {
+    let devices = serde_json::from_value(reply.clone())
+        .map_err(|error| Diagnostic::new("invalid-fixture", error.to_string()).field("replies.audio"))?;
+    Ok(audio::Service::new(audio::Fixture::new(devices)))
+}
+
 /// Each record's data, oldest first; blobs are left out.
 fn records(store: &Store) -> Result<Vec<Value>, dupin_storage::Error> {
     let mut records = Vec::new();
@@ -849,6 +860,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or quitting running apps".into()))
     }
 
+    fn audio(&self) -> Result<&audio::Service<audio::Fixture>, Failure> {
+        self.0
+            .audio
+            .as_ref()
+            .ok_or_else(|| missing("listing or changing sound devices".into()))
+    }
+
     fn context(&self) -> Result<&context::Service<context::Fixture>, Failure> {
         self.0
             .context
@@ -886,6 +904,24 @@ impl services::Apps for Shared {
 
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
         encoded(self.apps()?.quit(target, force))
+    }
+}
+
+impl services::Audio for Shared {
+    fn devices(&self) -> Result<Value, Failure> {
+        services::Audio::devices(self.audio()?)
+    }
+
+    fn set_default(&self, direction: audio::Direction, id: &str) -> Result<Value, Failure> {
+        services::Audio::set_default(self.audio()?, direction, id)
+    }
+
+    fn set_volume(&self, id: &str, volume: f64) -> Result<Value, Failure> {
+        services::Audio::set_volume(self.audio()?, id, volume)
+    }
+
+    fn set_muted(&self, id: &str, muted: bool) -> Result<Value, Failure> {
+        services::Audio::set_muted(self.audio()?, id, muted)
     }
 }
 

@@ -114,6 +114,7 @@ fn world_with(
         windows: Box::new(windows.clone()),
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
+        audio: Box::new(fixture::audio()),
     };
     let grants = MemoryLocal::default();
     let bridge = Bridge::new(
@@ -243,7 +244,7 @@ const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
     format!(
-        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps }} from 'dupin';\n{REPORT}\n{body}"
+        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio }} from 'dupin';\n{REPORT}\n{body}"
     )
 }
 
@@ -1600,6 +1601,80 @@ fn a_search_may_list_running_apps_but_only_a_chosen_action_quits_one() {
     ] {
         assert_eq!(toast("hide", invalid.clone()), "invalid", "{invalid}");
     }
+}
+
+#[test]
+fn a_search_may_list_sound_devices_but_only_a_chosen_action_changes_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "audio": ["read", "control"] }),
+        &guest(
+            "const defaults = async () => {
+               const { outputs, inputs } = await audio.devices();
+               return [...outputs, ...inputs].filter((device) => device.default).map((device) => device.name).join(',');
+             };
+             export async function search() {
+               return [{ title: `${await report(defaults)} ${await report(() => audio.setMuted({ id: 'speakers', muted: true }))}` }];
+             }
+             export const actions = {
+               async use(data) { return { type: 'toast', text: `${await report(() => audio.setDefault(data))} ${await report(defaults)}` }; },
+               async volume(data) { return { type: 'toast', text: await report(() => audio.setVolume(data)) }; },
+               async mute(data) { return { type: 'toast', text: await report(() => audio.setMuted(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("audio:read");
+    world.grant("audio:control");
+    assert_eq!(
+        world.first(""),
+        r#"ok "Speakers,Microphone" needs-activation"#,
+        "with no macOS access of its own, and nothing changes while the user types"
+    );
+    let toast = |name: &str, data: serde_json::Value| {
+        let acted = world.act(name, data).unwrap();
+        match acted.effect {
+            Some(ActionEffect::Toast { text }) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        toast(
+            "use",
+            serde_json::json!({ "direction": "output", "id": "headphones" })
+        ),
+        r#"ok {"default":true,"id":"headphones","muted":false,"name":"Headphones","transport":"bluetooth","volume":0.25} ok "Headphones,Microphone""#
+    );
+    assert!(
+        toast("volume", serde_json::json!({ "id": "headphones", "volume": 0.5 })).contains(r#""volume":0.5"#)
+    );
+    assert!(
+        toast("mute", serde_json::json!({ "id": "speakers", "muted": true })).contains(r#""muted":true"#)
+    );
+    assert_eq!(
+        toast(
+            "use",
+            serde_json::json!({ "direction": "input", "id": "headphones" })
+        ),
+        r#"not-found ok "Headphones,Microphone""#,
+        "an output isn't an input"
+    );
+    for invalid in [
+        serde_json::json!({ "id": "speakers" }),
+        serde_json::json!({ "direction": "sideways", "id": "speakers" }),
+        serde_json::json!({ "direction": "output", "id": "speakers", "extra": 1 }),
+        serde_json::json!({ "direction": "output", "id": "x".repeat(300) }),
+    ] {
+        assert_eq!(
+            toast("use", invalid.clone()),
+            r#"invalid ok "Headphones,Microphone""#,
+            "{invalid}"
+        );
+    }
+    assert_eq!(
+        toast("volume", serde_json::json!({ "id": "speakers", "volume": 2 })),
+        "invalid"
+    );
 }
 
 fn world_with_document() -> World {

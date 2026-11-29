@@ -11,7 +11,7 @@ use dupin_extension_bridge::{
     Base, Bridge, Broker, Failure, Local, OsAccess, OsPermission, PackageStorage, Scope, Trigger,
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
-use dupin_host_services::{apps, calendar, clipboard, context, dictionary, exec, windows};
+use dupin_host_services::{apps, audio, calendar, clipboard, context, dictionary, exec, windows};
 use dupin_mac::privacy::CalendarAccess;
 use serde_json::Value;
 
@@ -175,6 +175,11 @@ pub fn open(platform: Platform) -> Bridge {
             false => Box::new(RunningApps(apps::Service::new(
                 dupin_mac::running_apps::RunningApps,
             ))),
+        },
+        // Nor does it name the sound devices of the Mac that records it.
+        audio: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording lists no sound devices")),
+            false => Box::new(audio::Service::new(dupin_mac::audio::SoundDevices)),
         },
     };
     let bridge = match base_path() {

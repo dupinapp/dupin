@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{
-    AppsAccess, ClipboardAccess, ConsentState, ContextAccess, FilesAccess, FilesKind, Method, Permit,
-    Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, AudioAccess, ClipboardAccess, ConsentState, ContextAccess, FilesAccess, FilesKind, Method,
+    Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, exec, files, windows};
+use dupin_host_services::{apps, audio, calendar, exec, files, windows};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -236,6 +236,34 @@ impl AppArgs {
 }
 
 const MAX_APP_PATH_BYTES: usize = 4096;
+
+/// A sound device as a guest names it; the audio service checks the ID against its list.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DefaultArgs {
+    direction: audio::Direction,
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeArgs {
+    id: String,
+    volume: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MutedArgs {
+    id: String,
+    muted: bool,
+}
+
+enum AudioChange {
+    Default(audio::Direction),
+    Volume(f64),
+    Muted(bool),
+}
 
 /// A frame as the guest sends it; the windows service checks its bounds.
 #[derive(Deserialize)]
@@ -503,6 +531,43 @@ impl Session {
                     _ => services.quit(&target, op == "apps.forceQuit")?,
                 };
                 Ok(json!({ "outcome": outcome }))
+            }
+            "audio.devices" => {
+                let Nothing {} = decode(args)?;
+                let permit = self.permit(&Request::Audio(AudioAccess::Read), asker)?;
+                let devices = self.bridge.services.audio.devices()?;
+                self.release(&permit, asker)?;
+                Ok(devices)
+            }
+            "audio.setDefault" | "audio.setVolume" | "audio.setMuted" => {
+                let (id, change) = match op {
+                    "audio.setDefault" => {
+                        let DefaultArgs { direction, id } = decode(args)?;
+                        (id, AudioChange::Default(direction))
+                    }
+                    "audio.setVolume" => {
+                        let VolumeArgs { id, volume } = decode(args)?;
+                        (id, AudioChange::Volume(volume))
+                    }
+                    _ => {
+                        let MutedArgs { id, muted } = decode(args)?;
+                        (id, AudioChange::Muted(muted))
+                    }
+                };
+                bounded(&id, "id", audio::MAX_ID_BYTES)?;
+                let permit = self.permit(&Request::Audio(AudioAccess::Control), asker)?;
+                // The change is the effect, so the permit is checked again just before it.
+                self.release(&permit, asker)?;
+                let services = &self.bridge.services.audio;
+                let device = match change {
+                    AudioChange::Default(direction) => services.set_default(direction, &id),
+                    AudioChange::Volume(volume) => services.set_volume(&id, volume),
+                    AudioChange::Muted(muted) => services.set_muted(&id, muted),
+                };
+                // What it answers, a failure included, names the device, so it is released only
+                // while the permit still holds.
+                self.release(&permit, asker)?;
+                Ok(json!({ "device": device? }))
             }
             "context.frontmost" => {
                 let Nothing {} = decode(args)?;

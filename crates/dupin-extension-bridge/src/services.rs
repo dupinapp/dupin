@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, exec, windows};
+use dupin_host_services::{apps, audio, calendar, exec, windows};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -227,6 +227,36 @@ pub trait Apps: Send + Sync {
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure>;
 }
 
+pub trait Audio: Send + Sync {
+    /// The sound devices, as `{ outputs, inputs }`.
+    fn devices(&self) -> Result<Value, Failure>;
+    /// Makes a listed device the default for `direction`: the device as it is now.
+    fn set_default(&self, direction: audio::Direction, id: &str) -> Result<Value, Failure>;
+    /// Sets a listed output's volume, from 0 to 1: the device as it is now.
+    fn set_volume(&self, id: &str, volume: f64) -> Result<Value, Failure>;
+    /// Mutes or unmutes a listed output: the device as it is now.
+    fn set_muted(&self, id: &str, muted: bool) -> Result<Value, Failure>;
+}
+
+impl<A: audio::Audio> Audio for audio::Service<A> {
+    fn devices(&self) -> Result<Value, Failure> {
+        json(audio::Service::devices(self)?)
+    }
+    fn set_default(&self, direction: audio::Direction, id: &str) -> Result<Value, Failure> {
+        json(audio::Service::set_default(self, direction, id)?)
+    }
+    fn set_volume(&self, id: &str, volume: f64) -> Result<Value, Failure> {
+        json(audio::Service::set_volume(self, id, volume)?)
+    }
+    fn set_muted(&self, id: &str, muted: bool) -> Result<Value, Failure> {
+        json(audio::Service::set_muted(self, id, muted)?)
+    }
+}
+
+fn json(value: impl Serialize) -> Result<Value, Failure> {
+    serde_json::to_value(value).map_err(|error| Failure::new("failed", error.to_string()))
+}
+
 /// What a host service is missing, such as one a headless run has no use for.
 pub struct Unavailable(pub &'static str);
 
@@ -355,6 +385,21 @@ impl Apps for Unavailable {
     }
 }
 
+impl Audio for Unavailable {
+    fn devices(&self) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+    fn set_default(&self, _direction: audio::Direction, _id: &str) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+    fn set_volume(&self, _id: &str, _volume: f64) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+    fn set_muted(&self, _id: &str, _muted: bool) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+}
+
 impl From<dupin_host_services::ServiceError> for Failure {
     fn from(error: dupin_host_services::ServiceError) -> Self {
         Failure {
@@ -377,6 +422,7 @@ pub struct Services {
     pub windows: Box<dyn Windows>,
     pub context: Box<dyn Context>,
     pub apps: Box<dyn Apps>,
+    pub audio: Box<dyn Audio>,
 }
 
 impl Services {
@@ -394,6 +440,7 @@ impl Services {
             windows: Box::new(Unavailable("windows aren't available")),
             context: Box::new(Unavailable("what you were using isn't available")),
             apps: Box::new(Unavailable("the running apps aren't available")),
+            audio: Box::new(Unavailable("sound devices aren't available")),
         }
     }
 }
@@ -654,6 +701,31 @@ pub(crate) mod fixture {
         fn quit(&self, target: &super::apps::Target, force: bool) -> Result<Value, Failure> {
             Ok(serde_json::to_value(self.0.quit(target, force)).unwrap())
         }
+    }
+
+    /// Speakers and a microphone as the defaults, and Bluetooth headphones beside them.
+    pub(crate) fn audio() -> super::audio::Service<super::audio::Fixture> {
+        use super::audio::{Device, Devices, Fixture, Service, Transport};
+        let device = |id: &str, name: &str, transport, default| Device {
+            id: id.into(),
+            name: name.into(),
+            transport,
+            default,
+            volume: None,
+            muted: None,
+        };
+        let output = |id, name, transport, default, volume| Device {
+            volume: Some(volume),
+            muted: Some(false),
+            ..device(id, name, transport, default)
+        };
+        Service::new(Fixture::new(Devices {
+            outputs: vec![
+                output("speakers", "Speakers", Transport::BuiltIn, true, 0.5),
+                output("headphones", "Headphones", Transport::Bluetooth, false, 0.25),
+            ],
+            inputs: vec![device("microphone", "Microphone", Transport::BuiltIn, true)],
+        }))
     }
 
     /// An editor in front, showing a note.

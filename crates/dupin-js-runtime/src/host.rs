@@ -298,6 +298,21 @@ export const apps = Object.freeze({
 	},
 });
 
+export const audio = Object.freeze({
+	async devices() {
+		return await call('audio.devices', {});
+	},
+	async setDefault(device) {
+		return (await call('audio.setDefault', device)).device;
+	},
+	async setVolume(change) {
+		return (await call('audio.setVolume', change)).device;
+	},
+	async setMuted(change) {
+		return (await call('audio.setMuted', change)).device;
+	},
+});
+
 export const context = Object.freeze({
 	async frontmost() {
 		return (await call('context.frontmost', {})).app;

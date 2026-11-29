@@ -319,6 +319,25 @@ impl AppsAccess {
     }
 }
 
+/// The Mac's sound devices: its outputs, such as speakers and headphones, and its inputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioAccess {
+    /// Listing them: name, ID, transport, which is the default, and an output's volume and mute.
+    Read,
+    /// Choosing the default output or input, and setting an output's volume or mute.
+    Control,
+}
+
+impl AudioAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Control => "control",
+        }
+    }
+}
+
 /// What Dupin noted about where the user was when the panel opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -526,6 +545,9 @@ pub enum Scope {
     Apps {
         access: AppsAccess,
     },
+    Audio {
+        access: AudioAccess,
+    },
     /// Fields of the rows of one kind that Dupin's own sources show, which the package's
     /// filters and kind actions receive. Another package's rows never reach it.
     Rows {
@@ -554,6 +576,7 @@ impl Scope {
             Self::Windows { access } => ScopeKey::Windows(*access),
             Self::Context { access } => ScopeKey::Context(*access),
             Self::Apps { access } => ScopeKey::Apps(*access),
+            Self::Audio { access } => ScopeKey::Audio(*access),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         }
@@ -650,6 +673,7 @@ impl Scope {
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
+            (Self::Audio { access }, Self::Audio { access: a }) => access == a,
             (Self::Rows { kind, fields }, Self::Rows { kind: k, fields: f }) => {
                 kind == k && fields.is_superset(f)
             }
@@ -813,6 +837,12 @@ impl fmt::Display for Scope {
                 AppsAccess::Read => f.write_str("see which apps are running"),
                 AppsAccess::Control => f.write_str("hide, quit and force quit running apps"),
             },
+            Self::Audio { access } => match access {
+                AudioAccess::Read => f.write_str("see your sound devices and their volume"),
+                AudioAccess::Control => {
+                    f.write_str("choose your sound output and input, and change the volume")
+                }
+            },
             Self::Rows { kind, fields } => write!(
                 f,
                 "see the {} of {} Dupin finds, where you compose its filters or actions",
@@ -846,6 +876,7 @@ pub enum ScopeKey {
     Windows(WindowsAccess),
     Context(ContextAccess),
     Apps(AppsAccess),
+    Audio(AudioAccess),
     Rows(RowKind),
     Query,
 }
@@ -867,6 +898,7 @@ impl fmt::Display for ScopeKey {
             Self::Windows(access) => write!(f, "windows:{}", access.as_str()),
             Self::Context(access) => write!(f, "context:{}", access.as_str()),
             Self::Apps(access) => write!(f, "apps:{}", access.as_str()),
+            Self::Audio(access) => write!(f, "audio:{}", access.as_str()),
             Self::Rows(kind) => write!(f, "rows:{}", kind.as_str()),
             Self::Query => f.write_str("query"),
         }
@@ -903,6 +935,8 @@ impl FromStr for ScopeKey {
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),
             Some(("apps", "control")) => Self::Apps(AppsAccess::Control),
+            Some(("audio", "read")) => Self::Audio(AudioAccess::Read),
+            Some(("audio", "control")) => Self::Audio(AudioAccess::Control),
             Some(("rows", kind)) => Self::Rows(
                 RowKind::ALL
                     .into_iter()

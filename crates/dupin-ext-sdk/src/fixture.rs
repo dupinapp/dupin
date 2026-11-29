@@ -245,6 +245,11 @@ pub struct Replies {
     /// Left out, listing or quitting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
+    /// The sound devices, in the audio service's `{ outputs, inputs }` shape. Choosing a
+    /// default, a volume or mute changes them for the steps after. Left out, listing or
+    /// changing them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<Value>,
     /// Your decision on each declared scope, named as grant files name it, such as
     /// `http:https://api.github.com` or `clipboard:read`. A scope left out is allowed.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
