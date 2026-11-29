@@ -13,6 +13,7 @@
 //! to disk would keep what a package lists, such as clipboard history, past the package's own
 //! say; a package that wants its list to outlast a restart keeps it in its own storage.
 
+use std::mem::DropGuard;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -227,13 +228,7 @@ impl Cached {
         fetch: &mut Fetch<'_>,
         convert: &dyn Convert,
     ) -> bool {
-        struct Release<'a>(&'a Shared);
-        impl Drop for Release<'_> {
-            fn drop(&mut self) {
-                self.0.lock().refreshing = false;
-            }
-        }
-        let release = Release(&self.shared);
+        let release = DropGuard::new(&self.shared, |shared| shared.lock().refreshing = false);
         let (mut cursor, forgotten) = {
             let state = self.shared.lock();
             (state.cursor.clone(), state.forgotten)
