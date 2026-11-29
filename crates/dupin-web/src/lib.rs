@@ -1,7 +1,8 @@
 //! The website's backdrop demo: a panel-shaped card over a backdrop shader, which a visitor types
 //! into. The shaders are the app's own, compiled by `dupin-shader` and drawn by `dupin-backdrop`,
-//! so the page shows what the app draws. Like the panel, it is reached only from the keyboard:
-//! typing filters the shaders, ↑ and ↓ pick one, and ↩ shows it again from its entrance.
+//! so the page shows what the app draws. Like the panel, everything is reached from the keyboard:
+//! typing filters the shaders, ↑ and ↓ pick one, and ↩ shows it again from its entrance. On the
+//! web a click on a row does what ↩ does too, since a visitor arrives with the mouse in hand.
 
 use std::sync::Arc;
 
@@ -9,7 +10,8 @@ use dupin_backdrop::{Backdrop, Inputs, MARK, NO_KEYSTROKE, Scene};
 use rune::runtime::Runtime;
 use rune::tok::{self, type_};
 use rune::{
-    AppSpec, Color, Cx, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, effect, row, text, text_input,
+    AppSpec, Color, Cursor, Cx, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, effect, row, text,
+    text_input,
 };
 
 /// The app's default panel: `[theme]`'s width and row height, its field and list padding.
@@ -81,6 +83,12 @@ impl Demo {
         self.selected = 0;
     }
 
+    /// What a click on a row does, as ↩ on it would: select it and play its entrance.
+    fn pick(&mut self, i: usize, tx: &mut Tx) {
+        self.selected = i;
+        self.shown_at = tx.clock();
+    }
+
     fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let count = self.matches().len();
         match ev.key {
@@ -93,8 +101,9 @@ impl Demo {
     }
 }
 
-fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
-    let dark = cx.system_dark();
+fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
+    // dupin.app is always dark, so the panel is too, whatever the visitor's system shows.
+    let dark = true;
     let t = tok::theme(dark);
     let accent = tok::accent(0, dark);
     let ink = if dark { Color::WHITE } else { Color::BLACK };
@@ -107,7 +116,7 @@ fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
         .min_w(0.0)
         .color(t.text)
         .pill_colors(accent.alpha(0.16), Some(accent))
-        .placeholder("Type to pick a backdrop", t.text_secondary)
+        .placeholder("Search shaders", t.text_secondary)
         .on_edit(|s: &mut Demo| &mut s.query)
         .on_input_key(|s: &mut Demo, ev, tx| s.key(ev, tx))
         .on_input_change(|s: &mut Demo, tx| s.edited(tx));
@@ -118,6 +127,7 @@ fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
         .px(18.0)
         .gap(12.0)
         .center_y()
+        .child(chip(accent))
         .child(field);
     let matches = s.matches();
     let mut list = col().key("results").w_full().py(LIST_PAD);
@@ -139,6 +149,7 @@ fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
                 .w_full()
                 .h(ROW_H)
                 .px(LIST_PAD)
+                .on_press_tx(move |s: &mut Demo, tx| s.pick(i, tx))
                 .child(
                     row()
                         .w_full()
@@ -147,6 +158,8 @@ fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
                         .radius(8.0)
                         .center_y()
                         .fill(if on { accent } else { Color::TRANSPARENT })
+                        .hover(if on { accent } else { t.hover })
+                        .cursor(Cursor::Pointer)
                         .child(
                             text(shader.title)
                                 .font(type_::BODY)
@@ -182,6 +195,19 @@ fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
             .fill(t.card)
             .child(panel),
     )
+}
+
+/// The command chip the app's header shows before the field once a keyword picks a command, as
+/// `Shaders` would. The app adds the command's SF Symbol, which a browser doesn't have.
+fn chip(accent: Color) -> El {
+    row()
+        .key("mode")
+        .h(28.0)
+        .px(10.0)
+        .radius(7.0)
+        .center_y()
+        .fill(accent.alpha(0.16))
+        .child(text("Shaders").font(type_::TITLE).color(accent))
 }
 
 fn scene(rt: &Runtime<Demo>, still: bool) -> Option<Scene> {
