@@ -272,7 +272,7 @@ pub struct OutputLine {
 }
 
 // The shared string allocates its reference counts even for an empty line.
-const OUTPUT_LINE_OVERHEAD: usize = std::mem::size_of::<OutputLine>() + 2 * std::mem::size_of::<usize>();
+const OUTPUT_LINE_OVERHEAD: usize = size_of::<OutputLine>() + 2 * size_of::<usize>();
 
 #[derive(Clone, Debug, Default)]
 pub struct OutputBuffer {
