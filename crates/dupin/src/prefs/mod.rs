@@ -643,6 +643,8 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
             .role("listitem")
             .label(page.title())
             .focus_selected(on)
+            // Keep the active page as the first Tab stop; ⌘F always reaches search.
+            .tab_index(if on { 1 } else { 0 })
             .focusable(true)
             .focus_ring(2.0, 0.0, c.border_focus)
             .h(28.0)

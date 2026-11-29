@@ -566,12 +566,16 @@ mod tests {
     use rune::{Env, Runtime};
 
     fn app() -> Runtime<Prefs> {
+        app_at(super::super::SIZE)
+    }
+
+    fn app_at(size: (f32, f32)) -> Runtime<Prefs> {
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         Runtime::new(
             super::super::tests::state(current, settings, false),
             super::super::view,
-            super::super::SIZE,
+            size,
             Env::default(),
         )
     }
@@ -686,7 +690,7 @@ mod tests {
 
     #[test]
     fn typing_alias_then_enter_reveals_the_matched_row() {
-        let mut runtime = app();
+        let mut runtime = app_at(super::super::MIN_SIZE);
         runtime.frame(0.0);
         click(&mut runtime, FIELD);
         runtime.paste("corner radius");
@@ -697,7 +701,7 @@ mod tests {
         assert!(runtime.find("search-body").is_none());
         let (_, y) = runtime.find(&anchor("Corners")).unwrap();
         assert!(
-            (52.0..475.0).contains(&y),
+            (super::super::TITLE_HEIGHT..(super::super::MIN_SIZE.1 - 8.0)).contains(&y),
             "Corners was not scrolled into view, y={y}"
         );
     }
