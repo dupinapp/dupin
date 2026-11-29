@@ -30,6 +30,7 @@ impl From<String> for Backdrop {
             _ => match value
                 .strip_prefix(PACKAGE_PREFIX)
                 .and_then(|pick| pick.split_once('/'))
+                .filter(|(package, shader)| !package.is_empty() && !shader.is_empty())
             {
                 Some((package, shader)) => Backdrop::Package {
                     package: package.to_owned(),
@@ -278,7 +279,9 @@ mod tests {
         };
         assert_eq!(read("ext:neon/grid"), grid);
         assert_eq!(String::from(grid), "ext:neon/grid");
-        assert_eq!(read("ext:neon"), Backdrop::File("ext:neon".into()));
+        for file in ["ext:neon", "ext:neon/", "ext:/grid"] {
+            assert_eq!(read(file), Backdrop::File(file.into()));
+        }
     }
 
     #[test]

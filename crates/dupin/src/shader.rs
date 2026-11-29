@@ -138,17 +138,12 @@ impl Pick {
     }
 }
 
-/// The package named `package` in the extensions folder, if it contributes shaders: in the
-/// folder `dupin ext install` gives it, so a summon reads one manifest, or else in any folder.
+/// The package named `package` in the extensions folder, if it contributes shaders: the one
+/// Settings lists.
 fn find_package(package: &str) -> Option<crate::extensions::PackageShaders> {
-    let installed = crate::extensions::directory()
-        .and_then(|directory| crate::extensions::shaders_of(&directory.join(package)).ok())
-        .filter(|found| found.package == package && !found.shaders.is_empty());
-    installed.or_else(|| {
-        crate::extensions::shader_packages()
-            .into_iter()
-            .find(|found| found.package == package)
-    })
+    crate::extensions::shader_packages()
+        .into_iter()
+        .find(|found| found.package == package)
 }
 
 /// The file of the shader `shader` that the package named `package` contributes.

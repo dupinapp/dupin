@@ -689,11 +689,14 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
                     "sourcemap": built.sourcemap,
                 }));
             }
-            match rolldown {
-                Some(rolldown) => crate::out::outln!("Built {} with {rolldown}", built.output),
-                None => crate::out::outln!(
-                    "{} runs as written, needs no build and passes the check",
-                    built.output
+            match (rolldown, built.output) {
+                (Some(rolldown), Some(output)) => crate::out::outln!("Built {output} with {rolldown}"),
+                (None, Some(output)) => {
+                    crate::out::outln!("{output} runs as written, needs no build and passes the check")
+                }
+                (_, None) => crate::out::outln!(
+                    "{} only contributes shaders, needs no build and passes the check",
+                    built.package.name
                 ),
             }
             Ok(Value::Null)
