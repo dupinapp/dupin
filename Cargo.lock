@@ -914,6 +914,7 @@ name = "dupin"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "dupin-backdrop",
  "dupin-broker",
  "dupin-core",
  "dupin-ext-sdk",
@@ -925,6 +926,7 @@ dependencies = [
  "dupin-js-runtime",
  "dupin-mac",
  "dupin-plugin-protocol",
+ "dupin-shader",
  "dupin-spawn",
  "dupin-storage",
  "dupin-sync",
@@ -949,6 +951,15 @@ dependencies = [
  "toml_edit",
  "wgpu",
  "zeroize",
+]
+
+[[package]]
+name = "dupin-backdrop"
+version = "0.0.0"
+dependencies = [
+ "dupin-shader",
+ "rune",
+ "wgpu",
 ]
 
 [[package]]
@@ -1118,6 +1129,14 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "dupin-shader"
+version = "0.0.0"
+dependencies = [
+ "naga",
+ "rune",
 ]
 
 [[package]]
