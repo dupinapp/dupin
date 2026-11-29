@@ -10,7 +10,7 @@ import type { Component } from 'svelte';
 import Docs from '../pages/Docs.svelte';
 import NotFound from '../pages/NotFound.svelte';
 import { pages, type PageName, type PageProps } from '../pages/index.ts';
-import { downloadMarkdown, homeMarkdown, sponsorsMarkdown } from '../markdown.ts';
+import { downloadMarkdown, homeMarkdown, shadersMarkdown, sponsorsMarkdown } from ../markdown.ts;
 import { docComponents } from '../docs/components.ts';
 import { keepSidebarScroll } from '../docs/sidebar-scroll.ts';
 import { imageRoute, imageTypes, linkedImages } from '../docs/links.ts';
@@ -40,6 +40,10 @@ const downloadCard = { title: `Download ${siteName}`, subtitle: 'For Apple silic
 const sponsorsCard = {
 	title: `${siteName} sponsors`,
 	subtitle: 'Who keeps Dupin free and open source',
+};
+const shadersCard = {
+	title: 'Backdrops',
+	subtitle: `The shaders ${siteName} draws behind its panel`,
 };
 
 // The card of a docs page: its title over the section it sits in.
@@ -373,9 +377,30 @@ const staticRoutes: OxContentCustomHostRoute[] = [
 			};
 		},
 	},
+	{
+		path: '/shaders',
+		async render(context) {
+			return {
+				...renderPage(
+					context,
+					{
+						name: 'shaders',
+						title: `Backdrops · ${siteName}`,
+						description: `Type into a ${siteName} panel over its backdrop shaders, drawn in the browser by the app's own renderer.`,
+						pathname: '/shaders/',
+						markdown: shadersMarkdown,
+						image: await ogImage('/shaders/', shadersCard),
+					},
+					{},
+				),
+				lastUpdatedPaths: ['src/pages/Shaders.svelte'],
+			};
+		},
+	},
 	cardRoute('/', homeCard),
 	cardRoute('/download/', downloadCard),
 	cardRoute('/sponsors/', sponsorsCard),
+	cardRoute('/shaders/', shadersCard),
 	{
 		path: '/favicon.svg',
 		async render(context) {

@@ -106,3 +106,10 @@ ${sponsors.map((sponsor) => `- [${sponsor.name}](${sponsor.href})`).join('\n')}
 
 Support ${siteName} through GitHub Sponsors: ${sponsorUrl}
 `;
+
+export const shadersMarkdown = `# Backdrops
+
+A backdrop is a WGSL shader ${siteName} draws behind its panel. This page runs the built-in Flow shader and the example shaders in the browser, behind a panel you type into, with the renderer the app is built from.
+
+- [Shaders](${siteUrl}/docs/features/shaders/): how to pick one and write your own
+`;
