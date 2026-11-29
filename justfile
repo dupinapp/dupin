@@ -156,4 +156,4 @@ ruleset-diff *args:
 
 # Hold a pull request title to Conventional Commits (scripts/commit-title.nu title)
 pr-title-check title:
-    nu --no-config-file scripts/commit-title.nu title {{ quote(title) }}
+    nu --no-config-file scripts/commit-title.nu title -- {{ quote(title) }}
