@@ -381,7 +381,7 @@ impl Prefs {
     }
 
     pub(super) fn search_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if event.key != Key::Command('f') || self.welcome.is_some() {
+        if event.key != Key::Command('f') {
             return false;
         }
         tx.focus(FIELD, true);
@@ -685,6 +685,41 @@ mod tests {
         runtime.frame(0.0);
         assert!(runtime.find("search-body").is_none());
         runtime.update(|s, _| assert!(s.page == Page::Snapshots));
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn search_is_available_on_first_launch_without_dismissing_the_welcome() {
+        let current = Rc::new(RefCell::new(Config::default()));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut runtime = Runtime::new(
+            super::super::tests::state(current, settings, true),
+            super::super::view,
+            super::super::MIN_SIZE,
+            Env::default(),
+        );
+        runtime.on_key = Some(Prefs::key);
+        runtime.frame(0.0);
+        assert!(runtime.find(FIELD).is_some());
+        assert!(runtime.find("search-body").is_none());
+
+        press(&mut runtime, Key::Command('f'));
+        runtime.paste("fon");
+        runtime.frame(0.0);
+        assert!(runtime.find("search-body").is_some());
+        assert!(runtime.find("page-appearance-matches").is_some());
+        press(&mut runtime, Key::Escape);
+        assert!(runtime.find("search-body").is_none());
+        runtime.update(|state, _| assert!(state.welcome.is_some()));
+        runtime.frame(0.0);
+
+        press(&mut runtime, Key::Command('f'));
+        runtime.paste("fon");
+        runtime.frame(0.0);
+        press(&mut runtime, Key::Enter);
+        runtime.frame(1.0);
+        assert!(runtime.find(&anchor("Font")).is_some());
+        runtime.update(|state, _| assert!(state.welcome.is_none()));
         runtime.frame(0.0);
     }
 

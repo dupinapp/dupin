@@ -479,7 +479,7 @@ fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
 pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
     let k = rune_theme_opencode::kit(cx.system_dark());
     let hair = 1.0 / cx.env().scale;
-    let finding = s.welcome.is_none() && s.find.active();
+    let finding = s.find.active();
     let matches = if finding { find::results(s) } else { Vec::new() };
     let sidebar = sidebar(s, k, &matches);
     let rows = if finding {
@@ -600,7 +600,11 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
                 .children(accessory.map(|count| row().grow(1.0).child(el().grow(1.0)).child(count))),
         )
         .child(body)
-        .children(s.welcome.map(|step| welcome::footer(k, step)));
+        .children(
+            s.welcome
+                .filter(|_| !finding)
+                .map(|step| welcome::footer(k, step)),
+        );
     row()
         .key("prefs")
         .w_full()
@@ -704,7 +708,7 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
         .pl(10.0)
         .pr(6.0)
         .window_drag()
-        .children(s.welcome.is_none().then(|| find::field(s, k)))
+        .child(find::field(s, k))
         .child(pages)
         .child(el().grow(1.0))
         .child(
