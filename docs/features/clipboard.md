@@ -43,20 +43,25 @@ Other keys: [Keys](../usage.md#keys).
 
 - Off by default, because it records what you copy.
 - Paste needs Accessibility access; without it the entry is copied and a notice explains how to allow it.
-- Copies that password managers and other apps mark as concealed, transient or auto-generated are never read, nor are copies from apps in `ignored_apps`.
+- Copies that password managers and other apps mark as concealed, transient or auto-generated are never read, nor are copies from apps in `ignored_apps`. Not every private browser window supplies such a marker. Pause history or exclude the entire browser if you don’t want its copies recorded.
 - On macOS versions that report the pasteboard access policy, background recording requires **Always Allow** (see [Pasteboard access](#pasteboard-access)).
 - Clipboard results can't be saved as snapshots and are not recorded in usage-ranking history. Clipboard search terms are not kept for query recall.
 - An Unavailable file can only be deleted from the history.
 
 ## Configuration
 
-Turn recording on or off with **Clipboard history** in Settings → Search, or in `config.toml`. Turning it off stops recording and clears saved history. Below it, Settings sets how long copies are kept and whether images and files are recorded.
+Turn recording on or off with **Clipboard history** in Settings → Search, or in `config.toml`. Turning it off pauses recording without deleting previous copies. To remove them, choose **Delete History…** under **History storage** and confirm. Below it, Settings sets how long copies are kept and whether images and files are recorded.
 
 In **Clipboard exclusions** on the same page, macOS Passwords, Keychain Access, 1Password (including 1Password 7), and Bitwarden start excluded unless overridden in your config. Change an individual exclusion, or use **Add App…** to select another installed app. This changes what gets recorded from now on; it does not remove copies already in your history. You can configure exclusions before turning history on. For browsers this applies to the whole app, not just private windows. When `[clipboard]` is set in a read-only config layer, these settings are locked.
+
+**History storage** shows the folders in use. The default is under
+`~/Library/Application Support/Dupin/storage` (or `$XDG_DATA_HOME/dupin/storage`).
+Choose **Change…** to use a dedicated `Dupin Clipboard History` folder under a different location on the next restart. History stays encrypted with this Mac’s data key. Existing history is neither copied nor deleted: switch back to its previous location to use it again, subject to normal retention. If the chosen folder is unavailable, Dupin does not fall back to another location.
 
 ```toml
 [clipboard]
 enabled = false # keep what you copy, searchable with `clip`
+# storage_folder = "/Volumes/Private" # absolute parent folder, used after restart
 retention = "7d" # 1d, 7d, 30d, 90d or forever
 include_images = true # images and screenshots, converted to PNG
 include_files = true # files copied in Finder, kept by their location
@@ -129,7 +134,7 @@ The history is kept across restarts in the extension's own [encrypted storage](.
 <details>
 <summary>Deleting</summary>
 
-Deleting an entry, clearing the history and turning it off delete what storage holds as well as what Dupin shows: turning the history off deletes the whole namespace, the bundled extension's and that of a copy of it in the extensions folder. Dupin deletes both again each time it starts with the history off, so turning it off in `config.toml` while Dupin is quit, or quitting before a deletion has finished, leaves nothing behind either.
+Turning recording off does not delete stored copies. **Delete History…** in Settings removes both bundled and ejected clipboard-history data in the current location only, after confirmation. Deleting from the history never clears whatever is currently on the system clipboard. Older Dupin versions can still delete their default history when started with recording off; avoid downgrading with a paused history you intend to keep.
 
 </details>
 

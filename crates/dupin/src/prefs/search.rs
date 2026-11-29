@@ -19,14 +19,18 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         recent_setting(s, k),
         file_limit_setting(s, k),
         calendar_setting(s, k),
-        clipboard_setting(s, k),
+        super::clipboard_apps::recording(s, k),
         clipboard_retention_setting(s, k),
         clipboard_images_setting(s, k),
         clipboard_files_setting(s, k),
         snippet_paste_setting(s, k),
     ];
     rows.extend(snippet_accessibility(s, k));
-    let mut body = vec![card(k, rows), super::clipboard_apps::exclusions(s, k)];
+    let mut body = vec![
+        card(k, rows),
+        super::clipboard_apps::storage(s, k),
+        super::clipboard_apps::exclusions(s, k),
+    ];
     body.extend(
         s.scripts_notice
             .as_deref()
@@ -161,25 +165,6 @@ fn calendar_setting(s: &Prefs, k: &Kit) -> El {
         "Calendar search",
         Some("Type cal then Space to search events. Requires Calendar access."),
         calendar,
-        s.lock_note(locked),
-    )
-}
-
-fn clipboard_setting(s: &Prefs, k: &Kit) -> El {
-    let locked = s.locked("clipboard");
-    let next_clipboard = !s.config.clipboard.enabled;
-    let clipboard = Switch::new(s.config.clipboard.enabled)
-        .label("Clipboard history")
-        .hide_label()
-        .disabled(locked)
-        .on_toggle(move |s: &mut Prefs| s.set(|c| c.clipboard.enabled = next_clipboard))
-        .build(k);
-    setting_with_lock(
-        k,
-        &icons::CLIPBOARD,
-        "Clipboard history",
-        Some("Record new copies on this Mac. Turning this off clears the saved history."),
-        clipboard,
         s.lock_note(locked),
     )
 }

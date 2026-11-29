@@ -42,18 +42,7 @@ pub fn shared_storage() -> Option<Arc<dupin_storage::Storage>> {
             let root = storage_path()?;
             // Tests run the `dupin` executable, which must never reach the user's Keychain; a
             // release build ignores the variable.
-            let storage = match std::env::var_os(DEBUG_KEY_FILE_ENV).filter(|_| cfg!(debug_assertions)) {
-                Some(path) => dupin_storage::Storage::new(root, dupin_storage::FileKey::new(path)),
-                // A recording must neither read nor add the Keychain's data key.
-                None if crate::recording::active() => {
-                    dupin_storage::Storage::new(root, dupin_storage::MemoryKey::random())
-                }
-                None => dupin_storage::Storage::new(root, dupin_mac::keychain::KeychainKey),
-            };
-            let storage = match dupin_mac::machine::platform_uuid() {
-                Some(uuid) => storage.with_hardware_id(uuid.as_bytes()),
-                None => storage,
-            };
+            let storage = encrypted_storage(root);
             // A recording shows the clipboard fixture's history, as a headless run does.
             if crate::recording::active() {
                 crate::clipboard::seed_fixture(&storage);
@@ -61,6 +50,37 @@ pub fn shared_storage() -> Option<Arc<dupin_storage::Storage>> {
             Some(Arc::new(storage))
         })
         .clone()
+}
+
+fn encrypted_storage(root: PathBuf) -> dupin_storage::Storage {
+    let storage = match std::env::var_os(DEBUG_KEY_FILE_ENV).filter(|_| cfg!(debug_assertions)) {
+        Some(path) => dupin_storage::Storage::new(root, dupin_storage::FileKey::new(path)),
+        // A recording must neither read nor add the Keychain's data key.
+        None if crate::recording::active() => {
+            dupin_storage::Storage::new(root, dupin_storage::MemoryKey::random())
+        }
+        None => dupin_storage::Storage::new(root, dupin_mac::keychain::KeychainKey),
+    };
+    match dupin_mac::machine::platform_uuid() {
+        Some(uuid) => storage.with_hardware_id(uuid.as_bytes()),
+        None => storage,
+    }
+}
+
+fn package_history_storage(folder: &std::path::Path) -> Box<dyn services::Storage> {
+    let Some(root) = crate::clipboard::storage_path(Some(folder)) else {
+        return Box::new(services::Unavailable("clipboard folder not configured"));
+    };
+    if !folder.is_dir()
+        || root
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_symlink() || !m.is_dir())
+    {
+        return Box::new(services::Unavailable("clipboard folder is unavailable"));
+    }
+    Box::new(PackageStorage::new(encrypted_storage(root)).on_error(|_, error| {
+        crate::log::warn(&format!("clipboard storage: {error}"));
+    }))
 }
 
 /// Names a key file a debug build uses instead of the Keychain.
@@ -117,6 +137,13 @@ pub fn open(platform: Platform) -> Bridge {
         bridge.set_os_access(OsPermission::Calendars, OsAccess::Allowed);
         return bridge;
     }
+    let folder = {
+        let settings = platform
+            .clipboard
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        settings.storage_folder.clone()
+    };
     let services = Services {
         http: Box::new(HttpService::new(HttpConfig {
             limits: Limits {
@@ -141,7 +168,15 @@ pub fn open(platform: Platform) -> Bridge {
                         .with_sync(sync.clone()),
                 );
                 sync.serve(&packages);
-                Box::new(packages)
+                if let Some(folder) = folder.as_deref() {
+                    Box::new(crate::clipboard::RoutedStorage::new(
+                        packages,
+                        package_history_storage(folder),
+                        folder.to_owned(),
+                    ))
+                } else {
+                    Box::new(packages)
+                }
             }
             None => Box::new(services::Unavailable(
                 "extension storage needs XDG_DATA_HOME or HOME",

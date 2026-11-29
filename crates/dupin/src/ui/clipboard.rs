@@ -17,14 +17,29 @@ impl Ui {
     }
 
     /// Follows `[clipboard]`: the settings the clipboard service reads, the history's
-    /// clipboard watch, and what it stored, deleted when it is turned off. Returns whether it
-    /// was turned on or off.
+    /// clipboard watch. Returns whether it was turned on or off.
     pub(crate) fn apply_clipboard(&mut self, config: &dupin_core::config::Clipboard) -> bool {
-        let toggled = self.clipboard.apply(config, &self.extensions.bridge);
+        let toggled = self.clipboard.apply(config);
         if toggled {
             self.install_declarations();
         }
         toggled
+    }
+
+    pub(crate) fn delete_paused_clipboard_history(
+        &self,
+        done: impl FnOnce(Result<(), String>) + Send + 'static,
+    ) {
+        if self.clipboard.is_enabled() {
+            done(Err("Pause clipboard history before deleting it.".to_owned()));
+            return;
+        }
+        let bridge = self.extensions.bridge.clone();
+        let busy = Busy::new(self.running.clone());
+        std::thread::spawn(move || {
+            done(crate::clipboard::delete(&bridge));
+            drop(busy);
+        });
     }
 
     /// Presses ⌘V in the app in front, once the panel has closed, while `permit` still holds.

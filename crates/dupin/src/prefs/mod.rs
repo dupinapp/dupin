@@ -130,6 +130,7 @@ pub struct Prefs {
     lock_note: &'static str,
     settings: Arc<crate::settings::Service>,
     config_problem: Option<String>,
+    clipboard_history: clipboard_apps::HistoryControls,
     login: Option<LoginPreference>,
     /// Each visible permission's status in row order, read while the page shows.
     permissions: Vec<PermissionStatus>,
@@ -192,6 +193,7 @@ impl Prefs {
             me,
             sync: sync::SyncPane::default(),
             panel_screen: crate::ui::PanelScreen::current(config.display),
+            clipboard_history: clipboard_apps::HistoryControls::new(config.clipboard.storage_folder.clone()),
             config,
             current,
             page: Page::General,
@@ -1245,6 +1247,33 @@ mod tests {
                 assert_eq!(control.is_disabled(), disabled, "{label} {enabled} {locked}");
             }
         }
+    }
+
+    #[test]
+    fn clipboard_history_can_be_paused_without_choosing_delete() {
+        use rune::accesskit::Action;
+        let mut config = Config::default();
+        config.clipboard.enabled = true;
+        let current = Rc::new(RefCell::new(config));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut s = state(current.clone(), settings, false);
+        s.show(Page::Search);
+        let mut runtime = rune::Runtime::new(s, view, MIN_SIZE, rune::Env::default());
+        runtime.frame(0.0);
+        assert!(runtime.accessibility_action("clipboard-history-switch", Action::Click, None));
+        runtime.frame(0.0);
+        assert!(!current.borrow().clipboard.enabled);
+        let has = |rt: &rune::Runtime<Prefs>, label: &str| {
+            rt.accessibility_tree()
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label))
+        };
+        assert!(!has(&runtime, "Confirm Delete"));
+        assert!(runtime.accessibility_action("clipboard-delete-history", Action::Click, None));
+        runtime.frame(0.0);
+        assert!(has(&runtime, "Confirm Delete"));
+        assert!(has(&runtime, "Cancel"));
     }
 
     #[test]

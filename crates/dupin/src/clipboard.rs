@@ -1,8 +1,6 @@
-//! Clipboard history's lifetime. The bundled extension in extensions/clipboard-history keeps
-//! the history in its own encrypted storage and lists it; Dupin hands it the clipboard watch
-//! and the `[clipboard]` settings while the history is on, and deletes everything it stored as
-//! soon as it is turned off, and again at every start while it is off.
+//! Clipboard history's lifetime and dedicated encrypted storage routing.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use dupin_core::config;
@@ -30,48 +28,132 @@ impl Clipboard {
         self.settings.clone()
     }
 
-    /// Deletes what the history stored while it is off, however that came about: turned off in
-    /// the config file while Dupin was quit, or a deletion that quitting cut short. Nothing runs
-    /// for the history yet, so this waits for nothing.
-    pub fn start(&self, bridge: &Bridge) {
-        if !self.enabled {
-            delete(bridge);
-        }
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
     }
 
-    /// Follows `config`, and deletes what the history stored when it was turned off. Returns
-    /// whether the history was turned on or off.
-    pub fn apply(&mut self, config: &config::Clipboard, bridge: &Bridge) -> bool {
+    /// Stopping recording leaves existing data unless the user explicitly deletes it.
+    pub fn apply(&mut self, config: &config::Clipboard) -> bool {
         *self
             .settings
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = config.clone();
         let toggled = self.enabled != config.enabled;
         self.enabled = config.enabled;
-        if toggled && !config.enabled {
-            forget(bridge);
-        }
         toggled
     }
 }
 
-/// Deletes what the history stored off the panel's thread, since deleting waits for the
-/// history's requests already running.
-fn forget(bridge: &Bridge) {
-    let bridge = bridge.clone();
-    std::thread::spawn(move || delete(&bridge));
+const FOLDER: &str = "Dupin Clipboard History";
+
+pub(crate) fn storage_path(folder: Option<&Path>) -> Option<PathBuf> {
+    folder
+        .map(|p| p.join(FOLDER))
+        .or_else(crate::extensions::access::storage_path)
 }
 
-/// Deletes what the bundled history, and a copy of it in the extensions folder, stored.
-fn delete(bridge: &Bridge) {
-    let packages = [
-        (format!("bundled:{PACKAGE}"), Origin::Bundled),
-        (PACKAGE.to_owned(), Origin::User),
-    ];
-    for (id, origin) in packages {
-        let Ok(id) = PackageId::new(id) else { continue };
-        if let Err(error) = bridge.delete_data(&id, origin) {
-            crate::log::warn(&format!("couldn't delete the stored clipboard history: {error}"));
+fn history_packages() -> [(PackageId, Origin); 2] {
+    [
+        (
+            PackageId::new(format!("bundled:{PACKAGE}")).expect("bundled ID"),
+            Origin::Bundled,
+        ),
+        (PackageId::new(PACKAGE).expect("user ID"), Origin::User),
+    ]
+}
+
+fn history_namespaces() -> [String; 2] {
+    history_packages().map(|(id, origin)| dupin_extension_bridge::storage::namespace(&id, origin))
+}
+
+pub(crate) fn delete(bridge: &Bridge) -> Result<(), String> {
+    let errors: Vec<_> = history_packages()
+        .into_iter()
+        .filter_map(|(id, origin)| {
+            bridge
+                .delete_data(&id, origin)
+                .err()
+                .map(|error| error.to_string())
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// Only clipboard history's two namespaces can use the selected folder.
+pub(crate) struct RoutedStorage {
+    pub shared: Arc<dupin_extension_bridge::PackageStorage>,
+    pub history: Box<dyn dupin_extension_bridge::services::Storage>,
+    namespaces: [String; 2],
+    folder: PathBuf,
+}
+
+impl RoutedStorage {
+    pub fn new(
+        shared: Arc<dupin_extension_bridge::PackageStorage>,
+        history: Box<dyn dupin_extension_bridge::services::Storage>,
+        folder: PathBuf,
+    ) -> Self {
+        Self {
+            shared,
+            history,
+            namespaces: history_namespaces(),
+            folder,
+        }
+    }
+
+    fn custom(&self, namespace: &str) -> bool {
+        self.namespaces.iter().any(|item| item == namespace)
+    }
+    fn ensure_folder(&self, namespace: &str) -> Result<(), dupin_extension_bridge::services::Failure> {
+        let root = self.folder.join(FOLDER);
+        let redirects = |path: &Path| match path.symlink_metadata() {
+            Ok(meta) => !meta.is_dir() || meta.is_symlink(),
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        };
+        if self.folder.is_dir() && !redirects(&root) && !redirects(&root.join(namespace)) {
+            return Ok(());
+        }
+        Err(dupin_extension_bridge::services::Failure::new(
+            "unavailable",
+            "The clipboard storage folder is unavailable.",
+        ))
+    }
+}
+
+impl dupin_extension_bridge::services::Storage for RoutedStorage {
+    fn open(
+        &self,
+        namespace: &str,
+        limits: dupin_storage::Limits,
+        synced: Option<&str>,
+    ) -> Result<Arc<dupin_extension_bridge::storage::Namespace>, dupin_extension_bridge::services::Failure>
+    {
+        if self.custom(namespace) {
+            self.ensure_folder(namespace)?;
+            self.history.open(namespace, limits, None)
+        } else {
+            self.shared.open(namespace, limits, synced)
+        }
+    }
+
+    fn synced_name(&self, package: &PackageId) -> Option<String> {
+        if history_packages().iter().any(|(id, _)| id == package) {
+            None
+        } else {
+            self.shared.synced_name(package)
+        }
+    }
+
+    fn discard(&self, namespace: &str) -> Result<(), dupin_extension_bridge::services::Failure> {
+        if self.custom(namespace) {
+            self.ensure_folder(namespace)?;
+            self.history.discard(namespace)
+        } else {
+            self.shared.discard(namespace)
         }
     }
 }
@@ -213,6 +295,7 @@ pub fn seed_fixture(storage: &dupin_storage::Storage) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dupin_extension_bridge::services::Storage as _;
 
     /// A bridge over storage in `root` that holds a record in the bundled history's namespace,
     /// and that namespace's folder.
@@ -240,16 +323,47 @@ mod tests {
     }
 
     #[test]
-    fn a_history_that_starts_off_deletes_what_it_stored_before() {
+    fn the_chosen_folder_only_receives_clipboard_history_and_never_falls_back() {
+        let shared = tempfile::tempdir().unwrap();
+        let chosen = tempfile::tempdir().unwrap();
+        let custom = storage_path(Some(chosen.path())).unwrap();
+        let shared_storage = Arc::new(dupin_extension_bridge::PackageStorage::new(
+            dupin_storage::Storage::new(shared.path(), dupin_storage::MemoryKey::random()),
+        ));
+        let history_storage = Box::new(dupin_extension_bridge::PackageStorage::new(
+            dupin_storage::Storage::new(&custom, dupin_storage::MemoryKey::random()),
+        ));
+        let route = RoutedStorage::new(shared_storage.clone(), history_storage, chosen.path().to_owned());
+        let limits = dupin_storage::Limits::default();
+        let [bundled, ejected] = history_namespaces();
+        shared_storage.open(&bundled, limits, None).unwrap();
+        route.open(&bundled, limits, None).unwrap();
+        route.open(&ejected, limits, None).unwrap();
+        route.open("ext-other", limits, None).unwrap();
+        assert!(custom.join(&bundled).exists() && custom.join(&ejected).exists());
+        assert!(shared.path().join("ext-other").exists() && !custom.join("ext-other").exists());
+        route.discard(&bundled).unwrap();
+        assert!(!custom.join(&bundled).exists() && shared.path().join(&bundled).exists());
+        std::os::unix::fs::symlink(shared.path().join(&bundled), custom.join(&bundled)).unwrap();
+        assert!(route.open(&bundled, limits, None).is_err());
+        assert!(route.discard(&bundled).is_err());
+        assert!(shared.path().join(&bundled).exists());
+    }
+
+    #[test]
+    fn pausing_or_starting_disabled_keeps_history_and_explicit_delete_clears_it() {
         let root = tempfile::tempdir().unwrap();
         let (bridge, namespace) = stored_history(root.path());
         let mut config = config::Clipboard::default();
         config.enabled = true;
-        Clipboard::new(&config).start(&bridge);
-        assert!(namespace.exists(), "kept while on");
+        let mut clipboard = Clipboard::new(&config);
 
         config.enabled = false;
-        Clipboard::new(&config).start(&bridge);
-        assert!(!namespace.exists(), "deleted at start while off");
+        assert!(clipboard.apply(&config));
+        assert!(namespace.exists(), "pausing does not delete");
+        assert!(!Clipboard::new(&config).is_enabled());
+        assert!(namespace.exists(), "starting paused does not delete");
+        delete(&bridge).unwrap();
+        assert!(!namespace.exists(), "explicit deletion clears");
     }
 }

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 /// The clipboard history. Off by default: it records what you copy, which can be private.
@@ -5,6 +7,9 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields, try_from = "ClipboardValues")]
 pub struct Clipboard {
     pub enabled: bool,
+    /// Parent of the dedicated clipboard storage directory, applied on restart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage_folder: Option<PathBuf>,
     pub max_entries: usize,
     /// Larger copies are skipped rather than truncated, so a copied-back entry is never partial.
     max_entry_bytes: usize,
@@ -96,6 +101,7 @@ impl Default for Clipboard {
     fn default() -> Self {
         Self {
             enabled: false,
+            storage_folder: None,
             max_entries: 200,
             max_entry_bytes: 64 * 1024,
             retention: Retention::default(),
@@ -114,6 +120,7 @@ impl Default for Clipboard {
 #[serde(default, deny_unknown_fields)]
 struct ClipboardValues {
     enabled: bool,
+    storage_folder: Option<PathBuf>,
     max_entries: usize,
     max_entry_bytes: usize,
     retention: Retention,
@@ -127,6 +134,7 @@ impl Default for ClipboardValues {
     fn default() -> Self {
         let Clipboard {
             enabled,
+            storage_folder,
             max_entries,
             max_entry_bytes,
             retention,
@@ -137,6 +145,7 @@ impl Default for ClipboardValues {
         } = Clipboard::default();
         Self {
             enabled,
+            storage_folder,
             max_entries,
             max_entry_bytes,
             retention,
@@ -165,8 +174,12 @@ impl TryFrom<ClipboardValues> for Clipboard {
                 CLIPBOARD_IMAGE_BYTES.end(),
             ));
         }
+        if v.storage_folder.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err("clipboard storage_folder must be an absolute path".into());
+        }
         Ok(Self {
             enabled: v.enabled,
+            storage_folder: v.storage_folder,
             max_entries: v.max_entries,
             max_entry_bytes: v.max_entry_bytes,
             retention: v.retention,
@@ -223,6 +236,18 @@ mod tests {
         config.clipboard.set_app_ignored("com.apple.Passwords", false);
         assert_eq!(config.clipboard.ignored_apps(), ["org.example.vault"]);
         assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+    }
+
+    #[test]
+    fn history_storage_folder_is_optional_absolute_and_round_trips() {
+        let config = Config::parse("[clipboard]\nstorage_folder = '/Volumes/Private'").unwrap();
+        assert_eq!(
+            config.clipboard.storage_folder.as_deref(),
+            Some(std::path::Path::new("/Volumes/Private"))
+        );
+        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert!(Config::parse("[clipboard]\nstorage_folder = 'relative'").is_err());
+        assert!(Config::default().clipboard.storage_folder.is_none());
     }
 
     #[test]
