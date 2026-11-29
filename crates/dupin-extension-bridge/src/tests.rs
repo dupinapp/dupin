@@ -60,6 +60,7 @@ struct World {
     clock: FakeClock,
     clipboard: Arc<fixture::Clipboard>,
     windows: Arc<fixture::Windows>,
+    bluetooth: Arc<fixture::Bluetooth>,
     snippets: fixture::Snippets,
     grants: MemoryLocal,
     folder: tempfile::TempDir,
@@ -101,6 +102,7 @@ fn world_with(
     ));
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
+    let bluetooth = Arc::new(fixture::Bluetooth::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
         http: Box::new(http.clone()),
@@ -114,7 +116,7 @@ fn world_with(
         windows: Box::new(windows.clone()),
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
-        bluetooth: Box::new(Arc::new(fixture::Bluetooth::default())),
+        bluetooth: Box::new(bluetooth.clone()),
     };
     let grants = MemoryLocal::default();
     let bridge = Bridge::new(
@@ -136,6 +138,7 @@ fn world_with(
         clock,
         clipboard,
         windows,
+        bluetooth,
         snippets,
         grants,
         folder,
@@ -1677,6 +1680,45 @@ fn a_search_may_list_bluetooth_devices_but_only_a_chosen_action_connects_one() {
         serde_json::json!({ "address": 1 }),
     ] {
         assert_eq!(toast("disconnect", invalid.clone()), "invalid", "{invalid}");
+    }
+}
+
+#[test]
+fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["connect"] }),
+        &guest(
+            "export const actions = {
+               async connect(data) { return { type: 'toast', text: await report(() => bluetooth.connect(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:connect");
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.bluetooth.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world
+                .act("connect", serde_json::json!({ "address": "AA:BB:CC:DD:EE:01" }))
+                .map(|acted| acted.effect)
+        })
+    };
+    wait_for(|| world.bluetooth.attempts.load(Ordering::Relaxed) == 1);
+    world
+        .bridge
+        .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    match acting.join().unwrap().unwrap() {
+        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked"),
+        other => panic!("{other:?}"),
     }
 }
 

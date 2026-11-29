@@ -137,14 +137,16 @@ impl<B: Bluetooth> Service<B> {
     }
 
     /// Connects the paired device at `address`, or with `connect` false disconnects it; none
-    /// when no paired device has that address.
+    /// when no paired device has that address, before or after the attempt.
     pub fn set_connected(&self, address: &Address, connect: bool) -> Result<Option<Outcome>, ServiceError> {
         self.allowed()?;
-        let Some(before) = self.find(address) else {
+        if self.find(address).is_none() {
+            return Ok(None);
+        }
+        self.backend.set_connected(address, connect);
+        let Some(device) = self.find(address) else {
             return Ok(None);
         };
-        self.backend.set_connected(address, connect);
-        let device = self.find(address).unwrap_or(before);
         let done = device.connected == connect;
         Ok(Some(Outcome { device, done }))
     }
@@ -194,10 +196,12 @@ impl<B: Bluetooth> Service<B> {
 }
 
 /// A fixed list of paired devices: connecting one marks it connected and disconnecting marks
-/// it disconnected, unless its address is among `refuse`, which stay as they were.
+/// it disconnected, unless its address is among `refuse`, which stay as they were, or among
+/// `unpair`, which are unpaired by the attempt.
 #[derive(Debug)]
 pub struct Fixture {
     pub access: OsAccess,
+    pub unpair: Vec<Address>,
     devices: std::sync::Mutex<Vec<Device>>,
     refuse: Vec<Address>,
 }
@@ -206,6 +210,7 @@ impl Fixture {
     pub fn new(devices: Vec<Device>, refuse: Vec<Address>) -> Self {
         Self {
             access: OsAccess::Allowed,
+            unpair: Vec::new(),
             devices: std::sync::Mutex::new(devices),
             refuse,
         }
@@ -228,6 +233,10 @@ impl Bluetooth for Fixture {
     }
 
     fn set_connected(&self, address: &Address, connect: bool) {
+        if self.unpair.contains(address) {
+            self.devices().retain(|device| &device.address != address);
+            return;
+        }
         if self.refuse.contains(address) {
             return;
         }
@@ -331,6 +340,18 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!((refused.device.connected, refused.done), (false, false));
+    }
+
+    #[test]
+    fn a_device_unpaired_during_the_attempt_is_reported_as_no_paired_device() {
+        let mut fixture = Fixture::new(vec![device("Headphones", "AA:BB:CC:DD:EE:01", false)], Vec::new());
+        fixture.unpair = vec![address("AA:BB:CC:DD:EE:01")];
+        let service = Service::new(fixture);
+        assert_eq!(
+            service.set_connected(&address("AA:BB:CC:DD:EE:01"), true),
+            Ok(None)
+        );
+        assert_eq!(service.devices(), Ok(Vec::new()));
     }
 
     #[test]

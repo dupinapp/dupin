@@ -46,9 +46,10 @@ pub(super) fn read(calendar: &CalendarAccess) -> Vec<PermissionStatus> {
                 return PermissionStatus::Access(Access::NotDetermined);
             }
             match permission {
-                Permission::Accessibility | Permission::Pasteboard | Permission::Bluetooth => {
+                Permission::Accessibility | Permission::Pasteboard => {
                     PermissionStatus::Access(permission.status())
                 }
+                Permission::Bluetooth => dupin_mac::bluetooth::status(),
                 Permission::Calendars => calendar.status(),
             }
         })
@@ -107,7 +108,9 @@ fn request_access(calendar: &CalendarAccess, capability: Capability) {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
         }
-        Capability::Permission(Permission::Bluetooth) => dupin_mac::bluetooth::request_access(),
+        Capability::Permission(Permission::Bluetooth) => {
+            dupin_mac::bluetooth::request_access();
+        }
         Capability::PostEvent => {
             if !dupin_mac::paste::allowed() {
                 dupin_mac::paste::request_once();

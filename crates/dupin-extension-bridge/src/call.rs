@@ -529,6 +529,7 @@ impl Session {
                     .services
                     .bluetooth
                     .set_connected(&address, op == "bluetooth.connect")?;
+                self.release(&permit, asker)?;
                 Ok(json!({ "outcome": outcome }))
             }
             "context.frontmost" => {

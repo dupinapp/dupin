@@ -676,8 +676,13 @@ pub(crate) mod fixture {
     }
 
     /// Headphones that are paired but not connected, and a keyboard that is connected and
-    /// refuses to disconnect.
-    pub(crate) struct Bluetooth(super::bluetooth::Service<super::bluetooth::Fixture>);
+    /// refuses to disconnect. While `hold` is set, connecting or disconnecting returns only
+    /// once it is sent to or dropped, after the device has changed.
+    pub(crate) struct Bluetooth {
+        service: super::bluetooth::Service<super::bluetooth::Fixture>,
+        pub(crate) hold: Mutex<Option<mpsc::Receiver<()>>>,
+        pub(crate) attempts: AtomicUsize,
+    }
 
     impl Default for Bluetooth {
         fn default() -> Self {
@@ -688,7 +693,7 @@ pub(crate) mod fixture {
                 connected,
                 kind,
             };
-            Self(super::bluetooth::Service::new(super::bluetooth::Fixture::new(
+            let service = super::bluetooth::Service::new(super::bluetooth::Fixture::new(
                 vec![
                     device(
                         "Headphones",
@@ -704,20 +709,30 @@ pub(crate) mod fixture {
                     ),
                 ],
                 vec![address("AA:BB:CC:DD:EE:02")],
-            )))
+            ));
+            Self {
+                service,
+                hold: Mutex::default(),
+                attempts: AtomicUsize::default(),
+            }
         }
     }
 
     impl super::Bluetooth for Arc<Bluetooth> {
         fn devices(&self) -> Result<Value, Failure> {
-            Ok(serde_json::to_value(self.0.devices()?).unwrap())
+            Ok(serde_json::to_value(self.service.devices()?).unwrap())
         }
         fn set_connected(
             &self,
             address: &super::bluetooth::Address,
             connect: bool,
         ) -> Result<Value, Failure> {
-            Ok(serde_json::to_value(self.0.set_connected(address, connect)?).unwrap())
+            let outcome = self.service.set_connected(address, connect)?;
+            self.attempts.fetch_add(1, Ordering::Relaxed);
+            if let Some(hold) = &*self.hold.lock().unwrap() {
+                let _ = hold.recv();
+            }
+            Ok(serde_json::to_value(outcome).unwrap())
         }
     }
 

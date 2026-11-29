@@ -239,6 +239,7 @@ pub fn os_access(permission: OsPermission, calendar: &CalendarAccess) -> OsAcces
     use dupin_mac::privacy::Permission;
     match Permission::of(permission) {
         Permission::Calendars => calendar.status().os_access(),
+        Permission::Bluetooth => dupin_mac::bluetooth::status().os_access(),
         row => row.status().os_access(),
     }
 }

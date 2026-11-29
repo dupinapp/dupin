@@ -615,7 +615,7 @@ Listing may run while you type. Hiding and quitting need an action you chose. `q
 
 ## Bluetooth
 
-`"bluetooth": ["read", "connect"]` lets an extension list the Mac's paired Bluetooth devices and connect or disconnect one. Only paired devices are listed, and a request reaches only a device the list holds, so an extension can't pair a new one or reach one nearby.
+`"bluetooth": ["read", "connect"]` lets an extension list the Mac's paired Bluetooth devices and connect or disconnect one. Only paired devices are listed, and a request reaches only a device the list holds, so an extension can't pair a new one or reach one nearby. The list comes from IOBluetooth, which holds paired Bluetooth Classic devices, so a Bluetooth Low Energy-only device paired in System Settings may be missing from it.
 
 ```js
 const devices = await bluetooth.devices(); // [{ name: "AirPods Pro", address: "AA:BB:CC:DD:EE:FF", connected: false, kind: "headphones" }, …]
@@ -630,7 +630,7 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 | `read`    | `bluetooth.devices()`                                       | `{ name, address, connected, kind }` for each device. `name` is the address when the device has none; `kind` is `computer`, `phone`, `headphones`, `speaker`, `audio`, `keyboard`, `mouse`, `trackpad`, `gamepad`, `wearable`, `peripheral` or `other`. |
 | `connect` | `bluetooth.connect(device)`, `bluetooth.disconnect(device)` | `{ device, done }`, with `device` as it is after the attempt, or `null` when no paired device has the address. `device` is `{ address }`, or a device `devices()` listed.                                                                               |
 
-Listing may run while you type. Connecting and disconnecting need an action you chose, and `done` is `false` when the device didn't end as asked, as for one that is out of range or switched off. An address is six hex octets in either case, with `:` or `-` between them, and comes back upper case with `:`. Both need macOS Bluetooth access, which Dupin asks for only when you choose Request Access.
+Listing may run while you type. Connecting and disconnecting need an action you chose, and `done` is `false` when the device didn't end as asked, as for one that is out of range or switched off, or an iPhone, iPad, Mac or Apple Watch whose Low Energy link macOS keeps open itself. Each waits, up to a few seconds after macOS returns, for the device to show as connected or disconnected, since macOS can report the change late. An address is six hex octets in either case, with `:` or `-` between them, and comes back upper case with `:`. Both need macOS Bluetooth access, which Dupin asks for only when you choose Request Access.
 
 </details>
 

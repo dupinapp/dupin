@@ -1156,11 +1156,22 @@ declare module 'dupin' {
 	 * Bluetooth access, which you grant in Settings → Permissions.
 	 */
 	export const bluetooth: {
-		/** Needs `read`; may run while the user types. */
+		/**
+		 * Needs `read`; may run while the user types. Lists paired Bluetooth Classic devices: a
+		 * Bluetooth Low Energy-only device paired in System Settings may be missing.
+		 */
 		devices(): Promise<BluetoothDevice[]>;
-		/** Needs `connect`, and an action the user chose. */
+		/**
+		 * Needs `connect`, and an action the user chose. Resolves once the device shows as
+		 * connected, or a few seconds after the attempt returns.
+		 */
 		connect(device: { address: string }): Promise<BluetoothOutcome | null>;
-		/** Needs `connect`, and an action the user chose. */
+		/**
+		 * Needs `connect`, and an action the user chose. Resolves once the device shows as
+		 * disconnected, or a few seconds after the attempt returns. A link macOS keeps open
+		 * itself, as it does to an iPhone, iPad, Mac or Apple Watch, stays connected: `done` is
+		 * `false`.
+		 */
 		disconnect(device: { address: string }): Promise<BluetoothOutcome | null>;
 	};
 }
