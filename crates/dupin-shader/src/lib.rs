@@ -43,7 +43,7 @@ pub fn builtin() -> Arc<str> {
 }
 
 /// `user` between Dupin's prelude and entry point, and the line in the result that `user` starts on.
-pub fn wrap(user: &str) -> (String, u32) {
+fn wrap(user: &str) -> (String, u32) {
     let head = format!("{}\n{PRELUDE}\n", rune::render::CLIP_WGSL);
     let first_user_line = head.lines().count() as u32 + 1;
     (format!("{head}{user}\n{ENTRY}"), first_user_line)
