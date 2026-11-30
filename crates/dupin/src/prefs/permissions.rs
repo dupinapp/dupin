@@ -42,7 +42,7 @@ pub(super) fn available() -> bool {
 pub(super) fn read(calendar: &CalendarAccess) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
-            if rune::tooling::is_headless() {
+            if cfg!(test) || rune::tooling::is_headless() {
                 return PermissionStatus::Access(Access::NotDetermined);
             }
             match permission {

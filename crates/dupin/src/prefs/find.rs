@@ -71,13 +71,13 @@ const SETTINGS: &[(Page, &str, &str)] = &[
     ),
     (
         Page::General,
-        "Move up the list",
-        "keyboard navigation previous 上へ",
+        "Up key",
+        "keyboard move up the list navigation previous 上へ",
     ),
     (
         Page::General,
-        "Move down the list",
-        "keyboard navigation next 下へ",
+        "Down key",
+        "keyboard move down the list navigation next 下へ",
     ),
     (Page::Search, "Calculator", "math units convert 計算 電卓"),
     (
