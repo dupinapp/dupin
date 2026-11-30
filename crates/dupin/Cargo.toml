@@ -51,7 +51,6 @@ serde_json = { workspace = true }
 tempfile = "3"
 toml = { workspace = true, features = ["display"] }
 toml_edit = { workspace = true }
-wgpu = { workspace = true }
 # naga's MSL writer, to check a backdrop shader as Rune's Metal backend will compile it.
 naga = { workspace = true, features = ["msl-out"] }
 dupin-shader = { workspace = true }
