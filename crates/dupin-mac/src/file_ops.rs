@@ -429,7 +429,12 @@ pub fn compress(path: &Path) -> Result<PathBuf, String> {
         parent_folder(path)?,
         file_name::archive_names(name),
         |destination| {
-            archive = Some(fs::File::create_new(destination)?);
+            archive = Some(
+                OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(destination)?,
+            );
             Ok(())
         },
     )?;
