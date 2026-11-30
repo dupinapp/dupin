@@ -72,7 +72,7 @@ impl Meeting {
         let mut out = String::new();
         let mut kept = 0;
         for (at, link) in candidates(&decoded, false) {
-            if Self::parse(link).is_some() {
+            if Self::parse(link).is_some() || Self::named_in(link) {
                 out.push_str(&decoded[kept..at]);
                 kept = at + link.len();
             }
@@ -89,22 +89,19 @@ impl Meeting {
     /// that does is left out whole: the link inside may be a meeting's, passcode and all, in a
     /// form [`Meeting::parse`] would not take.
     pub fn named_in(text: &str) -> bool {
-        let decoded = decoded(text);
-        let unescaped = percent_decoded(&decoded);
-        // Every `https://`, also those inside another link, which `candidates` passes over.
-        [&*decoded, &*unescaped].into_iter().any(|text| {
-            let bytes = text.as_bytes();
-            bytes.windows(8).enumerate().any(|(at, window)| {
-                window.eq_ignore_ascii_case(b"https://") && {
-                    let host: String = bytes[at + 8..]
-                        .iter()
-                        .take_while(|b| b.is_ascii_alphanumeric() || **b == b'.' || **b == b'-')
-                        .map(|b| b.to_ascii_lowercase() as char)
-                        .collect();
-                    is_call_site(&host)
-                }
-            })
-        })
+        let mut text = decoded(text).into_owned();
+        // A redirect may wrap another, each escaping the link inside once more; past a few
+        // layers the field is left out rather than decoded further.
+        for _ in 0..MAX_ESCAPES {
+            if names_call_site(&text) {
+                return true;
+            }
+            match percent_decoded(&text) {
+                Cow::Owned(unescaped) if unescaped != text => text = unescaped,
+                _ => return false,
+            }
+        }
+        true
     }
 
     /// `text` as a meeting when it is an `https` link that joins a call, in its canonical
@@ -277,6 +274,25 @@ fn provider(host: &str, path: &[&str], query: Option<&str>, fragment: Option<&st
         return None;
     };
     joins.then_some(provider)
+}
+
+/// How many times a link is unescaped looking for a call site inside it.
+const MAX_ESCAPES: usize = 4;
+
+/// Whether any link in `text`, with any scheme and inside another or not, is to a site that
+/// hosts calls.
+fn names_call_site(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.windows(3).enumerate().any(|(at, window)| {
+        window == b"://" && {
+            let host: String = bytes[at + 3..]
+                .iter()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'.' || **b == b'-')
+                .map(|b| b.to_ascii_lowercase() as char)
+                .collect();
+            is_call_site(&host)
+        }
+    })
 }
 
 /// `text` with its `%XX` escapes decoded, as a browser reads a redirect's destination.

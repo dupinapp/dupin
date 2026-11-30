@@ -417,6 +417,8 @@ fn colors_are_srgb_hex() {
 #[test]
 fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
     let zoom = "https://us02web.zoom.us/j/81234567890?pwd=Secret1";
+    // A redirect to an escaped redirect to the call: escaped twice.
+    let twice = "https%3A%2F%2Fexample.org%2Fgo%3Fu%3Dhttps%253A%252F%252Fus02web.zoom.us%252Fj%252F81234567890%253Fpwd%253DSecret1";
     let calendar = Calendar::new(Fixture {
         access: OsAccess::Allowed,
         today: TODAY,
@@ -443,6 +445,11 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
                 ),
                 ..event("escaped", "Escaped", "Work", TODAY, TODAY + HOUR)
             },
+            Event {
+                url: Some(format!("https://example.com/r?to={twice}")),
+                location: Some(format!("Room 6 https://example.com/r?to={twice} (east)")),
+                ..event("twice", &format!("Twice https://example.com/r?to={twice}"), "Work", TODAY, TODAY + HOUR)
+            },
         ],
     });
     let query = Query::new(TODAY, TODAY + DAY, None, None, None).unwrap();
@@ -453,6 +460,7 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
     }
     assert!(!json.to_string().contains("zoom.us"), "{json}");
     assert!(!json.to_string().contains("Secret1"), "{json}");
+    assert!(!json.to_string().contains("zoom.us%"), "{json}");
     let by = |id: &str| events.iter().find(|event| event.id == id).unwrap();
     assert_eq!(by("call").title, "Sync");
     assert_eq!(by("call").location.as_deref(), Some("Room 4,"));
@@ -461,6 +469,9 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
     assert_eq!(by("plain").location.as_deref(), Some("Room 5"));
     assert_eq!(by("redirect").url, None, "a redirect to the call is left out");
     assert_eq!(by("escaped").url, None, "an escaped redirect too");
+    assert_eq!(by("twice").url, None, "and one escaped twice");
+    assert_eq!(by("twice").title, "Twice");
+    assert_eq!(by("twice").location.as_deref(), Some("Room 6 (east)"));
     for probe in ["pwd", "secret1", "zoom"] {
         let probe = Query::new(TODAY, TODAY + DAY, None, Some(probe), None).unwrap();
         assert!(calendar.events(&probe, WEEK).unwrap().is_empty());

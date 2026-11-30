@@ -401,3 +401,20 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
     );
     assert_eq!(Meeting::removed_from(&format!("{MEET}&nbsp;or {MEET}")), "or");
 }
+
+#[test]
+fn a_call_site_is_named_however_deep_a_redirect_escapes_it_up_to_a_bound() {
+    assert!(Meeting::named_in("http://zoom.us/j/81234567890?pwd=x"));
+    assert!(Meeting::named_in(
+        "https://example.com/r?u=https%253A%252F%252Fmeet.google.com%252Fabc-defg-hij"
+    ));
+    assert!(!Meeting::named_in("https://example.com/agenda?q=50%25"));
+    let mut deep = "https://zoom.us/j/81234567890".to_owned();
+    for _ in 0..MAX_ESCAPES + 1 {
+        deep = deep.replace('%', "%25").replace(':', "%3A").replace('/', "%2F");
+    }
+    assert!(
+        Meeting::named_in(&format!("https://example.com/r?u={deep}")),
+        "past the bound a link is taken to name one"
+    );
+}
