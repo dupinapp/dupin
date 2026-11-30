@@ -711,8 +711,16 @@ pub(crate) mod fixture {
         fn paired(&self) -> Vec<super::bluetooth::Device> {
             self.devices.paired()
         }
-        fn set_connected(&self, address: &super::bluetooth::Address, connect: bool) {
-            self.devices.set_connected(address, connect);
+        fn set_connected(
+            &self,
+            address: &super::bluetooth::Address,
+            connect: bool,
+            proceed: &mut dyn FnMut() -> bool,
+        ) {
+            if !proceed() {
+                return;
+            }
+            self.devices.set_connected(address, connect, &mut || true);
             self.attempts.lock().unwrap().push(connect);
             if let Some(hold) = &*self.hold.lock().unwrap() {
                 let _ = hold.recv();

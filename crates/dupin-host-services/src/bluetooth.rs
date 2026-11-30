@@ -119,8 +119,9 @@ pub trait Bluetooth: Send + Sync {
     fn access(&self) -> OsAccess;
     /// The paired devices.
     fn paired(&self) -> Vec<Device>;
-    /// Connects the paired device at `address`, or with `connect` false disconnects it.
-    fn set_connected(&self, address: &Address, connect: bool);
+    /// Connects the paired device at `address`, or with `connect` false disconnects it. `proceed`
+    /// is asked immediately before the device is changed, and `false` leaves it as it was.
+    fn set_connected(&self, address: &Address, connect: bool, proceed: &mut dyn FnMut() -> bool);
 }
 
 pub struct Service<B> {
@@ -157,8 +158,23 @@ impl<B: Bluetooth> Service<B> {
         if self.find(address).is_none() {
             return Ok(None);
         }
-        proceed()?;
-        self.backend.set_connected(address, connect);
+        let mut proceed = Some(proceed);
+        let mut stopped = None;
+        self.backend.set_connected(
+            address,
+            connect,
+            &mut || match proceed.take().map(|proceed| proceed()) {
+                Some(Ok(())) => true,
+                Some(Err(error)) => {
+                    stopped = Some(error);
+                    false
+                }
+                None => false,
+            },
+        );
+        if let Some(error) = stopped {
+            return Err(error);
+        }
         let Some(device) = self.find(address) else {
             return Ok(None);
         };
@@ -247,7 +263,10 @@ impl Bluetooth for Fixture {
         self.devices().clone()
     }
 
-    fn set_connected(&self, address: &Address, connect: bool) {
+    fn set_connected(&self, address: &Address, connect: bool, proceed: &mut dyn FnMut() -> bool) {
+        if !proceed() {
+            return;
+        }
         if self.unpair.contains(address) {
             self.devices().retain(|device| &device.address != address);
             return;

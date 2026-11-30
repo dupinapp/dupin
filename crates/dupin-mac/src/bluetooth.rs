@@ -9,10 +9,10 @@
 //! own. The main thread can wait on an extension call, so it is never that thread.
 
 use std::cell::{Cell, OnceCell};
-use std::collections::HashSet;
 use std::ffi::c_int;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
@@ -119,12 +119,14 @@ thread_local! {
 /// Each connection being opened, kept alive until IOBluetooth reports how it ended. IOBluetooth
 /// reports on the main thread's run loop, not on the thread that opened it.
 static OPENING: Mutex<Vec<Held>> = Mutex::new(Vec::new());
-/// The devices whose latest attempt to connect failed.
-static FAILED: LazyLock<Mutex<HashSet<Address>>> = LazyLock::new(Mutex::default);
+
+/// Whether one attempt to open a connection failed, as its opener heard from IOBluetooth.
+#[derive(Default)]
+struct Attempt(AtomicBool);
 
 struct Held(Retained<Opener>);
 
-// SAFETY: An opener holds only its address, and NSObject's retain and release work from any
+// SAFETY: An opener holds only an atomic flag, and NSObject's retain and release work from any
 // thread; IOBluetooth calls it on the main thread.
 unsafe impl Send for Held {}
 
@@ -136,7 +138,7 @@ define_class!(
     /// The target IOBluetooth tells when the connection it opens for a device is made or failed.
     #[unsafe(super(NSObject))]
     #[name = "DupinBluetoothOpener"]
-    #[ivars = Address]
+    #[ivars = Arc<Attempt>]
     struct Opener;
 
     unsafe impl NSObjectProtocol for Opener {}
@@ -145,27 +147,44 @@ define_class!(
         #[unsafe(method(connectionComplete:status:))]
         fn connection_complete(&self, _device: Option<&IOBluetoothDevice>, status: c_int) {
             if status != K_IO_RETURN_SUCCESS {
-                locked(&FAILED).insert(self.ivars().clone());
+                self.ivars().0.store(true, Ordering::Release);
             }
-            let finished = {
-                let mut opening = locked(&OPENING);
-                let index = opening.iter().position(|held| std::ptr::eq(&*held.0, self));
-                index.map(|index| opening.swap_remove(index))
-            };
-            drop(finished);
+            drop(self.forget());
         }
     }
 );
 
 impl Opener {
-    fn new(address: Address) -> Retained<Self> {
+    fn new(attempt: Arc<Attempt>) -> Retained<Self> {
         // SAFETY: NSObject's init takes nothing.
-        unsafe { msg_send![super(Self::alloc().set_ivars(address)), init] }
+        unsafe { msg_send![super(Self::alloc().set_ivars(attempt)), init] }
+    }
+
+    /// Takes this opener out of [`OPENING`], once IOBluetooth will no longer call it.
+    fn forget(&self) -> Option<Held> {
+        let mut opening = locked(&OPENING);
+        let index = opening.iter().position(|held| std::ptr::eq(&*held.0, self))?;
+        Some(opening.swap_remove(index))
     }
 }
 
 /// Runs `job` on the Bluetooth thread, started on first use, and waits for its answer.
 fn on_bluetooth_thread<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> T {
+    answered(submit(job))
+}
+
+fn answered<T>(answer: mpsc::Receiver<std::thread::Result<T>>) -> T {
+    match answer.recv().expect("the Bluetooth thread answers every job") {
+        Ok(value) => value,
+        Err(panic) => resume_unwind(panic),
+    }
+}
+
+/// Queues `job` on the Bluetooth thread, started on first use, and hands back where its answer
+/// arrives.
+fn submit<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> mpsc::Receiver<std::thread::Result<T>> {
     static THREAD: OnceLock<BluetoothThread> = OnceLock::new();
     let thread = THREAD.get_or_init(|| {
         let (jobs, queue) = mpsc::channel();
@@ -212,10 +231,7 @@ fn on_bluetooth_thread<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'stat
             .perform_block(kCFRunLoopDefaultMode.map(|mode| &**mode), Some(&drain));
     }
     thread.run_loop.0.wake_up();
-    match answer.recv().expect("the Bluetooth thread answers every job") {
-        Ok(value) => value,
-        Err(panic) => resume_unwind(panic),
-    }
+    answer
 }
 
 /// Runs the queued jobs in turn. A job that runs the run loop to wait lets this run again
@@ -261,11 +277,25 @@ impl Bluetooth for PairedDevices {
         on_bluetooth_thread(|| autoreleasepool(|_| paired().into_iter().map(listed).collect()))
     }
 
-    fn set_connected(&self, address: &Address, connect: bool) {
+    fn set_connected(&self, address: &Address, connect: bool, proceed: &mut dyn FnMut() -> bool) {
+        // The Bluetooth thread waits for `proceed`, which runs here, between its last look at
+        // the device and the change, so nothing else reaches the device in between.
+        let (asking, asked) = mpsc::sync_channel(0);
+        let (answering, answer) = mpsc::sync_channel(0);
         let target = address.clone();
-        if !on_bluetooth_thread(move || autoreleasepool(|_| start(&target, connect))) {
-            return;
+        let started = submit(move || {
+            autoreleasepool(|_| {
+                start(&target, connect, || {
+                    asking.send(()).is_ok() && answer.recv().unwrap_or(false)
+                })
+            })
+        });
+        if asked.recv().is_ok() {
+            let _ = answering.send(proceed());
         }
+        let Some(attempt) = answered(started) else {
+            return;
+        };
         let address = address.clone();
         let bound = if connect { CONNECT_TIMEOUT } else { SETTLE_TIMEOUT };
         poll(bound, move || {
@@ -275,7 +305,9 @@ impl Bluetooth for PairedDevices {
                 };
                 // SAFETY: Reading whether a paired device is connected.
                 let settled = unsafe { device.isConnected() } == connect
-                    || connect && locked(&FAILED).contains(&address);
+                    || attempt
+                        .as_ref()
+                        .is_some_and(|attempt| attempt.0.load(Ordering::Acquire));
                 settled.then_some(())
             })
         });
@@ -286,34 +318,32 @@ fn find(address: &Address) -> Option<(Retained<IOBluetoothDevice>, Address)> {
     paired().into_iter().find(|(_, listed)| listed == address)
 }
 
-/// Starts connecting or disconnecting the paired device at `address`, and reports whether it
-/// started.
-fn start(address: &Address, connect: bool) -> bool {
-    let Some((device, _)) = find(address) else {
-        return false;
-    };
-    // SAFETY: Opening with a target only issues the request and returns; the opener is kept
-    // until IOBluetooth reports how it ended. Closing returns once the connection is closed or
-    // the attempt failed.
-    unsafe {
-        match (connect, device.isConnected()) {
-            (true, false) => {
-                locked(&FAILED).remove(address);
-                let opener = Opener::new(address.clone());
-                if device.openConnection_(Some(&opener)) != K_IO_RETURN_SUCCESS {
-                    return false;
-                }
-                locked(&OPENING).push(Held(opener));
-            }
-            (false, true) => {
-                // Its answer can be success while the link stays up, so the link is watched
-                // whatever it answers.
-                device.closeConnection();
-            }
-            _ => return false,
-        }
+/// Starts connecting or disconnecting the paired device at `address` once `proceed` agrees:
+/// none when it didn't start, or for a connection, how this attempt ends as IOBluetooth hears.
+fn start(address: &Address, connect: bool, proceed: impl FnOnce() -> bool) -> Option<Option<Arc<Attempt>>> {
+    let (device, _) = find(address)?;
+    // SAFETY: Reading whether a paired device is connected.
+    if unsafe { device.isConnected() } == connect || !proceed() {
+        return None;
     }
-    true
+    if !connect {
+        // Its answer can be success while the link stays up, so the link is watched whatever
+        // it answers.
+        // SAFETY: Closing returns once the connection is closed or the attempt failed.
+        unsafe { device.closeConnection() };
+        return Some(None);
+    }
+    let attempt = Arc::new(Attempt::default());
+    let opener = Opener::new(attempt.clone());
+    // Kept before the request, since IOBluetooth may report on the main thread before it returns.
+    locked(&OPENING).push(Held(opener.clone()));
+    // SAFETY: Opening with a target only issues the request and returns; the opener is kept
+    // until IOBluetooth reports how it ended.
+    if unsafe { device.openConnection_(Some(&opener)) } != K_IO_RETURN_SUCCESS {
+        drop(opener.forget());
+        return None;
+    }
+    Some(Some(attempt))
 }
 
 /// Asks `check` on the Bluetooth thread every [`POLL_INTERVAL`] until it answers or `bound`
