@@ -1729,10 +1729,10 @@ fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() 
         serde_json::json!({ "bluetooth": ["read", "connect"] }),
         &guest(
             "export const actions = {
-               async both(data) {
+               async both() {
                  const done = await Promise.all([
-                   report(() => bluetooth.connect(data)),
-                   report(() => bluetooth.disconnect(data)),
+                   report(() => bluetooth.connect({ address: 'AA:BB:CC:DD:EE:01' })),
+                   report(() => bluetooth.disconnect({ address: 'AA:BB:CC:DD:EE:02' })),
                  ]);
                  return { type: 'toast', text: done.join(' ') };
                },
@@ -1752,7 +1752,7 @@ fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() 
         let world = world.clone();
         std::thread::spawn(move || {
             world
-                .act("both", serde_json::json!({ "address": "AA:BB:CC:DD:EE:01" }))
+                .act("both", serde_json::Value::Null)
                 .map(|acted| acted.effect)
         })
     };
@@ -1774,7 +1774,7 @@ fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() 
     let devices = services::Bluetooth::devices(&world.bluetooth).unwrap();
     assert_eq!(
         devices[0]["connected"], attempts[0],
-        "the headphones stay as the first request left them"
+        "the headphones are connected only when their request went first"
     );
 }
 
