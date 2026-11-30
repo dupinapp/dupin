@@ -1081,7 +1081,10 @@ declare module 'dupin' {
 
 	/** A reminder, as the Reminders app keeps it. */
 	export interface Reminder {
-		/** Stable for as long as the reminder exists; `reminders.complete` takes it. */
+		/**
+		 * This Mac's ID for the reminder, which `reminders.complete` takes. Read it again rather
+		 * than keep it: a full sync of the reminder's account can change it.
+		 */
 		readonly id: string;
 		/** One line, up to 512 bytes, so it fits an item's `title` as it comes. */
 		readonly title: string;

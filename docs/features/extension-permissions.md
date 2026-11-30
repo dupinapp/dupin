@@ -566,6 +566,7 @@ Dates are ISO 8601 in UTC:
 }
 ```
 
+- `id` is this Mac's ID for the reminder, for `reminders.complete`. A full sync of its account can change it, so read it again rather than keep it.
 - `due` is `null` without a due date. A reminder due on a day, at no time, has `allDay` set, `at` the start of that day and no `time` label.
 - `priority` is `high`, `medium`, `low` or `null`, as Reminders shows it. Reminders' flags aren't available to Dupin.
 - `color` is the list's colour in sRGB. A title comes as one line of up to 512 bytes; list names are cut to 1 KiB.
