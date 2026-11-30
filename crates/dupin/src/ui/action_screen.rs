@@ -1056,6 +1056,7 @@ mod action_screen_tests {
             [
                 "reveal",
                 "open-with",
+                "copy",
                 "copy-name",
                 "rename",
                 "move-to",
