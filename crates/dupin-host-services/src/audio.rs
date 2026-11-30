@@ -160,13 +160,9 @@ impl<A: Audio> Service<A> {
         if !(0.0..=1.0).contains(&volume) {
             return Err(ServiceError::Invalid("a volume is from 0 to 1".into()));
         }
+        // The backend tells a device without the control from one unplugged since the listing,
+        // which the listing can't.
         let device = self.find(Direction::Output, id)?;
-        if device.volume.is_none() {
-            return Err(ServiceError::Unsupported(format!(
-                "{} has no volume Dupin can set",
-                device.name
-            )));
-        }
         self.backend.set_volume(&device.id, volume, authority)?;
         self.now(Direction::Output, &device.id)
     }
@@ -174,12 +170,6 @@ impl<A: Audio> Service<A> {
     /// Mutes or unmutes a listed output, and returns it as it is now.
     pub fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Device, ServiceError> {
         let device = self.find(Direction::Output, id)?;
-        if device.muted.is_none() {
-            return Err(ServiceError::Unsupported(format!(
-                "{} can't be muted",
-                device.name
-            )));
-        }
         self.backend.set_muted(&device.id, muted, authority)?;
         self.now(Direction::Output, &device.id)
     }
@@ -281,10 +271,14 @@ impl Fixture {
         self.devices.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Changes the output with this ID, refusing as `unsupported` one without the control,
+    /// whose value the fixture gives as `null`.
     fn output(
         &self,
         id: &str,
         authority: Authority<'_>,
+        has_control: impl Fn(&Device) -> bool,
+        unsupported: &str,
         change: impl FnOnce(&mut Device),
     ) -> Result<(), ServiceError> {
         let mut devices = self.devices_mut();
@@ -293,6 +287,9 @@ impl Fixture {
             .iter_mut()
             .find(|device| device.id == id)
             .ok_or_else(|| ServiceError::NotFound("no output device has that ID".into()))?;
+        if !has_control(device) {
+            return Err(ServiceError::Unsupported(unsupported.into()));
+        }
         authority.check()?;
         change(device);
         Ok(())
@@ -330,11 +327,23 @@ impl Audio for Fixture {
             Some(steps) => (volume * steps).round() / steps,
             None => volume,
         };
-        self.output(id, authority, |device| device.volume = Some(volume))
+        self.output(
+            id,
+            authority,
+            |device| device.volume.is_some(),
+            "the device has no volume Dupin can set",
+            |device| device.volume = Some(volume),
+        )
     }
 
     fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<(), ServiceError> {
-        self.output(id, authority, |device| device.muted = Some(muted))
+        self.output(
+            id,
+            authority,
+            |device| device.muted.is_some(),
+            "the device can't be muted",
+            |device| device.muted = Some(muted),
+        )
     }
 }
 
