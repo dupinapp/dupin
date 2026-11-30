@@ -1318,7 +1318,7 @@ mod tests {
     #[test]
     fn the_extensions_page_lists_each_extension_with_its_switch_and_problems() {
         use crate::extensions::packages::{Kind, Listed};
-        use dupin_extension_bridge::{Bridge, Broker, Capabilities, PackageId, Revision, Services, Trigger};
+        use dupin_extension_bridge::{Bridge, Broker, Capabilities, PackageId, Revision, Services};
         use rune::accesskit::Role;
 
         let current = Rc::new(RefCell::new(Config::default()));
@@ -1361,7 +1361,6 @@ mod tests {
         let mut runtime = rune::Runtime::new(prefs_state, view, SIZE, rune::Env::default());
         runtime.on_key = Some(Prefs::key);
         runtime.frame(0.0);
-        runtime.update(|s, _| assert!(!s.narrow_layout));
 
         let keys = |runtime: &rune::Runtime<Prefs>| -> Vec<String> {
             runtime
@@ -1427,9 +1426,13 @@ mod tests {
         runtime.frame(1.0);
         assert!(keys(&runtime).iter().any(|k| k == "extension-0"));
         assert_eq!(switch(&runtime, "Words"), Some(false));
+    }
 
-        // At the minimum Settings width, legacy cards keep long titles and their guidance,
-        // orphan requests appear once, and typing in search doesn't scroll the field away.
+    #[test]
+    fn narrow_extensions_stack_cards_without_a_selection() {
+        use crate::extensions::packages::{Kind, Listed};
+        use dupin_extension_bridge::{Bridge, Broker, Capabilities, PackageId, Revision, Services, Trigger};
+
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut narrow_state = state(current, settings, false);
@@ -1450,7 +1453,16 @@ mod tests {
             };
             bridge.install(&package, revision.clone(), Capabilities::default());
             bridge.set_enabled(&package, true).unwrap();
-            narrow_listed.push(listed(&package, &title, Kind::User));
+            narrow_listed.push(Listed {
+                package: package.clone(),
+                title,
+                keyword: None,
+                icon: None,
+                kind: Kind::User,
+                registered: true,
+                main_search: false,
+                built_in: false,
+            });
             last_id = Some(package);
         }
         let orphan = PackageId::new("orphan").unwrap();
@@ -1478,9 +1490,13 @@ mod tests {
             rune::Runtime::new(narrow_state, view, (MIN_SIZE.0, MIN_SIZE.1), rune::Env::default());
         narrow.on_key = Some(Prefs::key);
         narrow.frame(0.0);
-        narrow.frame(0.0);
-        narrow.update(|s, _| assert!(s.narrow_layout));
         let elements = narrow.elements();
+        assert!(
+            !elements
+                .iter()
+                .any(|element| element.key.as_deref() == Some("extension-sidebar")),
+            "the first frame is already narrow"
+        );
         let search_visible_before = elements
             .iter()
             .find(|element| element.key.as_deref() == Some("extension-search"))
@@ -1511,21 +1527,35 @@ mod tests {
             1,
             "an orphan consent appears once in the narrow cards"
         );
-        narrow.key(rune::KeyEvent {
-            key: rune::Key::Command('f'),
+        let key = |key| rune::KeyEvent {
+            key,
             mods: Default::default(),
-        });
+        };
+        let search_y = |narrow: &rune::Runtime<Prefs>| {
+            narrow
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some("extension-search"))
+                .unwrap()
+                .visible[1]
+        };
+        // The cards show no selection, so ↑ and ↓ don't move one and scroll the page to it,
+        // whether the window or the search field has them. The window's keys hear the first
+        // layout's width a frame after it.
         narrow.frame(0.0);
+        narrow.key(key(rune::Key::Up));
+        narrow.frame(0.0);
+        narrow.frame(1.0);
+        assert_eq!(search_y(&narrow), search_visible_before[1]);
+        narrow.key(key(rune::Key::Command('f')));
+        narrow.frame(0.0);
+        narrow.key(key(rune::Key::Up));
+        narrow.frame(0.0);
+        narrow.frame(1.0);
+        assert_eq!(search_y(&narrow), search_visible_before[1]);
         narrow.paste("Item");
         narrow.frame(0.0);
-        let search_visible_after = narrow
-            .elements()
-            .into_iter()
-            .find(|element| element.key.as_deref() == Some("extension-search"))
-            .unwrap()
-            .visible;
-        assert!(search_visible_after[3] > 0.0);
-        assert_eq!(search_visible_after[1], search_visible_before[1]);
+        assert_eq!(search_y(&narrow), search_visible_before[1]);
     }
 
     #[test]

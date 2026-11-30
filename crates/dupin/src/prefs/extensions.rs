@@ -92,7 +92,6 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
     }
     let pending = bridge.pending(None);
     let shown = shown(s);
-    let current = selected(s, &shown);
     if narrow {
         let mut rows = vec![folder, search(s, k, false)];
         if !pending.is_empty() {
@@ -166,6 +165,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
             .key("waiting-other-card"),
         );
     }
+    let current = selected(s, &shown);
     vec![
         folder,
         row()
@@ -311,7 +311,7 @@ fn list(
     sidebar.w(LIST_WIDTH).h_full()
 }
 
-fn search(s: &Prefs, k: &Kit, scroll_selection_into_view: bool) -> El {
+fn search(s: &Prefs, k: &Kit, selection_shown: bool) -> El {
     text_input(&s.extension_browser.query, k.ty.ui)
         .key("extension-search")
         .label("Search extensions")
@@ -323,9 +323,9 @@ fn search(s: &Prefs, k: &Kit, scroll_selection_into_view: bool) -> El {
         .radius(k.radius.sm)
         .fill(k.c.layer_02)
         .on_edit(|p: &mut Prefs| &mut p.extension_browser.query)
-        .on_input_change(move |p: &mut Prefs, tx: &mut Tx| p.reveal_extension(tx, scroll_selection_into_view))
+        .on_input_change(move |p: &mut Prefs, tx: &mut Tx| p.reveal_extension(tx, selection_shown))
         .on_input_key(move |p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| {
-            p.extensions_key(ev, tx, scroll_selection_into_view)
+            p.extensions_key(ev, tx, selection_shown)
         })
 }
 
@@ -782,21 +782,17 @@ pub(super) fn shown_path(path: &std::path::Path) -> String {
 }
 
 impl Prefs {
-    /// The page's keys: ⌘F to search, ⎋ to clear it, ↑ and ↓ through the extensions found.
-    pub(super) fn extensions_key(
-        &mut self,
-        ev: &KeyEvent,
-        tx: &mut Tx,
-        scroll_selection_into_view: bool,
-    ) -> bool {
+    /// The page's keys: ⌘F to search, ⎋ to clear it, and, while the list shows a selection,
+    /// ↑ and ↓ through the extensions found.
+    pub(super) fn extensions_key(&mut self, ev: &KeyEvent, tx: &mut Tx, selection_shown: bool) -> bool {
         match ev.key {
             Key::Command('f') => tx.focus("extension-search", false),
             Key::Escape if !self.extension_browser.query.text.is_empty() => {
                 self.extension_browser.query = TextEdit::new("");
                 self.extension_browser.query.focused = true;
-                self.reveal_extension(tx, scroll_selection_into_view);
+                self.reveal_extension(tx, selection_shown);
             }
-            Key::Down | Key::Up => {
+            Key::Down | Key::Up if selection_shown => {
                 let shown = shown(self);
                 if shown.is_empty() {
                     return true;
