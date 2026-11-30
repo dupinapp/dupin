@@ -794,26 +794,29 @@ impl Prefs {
     /// clearing a search that would hide it.
     pub fn show_extensions(&mut self, id: PackageId, tx: &mut Tx) {
         self.show(super::Page::Extensions);
-        let Some(extension) = self.extensions.0.iter().find(|extension| extension.package == id) else {
-            // Not listed, so its requests wait among the notices above any extension.
-            tx.scroll_into_view("waiting-other");
-            return;
-        };
-        if !matches(self, extension, &self.extension_browser.query.text) {
-            self.extension_browser.query = TextEdit::new("");
+        if let Some(extension) = self.extensions.0.iter().find(|extension| extension.package == id) {
+            if !matches(self, extension, &self.extension_browser.query.text) {
+                self.extension_browser.query = TextEdit::new("");
+            }
+            self.extension_browser.selected = Some(id.clone());
+            self.reveal_extension(tx);
         }
-        self.extension_browser.selected = Some(id.clone());
-        self.reveal_extension(tx);
-        // Show what it asks for, wherever the detail was scrolled to: its waiting requests, or
-        // its switch when the request was to turn it on.
-        let waiting = self
-            .access
-            .as_ref()
-            .is_some_and(|bridge| !bridge.pending(Some(&id)).is_empty());
-        if waiting {
-            tx.scroll_into_view("waiting-card");
-        } else if let Some((index, _)) = selected(self, &shown(self)) {
-            tx.scroll_into_view(format!("extension-{index}-enabled"));
+        // Show what it asks for, wherever the detail was scrolled to: the row of its first
+        // waiting request, which an unlisted package's sits among the notices, or its switch
+        // when the request was to turn it on.
+        let waiting = self.access.as_ref().and_then(|bridge| {
+            bridge
+                .pending(None)
+                .iter()
+                .position(|request| request.package == id)
+        });
+        match waiting {
+            Some(index) => tx.scroll_into_view(format!("pending-{index}-deny")),
+            None => {
+                if let Some((index, _)) = selected(self, &shown(self)) {
+                    tx.scroll_into_view(format!("extension-{index}-enabled"));
+                }
+            }
         }
     }
 
