@@ -41,10 +41,17 @@ function leaveOnTab(event: KeyboardEvent, stage: HTMLElement) {
 	next.focus();
 }
 
+// The page's picture of the panel, where the component keeps one, stands in while the demo
+// isn't drawing.
+function showDemo(stage: HTMLElement, drawing: boolean) {
+	stage.querySelector('canvas')?.toggleAttribute('hidden', !drawing);
+	stage.querySelector('[data-demo-fallback]')?.toggleAttribute('hidden', drawing);
+}
+
 function fail(stage: HTMLElement, reason: string) {
 	const note = stage.querySelector('figcaption');
 	if (note) note.textContent = `The launcher demo couldn't start (${reason}).`;
-	stage.querySelector('canvas')?.setAttribute('hidden', '');
+	showDemo(stage, false);
 }
 
 export function startLauncherDemo(stage: HTMLElement) {
@@ -74,6 +81,8 @@ export function startLauncherDemo(stage: HTMLElement) {
 		.then(
 			async (module: { default: () => Promise<unknown>; mount: (backdrops: boolean) => void }) => {
 				await module.default();
+				// Rune lays the app out in the canvas, so it is shown before the app mounts.
+				showDemo(stage, true);
 				module.mount(stage.dataset.launcherDemo === 'backdrops');
 			},
 		)

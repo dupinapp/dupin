@@ -1,5 +1,11 @@
+<script lang="ts">
+	// The page's own picture of the panel, shown until the demo draws and again if it can't.
+	let { fallback = '' }: { fallback?: string } = $props();
+</script>
+
 <figure class="doc-launcher" data-launcher-demo="apps">
-	<canvas id="dupin-demo" aria-label="Dupin launcher demo"></canvas>
+	<div data-demo-fallback>{@html fallback}</div>
+	<canvas id="dupin-demo" aria-label="Dupin launcher demo" hidden></canvas>
 	<figcaption>
 		Tab into the panel or click its search field. Try typing <kbd>ma</kbd> to find Maps, or
 		<kbd>?</kbd> to see the demo's keywords. Use <kbd>↑</kbd> and <kbd>↓</kbd> to select a result
