@@ -859,3 +859,46 @@ fn a_binding_finds_one_catalogue_row_by_its_id() {
         "a package without a catalogue lists no row"
     );
 }
+
+#[test]
+fn a_keyword_catalogue_loads_outside_the_helper_the_main_search_waits_for() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    // Bundled, so its calls share the resident helper the main search's packages use. Its
+    // catalogue reads as long as a host service slow to answer would.
+    let (folder, _) = package(
+        "",
+        &[(
+            "main.js",
+            r#"export function items() {
+                 const until = Date.now() + 300;
+                 while (Date.now() < until) {}
+                 return [{ id: 'slow', title: 'Slow' }];
+               }"#,
+        )],
+    );
+    let slow = super::load_bundled(folder.path()).unwrap();
+    let rows = |role| {
+        slow.forget_catalogue();
+        slow.catalogue(
+            "",
+            10,
+            super::deadline_in(QUERY_DEADLINE),
+            &Call::none(),
+            role,
+            None,
+        )
+        .unwrap()
+        .iter()
+        .map(|batch| batch.items.len())
+        .sum::<usize>()
+    };
+    assert_eq!(rows(Role::Keyword), 1);
+    assert_eq!(
+        super::host().helper_pid(&slow.compiled),
+        None,
+        "the keyword's load held no resident helper, so a calculation in the main search never waits for it"
+    );
+    // The main search waits for its own catalogue whichever helper reads it.
+    assert_eq!(rows(Role::DefaultSearch), 1);
+    assert!(super::host().helper_pid(&slow.compiled).is_some());
+}
