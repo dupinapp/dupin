@@ -561,8 +561,8 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Extensions) => extensions::count(s, k),
         _ => None,
     };
-    // Wide Extensions and Snapshots scroll their lists and details apart. The narrow Extensions
-    // page restores the old, single-column cards and must scroll as a whole instead.
+    // Wide Extensions and Snapshots scroll their lists and details apart. Narrow Extensions
+    // stacks every extension's card in one column, which only the body's scroll can reach.
     let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some() && !narrow;
     let body = match snapshots {
         Some(page) => body.child(page.mb(GUTTER - ROW_PX)),
