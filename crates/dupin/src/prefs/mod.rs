@@ -44,6 +44,8 @@ pub const MIN_SIZE: (f32, f32) = (760.0, 480.0);
 const SIDEBAR_TOP: f32 = 38.0;
 const SIDEBAR_WIDTH: f32 = 220.0;
 const SIDEBAR_ROW_INSET: f32 = 6.0;
+/// Minimum content width for a Settings list and its detail to stay side by side.
+const SPLIT_PANE_MIN_WIDTH: f32 = 680.0;
 /// The page title's band, level with the traffic lights.
 const TITLE_HEIGHT: f32 = 52.0;
 /// Text on a page lines up this far in; cards reach `ROW_PX` past it.
@@ -479,7 +481,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
     let k = rune_theme_opencode::kit(cx.system_dark());
     let hair = 1.0 / cx.env().scale;
     let narrow = cx
-        .layout_with("page-body", |rect| rect[2] < 760.0)
+        .layout_with("page-body", |rect| rect[2] < SPLIT_PANE_MIN_WIDTH)
         .unwrap_or(false);
     let rows = match (s.welcome, s.page) {
         (Some(step), _) => welcome::page(s, k, step),
