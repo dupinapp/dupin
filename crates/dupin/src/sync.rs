@@ -642,7 +642,7 @@ impl Worker {
                 name: dupin_mac::machine::computer_name().unwrap_or_else(|| "Mac".into()),
                 platform: "macos".into(),
                 version: dupin_mac::bundle::info_string("CFBundleShortVersionString")
-                    .unwrap_or_else(|| include_str!("../../../VERSION").trim().to_owned()),
+                    .unwrap_or_else(|| crate::VERSION.to_owned()),
             },
             Arc::new(dupin_storage::SystemClock),
         )
