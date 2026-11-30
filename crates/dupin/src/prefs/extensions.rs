@@ -370,6 +370,7 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } | Scope::Audio { .. } => {
             &icons::PANEL
         }
+        Scope::Bluetooth { .. } => &icons::BLUETOOTH,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
     }
 }
@@ -502,6 +503,7 @@ impl Prefs {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
             OsPermission::Accessibility => crate::extensions::access::request_accessibility(),
+            OsPermission::Bluetooth => crate::extensions::access::request_bluetooth(),
         }
         self.refresh_permissions();
     }

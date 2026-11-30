@@ -915,6 +915,11 @@ impl<'a> Sandbox<'a> {
     fn namespace<'js>(&self, ctx: &Ctx<'js>) -> Result<Object<'js>, Failure> {
         let loading = Module::import(ctx, self.package.entry.as_str())
             .map_err(|error| self.thrown(ctx, error, Stage::Module))?;
+        // QuickJS leaves the exception pending, and the promise unsettled, when it runs out of
+        // memory before it can reject the promise.
+        if ctx.has_exception() {
+            return Err(self.thrown(ctx, rquickjs::Error::Exception, Stage::Module));
+        }
         let namespace = self.settle(ctx, loading, Stage::Module)?;
         namespace
             .into_object()
@@ -1067,8 +1072,8 @@ impl<'a> Sandbox<'a> {
                 }
                 continue;
             }
-            // QuickJS can raise an error, such as running out of memory while loading the
-            // module, outside the promise, which then never settles; that error is the answer.
+            // A module resumed from a top-level `await` runs in a job, and QuickJS leaves the
+            // exception pending there too when it runs out of memory.
             if ctx.has_exception() {
                 return Err(self.thrown(ctx, rquickjs::Error::Exception, stage));
             }

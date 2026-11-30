@@ -61,6 +61,7 @@ struct World {
     clipboard: Arc<fixture::Clipboard>,
     windows: Arc<fixture::Windows>,
     audio: Arc<fixture::Audio>,
+    bluetooth: Arc<fixture::Bluetooth>,
     snippets: fixture::Snippets,
     grants: MemoryLocal,
     folder: tempfile::TempDir,
@@ -103,6 +104,7 @@ fn world_with(
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
     let audio = Arc::new(fixture::Audio::default());
+    let bluetooth = Arc::new(fixture::Bluetooth::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
         http: Box::new(http.clone()),
@@ -117,6 +119,7 @@ fn world_with(
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
         audio: Box::new(audio.clone()),
+        bluetooth: Box::new(bluetooth.clone()),
     };
     let grants = MemoryLocal::default();
     let bridge = Bridge::new(
@@ -139,6 +142,7 @@ fn world_with(
         clipboard,
         windows,
         audio,
+        bluetooth,
         snippets,
         grants,
         folder,
@@ -247,7 +251,7 @@ const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
     format!(
-        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio }} from 'dupin';\n{REPORT}\n{body}"
+        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth }} from 'dupin';\n{REPORT}\n{body}"
     )
 }
 
@@ -1729,6 +1733,178 @@ fn revoking_while_a_change_looks_its_device_up_stops_the_change() {
         .map(|device| device.id)
         .collect();
     assert_eq!(defaults, ["speakers"], "the default never moved");
+}
+
+#[test]
+fn a_search_may_list_bluetooth_devices_but_only_a_chosen_action_connects_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["read", "connect"] }),
+        &guest(
+            "const names = async () => (await bluetooth.devices()).map((d) => `${d.name}:${d.kind}:${d.connected}`).join(',');
+             export async function search() {
+               return [{ title: `${await report(names)} ${await report(() => bluetooth.connect({ address: 'AA:BB:CC:DD:EE:01' }))}` }];
+             }
+             export const actions = {
+               async connect(data) { return { type: 'toast', text: `${await report(() => bluetooth.connect(data))} ${await report(names)}` }; },
+               async disconnect(data) { return { type: 'toast', text: await report(() => bluetooth.disconnect(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:read");
+    world.grant("bluetooth:connect");
+    assert_eq!(
+        world.first(""),
+        "needs-consent needs-activation",
+        "nothing reaches a device until macOS allows Bluetooth"
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    assert_eq!(
+        world.first(""),
+        r#"ok "Headphones:headphones:false,Keyboard:keyboard:true" needs-activation"#,
+        "nothing connects while the user types"
+    );
+    let toast = |name: &str, data: serde_json::Value| {
+        let acted = world.act(name, data).unwrap();
+        match acted.effect {
+            Some(ActionEffect::Toast { text }) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        toast("connect", serde_json::json!({ "address": "aa-bb-cc-dd-ee-01" })),
+        r#"ok {"device":{"address":"AA:BB:CC:DD:EE:01","connected":true,"kind":"headphones","name":"Headphones"},"done":true} ok "Headphones:headphones:true,Keyboard:keyboard:true""#
+    );
+    assert_eq!(
+        toast(
+            "disconnect",
+            serde_json::json!({ "address": "AA:BB:CC:DD:EE:02" })
+        ),
+        r#"ok {"device":{"address":"AA:BB:CC:DD:EE:02","connected":true,"kind":"keyboard","name":"Keyboard"},"done":false}"#,
+        "a device that refuses stays as it was"
+    );
+    assert_eq!(
+        toast(
+            "connect",
+            serde_json::json!({ "address": "AA:BB:CC:DD:EE:02", "name": "Keyboard", "connected": true, "kind": "keyboard" })
+        ),
+        r#"ok {"device":{"address":"AA:BB:CC:DD:EE:02","connected":true,"kind":"keyboard","name":"Keyboard"},"done":true} ok "Headphones:headphones:true,Keyboard:keyboard:true""#,
+        "a device as listed names itself"
+    );
+    assert_eq!(
+        toast(
+            "disconnect",
+            serde_json::json!({ "address": "AA:BB:CC:DD:EE:99" })
+        ),
+        "ok null",
+        "an address no paired device has"
+    );
+    for invalid in [
+        serde_json::json!({}),
+        serde_json::json!({ "address": "AA:BB:CC:DD:EE" }),
+        serde_json::json!({ "address": "AABBCCDDEEFF" }),
+        serde_json::json!({ "address": 1 }),
+    ] {
+        assert_eq!(toast("disconnect", invalid.clone()), "invalid", "{invalid}");
+    }
+}
+
+#[test]
+fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["connect"] }),
+        &guest(
+            "export const actions = {
+               async connect(data) { return { type: 'toast', text: await report(() => bluetooth.connect(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:connect");
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.bluetooth.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world
+                .act("connect", serde_json::json!({ "address": "AA:BB:CC:DD:EE:01" }))
+                .map(|acted| acted.effect)
+        })
+    };
+    wait_for(|| world.bluetooth.attempts.lock().unwrap().len() == 1);
+    world
+        .bridge
+        .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    match acting.join().unwrap().unwrap() {
+        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["read", "connect"] }),
+        &guest(
+            "export const actions = {
+               async both() {
+                 const done = await Promise.all([
+                   report(() => bluetooth.connect({ address: 'AA:BB:CC:DD:EE:01' })),
+                   report(() => bluetooth.disconnect({ address: 'AA:BB:CC:DD:EE:02' })),
+                 ]);
+                 return { type: 'toast', text: done.join(' ') };
+               },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:read");
+    world.grant("bluetooth:connect");
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.bluetooth.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world
+                .act("both", serde_json::Value::Null)
+                .map(|acted| acted.effect)
+        })
+    };
+    wait_for(|| {
+        world.bluetooth.attempts.lock().unwrap().len() == 1
+            && world.bluetooth.requests.load(Ordering::Relaxed) == 2
+    });
+    world
+        .bridge
+        .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    match acting.join().unwrap().unwrap() {
+        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked revoked"),
+        other => panic!("{other:?}"),
+    }
+    let attempts = world.bluetooth.attempts.lock().unwrap().clone();
+    assert_eq!(attempts.len(), 1, "the queued request never reached the device");
+    let devices = services::Bluetooth::devices(&world.bluetooth).unwrap();
+    assert_eq!(
+        devices[0]["connected"], attempts[0],
+        "the headphones are connected only when their request went first"
+    );
 }
 
 fn world_with_document() -> World {

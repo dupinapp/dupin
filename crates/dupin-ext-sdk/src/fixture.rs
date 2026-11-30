@@ -251,6 +251,10 @@ pub struct Replies {
     /// changing them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio: Option<Value>,
+    /// The paired Bluetooth devices, in the bluetooth service's shape, and which of them refuse
+    /// to connect or disconnect. Left out, listing or connecting them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bluetooth: Option<BluetoothReply>,
     /// Your decision on each declared scope, named as grant files name it, such as
     /// `http:https://api.github.com` or `clipboard:read`. A scope left out is allowed.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -345,6 +349,18 @@ pub struct AppsReply {
     /// forced quit ends them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refuse: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BluetoothReply {
+    /// `[{ name, address, connected, kind }]`. Connecting one marks it connected, and
+    /// disconnecting one marks it disconnected.
+    pub devices: Value,
+    /// The addresses of the devices that stay as they were when asked to connect or
+    /// disconnect, as one out of range does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refuse: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

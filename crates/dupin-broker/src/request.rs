@@ -1,8 +1,8 @@
 use std::path::{Component, Path};
 
 use crate::scope::{
-    AppsAccess, AudioAccess, ClipboardAccess, ContextAccess, FilesAccess, Method, Origin, RowField, RowKind,
-    Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContextAccess, FilesAccess, Method, Origin,
+    RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 
 /// One operation a host service is about to perform for a package.
@@ -49,6 +49,8 @@ pub enum Request {
     Apps(AppsAccess),
     /// Listing the sound devices, or choosing the default one or changing an output's volume.
     Audio(AudioAccess),
+    /// Listing the paired Bluetooth devices, or connecting or disconnecting one.
+    Bluetooth(BluetoothAccess),
     /// Handing the package `field` of rows of `kind` that Dupin's own sources found.
     Rows {
         kind: RowKind,
@@ -89,6 +91,7 @@ impl Request {
             Self::Context(access) => ScopeKey::Context(*access),
             Self::Apps(access) => ScopeKey::Apps(*access),
             Self::Audio(access) => ScopeKey::Audio(*access),
+            Self::Bluetooth(access) => ScopeKey::Bluetooth(*access),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         })
@@ -105,6 +108,7 @@ impl Request {
             Self::Windows(access) => *access == WindowsAccess::Arrange,
             Self::Apps(access) => *access == AppsAccess::Control,
             Self::Audio(access) => *access == AudioAccess::Control,
+            Self::Bluetooth(access) => *access == BluetoothAccess::Connect,
             Self::Files { .. }
             | Self::Storage { .. }
             | Self::StorageSync

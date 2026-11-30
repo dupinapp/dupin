@@ -338,6 +338,25 @@ impl AudioAccess {
     }
 }
 
+/// The Mac's paired Bluetooth devices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BluetoothAccess {
+    /// Listing them: name, address, kind, whether connected.
+    Read,
+    /// Connecting and disconnecting one of them.
+    Connect,
+}
+
+impl BluetoothAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Connect => "connect",
+        }
+    }
+}
+
 /// What Dupin noted about where the user was when the panel opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -452,10 +471,17 @@ pub enum OsPermission {
     /// Posting key events, such as ⌘V into the front app, and reading and moving other apps'
     /// windows.
     Accessibility,
+    /// Listing, connecting and disconnecting Bluetooth devices.
+    Bluetooth,
 }
 
 impl OsPermission {
-    pub const ALL: [Self; 3] = [Self::Calendars, Self::Pasteboard, Self::Accessibility];
+    pub const ALL: [Self; 4] = [
+        Self::Calendars,
+        Self::Pasteboard,
+        Self::Accessibility,
+        Self::Bluetooth,
+    ];
 
     /// The name System Settings lists it under.
     pub fn name(self) -> &'static str {
@@ -463,6 +489,7 @@ impl OsPermission {
             Self::Calendars => "Calendars",
             Self::Pasteboard => "Paste from Other Apps",
             Self::Accessibility => "Accessibility",
+            Self::Bluetooth => "Bluetooth",
         }
     }
 }
@@ -548,6 +575,9 @@ pub enum Scope {
     Audio {
         access: AudioAccess,
     },
+    Bluetooth {
+        access: BluetoothAccess,
+    },
     /// Fields of the rows of one kind that Dupin's own sources show, which the package's
     /// filters and kind actions receive. Another package's rows never reach it.
     Rows {
@@ -577,6 +607,7 @@ impl Scope {
             Self::Context { access } => ScopeKey::Context(*access),
             Self::Apps { access } => ScopeKey::Apps(*access),
             Self::Audio { access } => ScopeKey::Audio(*access),
+            Self::Bluetooth { access } => ScopeKey::Bluetooth(*access),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         }
@@ -674,6 +705,7 @@ impl Scope {
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
             (Self::Audio { access }, Self::Audio { access: a }) => access == a,
+            (Self::Bluetooth { access }, Self::Bluetooth { access: a }) => access == a,
             (Self::Rows { kind, fields }, Self::Rows { kind: k, fields: f }) => {
                 kind == k && fields.is_superset(f)
             }
@@ -692,6 +724,7 @@ impl Scope {
                 access: ClipboardAccess::Paste,
             }
             | Self::Windows { .. } => Some(OsPermission::Accessibility),
+            Self::Bluetooth { .. } => Some(OsPermission::Bluetooth),
             _ => None,
         }
     }
@@ -843,6 +876,14 @@ impl fmt::Display for Scope {
                     f.write_str("choose your sound output and input, and change the volume")
                 }
             },
+            Self::Bluetooth { access } => match access {
+                BluetoothAccess::Read => {
+                    f.write_str("see your paired Bluetooth devices and whether each is connected")
+                }
+                BluetoothAccess::Connect => {
+                    f.write_str("connect and disconnect your paired Bluetooth devices")
+                }
+            },
             Self::Rows { kind, fields } => write!(
                 f,
                 "see the {} of {} Dupin finds, where you compose its filters or actions",
@@ -877,6 +918,7 @@ pub enum ScopeKey {
     Context(ContextAccess),
     Apps(AppsAccess),
     Audio(AudioAccess),
+    Bluetooth(BluetoothAccess),
     Rows(RowKind),
     Query,
 }
@@ -899,6 +941,7 @@ impl fmt::Display for ScopeKey {
             Self::Context(access) => write!(f, "context:{}", access.as_str()),
             Self::Apps(access) => write!(f, "apps:{}", access.as_str()),
             Self::Audio(access) => write!(f, "audio:{}", access.as_str()),
+            Self::Bluetooth(access) => write!(f, "bluetooth:{}", access.as_str()),
             Self::Rows(kind) => write!(f, "rows:{}", kind.as_str()),
             Self::Query => f.write_str("query"),
         }
@@ -937,6 +980,8 @@ impl FromStr for ScopeKey {
             Some(("apps", "control")) => Self::Apps(AppsAccess::Control),
             Some(("audio", "read")) => Self::Audio(AudioAccess::Read),
             Some(("audio", "control")) => Self::Audio(AudioAccess::Control),
+            Some(("bluetooth", "read")) => Self::Bluetooth(BluetoothAccess::Read),
+            Some(("bluetooth", "connect")) => Self::Bluetooth(BluetoothAccess::Connect),
             Some(("rows", kind)) => Self::Rows(
                 RowKind::ALL
                     .into_iter()

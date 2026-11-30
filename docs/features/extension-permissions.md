@@ -23,6 +23,7 @@ An extension reaches nothing on its own. It declares the host services it wants 
 | [`context`](#context)              | `context:frontmost`, `context:document`        | Reading               |                           |               |
 | [`apps`](#apps)                    | `apps:read`, `apps:control`                    | Reading               | Hiding, quitting          |               |
 | [`audio`](#audio)                  | `audio:read`, `audio:control`                  | Reading               | Choosing, volume, mute    |               |
+| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`          | Reading               | Connecting, disconnecting | Bluetooth     |
 | [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:paste` | Watching              | Reading, writing, pasting | Yes           |
 | [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                         | Filters               | Kind actions              |               |
 
@@ -44,6 +45,7 @@ An extension reaches nothing on its own. It declares the host services it wants 
 	"context": ["frontmost", "document"],
 	"apps": ["read", "control"],
 	"audio": ["read", "control"],
+	"bluetooth": ["read", "connect"],
 	"rows": { "app": ["title"], "file": ["path"] },
 	"query": ["read"]
 }
@@ -94,7 +96,7 @@ While you type, an extension may use what you allowed to read: GET and HEAD, fil
 <details>
 <summary>macOS access</summary>
 
-Calendars, reading or watching the clipboard, pasting and windows also need macOS access. Dupin never asks macOS on its own: not at startup, on opening Settings, on reload or while an extension runs. Turning on a bundled extension that ships off is turning on its feature and asks for what its grants need; turning on any other extension never asks. A request that needs it fails with `needs-consent` and `permission` set, and **Request Access** in the panel or Settings asks macOS once.
+Calendars, reading or watching the clipboard, pasting, windows and Bluetooth devices also need macOS access. Dupin never asks macOS on its own: not at startup, on opening Settings, on reload or while an extension runs. Turning on a bundled extension that ships off is turning on its feature and asks for what its grants need; turning on any other extension never asks. A request that needs it fails with `needs-consent` and `permission` set, and **Request Access** in the panel or Settings asks macOS once.
 
 </details>
 
@@ -634,6 +636,25 @@ const device = await audio.setDefault({ direction: 'output', id: outputs[1].id }
 `id` is the device's CoreAudio UID, which stays the same across launches and reconnections. `transport` is `built-in`, `bluetooth`, `usb`, `airplay`, `hdmi`, `displayport`, `thunderbolt`, `firewire`, `pci`, `virtual`, `aggregate`, `continuity` (an iPhone through Continuity) or `other`. `volume` and `muted` are `null` for an input, and for an output without that control, as a display over HDMI often is. `volume` is the one the menu bar's slider sets, which keeps the balance between channels.
 
 Listing may run while you type. Choosing a device and changing a volume or mute need an action you chose. A device the list doesn't hold for that direction fails with `not-found`, as one unplugged since does, a volume outside 0 to 1 with `invalid`, and an output without that control with `unsupported`. Neither scope needs macOS access.
+
+## Bluetooth
+
+`"bluetooth": ["read", "connect"]` lets an extension list the Mac's paired Bluetooth devices and connect or disconnect one. Only paired devices are listed, and a request reaches only a device the list holds, so an extension can't pair a new one or reach one nearby. The list comes from IOBluetooth, which holds paired Bluetooth Classic devices, so a Bluetooth Low Energy-only device paired in System Settings may be missing from it.
+
+```js
+const devices = await bluetooth.devices(); // [{ name: "AirPods Pro", address: "AA:BB:CC:DD:EE:FF", connected: false, kind: "headphones" }, …]
+const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { device, done: true } or null
+```
+
+<details>
+<summary>What each returns, and what needs an action</summary>
+
+| Access    | Function                                                    | Returns                                                                                                                                                                                                                                                 |
+| --------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`    | `bluetooth.devices()`                                       | `{ name, address, connected, kind }` for each device. `name` is the address when the device has none; `kind` is `computer`, `phone`, `headphones`, `speaker`, `audio`, `keyboard`, `mouse`, `trackpad`, `gamepad`, `wearable`, `peripheral` or `other`. |
+| `connect` | `bluetooth.connect(device)`, `bluetooth.disconnect(device)` | `{ device, done }`, with `device` as it is after the attempt, or `null` when no paired device has the address. `device` is `{ address }`, or a device `devices()` listed.                                                                               |
+
+Listing may run while you type. Connecting and disconnecting need an action you chose, and `done` is `false` when the device didn't end as asked, as for one that is out of range or switched off, or an iPhone, iPad, Mac or Apple Watch whose Low Energy link macOS keeps open itself. Each waits, up to a few seconds after macOS returns, for the device to show as connected or disconnected, since macOS can report the change late. An address is six hex octets in either case, with `:` or `-` between them, and comes back upper case with `:`. Both need macOS Bluetooth access, which Dupin asks for only when you choose Request Access.
 
 </details>
 
