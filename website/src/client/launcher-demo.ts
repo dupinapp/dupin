@@ -22,7 +22,10 @@ function tabStops(): HTMLElement[] {
 			el.tabIndex >= 0 &&
 			!(el as HTMLButtonElement).disabled &&
 			!el.closest('[inert]') &&
-			el.checkVisibility({ visibilityProperty: true }),
+			// Not checkVisibility(), which Safari only has from 17.4 and the WebGL2 fallback
+			// reaches older ones.
+			el.getClientRects().length > 0 &&
+			getComputedStyle(el).visibility === 'visible',
 	);
 }
 
