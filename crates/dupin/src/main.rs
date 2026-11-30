@@ -21,7 +21,7 @@ macro_rules! launcher_wide {
     }};
 }
 
-/// The release in the repository's `VERSION`, for builds that have no bundle to ask.
+/// The release in the repository's `VERSION`.
 const VERSION: &str = include_str!("../../../VERSION").trim_ascii();
 
 mod app;
