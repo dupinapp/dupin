@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CopyButton from '../components/CopyButton.svelte';
-	import Demo from '../components/Demo.svelte';
+	import Bento from '../components/Bento.svelte';
 	import DownloadButton from '../components/DownloadButton.svelte';
 	import { choices } from '../components/docs/DesignChoices.svelte';
 	import { steps } from '../components/docs/LauncherLoop.svelte';
@@ -124,7 +124,7 @@
 			</div>
 		</div>
 		<div class="container rise" style="--d: 300ms">
-			<Demo />
+			<Bento />
 			<ul class="traits">
 				<li>
 					<strong>Under 3 ms</strong>

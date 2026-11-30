@@ -1,4 +1,3 @@
-import { features } from './recordings.ts';
 import {
 	channels,
 	docsUrl,
@@ -106,11 +105,4 @@ ${sponsors.map((sponsor) => `- [${sponsor.name}](${sponsor.href})`).join('\n')}
 ![GitHub Sponsors](${sponsorsImage})
 
 Support ${siteName} through GitHub Sponsors: ${sponsorUrl}
-`;
-
-export const demoMarkdown = `# See ${siteName} work
-
-A live ${siteName} panel over its backdrop shaders, which you can type into, and a recording of each feature in the app.
-
-${features.map((feature) => `- [${feature.title}](${siteUrl}${feature.docs}): ${feature.blurb}`).join('\n')}
 `;

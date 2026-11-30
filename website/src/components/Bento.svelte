@@ -1,10 +1,8 @@
 <script lang="ts">
-	import Clip from '../components/Clip.svelte';
-	import Footer from '../components/Footer.svelte';
-	import Nav from '../components/Nav.svelte';
+	import Clip from './Clip.svelte';
 	import { features, type Recording } from '../recordings.ts';
 
-	// Cards of different sizes, as a bento: the live backdrop demo is the big one, and each
+	// Cards of different sizes, as a bento: the live launcher is the big one, and each
 	// recording opens in front of the page when picked. A card is a button, so Return and Space
 	// open it; the dialog takes Esc and holds focus until it closes.
 	// Sized so the cards close as a rectangle: the live demo takes 2×2 of four columns, and the
@@ -51,28 +49,19 @@
 	const close = () => dialog?.close();
 </script>
 
-<Nav />
-<main class="gallery">
-	<header class="gallery-head">
-		<h1 class="display">See Dupin work</h1>
-		<p>Type into the panel, or pick a card to see a feature in the app.</p>
-		<details class="real">
-			<summary>Is the big panel a video?</summary>
-			<p>
-				No, it's running. The panel and the shader behind it are drawn by Rust compiled to WebAssembly,
-				on your GPU through WebGPU: the backdrop is drawn by the same code the app uses, so what you type
-				changes the shader as it would on your Mac. The other cards are recordings and screenshots of the app itself.
-			</p>
-		</details>
-	</header>
-
+<div class="bento-wrap">
 	<div class="bento">
-		<figure class="card live" data-launcher-demo="backdrops">
-			<canvas id="dupin-backdrops" aria-label="A Dupin panel over its backdrop shader"></canvas>
+		<figure class="card live" data-launcher-demo="apps">
+			<!-- The launcher's own panel, built for the browser; the recording's poster stands in until it
+			     draws, and again if this browser can't. -->
+			<div class="live-still" data-demo-fallback>
+				<img src={features[0]!.recording.poster} alt="The Dupin panel." />
+			</div>
+			<canvas id="dupin-demo" aria-label="Dupin launcher demo" hidden></canvas>
 			<figcaption>
-				<strong>Backdrops</strong> run live here, on the Rust the app draws them with. Type to pick one;
-				<kbd>↑</kbd> <kbd>↓</kbd> move and <kbd>↩</kbd> plays its entrance.
-				<a href="/docs/features/shaders/">Write your own →</a>
+				<strong>Try it here.</strong> Type <kbd>ma</kbd> for Maps or <kbd>?</kbd> for keywords;
+				<kbd>↑</kbd> <kbd>↓</kbd> move and <kbd>↩</kbd> shows what would open. The demo searches a sample
+				app list.
 			</figcaption>
 		</figure>
 		{#each cards as card (card.id)}
@@ -87,8 +76,15 @@
 			</button>
 		{/each}
 	</div>
-</main>
-<Footer />
+	<details class="real">
+		<summary>Is the big panel a video?</summary>
+		<p>
+			No, it's running. It is Dupin's own panel and search, written in Rust and compiled to WebAssembly,
+			drawn on your GPU through WebGPU over a sample list of apps, with a plain card where the app has
+			Liquid Glass. The other cards are recordings and screenshots of the app itself.
+		</p>
+	</details>
+</div>
 
 <dialog bind:this={dialog} class="feature" onclose={() => (open = undefined)} onclick={(event) => event.target === dialog && close()}>
 	{#if open}
@@ -115,21 +111,13 @@
 </dialog>
 
 <style>
-	.gallery {
+	.bento-wrap {
 		max-width: 1040px;
-		margin: 0 auto;
-		padding: 56px 20px 72px;
-	}
-
-	.gallery-head {
-		margin-bottom: 32px;
-	}
-
-	.gallery-head p {
-		color: var(--fg-muted);
+		margin: 56px auto 0;
 	}
 
 	.real {
+		margin-top: 16px;
 		max-width: 640px;
 		color: var(--fg-dim);
 		font-size: 14px;
@@ -168,17 +156,26 @@
 		grid-row: span 2;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
 		gap: 12px;
 		padding: 16px;
 	}
 
-	.live canvas {
+	.live canvas:not([hidden]),
+	.live-still:not([hidden]) {
 		display: block;
 		width: 100%;
 	}
 
+	.live-still img {
+		display: block;
+		width: 100%;
+		border-radius: var(--radius);
+	}
+
+	/* The panel keeps its field at the top as its list grows and shrinks, as the app's does; the
+	   caption stays at the card's foot. */
 	.live figcaption {
+		margin-top: auto;
 		color: var(--fg-dim);
 		font-size: 13px;
 		line-height: 1.5;
