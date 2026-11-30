@@ -1,6 +1,7 @@
 //! One host request: decoded strictly from what the guest sent, checked by the broker, run by
 //! its service and released only while the permit still holds.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +14,7 @@ use dupin_broker::{
     Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, audio, calendar, exec, files, windows};
+use dupin_host_services::{Authority, ServiceError, apps, audio, calendar, exec, files, windows};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -504,13 +505,12 @@ impl Session {
             "windows.setFrame" => {
                 let FrameArgs { x, y, width, height } = decode(args)?;
                 let permit = self.permit(&Request::Windows(WindowsAccess::Arrange), asker)?;
-                // Moving the window is the effect, so the permit is checked again just before it.
-                self.release(&permit, asker)?;
-                let frame = self
-                    .bridge
-                    .services
-                    .windows
-                    .set_frame(windows::Frame::new(x, y, width, height))?;
+                let frame = self.effect(&permit, asker, |authority| {
+                    self.bridge
+                        .services
+                        .windows
+                        .set_frame(windows::Frame::new(x, y, width, height), authority)
+                })?;
                 Ok(json!({ "frame": frame }))
             }
             "apps.running" => {
@@ -523,13 +523,11 @@ impl Session {
             "apps.hide" | "apps.quit" | "apps.forceQuit" => {
                 let target = decode::<AppArgs>(args)?.target()?;
                 let permit = self.permit(&Request::Apps(AppsAccess::Control), asker)?;
-                // Hiding or quitting is the effect, so the permit is checked again just before it.
-                self.release(&permit, asker)?;
                 let services = &self.bridge.services.apps;
-                let outcome = match op {
-                    "apps.hide" => services.hide(&target)?,
-                    _ => services.quit(&target, op == "apps.forceQuit")?,
-                };
+                let outcome = self.effect(&permit, asker, |authority| match op {
+                    "apps.hide" => services.hide(&target, authority),
+                    _ => services.quit(&target, op == "apps.forceQuit", authority),
+                })?;
                 Ok(json!({ "outcome": outcome }))
             }
             "audio.devices" => {
@@ -556,14 +554,12 @@ impl Session {
                 };
                 bounded(&id, "id", audio::MAX_ID_BYTES)?;
                 let permit = self.permit(&Request::Audio(AudioAccess::Control), asker)?;
-                // The change is the effect, so the permit is checked again just before it.
-                self.release(&permit, asker)?;
                 let services = &self.bridge.services.audio;
-                let device = match change {
-                    AudioChange::Default(direction) => services.set_default(direction, &id),
-                    AudioChange::Volume(volume) => services.set_volume(&id, volume),
-                    AudioChange::Muted(muted) => services.set_muted(&id, muted),
-                };
+                let device = self.effect(&permit, asker, |authority| match change {
+                    AudioChange::Default(direction) => services.set_default(direction, &id, authority),
+                    AudioChange::Volume(volume) => services.set_volume(&id, volume, authority),
+                    AudioChange::Muted(muted) => services.set_muted(&id, muted, authority),
+                });
                 // What it answers, a failure included, names the device, so it is released only
                 // while the permit still holds.
                 self.release(&permit, asker)?;
@@ -1125,6 +1121,32 @@ impl Session {
 
     /// Checks the permit again before a result is released or an effect performed, so a
     /// revocation during the operation drops what it produced.
+    /// Runs a service's change with the permit as its [`Authority`], which the service checks
+    /// once it has found its target, just before the OS call that makes the change: a scope
+    /// taken away while it looked the target up, which can take a while, then stops the change.
+    /// A change stopped that way fails as [`Session::release`] did.
+    fn effect<T>(
+        &self,
+        permit: &Permit,
+        asker: Asker<'_>,
+        change: impl FnOnce(Authority<'_>) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let withdrawn = RefCell::new(None);
+        let result = {
+            let check = || {
+                self.release(permit, asker).map_err(|failure| {
+                    *withdrawn.borrow_mut() = Some(failure);
+                    ServiceError::Withdrawn
+                })
+            };
+            change(Authority::new(&check))
+        };
+        match withdrawn.into_inner() {
+            Some(failure) => Err(failure),
+            None => result,
+        }
+    }
+
     fn release(&self, permit: &Permit, asker: Asker<'_>) -> Result<(), Failure> {
         self.bridge.sync();
         let state = self.bridge.lock();

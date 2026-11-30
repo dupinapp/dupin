@@ -7,7 +7,7 @@ use std::ptr::{self, NonNull};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use dupin_host_services::windows::{self, App, Display, Frame, Window};
-use dupin_host_services::{ServiceError, context};
+use dupin_host_services::{Authority, ServiceError, context};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSScreen, NSWorkspace};
 use objc2_core_foundation::{CFRetained, CFString, CFType};
@@ -201,10 +201,11 @@ impl windows::Windows for Windows {
         }))
     }
 
-    fn set_frame(&self, frame: Frame) -> Result<Frame, ServiceError> {
+    fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError> {
         let target = self.0.target().ok_or_else(no_window)?;
         let window = trusted(focused_window(target.pid))?.ok_or_else(no_window)?;
         let initial = read_frame(&window).ok_or_else(unreadable)?;
+        authority.check()?;
         trusted(update_frame(&window, initial, frame).ok_or_else(|| {
             ServiceError::Failed("The window couldn't be moved or resized as requested.".into())
         }))?;
@@ -332,7 +333,7 @@ mod tests {
         assert_eq!(windows.displays(), Ok(vec![display()]));
         assert_eq!(windows.focused(), Ok(None));
         assert_eq!(
-            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0)),
+            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0), Authority::granted()),
             Err(no_window())
         );
     }
@@ -392,7 +393,7 @@ mod tests {
         assert_eq!(windows.displays(), Ok(Vec::new()));
         assert_eq!(windows.focused(), Ok(None));
         assert!(matches!(
-            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0)),
+            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0), Authority::granted()),
             Err(ServiceError::Failed(_))
         ));
     }

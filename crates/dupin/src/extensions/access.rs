@@ -11,7 +11,7 @@ use dupin_extension_bridge::{
     Base, Bridge, Broker, Failure, Local, OsAccess, OsPermission, PackageStorage, Scope, Trigger,
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
-use dupin_host_services::{apps, audio, calendar, clipboard, context, dictionary, exec, windows};
+use dupin_host_services::{Authority, apps, audio, calendar, clipboard, context, dictionary, exec, windows};
 use dupin_mac::privacy::CalendarAccess;
 use serde_json::Value;
 
@@ -378,8 +378,8 @@ impl services::Windows for Windows {
         encoded(self.0.focused().map_err(Failure::from)?)
     }
 
-    fn set_frame(&self, frame: windows::Frame) -> Result<Value, Failure> {
-        encoded(self.0.set_frame(frame).map_err(Failure::from)?)
+    fn set_frame(&self, frame: windows::Frame, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.0.set_frame(frame, authority).map_err(Failure::from)?)
     }
 }
 
@@ -390,12 +390,12 @@ impl services::Apps for RunningApps {
         encoded(self.0.running())
     }
 
-    fn hide(&self, target: &apps::Target) -> Result<Value, Failure> {
-        encoded(self.0.hide(target))
+    fn hide(&self, target: &apps::Target, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.0.hide(target, authority)?)
     }
 
-    fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
-        encoded(self.0.quit(target, force))
+    fn quit(&self, target: &apps::Target, force: bool, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.0.quit(target, force, authority)?)
     }
 }
 

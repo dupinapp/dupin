@@ -22,7 +22,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, audio, calendar, context, exec, windows};
+use dupin_host_services::{Authority, apps, audio, calendar, context, exec, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -888,8 +888,8 @@ impl services::Windows for Shared {
         encoded(self.windows()?.focused()?)
     }
 
-    fn set_frame(&self, frame: windows::Frame) -> Result<Value, Failure> {
-        encoded(self.windows()?.set_frame(frame)?)
+    fn set_frame(&self, frame: windows::Frame, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.windows()?.set_frame(frame, authority)?)
     }
 }
 
@@ -898,12 +898,12 @@ impl services::Apps for Shared {
         encoded(self.apps()?.running())
     }
 
-    fn hide(&self, target: &apps::Target) -> Result<Value, Failure> {
-        encoded(self.apps()?.hide(target))
+    fn hide(&self, target: &apps::Target, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.apps()?.hide(target, authority)?)
     }
 
-    fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
-        encoded(self.apps()?.quit(target, force))
+    fn quit(&self, target: &apps::Target, force: bool, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.apps()?.quit(target, force, authority)?)
     }
 }
 
@@ -912,16 +912,21 @@ impl services::Audio for Shared {
         services::Audio::devices(self.audio()?)
     }
 
-    fn set_default(&self, direction: audio::Direction, id: &str) -> Result<Value, Failure> {
-        services::Audio::set_default(self.audio()?, direction, id)
+    fn set_default(
+        &self,
+        direction: audio::Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
+        services::Audio::set_default(self.audio()?, direction, id, authority)
     }
 
-    fn set_volume(&self, id: &str, volume: f64) -> Result<Value, Failure> {
-        services::Audio::set_volume(self.audio()?, id, volume)
+    fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<Value, Failure> {
+        services::Audio::set_volume(self.audio()?, id, volume, authority)
     }
 
-    fn set_muted(&self, id: &str, muted: bool) -> Result<Value, Failure> {
-        services::Audio::set_muted(self.audio()?, id, muted)
+    fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Value, Failure> {
+        services::Audio::set_muted(self.audio()?, id, muted, authority)
     }
 }
 

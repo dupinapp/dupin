@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-use crate::service::{ServiceError, bounded};
+use crate::service::{Authority, ServiceError, bounded};
 
 /// The most devices listed in each direction.
 pub const MAX_DEVICES: usize = 64;
@@ -105,11 +105,19 @@ impl Devices {
 pub trait Audio: Send + Sync {
     /// Every device that can be the default output or input, each flagged if it is.
     fn devices(&self) -> Result<Devices, ServiceError>;
-    /// Makes the device with this UID the default for `direction`.
-    fn set_default(&self, direction: Direction, id: &str) -> Result<(), ServiceError>;
+    /// Makes the device with this UID the default for `direction`. Each change checks
+    /// `authority` once it has found the device, just before it changes it, and answers
+    /// [`ServiceError::NotFound`] for a device that went away and
+    /// [`ServiceError::Unsupported`] for one without the control.
+    fn set_default(
+        &self,
+        direction: Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<(), ServiceError>;
     /// Sets the output with this UID to `volume`, from 0 to 1.
-    fn set_volume(&self, id: &str, volume: f64) -> Result<(), ServiceError>;
-    fn set_muted(&self, id: &str, muted: bool) -> Result<(), ServiceError>;
+    fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<(), ServiceError>;
+    fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<(), ServiceError>;
 }
 
 pub struct Service<A> {
@@ -131,14 +139,24 @@ impl<A: Audio> Service<A> {
     }
 
     /// Makes the listed device the default for `direction`, and returns it as it is now.
-    pub fn set_default(&self, direction: Direction, id: &str) -> Result<Device, ServiceError> {
+    pub fn set_default(
+        &self,
+        direction: Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<Device, ServiceError> {
         let device = self.find(direction, id)?;
-        self.backend.set_default(direction, &device.id)?;
+        self.backend.set_default(direction, &device.id, authority)?;
         self.now(direction, &device.id)
     }
 
     /// Sets a listed output's volume, from 0 to 1, and returns it as it is now.
-    pub fn set_volume(&self, id: &str, volume: f64) -> Result<Device, ServiceError> {
+    pub fn set_volume(
+        &self,
+        id: &str,
+        volume: f64,
+        authority: Authority<'_>,
+    ) -> Result<Device, ServiceError> {
         if !(0.0..=1.0).contains(&volume) {
             return Err(ServiceError::Invalid("a volume is from 0 to 1".into()));
         }
@@ -149,12 +167,12 @@ impl<A: Audio> Service<A> {
                 device.name
             )));
         }
-        self.backend.set_volume(&device.id, volume)?;
+        self.backend.set_volume(&device.id, volume, authority)?;
         self.now(Direction::Output, &device.id)
     }
 
     /// Mutes or unmutes a listed output, and returns it as it is now.
-    pub fn set_muted(&self, id: &str, muted: bool) -> Result<Device, ServiceError> {
+    pub fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Device, ServiceError> {
         let device = self.find(Direction::Output, id)?;
         if device.muted.is_none() {
             return Err(ServiceError::Unsupported(format!(
@@ -162,7 +180,7 @@ impl<A: Audio> Service<A> {
                 device.name
             )));
         }
-        self.backend.set_muted(&device.id, muted)?;
+        self.backend.set_muted(&device.id, muted, authority)?;
         self.now(Direction::Output, &device.id)
     }
 
@@ -243,13 +261,21 @@ impl Fixture {
         self.devices.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn output<T>(&self, id: &str, change: impl FnOnce(&mut Device) -> T) -> Result<T, ServiceError> {
-        self.devices_mut()
+    fn output(
+        &self,
+        id: &str,
+        authority: Authority<'_>,
+        change: impl FnOnce(&mut Device),
+    ) -> Result<(), ServiceError> {
+        let mut devices = self.devices_mut();
+        let device = devices
             .outputs
             .iter_mut()
             .find(|device| device.id == id)
-            .map(change)
-            .ok_or_else(|| ServiceError::NotFound("no output device has that ID".into()))
+            .ok_or_else(|| ServiceError::NotFound("no output device has that ID".into()))?;
+        authority.check()?;
+        change(device);
+        Ok(())
     }
 }
 
@@ -258,7 +284,12 @@ impl Audio for Fixture {
         Ok(self.devices_mut().clone())
     }
 
-    fn set_default(&self, direction: Direction, id: &str) -> Result<(), ServiceError> {
+    fn set_default(
+        &self,
+        direction: Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<(), ServiceError> {
         let mut devices = self.devices_mut();
         let devices = devices.of_mut(direction);
         if !devices.iter().any(|device| device.id == id) {
@@ -267,18 +298,19 @@ impl Audio for Fixture {
                 direction.noun()
             )));
         }
+        authority.check()?;
         for device in devices {
             device.default = device.id == id;
         }
         Ok(())
     }
 
-    fn set_volume(&self, id: &str, volume: f64) -> Result<(), ServiceError> {
-        self.output(id, |device| device.volume = Some(volume))
+    fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<(), ServiceError> {
+        self.output(id, authority, |device| device.volume = Some(volume))
     }
 
-    fn set_muted(&self, id: &str, muted: bool) -> Result<(), ServiceError> {
-        self.output(id, |device| device.muted = Some(muted))
+    fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<(), ServiceError> {
+        self.output(id, authority, |device| device.muted = Some(muted))
     }
 }
 
@@ -339,14 +371,16 @@ mod tests {
     #[test]
     fn choosing_a_default_moves_it_and_returns_the_device_as_it_is_now() {
         let service = service();
-        let chosen = service.set_default(Direction::Output, "AA-BB:output").unwrap();
+        let chosen = service
+            .set_default(Direction::Output, "AA-BB:output", Authority::granted())
+            .unwrap();
         assert!(chosen.default);
         let outputs = service.devices().unwrap().outputs;
         let defaults: Vec<_> = outputs.iter().filter(|device| device.default).collect();
         assert_eq!(defaults, [&chosen]);
         assert!(
             service
-                .set_default(Direction::Input, "AA-BB:input")
+                .set_default(Direction::Input, "AA-BB:input", Authority::granted())
                 .unwrap()
                 .default
         );
@@ -364,21 +398,32 @@ mod tests {
             (Direction::Input, "AA-BB:output"),
             (Direction::Output, "Unplugged"),
         ] {
-            let error = service.set_default(direction, id).unwrap_err();
+            let error = service
+                .set_default(direction, id, Authority::granted())
+                .unwrap_err();
             assert_eq!(error.code(), "not-found", "{direction:?} {id}");
         }
         assert_eq!(
-            service.set_volume("AA-BB:input", 0.5).unwrap_err().code(),
+            service
+                .set_volume("AA-BB:input", 0.5, Authority::granted())
+                .unwrap_err()
+                .code(),
             "not-found",
             "an input has no volume to set"
         );
         assert_eq!(
-            service.set_muted("Unplugged", true).unwrap_err().code(),
+            service
+                .set_muted("Unplugged", true, Authority::granted())
+                .unwrap_err()
+                .code(),
             "not-found"
         );
         for id in ["", "a\nb", &"x".repeat(MAX_ID_BYTES + 1)] {
             assert_eq!(
-                service.set_default(Direction::Output, id).unwrap_err().code(),
+                service
+                    .set_default(Direction::Output, id, Authority::granted())
+                    .unwrap_err()
+                    .code(),
                 "invalid",
                 "{id:?}"
             );
@@ -388,24 +433,37 @@ mod tests {
     #[test]
     fn volume_is_from_0_to_1_and_only_for_an_output_that_has_one() {
         let service = service();
-        let changed = service.set_volume("AA-BB:output", 0.75).unwrap();
+        let changed = service
+            .set_volume("AA-BB:output", 0.75, Authority::granted())
+            .unwrap();
         assert_eq!(changed.volume, Some(0.75));
         for volume in [-0.1, 1.01, f64::NAN, f64::INFINITY] {
             assert_eq!(
-                service.set_volume("AA-BB:output", volume).unwrap_err().code(),
+                service
+                    .set_volume("AA-BB:output", volume, Authority::granted())
+                    .unwrap_err()
+                    .code(),
                 "invalid",
                 "{volume}"
             );
         }
         assert_eq!(
-            service.set_volume("HDMI-1", 0.5).unwrap_err().code(),
+            service
+                .set_volume("HDMI-1", 0.5, Authority::granted())
+                .unwrap_err()
+                .code(),
             "unsupported"
         );
         assert_eq!(
-            service.set_muted("HDMI-1", true).unwrap_err().code(),
+            service
+                .set_muted("HDMI-1", true, Authority::granted())
+                .unwrap_err()
+                .code(),
             "unsupported"
         );
-        let muted = service.set_muted("BuiltInSpeakerDevice", true).unwrap();
+        let muted = service
+            .set_muted("BuiltInSpeakerDevice", true, Authority::granted())
+            .unwrap();
         assert_eq!((muted.muted, muted.volume), (Some(true), Some(0.5)));
     }
 
@@ -446,6 +504,32 @@ mod tests {
         );
         let mic = &listed.inputs[0];
         assert_eq!((mic.volume, mic.muted, mic.default), (None, None, true));
+    }
+
+    #[test]
+    fn authority_withdrawn_once_the_device_is_found_changes_nothing() {
+        let service = service();
+        let withdrawn = || Err(ServiceError::Withdrawn);
+        let authority = Authority::new(&withdrawn);
+        for error in [
+            service.set_default(Direction::Output, "AA-BB:output", authority),
+            service.set_volume("AA-BB:output", 0.9, authority),
+            service.set_muted("AA-BB:output", true, authority),
+        ] {
+            assert_eq!(error.unwrap_err(), ServiceError::Withdrawn);
+        }
+        assert_eq!(
+            service.devices().unwrap().outputs[1],
+            output("AA-BB:output", "AirPods Pro", Transport::Bluetooth, 0.25)
+        );
+        assert_eq!(
+            service
+                .set_volume("Unplugged", 0.5, authority)
+                .unwrap_err()
+                .code(),
+            "not-found",
+            "a device that isn't there is looked up before authority is asked"
+        );
     }
 
     #[test]

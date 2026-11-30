@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dupin_extension_http as http;
-use dupin_host_services::{apps, audio, calendar, exec, windows};
+use dupin_host_services::{Authority, apps, audio, calendar, exec, windows};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -207,8 +207,10 @@ pub trait Windows: Send + Sync {
     fn displays(&self) -> Result<Value, Failure>;
     /// The focused window of the app in front of Dupin and that app, or `null`.
     fn focused(&self) -> Result<Value, Failure>;
-    /// Moves and resizes that window to `frame`, returning the frame it took.
-    fn set_frame(&self, frame: windows::Frame) -> Result<Value, Failure>;
+    /// Moves and resizes that window to `frame`, returning the frame it took. Each change here
+    /// and in the services below checks `authority` once its target is found, just before the
+    /// OS call that makes it.
+    fn set_frame(&self, frame: windows::Frame, authority: Authority<'_>) -> Result<Value, Failure>;
 }
 
 pub trait Context: Send + Sync {
@@ -222,34 +224,44 @@ pub trait Apps: Send + Sync {
     /// The regular apps that run now, as a JSON array.
     fn running(&self) -> Result<Value, Failure>;
     /// Hides the app `target` names: what it did, or `null` when no such app runs.
-    fn hide(&self, target: &apps::Target) -> Result<Value, Failure>;
+    fn hide(&self, target: &apps::Target, authority: Authority<'_>) -> Result<Value, Failure>;
     /// Asks the app to quit, or with `force` stops it: what it did, or `null`.
-    fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure>;
+    fn quit(&self, target: &apps::Target, force: bool, authority: Authority<'_>) -> Result<Value, Failure>;
 }
 
 pub trait Audio: Send + Sync {
     /// The sound devices, as `{ outputs, inputs }`.
     fn devices(&self) -> Result<Value, Failure>;
     /// Makes a listed device the default for `direction`: the device as it is now.
-    fn set_default(&self, direction: audio::Direction, id: &str) -> Result<Value, Failure>;
+    fn set_default(
+        &self,
+        direction: audio::Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure>;
     /// Sets a listed output's volume, from 0 to 1: the device as it is now.
-    fn set_volume(&self, id: &str, volume: f64) -> Result<Value, Failure>;
+    fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<Value, Failure>;
     /// Mutes or unmutes a listed output: the device as it is now.
-    fn set_muted(&self, id: &str, muted: bool) -> Result<Value, Failure>;
+    fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Value, Failure>;
 }
 
 impl<A: audio::Audio> Audio for audio::Service<A> {
     fn devices(&self) -> Result<Value, Failure> {
         json(audio::Service::devices(self)?)
     }
-    fn set_default(&self, direction: audio::Direction, id: &str) -> Result<Value, Failure> {
-        json(audio::Service::set_default(self, direction, id)?)
+    fn set_default(
+        &self,
+        direction: audio::Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
+        json(audio::Service::set_default(self, direction, id, authority)?)
     }
-    fn set_volume(&self, id: &str, volume: f64) -> Result<Value, Failure> {
-        json(audio::Service::set_volume(self, id, volume)?)
+    fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<Value, Failure> {
+        json(audio::Service::set_volume(self, id, volume, authority)?)
     }
-    fn set_muted(&self, id: &str, muted: bool) -> Result<Value, Failure> {
-        json(audio::Service::set_muted(self, id, muted)?)
+    fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Value, Failure> {
+        json(audio::Service::set_muted(self, id, muted, authority)?)
     }
 }
 
@@ -359,7 +371,7 @@ impl Windows for Unavailable {
     fn focused(&self) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn set_frame(&self, _frame: windows::Frame) -> Result<Value, Failure> {
+    fn set_frame(&self, _frame: windows::Frame, _authority: Authority<'_>) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -377,10 +389,15 @@ impl Apps for Unavailable {
     fn running(&self) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn hide(&self, _target: &apps::Target) -> Result<Value, Failure> {
+    fn hide(&self, _target: &apps::Target, _authority: Authority<'_>) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn quit(&self, _target: &apps::Target, _force: bool) -> Result<Value, Failure> {
+    fn quit(
+        &self,
+        _target: &apps::Target,
+        _force: bool,
+        _authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -389,13 +406,18 @@ impl Audio for Unavailable {
     fn devices(&self) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn set_default(&self, _direction: audio::Direction, _id: &str) -> Result<Value, Failure> {
+    fn set_default(
+        &self,
+        _direction: audio::Direction,
+        _id: &str,
+        _authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn set_volume(&self, _id: &str, _volume: f64) -> Result<Value, Failure> {
+    fn set_volume(&self, _id: &str, _volume: f64, _authority: Authority<'_>) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn set_muted(&self, _id: &str, _muted: bool) -> Result<Value, Failure> {
+    fn set_muted(&self, _id: &str, _muted: bool, _authority: Authority<'_>) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -665,7 +687,12 @@ pub(crate) mod fixture {
                 "app": { "name": "Notes", "bundleId": "com.apple.Notes" },
             }))
         }
-        fn set_frame(&self, frame: super::windows::Frame) -> Result<Value, Failure> {
+        fn set_frame(
+            &self,
+            frame: super::windows::Frame,
+            authority: Authority<'_>,
+        ) -> Result<Value, Failure> {
+            authority.check()?;
             self.moves.lock().unwrap().push(frame);
             Ok(serde_json::to_value(frame).unwrap())
         }
@@ -695,16 +722,71 @@ pub(crate) mod fixture {
         fn running(&self) -> Result<Value, Failure> {
             Ok(serde_json::to_value(self.0.running()).unwrap())
         }
-        fn hide(&self, target: &super::apps::Target) -> Result<Value, Failure> {
-            Ok(serde_json::to_value(self.0.hide(target)).unwrap())
+        fn hide(&self, target: &super::apps::Target, authority: Authority<'_>) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.hide(target, authority)?).unwrap())
         }
-        fn quit(&self, target: &super::apps::Target, force: bool) -> Result<Value, Failure> {
-            Ok(serde_json::to_value(self.0.quit(target, force)).unwrap())
+        fn quit(
+            &self,
+            target: &super::apps::Target,
+            force: bool,
+            authority: Authority<'_>,
+        ) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.quit(target, force, authority)?).unwrap())
+        }
+    }
+
+    /// The devices of [`audio`], with a change that can be held while it looks its device up, as
+    /// a slow CoreAudio read would hold it, until the test lets it go on.
+    pub(crate) struct Audio {
+        pub(crate) service: super::audio::Service<super::audio::Fixture>,
+        pub(crate) hold: Mutex<Option<mpsc::Receiver<()>>>,
+        pub(crate) looking: AtomicBool,
+    }
+
+    impl Default for Audio {
+        fn default() -> Self {
+            Self {
+                service: audio(),
+                hold: Mutex::default(),
+                looking: AtomicBool::default(),
+            }
+        }
+    }
+
+    impl Audio {
+        fn look_up(&self) {
+            self.looking.store(true, Ordering::Relaxed);
+            if let Some(hold) = self.hold.lock().unwrap().take() {
+                hold.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+        }
+    }
+
+    impl super::Audio for Arc<Audio> {
+        fn devices(&self) -> Result<Value, Failure> {
+            super::Audio::devices(&self.service)
+        }
+        fn set_default(
+            &self,
+            direction: super::audio::Direction,
+            id: &str,
+            authority: Authority<'_>,
+        ) -> Result<Value, Failure> {
+            self.look_up();
+            super::Audio::set_default(&self.service, direction, id, authority)
+        }
+        fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<Value, Failure> {
+            self.look_up();
+            super::Audio::set_volume(&self.service, id, volume, authority)
+        }
+        fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Value, Failure> {
+            self.look_up();
+            super::Audio::set_muted(&self.service, id, muted, authority)
         }
     }
 
     /// Speakers and a microphone as the defaults, and Bluetooth headphones beside them.
-    pub(crate) fn audio() -> super::audio::Service<super::audio::Fixture> {
+    fn audio() -> super::audio::Service<super::audio::Fixture> {
         use super::audio::{Device, Devices, Fixture, Service, Transport};
         let device = |id: &str, name: &str, transport, default| Device {
             id: id.into(),

@@ -60,6 +60,7 @@ struct World {
     clock: FakeClock,
     clipboard: Arc<fixture::Clipboard>,
     windows: Arc<fixture::Windows>,
+    audio: Arc<fixture::Audio>,
     snippets: fixture::Snippets,
     grants: MemoryLocal,
     folder: tempfile::TempDir,
@@ -101,6 +102,7 @@ fn world_with(
     ));
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
+    let audio = Arc::new(fixture::Audio::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
         http: Box::new(http.clone()),
@@ -114,7 +116,7 @@ fn world_with(
         windows: Box::new(windows.clone()),
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
-        audio: Box::new(fixture::audio()),
+        audio: Box::new(audio.clone()),
     };
     let grants = MemoryLocal::default();
     let bridge = Bridge::new(
@@ -136,6 +138,7 @@ fn world_with(
         clock,
         clipboard,
         windows,
+        audio,
         snippets,
         grants,
         folder,
@@ -1675,6 +1678,57 @@ fn a_search_may_list_sound_devices_but_only_a_chosen_action_changes_one() {
         toast("volume", serde_json::json!({ "id": "speakers", "volume": 2 })),
         "invalid"
     );
+}
+
+#[test]
+fn revoking_while_a_change_looks_its_device_up_stops_the_change() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "audio": ["read", "control"] }),
+        &guest(
+            "export const actions = {
+               async use(data) { return { type: 'toast', text: await report(() => audio.setDefault(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("audio:read");
+    world.grant("audio:control");
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.audio.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world.act(
+                "use",
+                serde_json::json!({ "direction": "output", "id": "headphones" }),
+            )
+        })
+    };
+    wait_for(|| world.audio.looking.load(Ordering::Relaxed));
+    world
+        .bridge
+        .revoke(&world.id, &"audio:control".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    let acted = acting.join().unwrap().unwrap();
+    assert!(
+        matches!(&acted.effect, Some(ActionEffect::Toast { text }) if text == "revoked"),
+        "{:?}",
+        acted.effect
+    );
+    let defaults: Vec<_> = world
+        .audio
+        .service
+        .devices()
+        .unwrap()
+        .outputs
+        .into_iter()
+        .filter(|device| device.default)
+        .map(|device| device.id)
+        .collect();
+    assert_eq!(defaults, ["speakers"], "the default never moved");
 }
 
 fn world_with_document() -> World {

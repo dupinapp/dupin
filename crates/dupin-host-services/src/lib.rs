@@ -18,7 +18,7 @@ mod service;
 pub mod windows;
 
 pub use dupin_broker::{OsAccess, OsPermission, Trigger};
-pub use service::{ServiceError, permission_id};
+pub use service::{Authority, ServiceError, permission_id};
 
 fn display_path(path: &std::path::Path) -> String {
     if let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty())

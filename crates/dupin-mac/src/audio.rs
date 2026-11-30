@@ -7,8 +7,8 @@ use std::mem::size_of;
 use std::ptr::{NonNull, null};
 use std::time::{Duration, Instant};
 
-use dupin_host_services::ServiceError;
 use dupin_host_services::audio::{Audio, Device, Devices, Direction, Transport};
+use dupin_host_services::{Authority, ServiceError};
 use objc2_core_audio::{
     AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize, AudioObjectHasProperty, AudioObjectID,
     AudioObjectIsPropertySettable, AudioObjectPropertyAddress, AudioObjectPropertyElement,
@@ -434,15 +434,21 @@ impl Audio for SoundDevices {
         Ok(devices)
     }
 
-    fn set_default(&self, direction: Direction, id: &str) -> Result<(), ServiceError> {
+    fn set_default(
+        &self,
+        direction: Direction,
+        id: &str,
+        authority: Authority<'_>,
+    ) -> Result<(), ServiceError> {
         let device = find(direction, id)?;
+        authority.check()?;
         set(SYSTEM, &global(default_selector(direction)), device)
             .map_err(refused(direction, "change the default device"))?;
         settled(|| default_device(direction) == Some(device));
         Ok(())
     }
 
-    fn set_volume(&self, id: &str, volume: f64) -> Result<(), ServiceError> {
+    fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<(), ServiceError> {
         let device = find(Direction::Output, id)?;
         let Some(control) = volume_control(device) else {
             return Err(ServiceError::Unsupported(
@@ -450,6 +456,7 @@ impl Audio for SoundDevices {
             ));
         };
         let before = self::volume(device);
+        authority.check()?;
         // CoreAudio takes a 32-bit scalar; the service has already held it to 0–1.
         #[allow(clippy::cast_possible_truncation)]
         self::set_volume(device, &control, volume as f32)
@@ -463,11 +470,12 @@ impl Audio for SoundDevices {
         Ok(())
     }
 
-    fn set_muted(&self, id: &str, muted: bool) -> Result<(), ServiceError> {
+    fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<(), ServiceError> {
         let device = find(Direction::Output, id)?;
         let Some(control) = control(device, kAudioDevicePropertyMute) else {
             return Err(ServiceError::Unsupported("the device can't be muted".into()));
         };
+        authority.check()?;
         set(device, &control, u32::from(muted)).map_err(refused(Direction::Output, "change mute"))?;
         settled(|| self::muted(device) == Some(muted));
         Ok(())

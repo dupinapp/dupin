@@ -61,7 +61,7 @@ An effect the host performs itself on a package's behalf goes through the same c
 
 A service acts only within its permit: the HTTP service connects to the permit's origin, and the files service opens paths beneath the permit's binding, so its parsing can't disagree with the broker's. Redirects, resolved addresses and symlinks are still the service's to check.
 
-Before releasing a result or performing an effect, the service calls `Broker::validate(permit)`. A permit holds only while the package keeps the same revision and generation, is enabled, and still holds the scope with the same binding and OS access.
+Before releasing a result or performing an effect, the service calls `Broker::validate(permit)`. A service that looks its target up before an effect, as moving the focused window, hiding or quitting an app and changing a sound device do, takes the check as an `Authority` and makes it once the target is found, immediately before the OS call that changes anything, so a scope taken away while it looked doesn't let the change through. A permit holds only while the package keeps the same revision and generation, is enabled, and still holds the scope with the same binding and OS access.
 
 ## Generations
 
@@ -137,7 +137,7 @@ For each request the session:
 1. decodes the arguments strictly (unknown fields, wrong types and oversized values are `invalid` before the broker sees them);
 2. builds the broker `Request` and calls `Broker::check`; a call whose generation has moved on is `revoked`;
 3. runs the service only within the permit (the HTTP origin it names, the files root and the program the user picked, the package's own storage namespace with its quota and retention, checked against stored data in the same step as each write, the calendar window, the windows of the app the panel opened over, and what `context` noted as it opened);
-4. calls `Broker::validate` again before an effect and before releasing the result, and drops the result if the permit no longer holds or the call ended.
+4. calls `Broker::validate` again before an effect, through the `Authority` it hands a service that changes something, which checks it immediately before the OS call, and before releasing the result, and drops the result if the permit no longer holds or the call ended.
 
 `NeedsConsent` fails the request with `needs-consent` and keeps a `ConsentRequest`, the revision and declared scope to show, for the panel and Settings; a request while the package is off fails with `disabled` and is remembered the same way. Allow passes that revision and scope back to `Broker::consent` and turns the package on; it re-runs nothing, and the panel only takes the answered row away. Deny revokes the scope. A guest result is shown only while the generation it started at is current, so a revocation mid-call drops the rows it produced.
 
