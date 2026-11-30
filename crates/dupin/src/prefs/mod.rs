@@ -149,6 +149,8 @@ pub struct Prefs {
     access: Option<dupin_extension_bridge::Bridge>,
     /// Why the last Allow, Revoke or switch on Extensions didn't apply.
     extension_problem: Option<String>,
+    /// Whether the settings body is narrow, shared with the window-level key handler.
+    narrow_layout: bool,
     extension_browser: extensions::Browser,
     keywords: keywords::Keywords,
     snippets: snippets::Snippets,
@@ -212,6 +214,7 @@ impl Prefs {
             extensions: Default::default(),
             access: None,
             extension_problem: None,
+            narrow_layout: false,
             extension_browser: extensions::Browser::new(),
             hotkey_problem: None,
             scripts_notice: None,
@@ -293,7 +296,7 @@ impl Prefs {
         self.welcome.is_none()
             && match self.page {
                 Page::Snapshots => self.snapshots.key(ev, tx),
-                Page::Extensions => self.extensions_key(ev, tx, false),
+                Page::Extensions => self.extensions_key(ev, tx, !self.narrow_layout),
                 _ => false,
             }
     }
@@ -514,6 +517,9 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         .min_h(0.0)
         .px(GUTTER - ROW_PX)
         .gap(12.0)
+        .on_layout(|s: &mut Prefs, rect| {
+            s.narrow_layout = rect[2] < SPLIT_PANE_MIN_WIDTH;
+        })
         .children(
             [
                 ("config-problem", s.config_problem.as_deref()),
@@ -1355,6 +1361,7 @@ mod tests {
         let mut runtime = rune::Runtime::new(prefs_state, view, SIZE, rune::Env::default());
         runtime.on_key = Some(Prefs::key);
         runtime.frame(0.0);
+        runtime.update(|s, _| assert!(!s.narrow_layout));
 
         let keys = |runtime: &rune::Runtime<Prefs>| -> Vec<String> {
             runtime
@@ -1471,6 +1478,8 @@ mod tests {
             rune::Runtime::new(narrow_state, view, (MIN_SIZE.0, MIN_SIZE.1), rune::Env::default());
         narrow.on_key = Some(Prefs::key);
         narrow.frame(0.0);
+        narrow.frame(0.0);
+        narrow.update(|s, _| assert!(s.narrow_layout));
         let elements = narrow.elements();
         let search_visible_before = elements
             .iter()
