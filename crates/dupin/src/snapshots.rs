@@ -315,7 +315,7 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
         .on_edit(|p: &mut Prefs| &mut p.snapshots.query)
         .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.snapshots.filter(tx))
         .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.snapshots.key(ev, tx));
-    if s.entries.is_empty() {
+    if s.entries.is_empty() && s.archive_problem.is_none() && s.problem.is_none() {
         return col()
             .key("snapshots")
             .w_full()
@@ -438,6 +438,11 @@ fn detail(s: &Snapshots, k: &Kit) -> El {
             (
                 "Snapshots are unavailable",
                 "Saved snapshots stay unreadable until their encrypted storage can be opened.",
+            )
+        } else if s.problem.is_some() {
+            (
+                "Snapshots are unavailable",
+                "Saved snapshots stay unreadable until their storage can be read.",
             )
         } else if s.entries.is_empty() {
             (
@@ -861,6 +866,60 @@ mod tests {
             }],
             state: None,
         }
+    }
+
+    #[test]
+    fn an_empty_archive_problem_is_not_shown_as_a_successful_empty_state() {
+        let panel = rune::App::new(rune::AppSpec::new(
+            "panel",
+            (1.0, 1.0),
+            || unreachable!(),
+            crate::view::view,
+        ))
+        .handle();
+        let (writer, _received) = std::sync::mpsc::channel();
+        let state = Snapshots {
+            loaded: true,
+            sources: None,
+            entries: vec![],
+            filtered: vec![],
+            search: vec![],
+            writer,
+            archive_problem: None,
+            query: TextEdit::new(""),
+            selected: None,
+            pending_delete: None,
+            copied: None,
+            problem: None,
+            panel,
+            running: Default::default(),
+        };
+        let view = |s: &Snapshots, cx: &mut rune::Cx<Snapshots>| {
+            page(s, rune_theme_opencode::kit(cx.system_dark()), 0, false)
+        };
+        let mut runtime = rune::Runtime::new(state, view, (900.0, 600.0), rune::Env::default());
+        runtime.frame(0.0);
+        let contains = |runtime: &rune::Runtime<Snapshots>, words: &str| {
+            runtime.accessibility_tree().nodes.iter().any(|(_, node)| {
+                node.label().is_some_and(|value| value.contains(words))
+                    || node.value().is_some_and(|value| value.contains(words))
+            })
+        };
+        assert!(contains(&runtime, "No snapshots yet"));
+
+        runtime.update(|s, _| s.archive_problem = Some("Archive can't be opened".into()));
+        runtime.frame(0.0);
+        assert!(contains(&runtime, "Snapshots are unavailable"));
+        assert!(contains(&runtime, "Archive can't be opened"));
+        assert!(!contains(&runtime, "No snapshots yet"));
+
+        runtime.update(|s, _| {
+            s.archive_problem = None;
+            s.problem = Some("Snapshot index failed".into());
+        });
+        runtime.frame(0.0);
+        assert!(contains(&runtime, "Snapshot index failed"));
+        assert!(!contains(&runtime, "No snapshots yet"));
     }
 
     #[test]

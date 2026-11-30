@@ -101,19 +101,6 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                 .any(|extension| extension.package == request.package)
         })
         .collect();
-    if !orphans.is_empty() {
-        notices.push(heading(k, "waiting-other", "Waiting for you"));
-        notices.push(
-            card(
-                k,
-                orphans
-                    .into_iter()
-                    .map(|(index, request)| pending_row(s, k, index, request))
-                    .collect(),
-            )
-            .key("waiting-other-card"),
-        );
-    }
     let shown = shown(s);
     let current = selected(s, &shown);
     if narrow {
@@ -143,7 +130,10 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                             .key(format!("extension-{index}"))
                             .role("heading")
                             .font(k.ty.ui_medium)
-                            .color(k.c.text_base),
+                            .color(k.c.text_base)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .wrap(),
                     ),
             );
             rows.push(card(k, package_rows(bridge, k, index, extension)));
@@ -158,12 +148,28 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                 },
             ));
         }
+        if !shown.is_empty() {
+            rows.extend(explanations(k));
+        }
         rows.extend(notices);
         return rows;
     }
+    if !orphans.is_empty() {
+        notices.push(heading(k, "waiting-other", "Waiting for you"));
+        notices.push(
+            card(
+                k,
+                orphans
+                    .into_iter()
+                    .map(|(index, request)| pending_row(s, k, index, request))
+                    .collect(),
+            )
+            .key("waiting-other-card"),
+        );
+    }
     vec![
         folder,
-        (if narrow { col() } else { row() })
+        row()
             .key("extensions")
             .w_full()
             .grow(1.0)
@@ -177,7 +183,6 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                 &shown,
                 current.map(|(index, _)| index),
                 &pending,
-                narrow,
             ))
             .child(detail(s, k, bridge, current, &pending, notices)),
     ]
@@ -213,7 +218,6 @@ fn list(
     shown: &[(usize, &Listed)],
     current: Option<usize>,
     pending: &[ConsentRequest],
-    narrow: bool,
 ) -> El {
     let c = &k.c;
     let mut list = col()
@@ -305,11 +309,7 @@ fn list(
         .gap(8.0)
         .child(search(s, k))
         .child(list);
-    if narrow {
-        sidebar.w_full().h(180.0)
-    } else {
-        sidebar.w(LIST_WIDTH).h_full()
-    }
+    sidebar.w(LIST_WIDTH).h_full()
 }
 
 fn search(s: &Prefs, k: &Kit) -> El {
@@ -441,21 +441,28 @@ fn detail(
             )
             .children(waiting.into_iter().flatten())
             .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
-            .child(note(
-                k,
-                "An extension can use only what it declares and you allow here or when it asks. \
+            .children(explanations(k)),
+    )
+}
+
+/// Information about extension permissions and bundled extensions, shared by both layouts.
+fn explanations(k: &Kit) -> [El; 2] {
+    [
+        note(
+            k,
+            "An extension can use only what it declares and you allow here or when it asks. \
              Allowing runs nothing it asked for before. Revoking takes effect at once and drops \
              work it was doing.",
-            ))
-            .child(note(
-                k,
-                "Bundled extensions ship with Dupin and are on until you turn them off, except Window \
+        ),
+        note(
+            k,
+            "Bundled extensions ship with Dupin and are on until you turn them off, except Window \
              Management, which waits for you to turn it on. \
              One that answers a built-in command needs both that command's setting and its switch \
              here on. Run dupin ext eject NAME to copy one into the extensions folder and edit it \
              there; delete the copy to go back to the bundled one.",
-            )),
-    )
+        ),
+    ]
 }
 
 /// An extension's own icon, or the puzzle piece when it has none, so names line up.
