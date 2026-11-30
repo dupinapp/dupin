@@ -19,7 +19,7 @@
 		</div>
 	</div>
 	<figcaption>
-		Type <kbd>ma</kbd> for Maps or <kbd>?</kbd> for keywords; <kbd>↑</kbd> <kbd>↓</kbd> move and
+		Type <kbd>map</kbd> for Maps or <kbd>?</kbd> for keywords; <kbd>↑</kbd> <kbd>↓</kbd> move and
 		<kbd>↩</kbd> shows what would open.
 		<details>
 			<summary>How does it run here?</summary>
