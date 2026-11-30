@@ -196,13 +196,15 @@ fn page_words(page: Page) -> &'static str {
     match page {
         Page::General => "preferences 一般 基本 設定",
         Page::Search => "検索 探す",
-        Page::Keywords => "shortcut command trigger キーワード",
+        Page::Keywords => "shortcut command trigger add alias キーワード",
         Page::Snippets => "templates text expansion 定型文 スニペット",
         Page::Snapshots => "saved results history 保存 履歴 スナップショット",
         Page::Appearance => "look style 外観 見た目",
         Page::Extensions => "plugin 拡張機能",
         Page::Permissions => "privacy 権限",
-        Page::Sync => "devices vault synchronize 同期",
+        // Status loads when Sync opens. These terms can always reach the pane, even
+        // before the current controls can be indexed.
+        Page::Sync => "devices vault synchronize turn on off join another Mac folder 同期",
         Page::Updates => "version 更新 アップデート",
     }
 }
@@ -734,6 +736,17 @@ mod tests {
         for permission in permissions::used_permissions() {
             check(Page::Permissions, permission.name());
         }
+    }
+
+    #[test]
+    fn sync_pane_can_be_found_before_its_worker_state_arrives() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("join another mac");
+        runtime.frame(0.0);
+        press(&mut runtime, Key::Enter);
+        runtime.update(|s, _| assert!(s.page == Page::Sync));
     }
 
     #[test]
