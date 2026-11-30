@@ -71,12 +71,27 @@ impl Meeting {
         let decoded = decoded(text);
         let mut out = String::new();
         let mut kept = 0;
-        // Each word, as a link of any scheme or none would run, that names a site hosting
-        // calls goes, whether it joins a call itself or leads to one.
+        // A link runs until whitespace or a character it can't hold unescaped; any other
+        // punctuation may be part of its query. Each word that names a site hosting calls loses
+        // the link at its end, the run of ASCII a link is written in, so a title such as
+        // `朝会：https://…` keeps its name; if what is left still names one, or the link doesn't,
+        // the whole word goes.
         let mut at = 0;
-        for word in decoded.split(|c: char| c.is_whitespace() || "<>\"'`{}|\\^[]()".contains(c)) {
+        for word in decoded.split(|c: char| c.is_whitespace() || "<>\"".contains(c)) {
             if Self::named_in(word) {
-                out.push_str(&decoded[kept..at]);
+                let link = word
+                    .char_indices()
+                    .rev()
+                    .take_while(|(_, c)| c.is_ascii_graphic())
+                    .last()
+                    .map_or(word.len(), |(start, _)| start);
+                let (before, link) = word.split_at(link);
+                let start = if Self::named_in(link) && !Self::named_in(before) {
+                    at + before.len()
+                } else {
+                    at
+                };
+                out.push_str(&decoded[kept..start]);
                 kept = at + word.len();
             }
             at += word.len()

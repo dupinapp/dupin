@@ -399,6 +399,21 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "Zoom, room 4 – see"
     );
     assert_eq!(
+        Meeting::removed_from("Room 8 us02web.zoom.us/j/81234567890?label=(weekly)&pwd=Secret1"),
+        "Room 8",
+        "a query's brackets are part of the link"
+    );
+    assert_eq!(
+        Meeting::removed_from("朝会：https://meet.google.com/abc-defg-hij"),
+        "朝会：",
+        "the event's name before the link stays"
+    );
+    assert_eq!(
+        Meeting::removed_from("Sync zoom.us/j/81234567890?pwd=Secret1&label=週次"),
+        "Sync",
+        "a link with non-ASCII in it goes whole"
+    );
+    assert_eq!(
         Meeting::removed_from("Agenda: https://example.com/doc &amp; more"),
         "Agenda: https://example.com/doc &amp; more",
         "text without a call stays as written"

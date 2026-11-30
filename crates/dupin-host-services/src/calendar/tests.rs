@@ -456,7 +456,7 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
                 ..event("plain-http", &format!("Over http://example.com/r?to={twice}"), "Work", TODAY, TODAY + HOUR)
             },
             Event {
-                location: Some("Room 8, us02web.zoom.us/j/81234567890?pwd=Secret1".into()),
+                location: Some("Room 8, us02web.zoom.us/j/81234567890?label=(weekly)&pwd=Secret1".into()),
                 ..event("schemeless", "Bare", "Work", TODAY, TODAY + HOUR)
             },
         ],
