@@ -151,6 +151,7 @@ pub struct Prefs {
     extension_browser: extensions::Browser,
     keywords: keywords::Keywords,
     snippets: snippets::Snippets,
+    app_names: clipboard_apps::AppNames,
     /// Settings itself, which a change written on a worker thread reports back to.
     me: AppHandle<Prefs>,
     sync: sync::SyncPane,
@@ -184,7 +185,10 @@ impl Prefs {
         });
         let list_key_recorders = ListKey::ALL.map(|key| ShortcutState::new(key.shortcut(&config)));
         let active_radius = config.theme.corner_radius;
+        let mut app_names = clipboard_apps::AppNames::default();
+        app_names.reflect(&config);
         Prefs {
+            app_names,
             preview_dark: None,
             active_radius,
             keywords: keywords::Keywords::new(&config),
@@ -349,6 +353,7 @@ impl Prefs {
         if config != self.config {
             self.keywords.reflect(&config, Some(&self.config));
             self.snippets.reflect(&config);
+            self.app_names.reflect(&config);
         }
         self.config = config;
     }
