@@ -139,8 +139,8 @@ fn javascript_scaffold_checks_and_answers_its_fixture() {
             "dupin.d.ts",
             "fixtures/search.json",
             "jsconfig.json",
-            "src/main.js",
-            "package.json"
+            "package.json",
+            "src/main.js"
         ]
         .map(std::path::PathBuf::from)
     );
