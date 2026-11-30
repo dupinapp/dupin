@@ -42,22 +42,22 @@ For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
 Every workflow step that builds, tests, measures or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell install `just` (and Nushell where a recipe needs it) with `nix profile install --inputs-from .`; the jobs that already enter it run `nix develop --command just …`.
 
-| Workflow and job          | Recipes                                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CI `check`                | `just ci-check`: every flake check except the Rust builds                                                                                           |
-| CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
-| CI `extension-host`       | `just extension-host-test`                                                                                                                          |
-| CI `search-quality`       | `just search-quality-build`, `just search-quality-measure`, `just search-quality-report`                                                            |
-| CI `e2e-tests`            | `just e2e <Dupin.app> --record`                                                                                                                     |
-| CI `telemetry`            | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::build`                                                                        |
-| Latency (CI's `latency`)  | `just latency-build`, `just latency-measure`, `just latency-fetch-main`, `just latency-report`, `just latency-parity`                               |
-| PR title                  | `just pr-title-check <title>`                                                                                                                       |
-| Website                   | `just website::check` (build, lint and test), `just website::deploy`                                                                                |
-| Telemetry                 | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::deploy`                                                                       |
-| autofix.ci                | `just formatter`, `just update-rune`, `just fmt`                                                                                                    |
-| Docs glass                | `just build`, `just docs-glass`                                                                                                                     |
-| Package (stable, nightly) | `just package-release <channel>`                                                                                                                    |
-| Testbox dev               | `just warm-tests`                                                                                                                                   |
+| Workflow and job          | Recipes                                                                                                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI `check`                | `just ci-check`: every flake check except the Rust builds                                                                                                                          |
+| CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just cache-push` (on `main`), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
+| CI `extension-host`       | `just extension-host-test`                                                                                                                                                         |
+| CI `search-quality`       | `just search-quality-build`, `just search-quality-measure`, `just search-quality-report`                                                                                           |
+| CI `e2e-tests`            | `just e2e <Dupin.app> --record`                                                                                                                                                    |
+| CI `telemetry`            | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::build`                                                                                                       |
+| Latency (CI's `latency`)  | `just latency-build`, `just latency-measure`, `just latency-fetch-main`, `just latency-report`, `just latency-parity`                                                              |
+| PR title                  | `just pr-title-check <title>`                                                                                                                                                      |
+| Website                   | `just website::check` (build, lint and test), `just website::deploy`                                                                                                               |
+| Telemetry                 | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::deploy`                                                                                                      |
+| autofix.ci                | `just formatter`, `just update-rune`, `just fmt`                                                                                                                                   |
+| Docs glass                | `just build`, `just docs-glass`                                                                                                                                                    |
+| Package (stable, nightly) | `just package-release <channel>`                                                                                                                                                   |
+| Testbox dev               | `just warm-tests`                                                                                                                                                                  |
 
 `ci-check`, `ci-build` and `formatter` build for the current system, `nix eval --impure --raw --expr builtins.currentSystem`; `just system=<system> ci-check` picks another. The `*-measure`, `*-report`, `*-fetch-main` and `latency-parity` recipes pass their arguments to the script they name, so run without any they take its local defaults. What stays inline in a workflow is GitHub's own plumbing: the `changes` job's path filter, the signing keychain, publishing releases and the comment workflows.
 
@@ -77,6 +77,12 @@ Both take `--repo <owner>/<name>`, which defaults to the repository of the git r
 ## Commits and pull requests
 
 Commit subjects and pull request titles are [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <description>` or `<type>: <description>`, with an optional `!` before the colon for a breaking change. The type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` and `test`, and a scope is lowercase letters, digits and hyphens. Pull requests are squash-merged, so the title becomes the commit on `main`. `scripts/commit-title.nu` holds both to this: the `commit-msg` hook checks each commit's subject, skipping the ones Git writes itself for a merge, a revert or an autosquash, and the PR title workflow checks the title whenever a pull request opens, its title changes or it gets new commits.
+
+### Verifying before a pull request
+
+Before opening a pull request that could change the app (see the `changes` job in `.github/workflows/ci.yml`), run the change on a [Testbox](#remote-development-with-testbox) and put a video of it working in the pull request body. Prose-only changes are exempt. Passing unit tests, clippy or CI does not replace this. The [verify-on-testbox skill](../.agents/skills/verify-on-testbox/SKILL.md) has the steps.
+
+E2E is the evidence that counts. Extend it first, and add a unit test only for what E2E can't reach or pin down, never to repeat what it already shows.
 
 ## Remote development with Testbox
 
@@ -100,16 +106,22 @@ from the root of the worktree you want to test:
 
 ```sh
 blacksmith auth status
-blacksmith --org <account> testbox warmup .github/workflows/testbox-dev.yml \
+blacksmith --org dupinapp testbox warmup .github/workflows/testbox-dev.yml \
   --ref <pushed-branch> --job dev --idle-timeout 15
-blacksmith --org <account> testbox run --id <id> \
-  "nix develop --command cargo clippy --workspace --all-targets --config 'build.warnings=\"deny\"'"
-blacksmith --org <account> testbox run --id <id> \
-  'nix develop --command cargo test --workspace'
-blacksmith --org <account> testbox stop --id <id>
+tmux='~/.nix-profile/bin/tmux -S /tmp/testbox.sock run-shell -c $PWD'
+blacksmith --org dupinapp testbox run --id <id> \
+  "$tmux 'nix develop --command cargo clippy --workspace --all-targets -- -D warnings'"
+blacksmith --org dupinapp testbox run --id <id> \
+  "$tmux 'nix develop --command cargo test --workspace'"
+blacksmith --org dupinapp testbox stop --id <id>
 ```
 
-Use the Blacksmith account connected to this repository. Each agent or worktree
+Commands arrive over SSH without Nix on `PATH` or the screen recording grant the runner
+image gives the job. `run-shell` runs them in a tmux server the job started, with the job's
+environment and grants, and returns their exit status.
+
+The CLI finds the repository from `origin`, which must name `dupinapp/dupin`; with the old
+`x-ryoppippi/dupin` URL, warmup is refused. Each agent or worktree
 gets its own box and ID. Run commands from the worktree root: the CLI mirrors
 that directory with `rsync --delete`, including tracked and untracked files
 that Git does not ignore. Ignored build directories stay on the runner. Check
@@ -121,13 +133,12 @@ not added to the remote Git index, so a Git flake build can omit them. Cargo
 reads them directly and reuses the box's ignored `target/` between runs. Push
 new Nix inputs before warming a ref that needs them.
 
-The box holds its own configuration and build outputs. Native E2E additionally
-needs agent-desktop and the disposable runner's accessibility, automation and
-screen recording grants; this workflow does not configure or verify those.
+The box holds its own configuration and build outputs. `just e2e` works there through
+`run-shell`: the workflow installs agent-desktop and ffmpeg, and `just e2e` checks the grants
+first and stops if one is missing.
 
 Stop a box when finished; the idle timeout is a fallback and the workflow has a
-four-hour limit. CLI builds and workflow checks do not prove that remote
-authentication, warmup or native E2E succeeded.
+four-hour limit.
 
 ## Dependency builds
 
@@ -305,8 +316,8 @@ For local inspection, the uploader defaults to a JSON manifest without network
 access. Explicit upload reads `GH_TOKEN` from the caller's environment:
 
 ```sh
-nu scripts/e2e-assets.nu x-ryoppippi/dupin target/e2e
-nu scripts/e2e-assets.nu x-ryoppippi/dupin target/e2e --upload
+nu scripts/e2e-assets.nu dupinapp/dupin target/e2e
+nu scripts/e2e-assets.nu dupinapp/dupin target/e2e --upload
 nu scripts/tests/e2e-assets.nu
 ```
 
@@ -435,7 +446,7 @@ The comparison goes to the job's summary, and the Latency comment workflow (`lat
 Agents working on or reviewing a pull request should read its latency comment and investigate any scenario it flags before calling the work done.
 
 ```sh
-nu scripts/latency.nu fetch-main x-ryoppippi/dupin <commit> --out target/latency/main.json   # needs gh
+nu scripts/latency.nu fetch-main dupinapp/dupin <commit> --out target/latency/main.json   # needs gh
 nu scripts/latency.nu report target/latency/results.json target/latency/main.json
 ```
 
@@ -451,7 +462,7 @@ On a pull request, `scripts/size.nu report` compares them with those of the CI r
 nix build .#dupin
 nu scripts/size.nu measure result/Applications/Dupin.app --out target/size.json
 nu scripts/size.nu report target/size.json                              # the sizes alone
-nu scripts/size.nu report target/size.json --repo x-ryoppippi/dupin    # against main's (needs gh)
+nu scripts/size.nu report target/size.json --repo dupinapp/dupin    # against main's (needs gh)
 ```
 
 There is no per-crate breakdown: the shipped binary is stripped, and `cargo bloat --crates` would need a second fat-LTO build with symbols, which takes several times the minute it could cost.
@@ -464,7 +475,7 @@ Keypress latency measures how fast the results arrive; search quality measures w
 cargo build -p dupin-search-quality                                    # or nix build .#dupin-search-quality
 nu scripts/search-quality.nu run                                       # target/search-quality/results.json
 nu scripts/search-quality.nu compare main.json target/search-quality/results.json
-nu scripts/search-quality.nu report target/search-quality/results.json --repo x-ryoppippi/dupin   # against main's (needs gh)
+nu scripts/search-quality.nu report target/search-quality/results.json --repo dupinapp/dupin   # against main's (needs gh)
 ```
 
 `scripts/search-quality/corpus.toml` holds the fixtures, none of them read from a real Mac: a stock macOS install's apps and a plausible set of third-party ones chosen for names that compete for the same letters (Arc, Ardia and Arto; AppCleaner, Activity Monitor and Alfred 6), the other names Spotlight knows an app by (System Settings as System Preferences, Music as Apple Radio), the commands keywords enter (`cal`, `d`, `clip`, `emoji`, `snap`, …), web search aliases, `[aliases]` for apps, and named histories of picks: `base`, a heavy user's month, and smaller ones for particular scenarios, such as the report of #300. The web search's own row stands in for the bundled web-search extension, which the benchmark leaves out: it only has to take the pinned first place a typed alias gives it.
