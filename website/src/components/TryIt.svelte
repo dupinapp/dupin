@@ -38,9 +38,12 @@
 		overflow: hidden;
 	}
 
+	/* Rune clears the canvas opaque around the panel's rounded corners, so the canvas is rounded
+	   as the panel is, the 14 pt of the app's default corners. */
 	.try canvas:not([hidden]) {
 		display: block;
 		width: 100%;
+		border-radius: 14px;
 	}
 
 	/* The recording's poster, panel and wallpaper both, covers the whole frame until the panel
