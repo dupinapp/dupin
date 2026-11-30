@@ -120,7 +120,8 @@ pub trait Bluetooth: Send + Sync {
     /// The paired devices.
     fn paired(&self) -> Vec<Device>;
     /// Connects the paired device at `address`, or with `connect` false disconnects it. `proceed`
-    /// is asked immediately before the device is changed, and `false` leaves it as it was.
+    /// is asked immediately before the device is changed, and only when it would change; `false`
+    /// leaves it as it was. The backend waits for `proceed`, so it must not call back into it.
     fn set_connected(&self, address: &Address, connect: bool, proceed: &mut dyn FnMut() -> bool);
 }
 
@@ -146,7 +147,8 @@ impl<B: Bluetooth> Service<B> {
 
     /// Connects the paired device at `address`, or with `connect` false disconnects it; none
     /// when no paired device has that address, before or after the attempt. `proceed` is asked
-    /// just before the device is changed, and its error leaves the device as it was.
+    /// just before the device is changed, and its error leaves the device as it was; it must not
+    /// call back into this service, which waits for it.
     pub fn set_connected<E: From<ServiceError>>(
         &self,
         address: &Address,
@@ -264,7 +266,11 @@ impl Bluetooth for Fixture {
     }
 
     fn set_connected(&self, address: &Address, connect: bool, proceed: &mut dyn FnMut() -> bool) {
-        if !proceed() {
+        let unchanged = self
+            .devices()
+            .iter()
+            .any(|device| &device.address == address && device.connected == connect);
+        if unchanged || !proceed() {
             return;
         }
         if self.unpair.contains(address) {

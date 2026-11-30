@@ -525,13 +525,15 @@ impl Session {
                 // Connecting is the effect, so the permit is checked again just before it, once
                 // any connect queued ahead of this one has finished.
                 let mut proceed = || {
+                    // `release` can wait on the broker, so the deadline is read after it.
+                    self.release(&permit, asker)?;
                     if Instant::now() >= deadline {
                         return Err(Failure::new(
                             "timeout",
                             "the call has no time left to connect or disconnect",
                         ));
                     }
-                    self.release(&permit, asker)
+                    Ok(())
                 };
                 let outcome = self.bridge.services.bluetooth.set_connected(
                     &address,

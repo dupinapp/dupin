@@ -33,6 +33,9 @@ pub(crate) const SETTINGS_URL: &str =
 
 /// IOKit's `kIOReturnSuccess`, which objc2-io-bluetooth doesn't export.
 const K_IO_RETURN_SUCCESS: c_int = 0;
+/// How long the Bluetooth thread waits for a request's go-ahead before leaving the device as it
+/// is, so a slow check never holds up the requests queued behind it.
+const PROCEED_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long a connection may take to open, within the time a chosen action has.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a connection may take to show as closed once IOBluetooth returns.
@@ -280,13 +283,13 @@ impl Bluetooth for PairedDevices {
     fn set_connected(&self, address: &Address, connect: bool, proceed: &mut dyn FnMut() -> bool) {
         // The Bluetooth thread waits for `proceed`, which runs here, between its last look at
         // the device and the change, so nothing else reaches the device in between.
-        let (asking, asked) = mpsc::sync_channel(0);
-        let (answering, answer) = mpsc::sync_channel(0);
+        let (asking, asked) = mpsc::sync_channel(1);
+        let (answering, answer) = mpsc::sync_channel(1);
         let target = address.clone();
         let started = submit(move || {
             autoreleasepool(|_| {
                 start(&target, connect, || {
-                    asking.send(()).is_ok() && answer.recv().unwrap_or(false)
+                    asking.send(()).is_ok() && answer.recv_timeout(PROCEED_TIMEOUT).unwrap_or(false)
                 })
             })
         });

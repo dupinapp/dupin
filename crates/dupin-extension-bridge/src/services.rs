@@ -717,10 +717,14 @@ pub(crate) mod fixture {
             connect: bool,
             proceed: &mut dyn FnMut() -> bool,
         ) {
-            if !proceed() {
+            let mut asked = false;
+            self.devices.set_connected(address, connect, &mut || {
+                asked = proceed();
+                asked
+            });
+            if !asked {
                 return;
             }
-            self.devices.set_connected(address, connect, &mut || true);
             self.attempts.lock().unwrap().push(connect);
             if let Some(hold) = &*self.hold.lock().unwrap() {
                 let _ = hold.recv();
