@@ -43,6 +43,8 @@ pub fn windowed_results(
     configure_scroll: impl FnOnce(El) -> El,
 ) -> El {
     let height = rows.len().min(visible_rows(budget, row_height)) as f32 * row_height;
+    // Rows are keyed by item, so a list anchored to its top row would follow that row down
+    // through the next query's results, past the first row, which is selected.
     let list = col()
         .key("rows")
         .w_full()

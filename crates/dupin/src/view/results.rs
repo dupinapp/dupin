@@ -212,6 +212,8 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .count();
     let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
     let height = full.min(visible_rows(s.list_budget, row_height) as f32 * row_height);
+    // Rows are keyed by item, so a list anchored to its top row would follow that row down
+    // through the next query's results, past the first row, which is selected.
     let list = col()
         .key("rows")
         .w_full()

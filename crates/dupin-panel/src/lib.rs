@@ -32,6 +32,7 @@ pub fn panel(radius: f32, theme: &ResolvedTheme, content: El) -> El {
 }
 
 pub fn launcher(radius: f32, theme: &ResolvedTheme, dark: bool, backdrop: Option<u32>, parts: Vec<El>) -> El {
+    // A light frost over the glass keeps text readable over whatever is behind the panel.
     let ink = if dark { Color::WHITE } else { Color::BLACK };
     let mut panel = col()
         .key("frost")

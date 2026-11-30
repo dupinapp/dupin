@@ -32,7 +32,7 @@ pub struct ResolvedTheme {
     pub accent: Color,
     pub selected_text: Color,
     pub destructive: Color,
-    pub warning: Color,
+    pub(crate) warning: Color,
     scale: f32,
     family: tok::Family,
     search_icon: dupin_core::config::SearchIcon,
