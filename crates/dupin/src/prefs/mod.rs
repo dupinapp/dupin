@@ -1358,14 +1358,7 @@ mod tests {
 
         assert!(runtime.accessibility_action("clipboard-unexclude-org.example.vault", Action::Click, None));
         runtime.frame(0.0);
-        assert!(
-            !current
-                .borrow()
-                .clipboard
-                .ignored_apps()
-                .iter()
-                .any(|app| app == "org.example.vault")
-        );
+        assert_eq!(current.borrow().clipboard, Config::default().clipboard);
 
         runtime.update(|s, _| {
             s.locked_keys.insert("clipboard".to_owned());
