@@ -4,7 +4,6 @@
 //! config.toml (one Nix manages) shows its values, locked.
 
 mod appearance;
-mod controls;
 mod extensions;
 mod general;
 mod keywords;
@@ -23,6 +22,7 @@ use std::sync::Arc;
 
 use dupin_core::Config;
 use dupin_mac::privacy::{CalendarAccess, PermissionStatus};
+use dupin_settings::{GUTTER, controls, page_body, page_panel};
 use rune::{AppHandle, Cx, El, Icon, ScrollSpec, Shortcut, ShortcutError, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 
@@ -44,10 +44,6 @@ pub const MIN_SIZE: (f32, f32) = (760.0, 480.0);
 const SIDEBAR_TOP: f32 = 38.0;
 const SIDEBAR_WIDTH: f32 = 220.0;
 const SIDEBAR_ROW_INSET: f32 = 6.0;
-/// The page title's band, level with the traffic lights.
-const TITLE_HEIGHT: f32 = 52.0;
-/// Text on a page lines up this far in; cards reach `ROW_PX` past it.
-const GUTTER: f32 = 32.0;
 
 /// Settings' pages; Updates is reached through the sidebar footer.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -477,7 +473,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Keywords) => keywords::page(s, k),
         (None, Page::Snippets) => snippets::page(s, k),
         (None, Page::Snapshots) => Vec::new(),
-        (None, Page::Appearance) => appearance::page(s, k, cx.system_dark()),
+        (None, Page::Appearance) => dupin_settings::appearance::page(s, k, cx.system_dark()),
         (None, Page::Extensions) => extensions::problem(s, k)
             .into_iter()
             .chain(extensions::page(s, k))
@@ -494,13 +490,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
             .map_or(0, |since| since.as_secs());
         crate::snapshots::page(&s.snapshots, k, now)
     });
-    let body = col()
-        .key("page-body")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .px(GUTTER - ROW_PX)
-        .gap(12.0)
+    let body = page_body()
         .children(
             [
                 ("config-problem", s.config_problem.as_deref()),
@@ -536,36 +526,8 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         Some(page) => body.child(page.mb(GUTTER - ROW_PX)),
         None => body.scroll(ScrollSpec { stick_bottom: false }),
     };
-    let panel = col()
-        .key("panel")
-        .role("main")
-        .grow(1.0)
-        .min_w(0.0)
-        .mt(8.0)
-        .mr(8.0)
-        .mb(8.0)
-        .radius(k.radius.lg)
-        .fill(k.c.bg_base)
-        .border(hair, k.c.border_weak)
-        .padding(hair)
-        .child(
-            row()
-                .key("page-title")
-                .w_full()
-                .h(TITLE_HEIGHT)
-                .px(GUTTER)
-                .center_y()
-                .window_drag()
-                .child(
-                    text(title)
-                        .role("heading")
-                        .font(k.ty.body_medium)
-                        .color(k.c.text_base),
-                )
-                .children(accessory.map(|count| row().grow(1.0).child(el().grow(1.0)).child(count))),
-        )
-        .child(body)
-        .children(s.welcome.map(|step| welcome::footer(k, step)));
+    let panel =
+        page_panel(k, hair, title, accessory, body).children(s.welcome.map(|step| welcome::footer(k, step)));
     row()
         .key("prefs")
         .w_full()
