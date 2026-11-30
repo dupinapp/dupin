@@ -32,9 +32,6 @@ pub fn choose(kind: Kind, message: &str) -> Option<PathBuf> {
         panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(
             "/Applications",
         ))));
-    } else {
-        // The standard panel can be shared with other pickers.
-        panel.setAllowedContentTypes(&NSArray::new());
     }
     panel.setMessage(Some(&NSString::from_str(message)));
     #[allow(deprecated)]
