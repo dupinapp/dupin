@@ -68,7 +68,22 @@ export def settings-stage [out: path] {
     if not $before_key.ok or $before_key.data?.match? == null or 'focused' in ($before_key.data?.match?.states? | default []) {
         error make {msg: 'General must exist without keyboard focus before the Tab test'}
     }
-    press $out settings-tab tab | ignore
+    press $out settings-tab-search tab | ignore
+    (poll
+        $out
+        settings-search-keyboard-focused
+        $focused
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --name
+        'Search settings'
+        --exact
+        --first
+    )
+    press $out settings-tab-sidebar tab | ignore
     (poll
         $out
         settings-keyboard-focused
