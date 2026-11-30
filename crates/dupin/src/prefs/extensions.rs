@@ -33,18 +33,30 @@ impl Browser {
     }
 }
 
-/// Whether `query` finds `extension` by its name, keyword or package.
-fn matches(extension: &Listed, query: &str) -> bool {
+/// The keywords that reach `extension`: its own, or those config.toml gives the built-in
+/// command it answers.
+fn keywords(s: &Prefs, extension: &Listed) -> Vec<String> {
+    if !extension.built_in {
+        return extension.keyword.iter().cloned().collect();
+    }
+    let name = extension
+        .package
+        .as_str()
+        .trim_start_matches(crate::extensions::BUNDLED_PREFIX);
+    crate::features::ported_command(name)
+        .map(|command| s.keywords.command_keywords(command))
+        .unwrap_or_default()
+}
+
+/// Whether `query` finds `extension` by its name, keywords or package.
+fn matches(s: &Prefs, extension: &Listed, query: &str) -> bool {
     let query = query.trim().to_lowercase();
     query.is_empty()
-        || [
-            Some(extension.title.as_str()),
-            extension.keyword.as_deref(),
-            Some(extension.package.as_str()),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|field| field.to_lowercase().contains(&query))
+        || [extension.title.as_str(), extension.package.as_str()]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(keywords(s, extension))
+            .any(|field| field.to_lowercase().contains(&query))
 }
 
 /// The extensions the search finds, each with its place in the full list, which keys its rows.
@@ -53,7 +65,7 @@ fn shown(s: &Prefs) -> Vec<(usize, &Listed)> {
         .0
         .iter()
         .enumerate()
-        .filter(|(_, extension)| matches(extension, &s.extension_browser.query.text))
+        .filter(|(_, extension)| matches(s, extension, &s.extension_browser.query.text))
         .collect()
 }
 
@@ -91,13 +103,16 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         .collect();
     if !orphans.is_empty() {
         notices.push(heading(k, "waiting-other", "Waiting for you"));
-        notices.push(card(
-            k,
-            orphans
-                .into_iter()
-                .map(|(index, request)| pending_row(s, k, index, request))
-                .collect(),
-        ));
+        notices.push(
+            card(
+                k,
+                orphans
+                    .into_iter()
+                    .map(|(index, request)| pending_row(s, k, index, request))
+                    .collect(),
+            )
+            .key("waiting-other-card"),
+        );
     }
     let shown = shown(s);
     let current = selected(s, &shown);
@@ -213,7 +228,7 @@ fn list(
                         .w_full()
                         .gap(8.0)
                         .child(
-                            text(trigger(extension))
+                            text(trigger(s, extension))
                                 .font(k.ty.small)
                                 .color(c.text_muted)
                                 .truncate(),
@@ -261,11 +276,13 @@ fn list(
         .child(list)
 }
 
-/// What reaches an extension: its keyword, or the built-in command it answers.
-fn trigger(extension: &Listed) -> String {
-    let reached = match &extension.keyword {
-        Some(keyword) if !extension.built_in => keyword.clone(),
-        _ => "Built-in command".into(),
+/// What reaches an extension: its keywords, or that it answers a built-in command that has none.
+fn trigger(s: &Prefs, extension: &Listed) -> String {
+    let keywords = keywords(s, extension);
+    let reached = if keywords.is_empty() {
+        "Built-in command".into()
+    } else {
+        keywords.join(", ")
     };
     if extension.main_search {
         format!("{reached} · main search")
@@ -325,7 +342,8 @@ fn detail(
                     .into_iter()
                     .map(|(position, request)| pending_row(s, k, position, request))
                     .collect(),
-            ),
+            )
+            .key("waiting-card"),
         ]
     });
     detail
@@ -355,9 +373,9 @@ fn detail(
         .child(
             text(
                 if extension.keyword.as_deref() == Some(extension.package.as_str()) {
-                    trigger(extension)
+                    trigger(s, extension)
                 } else {
-                    format!("{} · {}", trigger(extension), extension.package)
+                    format!("{} · {}", trigger(s, extension), extension.package)
                 },
             )
             .font(k.ty.small)
@@ -367,7 +385,7 @@ fn detail(
             .selectable(true),
         )
         .children(waiting.into_iter().flatten())
-        .child(card(k, package_rows(bridge, k, index, extension)))
+        .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
         .child(note(
             k,
             "An extension can use only what it declares and you allow here or when it asks. \
@@ -772,13 +790,17 @@ impl Prefs {
     /// clearing a search that would hide it.
     pub fn show_extensions(&mut self, id: PackageId, tx: &mut Tx) {
         if let Some(extension) = self.extensions.0.iter().find(|extension| extension.package == id)
-            && !matches(extension, &self.extension_browser.query.text)
+            && !matches(self, extension, &self.extension_browser.query.text)
         {
             self.extension_browser.query = TextEdit::new("");
         }
         self.extension_browser.selected = Some(id);
         self.show(super::Page::Extensions);
         self.reveal_extension(tx);
+        // Settings may already show it scrolled down; its requests sit under its heading.
+        if let Some((index, _)) = selected(self, &shown(self)) {
+            tx.scroll_into_view(format!("extension-{index}-heading"));
+        }
     }
 
     fn allow(&mut self, id: &PackageId, revision: &dupin_extension_bridge::Revision, scope: &Scope) {

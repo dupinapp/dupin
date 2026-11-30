@@ -1262,6 +1262,48 @@ mod tests {
     }
 
     #[test]
+    fn a_built_in_extension_is_found_by_its_commands_configured_keywords() {
+        use dupin_extension_bridge::{Bridge, Broker, PackageId, Services};
+
+        let config = Config {
+            dictionary_keywords: vec!["lookup".into()],
+            ..Config::default()
+        };
+        let current = Rc::new(RefCell::new(config));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut state = state(current, settings, false);
+        state.reflect_extensions(
+            vec![crate::extensions::packages::Listed {
+                package: PackageId::new("bundled:dictionary").unwrap(),
+                title: "Dictionary".into(),
+                keyword: Some("define".into()),
+                icon: None,
+                kind: crate::extensions::packages::Kind::Bundled,
+                registered: true,
+                main_search: false,
+                built_in: true,
+            }],
+            Vec::new(),
+        );
+        state.reflect_extension_access(Bridge::new(
+            Broker::new(Default::default(), Default::default()),
+            None,
+            Services::none(),
+        ));
+        state.extension_browser.query = rune::TextEdit::new("lookup");
+        state.page = Page::Extensions;
+        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        runtime.frame(0.0);
+        let labels: Vec<_> = runtime
+            .accessibility_tree()
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| node.label().map(str::to_owned))
+            .collect();
+        assert!(labels.iter().any(|label| label == "Dictionary"), "{labels:?}");
+    }
+
+    #[test]
     fn the_extensions_page_lists_each_extension_with_its_switch_and_problems() {
         use crate::extensions::packages::{Kind, Listed};
         use dupin_extension_bridge::{Bridge, Broker, Capabilities, PackageId, Revision, Services};
