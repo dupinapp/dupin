@@ -1,10 +1,12 @@
 name: Website Preview Cleanup
 
 # Deletes a closed pull request's dupin.app Preview. It has no path filter, unlike Website,
-# because a pull request can drop the changes that gave it a Preview before it closes.
+# because a pull request can drop the changes that gave it a Preview before it closes, and it
+# runs on pull_request_target because pull_request skips a pull request that conflicts with its
+# base. It checks out the base branch, never the pull request's code.
 
 on:
-  pull_request:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [closed]
 
 permissions: {}
@@ -56,7 +58,7 @@ jobs:
         run: |
           if just website::delete-preview "$PREVIEW" > delete.log 2>&1; then
             cat delete.log
-          elif grep -Eqi 'not.?found|404' delete.log; then
+          elif grep -Fq '[10025] Preview not found' delete.log; then
             echo "No Preview $PREVIEW to delete."
           else
             cat delete.log
