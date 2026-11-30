@@ -78,13 +78,14 @@ Dupin checks every request against the declaration, the version you allowed and 
 <details>
 <summary>Answering in the panel</summary>
 
-| Row                                                                   | <kbd>↩</kbd>       | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
-| --------------------------------------------------------------------- | ------------------ | ----------------- | ------------------------ |
-| **Turn on _Name_?**                                                   | **Turn On**        | **Open Settings** |                          |
-| **Allow _Name_ to …?**                                                | **Allow**          | **Open Settings** | **Deny**                 |
-| **Allow _Name_ to …?**, for a files or exec scope whose path you pick | **Open Settings**  |                   | **Deny**                 |
-| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access    | **Request Access** | **Open Settings** | **Deny**                 |
-| **_Name_ failed**                                                     | **Open Settings**  |                   |                          |
+| Row                                                                   | <kbd>↩</kbd>        | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
+| --------------------------------------------------------------------- | ------------------- | ----------------- | ------------------------ |
+| **Turn on _Name_?**                                                   | **Turn On**         | **Open Settings** |                          |
+| **Allow _Name_ to …?**                                                | **Allow**           | **Open Settings** | **Deny**                 |
+| **Allow _Name_ to …?**, for a files or exec scope whose path you pick | **Open Settings**   |                   | **Deny**                 |
+| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access    | **Request Access**  | **Open Settings** | **Deny**                 |
+| **_Name_ failed**                                                     | **Open Settings**   |                   |                          |
+| **_Name_ failed**, when its access changed while it ran               | nothing; type again |                   |                          |
 
 **Deny** is never on <kbd>↩</kbd> or <kbd>⌘↩</kbd>, since it revokes the scope until you allow it in Settings. While the keyword shows a question for an extension, its **failed** row is hidden; the failure is still logged.
 
