@@ -10,7 +10,11 @@
 	<div class="try-still" data-demo-fallback>
 		<img src={features[0]!.recording.poster} alt="The Dupin panel." />
 	</div>
-	<canvas id="dupin-demo" aria-label="Dupin launcher demo" hidden></canvas>
+	<div class="try-room">
+		<div data-demo-panel hidden>
+			<canvas id="dupin-demo" aria-label="Dupin launcher demo"></canvas>
+		</div>
+	</div>
 	<figcaption>
 		Type <kbd>ma</kbd> for Maps or <kbd>?</kbd> for keywords; <kbd>↑</kbd> <kbd>↓</kbd> move and
 		<kbd>↩</kbd> shows what would open.
@@ -43,9 +47,14 @@
 
 	/* Rune clears the canvas opaque around the panel's rounded corners, so the canvas is rounded
 	   as the panel is, the 14 pt of the app's default corners. */
-	.try canvas:not([hidden]) {
-		display: block;
-		width: 100%;
+	/* Rune lays the panel out in CSS pixels, so it keeps its height on a narrow page; the room
+	   for its tallest, the field over five rows (crates/dupin-web's ROWS), is kept so the
+	   caption never moves or covers it. */
+	.try-room {
+		min-height: 337px;
+	}
+
+	.try-room canvas {
 		border-radius: 14px;
 	}
 

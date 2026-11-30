@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { Feature } from '../recordings.ts';
 	import Clip from './Clip.svelte';
 
@@ -7,8 +8,11 @@
 	let dialog = $state<HTMLDialogElement>();
 	let open = $state<Feature>();
 
-	export function show(feature: Feature) {
+	// Opened once its title and Close button are in it, so its label is read and focus starts on
+	// Close.
+	export async function show(feature: Feature) {
 		open = feature;
+		await tick();
 		dialog?.showModal();
 	}
 

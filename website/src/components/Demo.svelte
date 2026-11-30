@@ -220,16 +220,19 @@
 		color: var(--accent);
 	}
 
-	/* As tall as the tallest recording, so switching never moves the page. */
+	/* As tall as the tallest recording, so switching never moves the page. Every slot shares one
+	   cell, so on a narrow page, where the live panel needs more room than the ratio gives, the
+	   stage grows to hold it whichever tab shows. */
 	.stage {
 		position: relative;
+		display: grid;
 		width: 100%;
 		aspect-ratio: 680 / 578;
 	}
 
 	.slot {
-		position: absolute;
-		inset: 0;
+		position: relative;
+		grid-area: 1 / 1;
 		z-index: 1;
 		opacity: 0;
 		/* The clip leaving stays up, under the one arriving, until that has faded in. */
