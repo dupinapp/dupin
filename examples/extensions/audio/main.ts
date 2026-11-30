@@ -62,8 +62,9 @@ function percent(volume: number): string {
  * 18.75%) would round back to where it was.
  */
 export function stepped(volume: number, direction: 1 | -1): number {
+	// The nearest tenth exactly half a tenth away counts, so 25% goes to 30% and 20%.
 	const steps = (volume + (direction * STEP) / 2) / STEP;
-	const next = direction > 0 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
+	const next = direction > 0 ? Math.ceil(steps - 1e-6) : Math.floor(steps + 1e-6);
 	return Math.min(1, Math.max(0, Math.round(next * STEP * 100) / 100));
 }
 
