@@ -828,12 +828,11 @@ mod tests {
         assert_ne!(first, selected(&runtime));
     }
 
-    #[test]
-    fn global_extension_hit_opens_the_extension_and_preserves_local_search() {
+    fn extensions_app(size: (f32, f32)) -> Runtime<Prefs> {
         use crate::extensions::packages::{Kind, Listed};
         use dupin_extension_bridge::{Bridge, Broker, PackageId, Services};
 
-        let mut runtime = app();
+        let mut runtime = app_at(size);
         runtime.update(|s, _| {
             s.reflect_extensions(
                 ["Calendar", "Dictionary"]
@@ -859,6 +858,12 @@ mod tests {
             s.show(Page::Extensions);
         });
         runtime.frame(0.0);
+        runtime
+    }
+
+    #[test]
+    fn global_extension_hit_opens_the_extension_and_preserves_local_search() {
+        let mut runtime = extensions_app(super::super::SIZE);
         press(&mut runtime, Key::Command('f'));
         assert!(
             runtime
@@ -884,6 +889,40 @@ mod tests {
         };
         click(&mut runtime, &result_key(index));
         assert!(runtime.find("extension-detail-bundled:dictionary").is_some());
+    }
+
+    #[test]
+    fn results_scroll_while_extensions_is_the_current_page() {
+        let height = super::super::MIN_SIZE.1;
+        let mut runtime = extensions_app(super::super::MIN_SIZE);
+        click(&mut runtime, FIELD);
+        runtime.paste("e");
+        runtime.frame(0.0);
+        let mut count = 0;
+        runtime.update(|s, _| count = results(s).len());
+        let last = result_key(count - 1);
+        let (_, y) = runtime.find(&last).unwrap();
+        assert!(
+            y > height,
+            "the query should find more results than fit, last at y={y}"
+        );
+        for _ in 1..count {
+            press(&mut runtime, Key::Down);
+        }
+        runtime.frame(1.0);
+        let (_, y) = runtime.find(&last).unwrap();
+        assert!(y < height, "the last result was not scrolled into view, y={y}");
+    }
+
+    #[test]
+    fn search_results_hide_the_page_count() {
+        let mut runtime = extensions_app(super::super::SIZE);
+        assert!(runtime.find("extension-count").is_some());
+        click(&mut runtime, FIELD);
+        runtime.paste("e");
+        runtime.frame(0.0);
+        assert!(runtime.find("search-body").is_some());
+        assert!(runtime.find("extension-count").is_none());
     }
 
     #[test]

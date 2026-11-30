@@ -289,26 +289,20 @@ impl Prefs {
         call.finish(Ok(serde_json::Value::Null));
     }
 
-    /// Keys no focused element took, which the Snapshots and Extensions pages use while they
-    /// show.
+    /// Keys no focused element took: the Snapshots or Extensions page's own while it shows,
+    /// then the settings search's ⌘F and Esc.
     pub fn key(&mut self, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
-        let page_shown = self.welcome.is_none() && !self.find.active();
-        (page_shown
-            && ev.key == rune::Key::Command('f')
-            && match self.page {
-                Page::Snapshots => self.snapshots.key(ev, tx),
-                Page::Extensions if self.access.is_some() => self.extensions_key(ev, tx),
-                _ => false,
-            })
-            || self.search_shortcut(ev, tx)
+        (match self.shown_page() {
+            Some(Page::Snapshots) => self.snapshots.key(ev, tx),
+            Some(Page::Extensions) if self.access.is_some() => self.extensions_key(ev, tx),
+            _ => false,
+        }) || self.search_shortcut(ev, tx)
             || self.cancel_search(ev, tx)
-            || (self.welcome.is_none()
-                && !self.find.active()
-                && match self.page {
-                    Page::Snapshots => self.snapshots.key(ev, tx),
-                    Page::Extensions => self.extensions_key(ev, tx),
-                    _ => false,
-                })
+    }
+
+    /// The page the panel shows, unless the welcome or search results cover it.
+    fn shown_page(&self) -> Option<Page> {
+        (self.welcome.is_none() && !self.find.active()).then_some(self.page)
     }
 
     pub fn reflect_extensions(
@@ -523,7 +517,8 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         s.welcome.map_or(s.page.title(), welcome::Step::title)
     };
     // The Snapshots page scrolls its list and its detail apart, so it fills the body instead.
-    let snapshots = (s.welcome.is_none() && !finding && s.page == Page::Snapshots).then(|| {
+    let shown = s.shown_page();
+    let snapshots = (shown == Some(Page::Snapshots)).then(|| {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -569,13 +564,13 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
                 }),
         )
         .children(rows);
-    let accessory = match (s.welcome, s.page) {
-        (None, Page::Snapshots) => s.snapshots.count(k),
-        (None, Page::Extensions) => extensions::count(s, k),
+    let accessory = match shown {
+        Some(Page::Snapshots) => s.snapshots.count(k),
+        Some(Page::Extensions) => extensions::count(s, k),
         _ => None,
     };
     // Extensions, like Snapshots, scrolls its list and its detail apart.
-    let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some();
+    let fills = shown == Some(Page::Extensions) && s.access.is_some();
     let body = match snapshots {
         Some(page) => body.child(page.mb(GUTTER - ROW_PX)),
         None if fills => body.pb(GUTTER - ROW_PX),
@@ -661,7 +656,7 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
         .gap(4.0);
     let selected = find::selected_page(s, matches);
     for page in sidebar_pages() {
-        let on = s.welcome.is_none() && !s.find.active() && s.page == page;
+        let on = s.shown_page() == Some(page);
         let count = find::page_match_count(matches, page);
         let highlighted = selected == Some(page) || on && s.find.revealed.is_some();
         let mut item = row()
