@@ -478,9 +478,11 @@ impl Find {
 }
 
 pub(super) fn field(s: &Prefs, k: &Kit, entries: &[ResultRow]) -> El {
-    let active = (!entries.is_empty())
-        .then(|| result_key(s.find.selected.min(entries.len() - 1)))
-        .unwrap_or_default();
+    let active = if entries.is_empty() {
+        String::new()
+    } else {
+        result_key(s.find.selected.min(entries.len() - 1))
+    };
     row()
         .w_full()
         .h(30.0)
@@ -837,7 +839,7 @@ mod tests {
                 ["Calendar", "Dictionary"]
                     .into_iter()
                     .map(|name| Listed {
-                        package: PackageId::new(&format!("bundled:{}", name.to_lowercase())).unwrap(),
+                        package: PackageId::new(format!("bundled:{}", name.to_lowercase())).unwrap(),
                         title: name.into(),
                         keyword: None,
                         icon: None,

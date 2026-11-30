@@ -426,35 +426,6 @@ fn problems(status: &Value) -> Vec<String> {
     lines
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn problems_are_put_in_words() {
-        let status = json!({
-            "problem": "folder unavailable: no vault",
-            "last": {"losing_vault": true, "unreadable": ["ns/x/y.rec"], "clock_ahead": []},
-        });
-        let lines = problems(&status);
-        assert_eq!(lines.len(), 3, "{lines:?}");
-        assert!(lines[0].starts_with("folder unavailable"));
-        assert!(problems(&json!({"last": null})).is_empty());
-    }
-
-    #[test]
-    fn times_read_as_ago() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
-        assert_eq!(ago(now), "just now");
-        assert_eq!(ago(now - 5 * 60_000), "5 minutes ago");
-        assert_eq!(ago(now - 3 * 86_400_000), "3 days ago");
-    }
-}
-
 /// Index only settings available in the worker's current state; the Sync pane itself is always searchable.
 pub(super) fn searchable_rows(s: &Prefs) -> &'static [(&'static str, &'static str)] {
     let Some(status) = &s.sync.status else {
@@ -482,5 +453,34 @@ pub(super) fn searchable_rows(s: &Prefs) -> &'static [(&'static str, &'static st
             ("Use your own passphrase", "passphrase encryption"),
             ("Join another Mac", "join existing vault"),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn problems_are_put_in_words() {
+        let status = json!({
+            "problem": "folder unavailable: no vault",
+            "last": {"losing_vault": true, "unreadable": ["ns/x/y.rec"], "clock_ahead": []},
+        });
+        let lines = problems(&status);
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(lines[0].starts_with("folder unavailable"));
+        assert!(problems(&json!({"last": null})).is_empty());
+    }
+
+    #[test]
+    fn times_read_as_ago() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        assert_eq!(ago(now), "just now");
+        assert_eq!(ago(now - 5 * 60_000), "5 minutes ago");
+        assert_eq!(ago(now - 3 * 86_400_000), "3 days ago");
     }
 }
