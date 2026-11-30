@@ -52,6 +52,8 @@ Other keys: [Keys](../usage.md#keys).
 
 Turn it on with the switch in Settings → Search, or in `config.toml`. Below it, Settings sets how long copies are kept and whether images and files are recorded; when `[clipboard]` is set in a read-only config layer, these rows are locked.
 
+In **Clipboard exclusions** on the same page, macOS Passwords, Keychain Access, 1Password (including 1Password 7), and Bitwarden start excluded unless overridden in your config. Change an individual exclusion, or use **Add App…** to select another installed app. This changes what gets recorded from now on; it does not remove copies already in your history. You can configure exclusions before turning history on. For browsers this applies to the whole app, not just private windows. When `[clipboard]` is set in a read-only config layer, these settings are locked.
+
 ```toml
 [clipboard]
 enabled = false # keep what you copy, searchable with `clip`

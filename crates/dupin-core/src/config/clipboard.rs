@@ -18,6 +18,15 @@ pub struct Clipboard {
     ignored_apps: Vec<String>,
 }
 
+/// The bundle identifiers and settings labels of apps ignored by default.
+pub const DEFAULT_IGNORED_CLIPBOARD_APPS: &[(&str, &str)] = &[
+    ("com.apple.keychainaccess", "Keychain Access"),
+    ("com.apple.Passwords", "Apple Passwords"),
+    ("com.1password.1password", "1Password"),
+    ("com.agilebits.onepassword7", "1Password 7"),
+    ("com.bitwarden.desktop", "Bitwarden"),
+];
+
 const CLIPBOARD_ENTRIES: std::ops::RangeInclusive<usize> = 1..=10_000;
 const CLIPBOARD_ENTRY_BYTES: std::ops::RangeInclusive<usize> = 1024..=1024 * 1024;
 const CLIPBOARD_IMAGE_BYTES: std::ops::RangeInclusive<usize> = 64 * 1024..=32 * 1024 * 1024;
@@ -41,6 +50,17 @@ impl Clipboard {
     /// Apps whose copies are never read, which every extension follows too.
     pub fn ignored_apps(&self) -> &[String] {
         &self.ignored_apps
+    }
+
+    /// Change one exclusion without replacing the rest of the configured list.
+    pub fn set_app_ignored(&mut self, id: &str, ignored: bool) {
+        if ignored {
+            if !self.ignored_apps.iter().any(|existing| existing == id) {
+                self.ignored_apps.push(id.to_owned());
+            }
+        } else {
+            self.ignored_apps.retain(|existing| existing != id);
+        }
     }
 
     pub fn max_entry_bytes(&self) -> usize {
@@ -82,16 +102,10 @@ impl Default for Clipboard {
             include_images: true,
             include_files: true,
             max_image_bytes: 4 * 1024 * 1024,
-            ignored_apps: [
-                "com.apple.keychainaccess",
-                "com.apple.Passwords",
-                "com.1password.1password",
-                "com.agilebits.onepassword7",
-                "com.bitwarden.desktop",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            ignored_apps: DEFAULT_IGNORED_CLIPBOARD_APPS
+                .iter()
+                .map(|(id, _)| (*id).to_owned())
+                .collect(),
         }
     }
 }
@@ -197,6 +211,18 @@ mod tests {
         assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);
+    }
+
+    #[test]
+    fn exclusions_preserve_an_explicit_empty_list_and_custom_apps() {
+        let mut config = Config::parse("[clipboard]\nignored_apps = []").unwrap();
+        assert!(config.clipboard.ignored_apps().is_empty());
+        config.clipboard.set_app_ignored("org.example.vault", true);
+        config.clipboard.set_app_ignored("org.example.vault", true);
+        config.clipboard.set_app_ignored("com.apple.Passwords", true);
+        config.clipboard.set_app_ignored("com.apple.Passwords", false);
+        assert_eq!(config.clipboard.ignored_apps(), ["org.example.vault"]);
+        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
     }
 
     #[test]
