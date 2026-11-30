@@ -559,11 +559,8 @@ impl Session {
                     AudioChange::Default(direction) => services.set_default(direction, &id, authority),
                     AudioChange::Volume(volume) => services.set_volume(&id, volume, authority),
                     AudioChange::Muted(muted) => services.set_muted(&id, muted, authority),
-                });
-                // What it answers, a failure included, names the device, so it is released only
-                // while the permit still holds.
-                self.release(&permit, asker)?;
-                Ok(json!({ "device": device? }))
+                })?;
+                Ok(json!({ "device": device }))
             }
             "context.frontmost" => {
                 let Nothing {} = decode(args)?;
@@ -1124,7 +1121,8 @@ impl Session {
     /// Runs a service's change with the permit as its [`Authority`], which the service checks
     /// once it has found its target, just before the OS call that makes the change: a scope
     /// taken away while it looked the target up, which can take a while, then stops the change.
-    /// A change stopped that way fails as [`Session::release`] did.
+    /// A change stopped that way fails as [`Session::release`] did. What the change answers, a
+    /// failure included, names its target, so it is released only while the permit still holds.
     fn effect<T>(
         &self,
         permit: &Permit,
@@ -1141,10 +1139,11 @@ impl Session {
             };
             change(Authority::new(&check))
         };
-        match withdrawn.into_inner() {
-            Some(failure) => Err(failure),
-            None => result,
+        if let Some(failure) = withdrawn.into_inner() {
+            return Err(failure);
         }
+        self.release(permit, asker)?;
+        result
     }
 
     fn release(&self, permit: &Permit, asker: Asker<'_>) -> Result<(), Failure> {
