@@ -91,20 +91,10 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
         notices.push(note(k, &problem));
     }
     let pending = bridge.pending(None);
-    let listed = &s.extensions.0;
-    let orphans: Vec<_> = pending
-        .iter()
-        .enumerate()
-        .filter(|(_, request)| {
-            !listed
-                .iter()
-                .any(|extension| extension.package == request.package)
-        })
-        .collect();
     let shown = shown(s);
     let current = selected(s, &shown);
     if narrow {
-        let mut rows = vec![folder, search(s, k)];
+        let mut rows = vec![folder, search(s, k, false)];
         if !pending.is_empty() {
             rows.push(heading(k, "waiting", "Waiting for you"));
             rows.push(card(
@@ -153,6 +143,16 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
         rows.extend(notices);
         return rows;
     }
+    let listed = &s.extensions.0;
+    let orphans: Vec<_> = pending
+        .iter()
+        .enumerate()
+        .filter(|(_, request)| {
+            !listed
+                .iter()
+                .any(|extension| extension.package == request.package)
+        })
+        .collect();
     if !orphans.is_empty() {
         notices.push(heading(k, "waiting-other", "Waiting for you"));
         notices.push(
@@ -306,12 +306,12 @@ fn list(
     let sidebar = col()
         .key("extension-sidebar")
         .gap(8.0)
-        .child(search(s, k))
+        .child(search(s, k, true))
         .child(list);
     sidebar.w(LIST_WIDTH).h_full()
 }
 
-fn search(s: &Prefs, k: &Kit) -> El {
+fn search(s: &Prefs, k: &Kit, scroll_selection_into_view: bool) -> El {
     text_input(&s.extension_browser.query, k.ty.ui)
         .key("extension-search")
         .label("Search extensions")
@@ -323,8 +323,10 @@ fn search(s: &Prefs, k: &Kit) -> El {
         .radius(k.radius.sm)
         .fill(k.c.layer_02)
         .on_edit(|p: &mut Prefs| &mut p.extension_browser.query)
-        .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.reveal_extension(tx))
-        .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.extensions_key(ev, tx))
+        .on_input_change(move |p: &mut Prefs, tx: &mut Tx| p.reveal_extension(tx, scroll_selection_into_view))
+        .on_input_key(move |p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| {
+            p.extensions_key(ev, tx, scroll_selection_into_view)
+        })
 }
 
 /// What reaches an extension: its keywords, or that it answers a built-in command that has none.
@@ -781,13 +783,18 @@ pub(super) fn shown_path(path: &std::path::Path) -> String {
 
 impl Prefs {
     /// The page's keys: ⌘F to search, ⎋ to clear it, ↑ and ↓ through the extensions found.
-    pub(super) fn extensions_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    pub(super) fn extensions_key(
+        &mut self,
+        ev: &KeyEvent,
+        tx: &mut Tx,
+        scroll_selection_into_view: bool,
+    ) -> bool {
         match ev.key {
             Key::Command('f') => tx.focus("extension-search", false),
             Key::Escape if !self.extension_browser.query.text.is_empty() => {
                 self.extension_browser.query = TextEdit::new("");
                 self.extension_browser.query.focused = true;
-                self.reveal_extension(tx);
+                self.reveal_extension(tx, scroll_selection_into_view);
             }
             Key::Down | Key::Up => {
                 let shown = shown(self);
@@ -813,12 +820,14 @@ impl Prefs {
     /// After the search changes, keeps the selection while the search still finds it, else
     /// selects the first it finds, so clearing the search doesn't move the detail elsewhere, and
     /// scrolls the list to it.
-    fn reveal_extension(&mut self, tx: &mut Tx) {
+    fn reveal_extension(&mut self, tx: &mut Tx, scroll_selection_into_view: bool) {
         let Some((index, extension)) = selected(self, &shown(self)) else {
             return;
         };
         self.extension_browser.selected = Some(extension.package.clone());
-        tx.scroll_into_view(format!("extension-{index}"));
+        if scroll_selection_into_view {
+            tx.scroll_into_view(format!("extension-{index}"));
+        }
     }
 
     pub fn reflect_extension_access(&mut self, bridge: Bridge) {
@@ -858,7 +867,7 @@ impl Prefs {
                 self.extension_browser.query = TextEdit::new("");
             }
             self.extension_browser.selected = Some(id.clone());
-            self.reveal_extension(tx);
+            self.reveal_extension(tx, true);
         }
         // Show what it asks for, wherever the detail was scrolled to: the row of its first
         // waiting request, which an unlisted package's sits among the notices, or its switch
