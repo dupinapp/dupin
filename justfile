@@ -26,7 +26,7 @@ build-debug:
 run: build
     open result/Applications/Dupin.app
 
-# The website's backdrop demo (crates/dupin-web) as wasm, into website/public/demo
+# The website's backdrop and Appearance demos (crates/dupin-web, dupin-web-appearance) as wasm, into website/public/demo
 web-demo out="website/public/demo":
     nu scripts/web-demo.nu {{ out }}
 

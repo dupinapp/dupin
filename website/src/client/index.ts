@@ -2,6 +2,7 @@ import '../styles/site.css';
 import '../styles/docs.css';
 import { hydrate, mount } from 'svelte';
 import DocsSearch from '../components/DocsSearch.svelte';
+import { startAppearanceDemo } from './appearance-demo.ts';
 import { startBackdropDemo } from './backdrop-demo.ts';
 import { pages, type PageName } from '../pages/index.ts';
 
@@ -22,3 +23,6 @@ if (search && searchPages) {
 
 const backdropDemo = document.querySelector<HTMLElement>('[data-backdrop-demo]');
 if (backdropDemo) startBackdropDemo(backdropDemo);
+
+const appearanceDemo = document.querySelector<HTMLElement>('[data-appearance-demo]');
+if (appearanceDemo) startAppearanceDemo(appearanceDemo);

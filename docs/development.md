@@ -171,7 +171,9 @@ should stay leaves that depend on `serde` and `libc`, as the extension crates
 do, rather than on `dupin-core`, `dupin-mac` or Rune. The exception is code a
 second target needs: `dupin-shader` and `dupin-backdrop` depend on Rune because
 the website's [backdrop demo](#backdrop-demo) builds them for the browser, and
-must not depend on `dupin-mac`, which doesn't build there. `dupin-core` builds
+`dupin-settings` depends on Rune and `dupin-core` because the website's
+[Appearance demo](#appearance-demo) draws Settings' own page. None of them may
+depend on `dupin-mac`, which doesn't build there. `dupin-core` builds
 for `wasm32-unknown-unknown`, but its clocks and threads aren't the browser's.
 
 CI's `build` job builds Clippy and the tests, Hawk and the release app in one
@@ -231,7 +233,15 @@ dupin.app/docs is this folder, rendered when the website builds (`just website::
 
 ## Backdrop demo
 
-The [Shaders](./features/shaders.md) page on dupin.app runs the built-in and example backdrop shaders in the browser, behind a panel the visitor types into. `crates/dupin-web` draws it with Rune's web target, over the same `dupin-shader` and `dupin-backdrop` crates the app draws its backdrop with, so a change to the shader pipeline reaches both. `just web-demo` builds it for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo`, which the site serves and git ignores; the Website workflow runs it before `website::check`. Without it the site still builds, and the page says the demo couldn't start.
+The [Shaders](./features/shaders.md) page on dupin.app runs the built-in and example backdrop shaders in the browser, behind a panel the visitor types into. `crates/dupin-web` draws it with Rune's web target, over the same `dupin-shader` and `dupin-backdrop` crates the app draws its backdrop with, so a change to the shader pipeline reaches both. `just web-demo` builds it for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo`, which the site serves and git ignores; the Website workflow runs it before `website::check`. It builds the [Appearance demo](#appearance-demo) too. Without it the site still builds, and the page says the demo couldn't start.
+
+## Appearance demo
+
+The [Appearance](./features/appearance.md) page on dupin.app runs Settings → Appearance in the browser. The page is not a copy: `crates/dupin-settings` holds Settings' page frame, the rows its cards are made of and the Appearance page, written against `appearance::Host`, and the app's Settings (`crates/dupin/src/prefs`) and the demo (`crates/dupin-web-appearance`) each implement it. The app answers from config.toml and the Mac; the demo keeps a theme and a backdrop in memory, offers the two font families Rune's web build embeds, and lists Flow, Off and the example shaders. So a change to the Appearance page reaches both, and a change that needs something new from its host is a new `Host` method both implement.
+
+Two things in the demo are not the app's. Its preview is a stand-in (`crates/dupin-web-appearance/src/preview.rs`) for the app's miniature panel, which is made of the launcher's own header and rows in `crates/dupin/src/view` and doesn't build for the browser; it runs the picked backdrop inside the miniature, where the app's preview is still. And Settings' sidebar stays in the app, since the demo has one page.
+
+`just web-demo` builds it beside the backdrop demo, into `website/public/demo/appearance`. One Rune app runs per page, so each demo is its own wasm with its own `app.js`, on its own docs page. The site shows the Settings screenshot until the demo's first frame is drawn, and keeps it where there is no JavaScript or no GPU. Rune wraps <kbd>Tab</kbd> inside its app, so the demo hands it to the page past its first and last controls (`leave_on_tab`), and the page tells it which end focus came in at (`website/src/client/appearance-demo.ts`); a test holds the two stops it names to the ends of the real Tab order.
 
 ## Documentation images
 
@@ -501,6 +511,9 @@ workspace's callers cannot establish their complete public API requirements.
 `dupin-telemetry` is excluded for the same reason: its `Ping` is the wire contract
 with the collector in `telemetry/`, which reads every field through the generated
 schema rather than through Rust.
+`dupin-web-appearance` is excluded because its one public function is the entry
+point the browser calls when the page loads the wasm, which no Rust in the
+workspace can reach.
 
 ## Third-party code and data
 
