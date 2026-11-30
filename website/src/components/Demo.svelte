@@ -132,7 +132,7 @@
 			</div>
 		{/each}
 		<div class="slot" class:shown={shown === 'live'} inert={shown !== 'live'} bind:this={live}>
-			<TryIt />
+			<TryIt picked={ready.live} />
 		</div>
 	</div>
 	<p class="note" aria-live="polite">

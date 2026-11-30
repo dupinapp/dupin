@@ -1,12 +1,15 @@
 <script lang="ts">
 	import wallpaper from '../assets/wallpaper-dusk.webp';
 	import { features } from '../recordings.ts';
+
+	// Set once the tab is picked, so a visit that never picks it doesn't fetch the wallpaper.
+	let { picked = false }: { picked?: boolean } = $props();
 </script>
 
 <!-- The launcher's own panel from dupin-panel, built for the browser and started by
      src/client/launcher-demo.ts when its tab is picked. The apps recording's poster stands in until
      it draws, and again if this browser can't. -->
-<figure class="try" data-launcher-demo="apps" data-deferred style:background-image={`url(${wallpaper})`}>
+<figure class="try" data-launcher-demo="apps" data-deferred style:background-image={picked ? `url(${wallpaper})` : undefined}>
 	<div class="try-still" data-demo-fallback>
 		<img src={features[0]!.recording.poster} alt="The Dupin panel." />
 	</div>
