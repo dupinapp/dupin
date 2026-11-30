@@ -176,9 +176,13 @@ impl<C: Contacts> Service<C> {
                 after: Some(id.clone()),
                 offset: index + 1,
             },
+            // Every card read was left out: the next page starts past them all.
             None => Start {
                 after: None,
-                offset: cards.get(read).map_or(start.offset, |(index, _)| *index),
+                offset: match cards.get(read) {
+                    Some((index, _)) => *index,
+                    None => cards.last().map_or(start.offset, |(index, _)| index + 1),
+                },
             },
         });
         Ok(Page { contacts, next })
@@ -328,7 +332,11 @@ impl Email {
 
 impl Phone {
     fn of(entry: Entry) -> Option<Self> {
-        let number = text(&entry.value, MAX_NUMBER_BYTES)?;
+        // Checked whole, so a cut can't drop what makes it undialable.
+        let number = one_line(&entry.value);
+        if number.is_empty() || number.len() > MAX_NUMBER_BYTES {
+            return None;
+        }
         let digits = dialled(&number)?;
         Some(Self {
             label: label(entry.label),

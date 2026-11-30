@@ -173,6 +173,8 @@ fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_di
                 "555*67",
                 "#31#",
                 "123456789012345678901",
+                &format!("555{}#", "-".repeat(61)),
+                &format!("555{}", "-".repeat(MAX_NUMBER_BYTES)),
                 "",
             ]
             .into_iter()
@@ -394,4 +396,23 @@ fn a_page_stops_at_its_text_budget_and_the_next_starts_where_it_stopped() {
     assert_eq!(next.offset, held);
     let second = contacts.list(&next, Some(MAX_CONTACTS), &|| false).unwrap();
     assert_eq!(second.contacts[0].id, format!("c{held}"));
+}
+
+#[test]
+fn a_page_of_cards_that_are_all_left_out_moves_past_them() {
+    let mut cards: Vec<_> = (0..5).map(|index| card(&format!("blank{index}"), "")).collect();
+    cards.push(card("named", "Named"));
+    let contacts = service(OsAccess::Allowed, cards);
+    let first = contacts.list(&Start::default(), Some(5), &|| false).unwrap();
+    assert!(first.contacts.is_empty());
+    let next = first.next.unwrap();
+    assert_eq!(
+        next,
+        Start {
+            after: None,
+            offset: 5
+        }
+    );
+    let second = contacts.list(&next, Some(5), &|| false).unwrap();
+    assert_eq!(second.contacts[0].id, "named");
 }
