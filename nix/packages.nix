@@ -2,8 +2,7 @@
 {
   # The autofix.ci workflow relocks Cargo.lock on a Linux runner.
   flake.packages.x86_64-linux.rust-toolchain = import ./rust-toolchain.nix {
-    inherit inputs;
-    pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+    rust-bin = inputs.rust-overlay.lib.mkRustBin { } inputs.nixpkgs.legacyPackages.x86_64-linux;
   };
 
   perSystem =
@@ -19,7 +18,9 @@
           cargo = rustToolchain;
           rustc = rustToolchain;
         };
-        cargoVendorDir = import ./cargo-vendor.nix { craneLib = inputs.crane.mkLib pkgs; };
+        cargoVendorDir = import ./cargo-vendor.nix {
+          craneLib = (inputs.crane.mkLib pkgs).overrideToolchain rustToolchain;
+        };
       };
       rolldown = pkgs.callPackage ./rolldown.nix { };
       changelogithub = pkgs.callPackage ./changelogithub { };
@@ -46,7 +47,9 @@
           '';
     in
     {
-      _module.args.rustToolchain = import ./rust-toolchain.nix { inherit inputs pkgs; };
+      _module.args.rustToolchain = import ./rust-toolchain.nix {
+        rust-bin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
+      };
       packages = {
         inherit
           dupin
