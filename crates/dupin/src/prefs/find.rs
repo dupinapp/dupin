@@ -435,7 +435,7 @@ impl Prefs {
     }
 
     pub(super) fn cancel_search(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if event.key != Key::Escape || self.find.query.text.is_empty() {
+        if event.key != Key::Escape || !self.find.active() {
             return false;
         }
         self.clear_settings_search(tx);
@@ -923,6 +923,23 @@ mod tests {
         runtime.frame(0.0);
         assert!(runtime.find("search-body").is_some());
         assert!(runtime.find("extension-count").is_none());
+    }
+
+    #[test]
+    fn escape_reaches_the_page_while_the_search_holds_only_spaces() {
+        let mut runtime = extensions_app(super::super::SIZE);
+        runtime.update(|s, tx| {
+            s.extension_browser.query = TextEdit::new("calendar");
+            s.find.query = TextEdit::new("  ");
+            tx.focus("page-extensions", false);
+        });
+        runtime.frame(0.0);
+        press(&mut runtime, Key::Escape);
+        runtime.update(|s, _| {
+            assert!(s.extension_browser.query.text.is_empty());
+            assert_eq!(s.find.query.text, "  ");
+        });
+        runtime.frame(0.0);
     }
 
     #[test]
