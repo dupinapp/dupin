@@ -96,14 +96,17 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
         let mut rows = vec![folder, search(s, k, false)];
         if !pending.is_empty() {
             rows.push(heading(k, "waiting", "Waiting for you"));
-            rows.push(card(
-                k,
-                pending
-                    .iter()
-                    .enumerate()
-                    .map(|(index, request)| pending_row(s, k, index, request))
-                    .collect(),
-            ));
+            rows.push(
+                card(
+                    k,
+                    pending
+                        .iter()
+                        .enumerate()
+                        .map(|(index, request)| pending_row(s, k, index, request))
+                        .collect(),
+                )
+                .key("pending-card"),
+            );
         }
         for &(index, extension) in &shown {
             rows.push(
@@ -125,7 +128,9 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                             .wrap(),
                     ),
             );
-            rows.push(card(k, package_rows(bridge, k, index, extension)));
+            rows.push(
+                card(k, package_rows(bridge, k, index, extension)).key(format!("extension-{index}-card")),
+            );
         }
         if shown.is_empty() {
             rows.push(note(
