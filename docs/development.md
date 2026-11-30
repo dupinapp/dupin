@@ -569,7 +569,9 @@ GitHub Actions deploys both Cloudflare Workers from `main`, never from a develop
 | `Website`   | `website/`, `docs/`, `assets/logo/`, `VERSION` | `dupin.app`, with `cf deploy` (`just website::deploy`)               |
 | `Telemetry` | `telemetry/`, `assets/logo/dupin.svg`          | `telemetry.dupin.app`, with `void deploy` (`just telemetry::deploy`) |
 
-Both can also be run by hand from **Actions**. One run of each deploys at a time, and a deployment that started finishes. Until the credentials below exist, a run builds and tests as usual, skips the deployment and says so in a notice, so CI stays green.
+Both can also be run by hand from **Actions**. One run of each deploys at a time, and a deployment that started finishes.
+
+A pull request that changes the site also gets a Worker Preview named `pr-<number>` (`just website::deploy-preview`), whose URL the `Website` run shows in a notice and its summary. Each push updates it, and closing the pull request deletes it (`just website::delete-preview`). Pull requests from forks get no secrets, so they get no Preview. Until the credentials below exist, a run builds and tests as usual, skips the deployment and says so in a notice, so CI stays green.
 
 They read these from the repository's **Settings → Secrets and variables → Actions**:
 
@@ -577,4 +579,4 @@ They read these from the repository's **Settings → Secrets and variables → A
 - `CLOUDFLARE_ACCOUNT_ID` (secret): the account ID `website/cloudflare.config.ts` and `telemetry/void.config.ts` name.
 - `DUPIN_TELEMETRY_KV_NAMESPACE_ID` (variable, not secret): the ID of a KV namespace named `dupin-telemetry-rollups`, created once under **Storage & Databases → Workers KV**. The collector's daily rollups live there.
 
-The Analytics Engine dataset `dupin_telemetry` is created by the Worker's first write and needs no setup. Workers Builds is no longer needed for `dupin.app`: disconnect it in the `dupin` Worker's **Settings → Build** once the `Website` workflow has deployed, so the two don't both deploy each merge.
+The Analytics Engine dataset `dupin_telemetry` is created by the Worker's first write and needs no setup. Workers Builds is not used for `dupin.app`: it cannot build the wasm demos, so it stays disabled in the `dupin` Worker's **Settings → Build**, and the `Website` workflow deploys production and Previews alike.
