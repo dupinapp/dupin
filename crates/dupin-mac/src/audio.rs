@@ -397,6 +397,15 @@ fn settled(done: impl Fn() -> bool) {
     }
 }
 
+/// Why an output found a moment ago has no control: it was unplugged in between, or it never
+/// had one.
+fn missing(id: &str, unsupported: &str) -> ServiceError {
+    match find(Direction::Output, id) {
+        Ok(_) => ServiceError::Unsupported(unsupported.into()),
+        Err(error) => error,
+    }
+}
+
 impl Audio for SoundDevices {
     fn devices(&self) -> Result<Devices, ServiceError> {
         let defaults = (
@@ -451,9 +460,7 @@ impl Audio for SoundDevices {
     fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<(), ServiceError> {
         let device = find(Direction::Output, id)?;
         let Some(control) = volume_control(device) else {
-            return Err(ServiceError::Unsupported(
-                "the device has no volume Dupin can set".into(),
-            ));
+            return Err(missing(id, "the device has no volume Dupin can set"));
         };
         let before = self::volume(device);
         authority.check()?;
@@ -473,7 +480,7 @@ impl Audio for SoundDevices {
     fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<(), ServiceError> {
         let device = find(Direction::Output, id)?;
         let Some(control) = control(device, kAudioDevicePropertyMute) else {
-            return Err(ServiceError::Unsupported("the device can't be muted".into()));
+            return Err(missing(id, "the device can't be muted"));
         };
         authority.check()?;
         set(device, &control, u32::from(muted)).map_err(refused(Direction::Output, "change mute"))?;

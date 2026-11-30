@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Every output, then every input, that can be the default: the default of each tagged, an output's volume or Muted shown, and typing a name or a transport such as Bluetooth finds a device; a UID too long for a row ID goes by its hash.",
+	"description": "Every output, then every input, that can be the default: the default of each tagged, an output's volume or Muted shown, and typing a name or a transport such as Bluetooth finds a device; a UID too long for a row ID goes by its hash; a name with a line break shows on one line.",
 	"environment": {
 		"now": "2026-11-26T12:00:00Z",
 		"seed": 1,
@@ -80,6 +80,14 @@
 					"name": "Studio Display",
 					"transport": "displayport",
 					"volume": null
+				},
+				{
+					"default": false,
+					"id": "AppleUSBAudioEngine:Studio:1",
+					"muted": false,
+					"name": "Studio\nSpeakers",
+					"transport": "usb",
+					"volume": 0.6
 				}
 			]
 		}
@@ -284,6 +292,62 @@
 					{
 						"accessories": [
 							{
+								"text": "60%"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "use",
+									"data": {
+										"direction": "output",
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Use for Output"
+							},
+							{
+								"run": {
+									"action": "mute",
+									"data": {
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Mute"
+							},
+							{
+								"run": {
+									"action": "louder",
+									"data": {
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Volume Up"
+							},
+							{
+								"run": {
+									"action": "quieter",
+									"data": {
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Volume Down"
+							}
+						],
+						"icon": "sf:speaker.wave.2",
+						"id": "output:AppleUSBAudioEngine:Studio:1",
+						"keywords": ["Output", "USB"],
+						"section": "Output",
+						"subtitle": "Output · USB",
+						"title": "Studio Speakers"
+					},
+					{
+						"accessories": [
+							{
 								"tag": "Default"
 							}
 						],
@@ -480,6 +544,69 @@
 						"keywords": ["Output", "DisplayPort"],
 						"subtitle": "Output · DisplayPort",
 						"title": "Studio Display"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "studio speakers",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"text": "60%"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "use",
+									"data": {
+										"direction": "output",
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Use for Output"
+							},
+							{
+								"run": {
+									"action": "mute",
+									"data": {
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Mute"
+							},
+							{
+								"run": {
+									"action": "louder",
+									"data": {
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Volume Up"
+							},
+							{
+								"run": {
+									"action": "quieter",
+									"data": {
+										"id": "AppleUSBAudioEngine:Studio:1",
+										"name": "Studio Speakers"
+									}
+								},
+								"title": "Volume Down"
+							}
+						],
+						"icon": "sf:speaker.wave.2",
+						"id": "output:AppleUSBAudioEngine:Studio:1",
+						"keywords": ["Output", "USB"],
+						"subtitle": "Output · USB",
+						"title": "Studio Speakers"
 					}
 				],
 				"selected": 0

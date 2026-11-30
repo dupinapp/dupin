@@ -209,6 +209,15 @@ impl<A: Audio> Service<A> {
     }
 }
 
+/// `name` on one line, as a row's title must be: line breaks, tabs and runs of spaces become one
+/// space, and other control characters go.
+fn one_line(name: &str) -> String {
+    name.split(|char: char| char.is_whitespace() || char.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ID_BYTES && !id.chars().any(char::is_control)
 }
@@ -224,8 +233,8 @@ fn listed(devices: Vec<Device>, direction: Direction) -> Vec<Device> {
         if !valid_id(&device.id) || listed.iter().any(|seen| seen.id == device.id) {
             continue;
         }
-        let name = match bounded(device.name, MAX_NAME_BYTES) {
-            name if name.trim().is_empty() => device.id.clone(),
+        let name = match bounded(one_line(&device.name), MAX_NAME_BYTES) {
+            name if name.is_empty() => device.id.clone(),
             name => name,
         };
         let output = direction == Direction::Output;
@@ -519,6 +528,19 @@ mod tests {
         );
         let mic = &listed.inputs[0];
         assert_eq!((mic.volume, mic.muted, mic.default), (None, None, true));
+    }
+
+    #[test]
+    fn a_name_shows_on_one_line() {
+        let mut device = output("studio", "Studio\nSpeakers\t (2)\u{7}", Transport::Usb, 0.5);
+        device.default = true;
+        let listed = Service::new(Fixture::new(Devices {
+            outputs: vec![device],
+            inputs: Vec::new(),
+        }))
+        .devices()
+        .unwrap();
+        assert_eq!(listed.outputs[0].name, "Studio Speakers (2)");
     }
 
     #[test]

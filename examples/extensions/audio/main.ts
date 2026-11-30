@@ -168,8 +168,8 @@ function volume(direction: 1 | -1): Actions[string] {
 		const { id, name } = data as unknown as Change;
 		return changed(name, async () => {
 			const device = await output(id);
-			if (device?.volume === null || device?.volume === undefined)
-				return `${name} has no volume Dupin can set`;
+			if (device === undefined) return `${name} is no longer connected`;
+			if (device.volume === null) return `${name} has no volume Dupin can set`;
 			const from = device.volume;
 			let now = device;
 			let target = from;
