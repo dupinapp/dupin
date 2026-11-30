@@ -124,7 +124,7 @@ fn focused_screen(
         .map(|app| app.processIdentifier())
         .filter(|pid| *pid > 0)
         .ok_or(FocusedWindowUnavailable)?;
-    if pid as u32 == std::process::id() {
+    if pid.cast_unsigned() == std::process::id() {
         return NSApplication::sharedApplication(main)
             .keyWindow()
             .and_then(|window| window.screen())

@@ -250,9 +250,7 @@ fn read_line(input: &mut impl BufRead, cap: usize) -> io::Result<Option<Line>> {
         let consumed = end.map_or(buffer.len(), |end| end + 1);
         input.consume(consumed);
         if end.is_some() {
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
+            line.pop_if(|byte| *byte == b'\r');
             return Ok(Some(if oversized {
                 Line::Oversized
             } else {
@@ -335,7 +333,7 @@ fn respond(method: &str, params: &Map<String, Value>, host: &impl Host) -> Resul
                 "serverInfo": {
                     "name": "dupin",
                     "title": "Dupin",
-                    "version": include_str!("../../../VERSION").trim(),
+                    "version": crate::VERSION,
                 },
                 "instructions": INSTRUCTIONS,
             }))
@@ -1218,7 +1216,7 @@ mod tests {
         let package = root.join("spinner");
         dupin_ext_sdk::scaffold(&package, dupin_ext_sdk::Template::JavaScript).unwrap();
         std::fs::write(
-            package.join("main.js"),
+            package.join("src/main.js"),
             "export function search() { return [{ title: 'Spin', actions: [{ title: 'Spin', run: 'spin' }] }]; }\n\
              export const actions = { spin() { for (;;) {} } };\n",
         )
