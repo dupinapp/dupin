@@ -80,25 +80,7 @@ Commit subjects and pull request titles are [Conventional Commits](https://www.c
 
 ### Verifying before a pull request
 
-Before opening a pull request that could change the app (see the `changes` job in `.github/workflows/ci.yml`), run the change on a [Testbox](#remote-development-with-testbox) and put a video of it working in the pull request body. Prose-only changes are exempt. Passing unit tests, clippy or CI does not replace this.
-
-1. Make the E2E scenario in `scripts/e2e/` exercise the change, so that the recording shows it.
-2. Commit and push the branch, then warm a box up from it.
-3. Build the app and run the recorded E2E there, then download `target/e2e/launcher-flow.mp4` and watch it:
-
-   ```sh
-   blacksmith --org <account> testbox run --id <id> 'nix develop --command just build'
-   blacksmith --org <account> testbox run --id <id> \
-     "nix shell --inputs-from . llm-agents#agent-desktop nixpkgs#ffmpeg nixpkgs#coreutils nixpkgs#just \
-       --option extra-substituters https://cache.numtide.com \
-       --option extra-trusted-public-keys niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= \
-       --command just e2e result/Applications/Dupin.app --record"
-   blacksmith --org <account> testbox download --id <id> target/e2e/launcher-flow.mp4
-   ```
-
-4. Attach the video with `gh pr create --attach` and say in the body where it was recorded and what it shows.
-
-If Testbox is unavailable to you, or a box lacks the E2E grants, a local recording is the last resort; say why in the body. Never run the E2E suite on a Mac in use, since its snapshots and video hold whatever the panel lists: record a headless `--realtime` run on fixtures instead, as [clips](#clips) are. A change with nothing to see (a build or CI change, say) has no video; put the Testbox command and its result in the body.
+Before opening a pull request that could change the app (see the `changes` job in `.github/workflows/ci.yml`), run the change on a [Testbox](#remote-development-with-testbox) and put a video of it working in the pull request body. Prose-only changes are exempt. Passing unit tests, clippy or CI does not replace this. The [verify-on-testbox skill](../.agents/skills/verify-on-testbox/SKILL.md) has the steps.
 
 E2E is the evidence that counts. Extend it first, and add a unit test only for what E2E can't reach or pin down, never to repeat what it already shows.
 
@@ -124,16 +106,22 @@ from the root of the worktree you want to test:
 
 ```sh
 blacksmith auth status
-blacksmith --org <account> testbox warmup .github/workflows/testbox-dev.yml \
+blacksmith --org dupinapp testbox warmup .github/workflows/testbox-dev.yml \
   --ref <pushed-branch> --job dev --idle-timeout 15
-blacksmith --org <account> testbox run --id <id> \
-  "nix develop --command cargo clippy --workspace --all-targets --config 'build.warnings=\"deny\"'"
-blacksmith --org <account> testbox run --id <id> \
-  'nix develop --command cargo test --workspace'
-blacksmith --org <account> testbox stop --id <id>
+tmux='~/.nix-profile/bin/tmux -S /tmp/testbox.sock run-shell -c $PWD'
+blacksmith --org dupinapp testbox run --id <id> \
+  "$tmux 'nix develop --command cargo clippy --workspace --all-targets -- -D warnings'"
+blacksmith --org dupinapp testbox run --id <id> \
+  "$tmux 'nix develop --command cargo test --workspace'"
+blacksmith --org dupinapp testbox stop --id <id>
 ```
 
-Use the Blacksmith account connected to this repository. Each agent or worktree
+Commands arrive over SSH without Nix on `PATH` or the screen recording grant the runner
+image gives the job. `run-shell` runs them in a tmux server the job started, with the job's
+environment and grants, and returns their exit status.
+
+The CLI finds the repository from `origin`, which must name `dupinapp/dupin`; with the old
+`x-ryoppippi/dupin` URL, warmup is refused. Each agent or worktree
 gets its own box and ID. Run commands from the worktree root: the CLI mirrors
 that directory with `rsync --delete`, including tracked and untracked files
 that Git does not ignore. Ignored build directories stay on the runner. Check
@@ -145,14 +133,12 @@ not added to the remote Git index, so a Git flake build can omit them. Cargo
 reads them directly and reuses the box's ignored `target/` between runs. Push
 new Nix inputs before warming a ref that needs them.
 
-The box holds its own configuration and build outputs. Native E2E additionally
-needs agent-desktop and the disposable runner's accessibility, automation and
-screen recording grants; this workflow does not configure or verify those.
-`just e2e` checks the grants first and stops if one is missing.
+The box holds its own configuration and build outputs. `just e2e` works there through
+`run-shell`: the workflow installs agent-desktop and ffmpeg, and `just e2e` checks the grants
+first and stops if one is missing.
 
 Stop a box when finished; the idle timeout is a fallback and the workflow has a
-four-hour limit. CLI builds and workflow checks do not prove that remote
-authentication, warmup or native E2E succeeded.
+four-hour limit.
 
 ## Dependency builds
 
