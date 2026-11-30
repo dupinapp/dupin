@@ -793,13 +793,16 @@ impl Prefs {
     /// Opens Settings on Extensions with `id` selected, as a consent row's Open Settings does,
     /// clearing a search that would hide it.
     pub fn show_extensions(&mut self, id: PackageId, tx: &mut Tx) {
-        if let Some(extension) = self.extensions.0.iter().find(|extension| extension.package == id)
-            && !matches(self, extension, &self.extension_browser.query.text)
-        {
+        self.show(super::Page::Extensions);
+        let Some(extension) = self.extensions.0.iter().find(|extension| extension.package == id) else {
+            // Not listed, so its requests wait among the notices above any extension.
+            tx.scroll_into_view("waiting-other");
+            return;
+        };
+        if !matches(self, extension, &self.extension_browser.query.text) {
             self.extension_browser.query = TextEdit::new("");
         }
         self.extension_browser.selected = Some(id);
-        self.show(super::Page::Extensions);
         self.reveal_extension(tx);
         // Settings may already show it scrolled down; its requests sit under its heading.
         if let Some((index, _)) = selected(self, &shown(self)) {
