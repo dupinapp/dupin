@@ -140,6 +140,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                     .child(extension_icon(k, format!("extension-{index}-icon"), extension))
                     .child(
                         text(&extension.title)
+                            .key(format!("extension-{index}"))
                             .role("heading")
                             .font(k.ty.ui_medium)
                             .color(k.c.text_base),
@@ -304,12 +305,11 @@ fn list(
         .gap(8.0)
         .child(search(s, k))
         .child(list);
-    let sidebar = if narrow {
+    if narrow {
         sidebar.w_full().h(180.0)
     } else {
         sidebar.w(LIST_WIDTH).h_full()
-    };
-    sidebar
+    }
 }
 
 fn search(s: &Prefs, k: &Kit) -> El {
