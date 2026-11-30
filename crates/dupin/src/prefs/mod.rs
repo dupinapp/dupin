@@ -502,43 +502,33 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
             .map_or(0, |since| since.as_secs());
         crate::snapshots::page(&s.snapshots, k, now)
     });
-    let body = col()
-        .key("page-body")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .px(GUTTER - ROW_PX)
-        .gap(12.0)
-        .children(
-            [
-                ("config-problem", s.config_problem.as_deref()),
-                ("hotkey-problem", s.hotkey_problem.as_deref()),
-            ]
-            .into_iter()
-            .filter_map(|(key, problem)| Some((key, problem?)))
-            .map(|(key, problem)| {
-                text(problem)
-                    .key(key)
-                    .w_full()
-                    .font(DESCRIPTION)
-                    .color(k.c.text_base)
-                    .wrap()
-            }),
-        )
-        .children(
-            crate::stored::problems()
-                .into_iter()
-                .enumerate()
-                .map(|(index, problem)| {
-                    text(problem)
-                        .key(format!("storage-problem-{index}"))
-                        .w_full()
-                        .font(DESCRIPTION)
-                        .color(k.c.text_base)
-                        .wrap()
-                }),
-        )
-        .children(rows);
+    let problems = [
+        ("config-problem", s.config_problem.as_deref()),
+        ("hotkey-problem", s.hotkey_problem.as_deref()),
+    ]
+    .into_iter()
+    .filter_map(|(key, problem)| Some((key, problem?)))
+    .map(|(key, problem)| {
+        text(problem)
+            .key(key)
+            .w_full()
+            .font(DESCRIPTION)
+            .color(k.c.text_base)
+            .wrap()
+    })
+    .collect::<Vec<_>>();
+    let storage_problems = crate::stored::problems()
+        .into_iter()
+        .enumerate()
+        .map(|(index, problem)| {
+            text(problem)
+                .key(format!("storage-problem-{index}"))
+                .w_full()
+                .font(DESCRIPTION)
+                .color(k.c.text_base)
+                .wrap()
+        })
+        .collect::<Vec<_>>();
     let accessory = match (s.welcome, s.page) {
         (None, Page::Snapshots) => s.snapshots.count(k),
         (None, Page::Extensions) => extensions::count(s, k),
@@ -546,10 +536,34 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
     };
     // Extensions, like Snapshots, scrolls its list and its detail apart.
     let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some();
+    let body = col().key("page-body").w_full().grow(1.0).min_h(0.0);
     let body = match snapshots {
-        Some(page) => body.child(page.mb(GUTTER - ROW_PX)),
-        None if fills => body.pb(GUTTER - ROW_PX),
-        None => body.scroll(ScrollSpec { stick_bottom: false }),
+        Some(page) => body
+            .px(GUTTER - ROW_PX)
+            .gap(12.0)
+            .children(problems)
+            .children(storage_problems)
+            .child(page.mb(GUTTER - ROW_PX)),
+        None if fills => body
+            .px(GUTTER - ROW_PX)
+            .gap(12.0)
+            .children(problems)
+            .children(storage_problems)
+            .children(rows)
+            .pb(GUTTER - ROW_PX),
+        None => body
+            .child(
+                col()
+                    .key("page-content")
+                    .w_full()
+                    .px(GUTTER - ROW_PX)
+                    .py(12.0)
+                    .gap(12.0)
+                    .children(problems)
+                    .children(storage_problems)
+                    .children(rows),
+            )
+            .scroll(ScrollSpec { stick_bottom: false }),
     };
     let panel = col()
         .key("panel")

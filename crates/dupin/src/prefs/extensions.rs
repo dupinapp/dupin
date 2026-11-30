@@ -309,11 +309,9 @@ fn detail(
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .gap(12.0)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .children(notices);
+        .scroll(ScrollSpec { stick_bottom: false });
     let Some((index, extension)) = current else {
-        return detail.child(
+        return detail.children(notices).child(
             col()
                 .key("extension-empty")
                 .w_full()
@@ -346,60 +344,67 @@ fn detail(
             .key("waiting-card"),
         ]
     });
-    detail
-        .child(
-            row()
-                .key(format!("extension-{index}-heading"))
-                .gap(8.0)
-                .center_y()
-                .mx(ROW_PX)
-                .child(extension_icon(
-                    k,
-                    format!("extension-{index}-detail-icon"),
-                    extension,
-                ))
-                .child(
-                    text(&extension.title)
-                        .key(format!("extension-{index}-title"))
-                        .role("heading")
-                        .font(rune::TextStyle {
-                            size: 20.0,
-                            ..k.ty.ui_medium
-                        })
-                        .color(c.text_base)
-                        .wrap(),
-                ),
-        )
-        .child(
-            text(
-                if extension.keyword.as_deref() == Some(extension.package.as_str()) {
-                    trigger(s, extension)
-                } else {
-                    format!("{} · {}", trigger(s, extension), extension.package)
-                },
+    detail.child(
+        col()
+            .key("extension-detail-content")
+            .w_full()
+            .py(12.0)
+            .gap(12.0)
+            .children(notices)
+            .child(
+                row()
+                    .key(format!("extension-{index}-heading"))
+                    .gap(8.0)
+                    .center_y()
+                    .mx(ROW_PX)
+                    .child(extension_icon(
+                        k,
+                        format!("extension-{index}-detail-icon"),
+                        extension,
+                    ))
+                    .child(
+                        text(&extension.title)
+                            .key(format!("extension-{index}-title"))
+                            .role("heading")
+                            .font(rune::TextStyle {
+                                size: 20.0,
+                                ..k.ty.ui_medium
+                            })
+                            .color(c.text_base)
+                            .wrap(),
+                    ),
             )
-            .font(k.ty.small)
-            .color(c.text_muted)
-            .mx(ROW_PX)
-            .wrap()
-            .selectable(true),
-        )
-        .children(waiting.into_iter().flatten())
-        .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
-        .child(note(
-            k,
-            "An extension can use only what it declares and you allow here or when it asks. \
+            .child(
+                text(
+                    if extension.keyword.as_deref() == Some(extension.package.as_str()) {
+                        trigger(s, extension)
+                    } else {
+                        format!("{} · {}", trigger(s, extension), extension.package)
+                    },
+                )
+                .font(k.ty.small)
+                .color(c.text_muted)
+                .mx(ROW_PX)
+                .wrap()
+                .selectable(true),
+            )
+            .children(waiting.into_iter().flatten())
+            .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
+            .child(note(
+                k,
+                "An extension can use only what it declares and you allow here or when it asks. \
              Allowing runs nothing it asked for before. Revoking takes effect at once and drops \
              work it was doing.",
-        ))
-        .child(note(
-            k,
-            "Bundled extensions ship with Dupin and are on until you turn them off, except Window \
+            ))
+            .child(note(
+                k,
+                "Bundled extensions ship with Dupin and are on until you turn them off, except Window \
              Management, which waits for you to turn it on. \
              One that answers a built-in command needs both that command's setting and its switch \
              here on. Run dupin ext eject NAME to copy one into the extensions folder and edit it \
              there; delete the copy to go back to the bundled one.",
-        ))
+            )),
+    )
 }
 
 /// An extension's own icon, or the puzzle piece when it has none, so names line up.
