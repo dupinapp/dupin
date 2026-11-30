@@ -126,7 +126,8 @@ jobs:
         run: |
           set -o pipefail
           # A re-run of an older run must not bring back the Preview its closed pull request lost.
-          if [ "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state --jq .state)" != OPEN ]; then
+          state=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
+          if [ "$state" != OPEN ]; then
             echo "Pull request $PR is closed, so it gets no Preview."
             exit 0
           fi
