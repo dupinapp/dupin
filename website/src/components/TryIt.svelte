@@ -23,14 +23,16 @@
 
 <style>
 	/* The panel floats over the landscape the recordings beside it are filmed over
-	   (`nu scripts/docs-glass.nu wallpaper`), the margin they keep around the glass, so switching
+	   (`nu scripts/docs-glass.nu wallpaper`), where they keep the glass, so switching
 	   tabs only swaps what the panel shows. The wallpaper is opaque, so the recording just left
 	   never shows through while this tab fades in. */
 	.try {
 		position: relative;
 		height: 100%;
 		margin: 0;
-		padding: 32px 32px 0;
+		/* Where the Apps recording beside it has the panel: 280 and 64 px into its 1488 px wide
+		   poster. Padding percentages are of the width, so both sides keep to it at any size. */
+		padding: 18.8% 4.3% 0;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
