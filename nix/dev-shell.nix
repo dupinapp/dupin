@@ -13,12 +13,12 @@
           with pkgs;
           [
             # rust-analyzer reads the standard library's source from the same toolchain.
-            (rustToolchain.override {
-              extensions = [
+            (rustToolchain.override (old: {
+              extensions = old.extensions ++ [
                 "rust-src"
                 "rust-analyzer"
               ];
-            })
+            }))
             nushell
             nodejs
             # `dupin ext build` falls back to the Rolldown on PATH for a package without its own.
