@@ -233,6 +233,7 @@ struct Range {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ContactsPage {
+    after: Option<String>,
     offset: Option<u32>,
     limit: Option<u32>,
 }
@@ -494,12 +495,22 @@ impl Session {
                 Ok(json!({ "events": events }))
             }
             "contacts.list" => {
-                let ContactsPage { offset, limit } = decode(args)?;
+                let ContactsPage { after, offset, limit } = decode(args)?;
+                if let Some(after) = &after {
+                    bounded(after, "after", contacts::MAX_ID_BYTES)?;
+                }
+                let start = contacts::Start {
+                    after,
+                    offset: offset.unwrap_or_default() as usize,
+                };
+                let ended = asker.ended;
+                let stop = || ended.load(Ordering::Relaxed) || Instant::now() >= deadline;
                 let permit = self.permit(&Request::Contacts(ContactsAccess::Read), asker)?;
-                let page = self.bridge.services.contacts.list(
-                    offset.unwrap_or_default() as usize,
-                    limit.map(|limit| limit as usize),
-                )?;
+                let page =
+                    self.bridge
+                        .services
+                        .contacts
+                        .list(&start, limit.map(|limit| limit as usize), &stop)?;
                 self.release(&permit, asker)?;
                 if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
                     self.issue_links(listed.iter().flat_map(contact_links));

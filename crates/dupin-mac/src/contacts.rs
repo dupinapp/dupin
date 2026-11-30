@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ptr::NonNull;
 
 use block2::StackBlock;
@@ -38,27 +38,18 @@ impl service::Contacts for ContactStore {
         self.0.status(Permission::Contacts).os_access()
     }
 
-    fn cards(&self, offset: usize, limit: usize) -> Result<(Vec<Card>, bool), ServiceError> {
-        autoreleasepool(|_| {
-            let cards = RefCell::new(Vec::with_capacity(limit.min(service::MAX_CONTACTS)));
-            let seen = Cell::new(0usize);
-            let more = Cell::new(false);
-            let visit = StackBlock::new(|contact: NonNull<CNContact>, stop: NonNull<Bool>| {
-                let index = seen.get();
-                seen.set(index + 1);
-                if index < offset {
-                    return;
-                }
-                if cards.borrow().len() == limit {
-                    more.set(true);
-                    // SAFETY: Contacts hands the block a valid pointer to its stop flag.
-                    unsafe { stop.write(Bool::YES) };
-                    return;
-                }
-                // SAFETY: Contacts hands the block a valid contact for the call's duration.
-                cards.borrow_mut().push(card(unsafe { contact.as_ref() }));
-            });
-            let enumerated = STORE.with(|store| {
+    fn each(&self, visit: &mut dyn FnMut(Card) -> bool) -> Result<(), ServiceError> {
+        let visit = RefCell::new(visit);
+        let block = StackBlock::new(|contact: NonNull<CNContact>, stop: NonNull<Bool>| {
+            // SAFETY: Contacts hands the block a valid contact for the call's duration.
+            let card = autoreleasepool(|_| card(unsafe { contact.as_ref() }));
+            if !(visit.borrow_mut())(card) {
+                // SAFETY: Contacts hands the block a valid pointer to its stop flag.
+                unsafe { stop.write(Bool::YES) };
+            }
+        });
+        let enumerated = autoreleasepool(|_| {
+            STORE.with(|store| {
                 // SAFETY: The request fetches only the keys `card` reads.
                 unsafe {
                     let request =
@@ -69,18 +60,17 @@ impl service::Contacts for ContactStore {
                     let enumerated = store.enumerateContactsWithFetchRequest_error_usingBlock(
                         &request,
                         Some(&mut error),
-                        &visit,
+                        &block,
                     );
                     match error {
                         Some(error) if !enumerated => Err(error.localizedDescription().to_string()),
                         _ => Ok(()),
                     }
                 }
-            });
-            revoked()?;
-            enumerated.map_err(ServiceError::Failed)?;
-            Ok((cards.into_inner(), more.get()))
-        })
+            })
+        });
+        revoked()?;
+        enumerated.map_err(ServiceError::Failed)
     }
 
     fn card(&self, id: &str) -> Result<Option<Card>, ServiceError> {

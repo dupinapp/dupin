@@ -112,12 +112,6 @@
 							}
 						],
 						"id": "410FE041-5C4E-48DA-B4DE-04C15EA3DBAC:ABPerson",
-						"keywords": [
-							"Analytical Engines",
-							"ada@example.com",
-							"ada@engines.example",
-							"+44 20 7946 0000"
-						],
 						"subtitle": "Analytical Engines · ada@example.com · +44 20 7946 0000",
 						"title": "Ada Lovelace"
 					},
@@ -139,7 +133,6 @@
 							}
 						],
 						"id": "6F2C0C8E-3A1B-4D57-9E0A-2B7C1D9E4F10:ABPerson",
-						"keywords": ["US Navy", "grace@navy.example", "+1 (202) 555-0142 x12", "202.555.0199"],
 						"subtitle": "US Navy · grace@navy.example · +1 (202) 555-0142 x12",
 						"title": "Grace Hopper"
 					},
@@ -161,7 +154,6 @@
 							}
 						],
 						"id": "8B3D9A72-1C44-4E1F-A6B2-5D0E7C3F2A91:ABPerson",
-						"keywords": ["hello@acme.example", "020 7946 0123"],
 						"subtitle": "hello@acme.example · 020 7946 0123",
 						"title": "Acme Corporation"
 					},
@@ -183,7 +175,6 @@
 							}
 						],
 						"id": "C41E7B2D-9F05-4A3C-8D61-0B2E5F7A9C34:ABPerson",
-						"keywords": ["+44 161 496 0000"],
 						"subtitle": "+44 161 496 0000",
 						"title": "Alan Turing"
 					}
@@ -213,7 +204,6 @@
 							}
 						],
 						"id": "6F2C0C8E-3A1B-4D57-9E0A-2B7C1D9E4F10:ABPerson",
-						"keywords": ["US Navy", "grace@navy.example", "+1 (202) 555-0142 x12", "202.555.0199"],
 						"subtitle": "US Navy · grace@navy.example · +1 (202) 555-0142 x12",
 						"title": "Grace Hopper"
 					}
@@ -225,28 +215,6 @@
 			"query": "7946",
 			"expect": {
 				"rows": [
-					{
-						"actions": [
-							{
-								"run": {
-									"action": "show",
-									"data": {
-										"id": "8B3D9A72-1C44-4E1F-A6B2-5D0E7C3F2A91:ABPerson",
-										"name": "Acme Corporation"
-									}
-								},
-								"title": "Show Addresses and Numbers"
-							},
-							{
-								"copy": "Acme Corporation",
-								"title": "Copy Name"
-							}
-						],
-						"id": "8B3D9A72-1C44-4E1F-A6B2-5D0E7C3F2A91:ABPerson",
-						"keywords": ["hello@acme.example", "020 7946 0123"],
-						"subtitle": "hello@acme.example · 020 7946 0123",
-						"title": "Acme Corporation"
-					},
 					{
 						"actions": [
 							{
@@ -265,14 +233,29 @@
 							}
 						],
 						"id": "410FE041-5C4E-48DA-B4DE-04C15EA3DBAC:ABPerson",
-						"keywords": [
-							"Analytical Engines",
-							"ada@example.com",
-							"ada@engines.example",
-							"+44 20 7946 0000"
-						],
 						"subtitle": "Analytical Engines · ada@example.com · +44 20 7946 0000",
 						"title": "Ada Lovelace"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "show",
+									"data": {
+										"id": "8B3D9A72-1C44-4E1F-A6B2-5D0E7C3F2A91:ABPerson",
+										"name": "Acme Corporation"
+									}
+								},
+								"title": "Show Addresses and Numbers"
+							},
+							{
+								"copy": "Acme Corporation",
+								"title": "Copy Name"
+							}
+						],
+						"id": "8B3D9A72-1C44-4E1F-A6B2-5D0E7C3F2A91:ABPerson",
+						"subtitle": "hello@acme.example · 020 7946 0123",
+						"title": "Acme Corporation"
 					}
 				],
 				"selected": 0

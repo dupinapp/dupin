@@ -525,22 +525,22 @@ With `query`, a search sends the extension only what matches.
 
 ## Contacts
 
-`"contacts": ["read"]` lets an extension read your contacts' names, organisations, email addresses and phone numbers with `contacts.list({ offset, limit })` and `contacts.get(id)`. It never writes to Contacts. It also needs macOS Contacts access, which only **Request Access**, or turning on the bundled [Contacts](./contacts.md), asks for; until macOS has been asked, a read fails with `needs-consent`.
+`"contacts": ["read"]` lets an extension read your contacts' names, organisations, email addresses and phone numbers with `contacts.list({ after, offset, limit })` and `contacts.get(id)`. It never writes to Contacts. It also needs macOS Contacts access, which only **Request Access**, or turning on the bundled [Contacts](./contacts.md), asks for; until macOS has been asked, a read fails with `needs-consent`.
 
 ```js
-const { contacts: people, next } = await contacts.list({ offset: 0, limit: 200 });
+const { contacts: people, next } = await contacts.list({ limit: 200 });
 const person = await contacts.get(people[0].id); // the same contact, or null
 ```
 
 <details>
 <summary>Functions, a contact and its links</summary>
 
-| Function                           | Returns                                                                                                                                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contacts.list({ offset, limit })` | `{ contacts, next }`: up to `limit` contacts (200 by default, 500 at most) from the `offset`th, in the order Contacts lists them, and the `offset` of the next page, or `null` after the last. |
-| `contacts.get(id)`                 | The contact with `id`, or `null` when no contact has it. An `id` that isn't 1–128 bytes of letters, digits, `-`, `_`, `.` and `:` fails with `invalid`.                                        |
+| Function                                  | Returns                                                                                                                                                                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contacts.list({ after, offset, limit })` | `{ contacts, next }`: up to `limit` contacts (200 by default, 500 at most) in the order Contacts lists them, from the first or where the last page's `next` says, and `next` (`{ after, offset }`), or `null` after the last. |
+| `contacts.get(id)`                        | The contact with `id`, or `null` when no contact has it. An `id` that isn't 1–128 bytes of letters, digits, `-`, `_`, `.` and `:` fails with `invalid`.                                                                       |
 
-Contacts are the unified cards Contacts shows, in your sort order. A card with no name, organisation, address or number, or whose identifier can't go in a link, is left out, and a page stops early once it holds 256 KiB of text, so it may hold fewer than `limit`; `next` is always where the next page starts.
+Contacts are the unified cards Contacts shows, in your sort order. A card with no name, organisation, address or number, or whose identifier can't go in a link, is left out, and a page stops early once it holds 256 KiB of text, so it may hold fewer than `limit`; `next` is always where the next page starts. A page starts just after the contact `next.after` names, wherever it is by then, so contacts that sync in or out while a list is read move nothing; if that contact is gone, it starts where it was. A read stops, and fails, once its call's time is up.
 
 ```json
 {

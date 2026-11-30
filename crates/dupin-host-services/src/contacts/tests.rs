@@ -84,7 +84,7 @@ fn a_name_is_one_bounded_line_and_a_card_without_one_is_named_by_what_it_has() {
             },
         ],
     );
-    let page = contacts.list(0, None).unwrap();
+    let page = contacts.list(&Start::default(), None, &|| false).unwrap();
     let names: Vec<_> = page
         .contacts
         .iter()
@@ -237,7 +237,7 @@ fn ids_that_cant_go_into_a_link_are_refused_or_left_out() {
         ],
     );
     let ids: Vec<_> = contacts
-        .list(0, None)
+        .list(&Start::default(), None, &|| false)
         .unwrap()
         .contacts
         .into_iter()
@@ -250,25 +250,84 @@ fn ids_that_cant_go_into_a_link_are_refused_or_left_out() {
     assert_eq!(contacts.get("missing").unwrap(), None);
 }
 
+fn at(offset: usize) -> Start {
+    Start { after: None, offset }
+}
+
 #[test]
-fn pages_follow_on_by_offset_within_the_limit() {
+fn pages_follow_on_after_the_last_contact_within_the_limit() {
     let cards: Vec<_> = (0..5)
         .map(|index| card(&format!("c{index}"), &format!("Contact {index}")))
         .collect();
     let contacts = service(OsAccess::Allowed, cards);
-    let first = contacts.list(0, Some(2)).unwrap();
+    let list = |start: &Start| contacts.list(start, Some(2), &|| false).unwrap();
+    let first = list(&Start::default());
     assert_eq!(first.contacts.len(), 2);
-    assert_eq!(first.next, Some(2));
-    let last = contacts.list(4, Some(2)).unwrap();
+    let next = first.next.unwrap();
+    assert_eq!(
+        next,
+        Start {
+            after: Some("c1".into()),
+            offset: 2
+        }
+    );
+    assert_eq!(list(&next).contacts[0].id, "c2");
+    let last = list(&at(4));
     assert_eq!(last.contacts[0].id, "c4");
     assert_eq!(last.next, None);
-    assert_eq!(contacts.list(10, Some(2)).unwrap().contacts, []);
+    assert_eq!(list(&at(10)).contacts, []);
     for limit in [0, MAX_CONTACTS + 1] {
         assert!(matches!(
-            contacts.list(0, Some(limit)),
+            contacts.list(&Start::default(), Some(limit), &|| false),
             Err(ServiceError::Invalid(_))
         ));
     }
+    assert!(matches!(
+        contacts.list(
+            &Start {
+                after: Some("a/b".into()),
+                offset: 0
+            },
+            None,
+            &|| false
+        ),
+        Err(ServiceError::Invalid(_))
+    ));
+}
+
+#[test]
+fn contacts_added_or_removed_before_the_last_one_read_move_nothing_after_it() {
+    let names = |cards: &[&str]| cards.iter().map(|id| card(id, id)).collect::<Vec<_>>();
+    let before = service(OsAccess::Allowed, names(&["a", "b", "c", "d", "e"]));
+    let next = before
+        .list(&Start::default(), Some(2), &|| false)
+        .unwrap()
+        .next
+        .unwrap();
+    let ids = |contacts: &Service<Fixture>, start: &Start| -> Vec<String> {
+        contacts
+            .list(start, Some(2), &|| false)
+            .unwrap()
+            .contacts
+            .into_iter()
+            .map(|contact| contact.id)
+            .collect()
+    };
+    // Synced while the list was read: one added at the top, one before `b` removed.
+    let synced = service(OsAccess::Allowed, names(&["0", "b", "c", "d", "e"]));
+    assert_eq!(ids(&synced, &next), ["c", "d"], "nothing skipped or listed twice");
+    // `b` itself removed: the next one has taken its place.
+    let removed = service(OsAccess::Allowed, names(&["a", "c", "d", "e"]));
+    assert_eq!(ids(&removed, &next), ["c", "d"]);
+}
+
+#[test]
+fn a_read_that_must_stop_ends_without_a_page() {
+    let contacts = service(OsAccess::Allowed, vec![card("a", "A"), card("b", "B")]);
+    assert!(matches!(
+        contacts.list(&Start::default(), None, &|| true),
+        Err(ServiceError::Failed(_))
+    ));
 }
 
 #[test]
@@ -278,7 +337,7 @@ fn reads_without_access_return_structured_errors_and_never_reach_a_card() {
         fn access(&self) -> OsAccess {
             self.0
         }
-        fn cards(&self, _: usize, _: usize) -> Result<(Vec<Card>, bool), ServiceError> {
+        fn each(&self, _: &mut dyn FnMut(Card) -> bool) -> Result<(), ServiceError> {
             panic!("read contacts without access")
         }
         fn card(&self, _: &str) -> Result<Option<Card>, ServiceError> {
@@ -300,7 +359,10 @@ fn reads_without_access_return_structured_errors_and_never_reach_a_card() {
         ),
     ] {
         let contacts = Service::new(Unasked(access));
-        assert_eq!(contacts.list(0, None), Err(expected.clone()));
+        assert_eq!(
+            contacts.list(&Start::default(), None, &|| false),
+            Err(expected.clone())
+        );
         assert_eq!(contacts.get(ADA), Err(expected));
     }
     let needs = serde_json::to_value(ServiceError::NeedsPermission(OsPermission::Contacts)).unwrap();
@@ -318,7 +380,9 @@ fn a_page_stops_at_its_text_budget_and_the_next_starts_where_it_stopped() {
         ..card(&format!("c{index}"), &"N".repeat(MAX_NAME_BYTES))
     };
     let contacts = service(OsAccess::Allowed, (0..MAX_CONTACTS).map(long).collect());
-    let first = contacts.list(0, Some(MAX_CONTACTS)).unwrap();
+    let first = contacts
+        .list(&Start::default(), Some(MAX_CONTACTS), &|| false)
+        .unwrap();
     let held = first.contacts.len();
     assert!(held > 0 && held < MAX_CONTACTS, "{held}");
     assert!(first.contacts.iter().map(Contact::text_bytes).sum::<usize>() <= MAX_PAGE_TEXT_BYTES);
@@ -326,7 +390,8 @@ fn a_page_stops_at_its_text_budget_and_the_next_starts_where_it_stopped() {
         serde_json::to_vec(&first).unwrap().len() < 2 * MAX_PAGE_TEXT_BYTES,
         "the reply fits well inside the bridge's"
     );
-    assert_eq!(first.next, Some(held));
-    let second = contacts.list(held, Some(MAX_CONTACTS)).unwrap();
+    let next = first.next.unwrap();
+    assert_eq!(next.offset, held);
+    let second = contacts.list(&next, Some(MAX_CONTACTS), &|| false).unwrap();
     assert_eq!(second.contacts[0].id, format!("c{held}"));
 }

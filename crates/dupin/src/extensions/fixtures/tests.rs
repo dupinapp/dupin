@@ -985,3 +985,54 @@ fn deep_pushes_oversized_state_and_malformed_effects_are_refused() {
     assert_eq!(root[3]["outcome"]["error"]["field"], "extra");
     assert_eq!(root[4]["problem"], "there is no form on screen to fill in");
 }
+
+#[test]
+fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_was_cut() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let root = tempfile::tempdir().unwrap();
+    let package = root.path().join("contacts");
+    let shipped = crate::extensions::bundled::directory().unwrap().join("contacts");
+    fs::create_dir_all(package.join("fixtures")).unwrap();
+    for file in ["package.json", "main.ts"] {
+        fs::copy(shipped.join(file), package.join(file)).unwrap();
+    }
+    let cards: Vec<_> = (0..10_050)
+        .map(|index| json!({ "id": format!("c{index}"), "name": format!("Person {index:05}") }))
+        .collect();
+    write_fixture(
+        &package,
+        "many.json",
+        json!({
+            "fixture": 1,
+            "replies": { "contacts": cards },
+            "steps": [
+                { "query": "Person 00000" },
+                { "query": "Person 09998" },
+                { "query": "Person 09999" },
+                { "query": "only the first" },
+            ],
+        }),
+    );
+    let report = test(&package, true, &|| false).unwrap();
+    assert!(report.passed, "{}", report.text);
+    let titles: Vec<Vec<_>> = steps(&report, 0)
+        .iter()
+        .map(|step| {
+            step["outcome"]["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["title"].as_str().unwrap().to_owned())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            vec!["Person 00000".to_owned()],
+            vec!["Person 09998".to_owned()],
+            vec![],
+            vec!["Only the first 9999 contacts are listed".to_owned()],
+        ]
+    );
+}

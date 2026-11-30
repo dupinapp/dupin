@@ -219,9 +219,14 @@ pub trait Context: Send + Sync {
 }
 
 pub trait Contacts: Send + Sync {
-    /// Up to `limit` contacts from the `offset`th, in the contacts service's shape, as
-    /// `{ contacts, next }`.
-    fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure>;
+    /// Up to `limit` contacts from `start`, in the contacts service's shape, as
+    /// `{ contacts, next }`, reading no further once `stop` says so.
+    fn list(
+        &self,
+        start: &dupin_host_services::contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure>;
     /// The contact with `id`, or `null` when no contact has it.
     fn get(&self, id: &str) -> Result<Value, Failure>;
 }
@@ -352,7 +357,12 @@ impl Context for Unavailable {
 }
 
 impl Contacts for Unavailable {
-    fn list(&self, _offset: usize, _limit: Option<usize>) -> Result<Value, Failure> {
+    fn list(
+        &self,
+        _start: &dupin_host_services::contacts::Start,
+        _limit: Option<usize>,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
     fn get(&self, _id: &str) -> Result<Value, Failure> {
@@ -677,8 +687,13 @@ pub(crate) mod fixture {
     }
 
     impl super::Contacts for Contacts {
-        fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure> {
-            Ok(serde_json::to_value(self.0.list(offset, limit)?).unwrap())
+        fn list(
+            &self,
+            start: &dupin_host_services::contacts::Start,
+            limit: Option<usize>,
+            stop: &dyn Fn() -> bool,
+        ) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.list(start, limit, stop)?).unwrap())
         }
         fn get(&self, id: &str) -> Result<Value, Failure> {
             Ok(serde_json::to_value(self.0.get(id)?).unwrap())

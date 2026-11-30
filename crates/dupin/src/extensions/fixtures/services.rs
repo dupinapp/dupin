@@ -912,8 +912,13 @@ impl services::Apps for Shared {
 }
 
 impl services::Contacts for Shared {
-    fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure> {
-        encoded(self.contacts()?.list(offset, limit)?)
+    fn list(
+        &self,
+        start: &contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
+        encoded(self.contacts()?.list(start, limit, stop)?)
     }
 
     fn get(&self, id: &str) -> Result<Value, Failure> {

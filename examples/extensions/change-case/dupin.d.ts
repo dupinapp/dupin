@@ -1157,6 +1157,12 @@ declare module 'dupin' {
 		readonly facetime: string;
 	}
 
+	/** Where a page of contacts starts: after the contact `after` names, or at the `offset`th. */
+	export interface ContactsPage {
+		after?: string | null;
+		offset?: number;
+	}
+
 	/**
 	 * `contacts` capability, reading only. Each read needs macOS Contacts access, which Dupin
 	 * never asks for on its own: until it has it, a read fails with `needs-consent` and Dupin
@@ -1165,14 +1171,16 @@ declare module 'dupin' {
 	 */
 	export const contacts: {
 		/**
-		 * Up to `limit` contacts (200 by default, 500 at most) from the `offset`th, in the order
-		 * Contacts lists them, and the `offset` of the next page, or `null` after the last. A
-		 * card without a name, organisation, address or number is left out, and a page stops early
-		 * once it holds 256 KiB of text, so it may hold fewer.
+		 * Up to `limit` contacts (200 by default, 500 at most), in the order Contacts lists them,
+		 * from the first, or from where `next` of the page before says: just after the contact
+		 * it names, wherever that is now, so contacts that sync in or out while a list is read
+		 * move nothing. `next` is `null` after the last. A card without a name, organisation,
+		 * address or number is left out, and a page stops early once it holds 256 KiB of text, so
+		 * it may hold fewer. A read that runs out of its call's time fails.
 		 */
-		list(page?: { offset?: number; limit?: number }): Promise<{
+		list(page?: ContactsPage & { limit?: number }): Promise<{
 			readonly contacts: readonly Contact[];
-			readonly next: number | null;
+			readonly next: ContactsPage | null;
 		}>;
 		/** The contact with `id`, or `null` when no contact has it. */
 		get(id: string): Promise<Contact | null>;

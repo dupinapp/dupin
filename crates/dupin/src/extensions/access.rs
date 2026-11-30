@@ -402,8 +402,13 @@ impl services::Apps for RunningApps {
 struct Contacts(contacts::Service<dupin_mac::ContactStore>);
 
 impl services::Contacts for Contacts {
-    fn list(&self, offset: usize, limit: Option<usize>) -> Result<Value, Failure> {
-        encoded(self.0.list(offset, limit)?)
+    fn list(
+        &self,
+        start: &contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
+        encoded(self.0.list(start, limit, stop)?)
     }
 
     fn get(&self, id: &str) -> Result<Value, Failure> {

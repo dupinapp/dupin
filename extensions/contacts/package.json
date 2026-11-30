@@ -7,6 +7,7 @@
 		"keyword": "contact",
 		"icon": "sf:person.crop.circle",
 		"main": "main.ts",
+		"match": "words",
 		"capabilities": {
 			"contacts": [
 				"read"

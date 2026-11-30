@@ -857,7 +857,7 @@ fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
         serde_json::json!({ "contacts": ["read"] }),
         &guest(
             "export async function search() {
-               const page = await report(() => contacts.list({ limit: 1 }).then((page) => `${page.contacts.map((c) => c.name)}+${page.next}`));
+               const page = await report(() => contacts.list({ limit: 1 }).then((page) => `${page.contacts.map((c) => c.name)}+${page.next.after}`));
                const ada = await report(() => contacts.get('ada').then((c) => c.phones[0].facetime));
                const missing = await report(() => contacts.get('nobody'));
                const invalid = await report(() => contacts.get('../ada'));
@@ -890,7 +890,7 @@ fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
     assert!(world.bridge.pending(Some(&world.id)).is_empty());
     assert_eq!(
         world.first(""),
-        r#"ok "Ada Lovelace+1" ok "facetime:+442079460000" ok null invalid"#
+        r#"ok "Ada Lovelace+ada" ok "facetime:+442079460000" ok null invalid"#
     );
     world
         .bridge

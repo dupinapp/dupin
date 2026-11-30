@@ -36,10 +36,11 @@ Other keys: [Keys](../usage.md#keys).
 ## Notes
 
 - Off by default, since it reads people's personal details.
-- Needs macOS Contacts access. Turning Contacts on in Settings → Extensions asks macOS for it; until macOS has been asked, `contact` lists **Request Access** in place of your contacts. Settings → Permissions → **Contacts** asks too, and shows what uses it.
+- Needs macOS Contacts access. Turning Contacts on in Settings → Extensions asks macOS for it; until macOS has been asked, `contact` lists **Request Access** in place of your contacts. Settings → Permissions → **Contacts** asks too, and shows what uses it. If macOS refuses, `contact` says so, with **Open System Settings**, and lists your contacts once you allow them there.
 - If you later turn Contacts access off in System Settings → Privacy & Security, Dupin can no longer read your contacts until you allow it there again.
 - Dupin only reads your contacts and never changes them. It holds the list in memory, reads it again every 5 minutes while you use it, and never writes it to disk.
-- Contacts are read 500 at a time, and a list holds up to 10,000 contacts ([Extension API › Limits](./extension-api.md#limits)).
+- Typing keeps the contacts that hold every word typed, anywhere in the name, organisation, addresses or numbers, in Contacts' order.
+- Contacts are read 500 at a time. A list holds up to 9,999 contacts ([Extension API › Limits](./extension-api.md#limits)); past that, its last row says only the first ones are listed.
 
 ## Configuration
 

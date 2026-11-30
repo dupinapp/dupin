@@ -5,6 +5,7 @@ import type {
 	CatalogueList,
 	CatalogueUpdate,
 	Contact,
+	ContactsPage,
 	Item,
 	ItemsContext,
 	Section,
@@ -22,27 +23,37 @@ const PAGE = 500;
  * Stop reading into a part past this much row text, below the 1 MiB a part may carry; one read
  * of contacts makes rows of at most about 768 KiB.
  */
-const PART_TEXT_BYTES = 192 * 1024;
-/** What a catalogue item's `keywords` hold. */
-const MAX_KEYWORDS = 16;
-const MAX_KEYWORD_BYTES = 64;
+const PART_TEXT_BYTES = 224 * 1024;
+/**
+ * Stop listing before Dupin's limits for one catalogue, 10,000 rows, 8 MiB of text and 29 parts,
+ * which it enforces by dropping the whole list, keeping room for the row that says so.
+ */
+const MAX_ROWS = 9_999;
+const MAX_TEXT_BYTES = 7 * 1024 * 1024;
+const MAX_PARTS = 28;
+
+/** What Dupin explains above the list itself, so the list is only empty. */
+const QUIET = new Set(['needs-consent', 'os-denied']);
 
 /** UTF-8 bytes, which the guest has no `TextEncoder` to count. */
 const bytes = (text: string) => encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, '.').length;
 
-/** The organisation, addresses and numbers, so typing any of them finds the contact. */
-function keywords(contact: Contact): string[] {
-	const words = [
+/**
+ * The organisation, every address and number, and each number's digits alone, so typing any
+ * part of them finds the contact.
+ */
+function matchText(contact: Contact): string {
+	return [
 		contact.organization,
 		...contact.emails.map((email) => email.address),
-		...contact.phones.map((phone) => phone.number),
-	];
-	return words
-		.filter((word): word is string => word !== null && bytes(word) <= MAX_KEYWORD_BYTES)
-		.slice(0, MAX_KEYWORDS);
+		...contact.phones.flatMap((phone) => [phone.number, phone.number.replace(/\D/g, '')]),
+	]
+		.filter((word) => word)
+		.join(' ');
 }
 
 function row(contact: Contact): CatalogueItem {
+	const text = matchText(contact);
 	const subtitle = [contact.organization, contact.emails[0]?.address, contact.phones[0]?.number]
 		.filter((part) => part)
 		.join(' · ');
@@ -50,7 +61,7 @@ function row(contact: Contact): CatalogueItem {
 		id: contact.id,
 		title: contact.name,
 		...(subtitle ? { subtitle } : {}),
-		keywords: keywords(contact),
+		...(text ? { matchText: text } : {}),
 		actions: [
 			{
 				title: 'Show Addresses and Numbers',
@@ -62,20 +73,44 @@ function row(contact: Contact): CatalogueItem {
 	};
 }
 
+/** Where the next part starts, and what the parts so far hold, as `items` hands it back. */
+interface Progress {
+	start: ContactsPage;
+	parts: number;
+	rows: number;
+	text: number;
+}
+
+/** The cursor as `parts:rows:text:offset:after`, last since a contact's ID holds colons. */
+function progress(ctx: ItemsContext): Progress {
+	const fields = (ctx.reason === 'more' ? (ctx.cursor ?? '') : '').split(':');
+	const [parts, rows, text, offset] = fields.slice(0, 4).map(Number);
+	const after = fields.slice(4).join(':');
+	return {
+		start: { offset: offset || 0, after: after || null },
+		parts: parts || 0,
+		rows: rows || 0,
+		text: text || 0,
+	};
+}
+
 /**
  * Every contact, in the order Contacts lists them, a part at a time. Until macOS and you allow
- * reading them, the list is empty and Dupin lists the request to allow it, then reads it again.
+ * reading them, the list is empty and Dupin says what is missing, then reads it again.
+ * A list past what one catalogue holds ends with a row that says so.
  */
 export async function items(ctx: ItemsContext): Promise<CatalogueList | CatalogueUpdate> {
-	const offset = ctx.reason === 'more' ? Number(ctx.cursor ?? 0) : 0;
+	const done = progress(ctx);
 	try {
 		// A read stops early at its own text budget, so a part takes as many reads as fit, and a
 		// list of long contacts doesn't need more parts than Dupin takes.
 		const rows: CatalogueItem[] = [];
 		let text = 0;
-		let next: number | null = offset;
-		while (next !== null && rows.length < PAGE && text < PART_TEXT_BYTES) {
-			const page = await contacts.list({ offset: next, limit: PAGE - rows.length });
+		let next: ContactsPage | null = done.start;
+		const room = () => done.rows + rows.length < MAX_ROWS && done.text + text < MAX_TEXT_BYTES;
+		while (next !== null && rows.length < PAGE && text < PART_TEXT_BYTES && room()) {
+			const limit = Math.min(PAGE - rows.length, MAX_ROWS - done.rows - rows.length);
+			const page = await contacts.list({ ...next, limit });
 			for (const contact of page.contacts) {
 				const item = row(contact);
 				rows.push(item);
@@ -83,13 +118,37 @@ export async function items(ctx: ItemsContext): Promise<CatalogueList | Catalogu
 			}
 			next = page.next;
 		}
-		const more = next === null ? {} : { more: true, cursor: String(next) };
+		const parts = done.parts + 1;
+		const cut = next !== null && (!room() || parts >= MAX_PARTS);
+		if (cut) {
+			const shown = done.rows + rows.length;
+			rows.push({
+				id: 'more-contacts',
+				title: `Only the first ${shown} contacts are listed`,
+				subtitle: 'Find the rest in Contacts',
+				icon: 'sf:ellipsis.circle',
+			});
+		}
+		const more =
+			next === null || cut
+				? {}
+				: {
+						more: true,
+						cursor: [
+							parts,
+							done.rows + rows.length,
+							done.text + text,
+							next.offset ?? 0,
+							next.after ?? '',
+						].join(':'),
+					};
 		// The first part replaces what Dupin holds; each further part adds to it.
-		return offset === 0
+		return done.parts === 0
 			? { items: rows, ttl: TTL_SECONDS, ...more }
 			: { type: 'update', append: rows, ttl: TTL_SECONDS, ...more };
 	} catch (error) {
-		if (error instanceof DupinError && error.code === 'needs-consent') return { items: [] };
+		// Dupin lists the request to allow it, or where macOS's refusal is changed, above.
+		if (error instanceof DupinError && QUIET.has(error.code)) return { items: [] };
 		throw error;
 	}
 }

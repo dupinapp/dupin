@@ -102,20 +102,30 @@ pub struct Phone {
     pub facetime: String,
 }
 
-/// One page of the contacts, and the `offset` of the next, if any follow.
+/// One page of the contacts, and where the next starts, if any follow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Page {
     pub contacts: Vec<Contact>,
-    pub next: Option<usize>,
+    pub next: Option<Start>,
+}
+
+/// Where a page starts: just after the contact `after` names, wherever it is now, so contacts
+/// added or removed before it while a list is read move nothing; without one, at the `offset`th;
+/// and once that contact is gone, where it was, the one before `offset`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Start {
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default)]
+    pub offset: usize,
 }
 
 /// Where contacts come from: Contacts.framework in `dupin-mac`, [`Fixture`] in tests.
 pub trait Contacts: Send + Sync {
     /// macOS's answer for Contacts access, read without prompting.
     fn access(&self) -> OsAccess;
-    /// Up to `limit` cards from the `offset`th, in the order Contacts lists them, and whether
-    /// any follow.
-    fn cards(&self, offset: usize, limit: usize) -> Result<(Vec<Card>, bool), ServiceError>;
+    /// Hands `visit` each card in the order Contacts lists them, until it returns false.
+    fn each(&self, visit: &mut dyn FnMut(Card) -> bool) -> Result<(), ServiceError>;
     /// The card with `id`, or none when no contact has it.
     fn card(&self, id: &str) -> Result<Option<Card>, ServiceError>;
 }
@@ -129,33 +139,95 @@ impl<C: Contacts> Service<C> {
         Self { backend }
     }
 
-    /// Up to `limit` contacts from `offset`, [`DEFAULT_CONTACTS`] without one, and fewer once
+    /// Up to `limit` contacts from `start`, [`DEFAULT_CONTACTS`] without one, and fewer once
     /// they hold [`MAX_PAGE_TEXT_BYTES`] of text. A card with no valid ID, or nothing to name it
-    /// by, is left out, so a page may hold fewer.
-    pub fn list(&self, offset: usize, limit: Option<usize>) -> Result<Page, ServiceError> {
+    /// by, is left out, so a page may hold fewer. Reading ends as soon as `stop` says so, as
+    /// when the call's deadline passes.
+    pub fn list(
+        &self,
+        start: &Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Page, ServiceError> {
         let limit = limit.unwrap_or(DEFAULT_CONTACTS);
         if !(1..=MAX_CONTACTS).contains(&limit) {
             return Err(ServiceError::Invalid(format!("the limit is 1–{MAX_CONTACTS}")));
         }
+        if start.after.as_deref().is_some_and(|after| !is_id(after)) {
+            return Err(ServiceError::Invalid("`after` must be a contact's `id`".into()));
+        }
         self.allowed()?;
-        let (cards, more) = self.backend.cards(offset, limit)?;
-        let available = cards.len().min(limit);
-        let (mut contacts, mut text, mut read) = (Vec::new(), 0, 0);
-        for card in cards.into_iter().take(limit) {
+        let (cards, more) = self.from(start, limit, stop)?;
+        let (mut contacts, mut text, mut read, mut last) = (Vec::new(), 0, 0, None);
+        for (index, card) in cards.iter().cloned() {
             if let Some(contact) = Contact::of(card) {
                 let bytes = contact.text_bytes();
                 if !contacts.is_empty() && text + bytes > MAX_PAGE_TEXT_BYTES {
                     break;
                 }
                 text += bytes;
+                last = Some((index, contact.id.clone()));
                 contacts.push(contact);
             }
             read += 1;
         }
-        Ok(Page {
-            contacts,
-            next: (more || read < available).then(|| offset.saturating_add(read)),
-        })
+        let next = (more || read < cards.len()).then(|| match &last {
+            Some((index, id)) => Start {
+                after: Some(id.clone()),
+                offset: index + 1,
+            },
+            None => Start {
+                after: None,
+                offset: cards.get(read).map_or(start.offset, |(index, _)| *index),
+            },
+        });
+        Ok(Page { contacts, next })
+    }
+
+    /// Up to `limit` cards where `start` says, each with its place in the order, and whether
+    /// any follow.
+    #[allow(clippy::type_complexity)]
+    fn from(
+        &self,
+        start: &Start,
+        limit: usize,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(Vec<(usize, Card)>, bool), ServiceError> {
+        // The contact to start after was the one before `offset`, so once it is gone, the next
+        // one has moved into its place.
+        let first = match start.after {
+            Some(_) => start.offset.saturating_sub(1),
+            None => start.offset,
+        };
+        let (mut index, mut stopped, mut found) = (0, false, false);
+        let (mut after, mut at_offset) = (Vec::new(), Vec::new());
+        self.backend.each(&mut |card| {
+            if stop() {
+                stopped = true;
+                return false;
+            }
+            let here = index;
+            index += 1;
+            if !found && start.after.as_deref() == Some(card.id.as_str()) {
+                found = true;
+                return true;
+            }
+            let cards = if found { &mut after } else { &mut at_offset };
+            if (found || here >= first) && cards.len() <= limit {
+                cards.push((here, card));
+            }
+            // Past the page and one more, unless the contact to start after may still come.
+            !(cards.len() > limit && (found || start.after.is_none()))
+        })?;
+        if stopped {
+            return Err(ServiceError::Failed(
+                "Reading contacts took too long, so it stopped".into(),
+            ));
+        }
+        let mut cards = if found { after } else { at_offset };
+        let more = cards.len() > limit;
+        cards.truncate(limit);
+        Ok((cards, more))
     }
 
     /// The contact with `id`, or none when no contact has it.
@@ -392,9 +464,13 @@ impl Contacts for Fixture {
         self.access
     }
 
-    fn cards(&self, offset: usize, limit: usize) -> Result<(Vec<Card>, bool), ServiceError> {
-        let cards: Vec<_> = self.cards.iter().skip(offset).take(limit).cloned().collect();
-        Ok((cards, offset.saturating_add(limit) < self.cards.len()))
+    fn each(&self, visit: &mut dyn FnMut(Card) -> bool) -> Result<(), ServiceError> {
+        for card in &self.cards {
+            if !visit(card.clone()) {
+                break;
+            }
+        }
+        Ok(())
     }
 
     fn card(&self, id: &str) -> Result<Option<Card>, ServiceError> {
