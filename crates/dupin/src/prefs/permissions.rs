@@ -7,7 +7,7 @@ use rune::{El, Icon, row};
 use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
 use super::Prefs;
-use super::controls::{card, note, setting};
+use super::controls::{card, note, searchable_setting};
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
@@ -188,7 +188,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
     if status == PermissionStatus::Unavailable {
         detail.push_str(" Open the packaged Dupin.app to grant access.");
     }
-    setting(
+    searchable_setting(
         k,
         glyph(permission),
         permission.name(),

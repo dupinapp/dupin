@@ -5,7 +5,8 @@ use rune_kit::{Kit, SegmentedControl, State};
 
 use super::Prefs;
 use super::controls::{
-    ROW_PX, anchor, card, lock_note, menu_value, setting, setting_with_lock, tilde, value_button,
+    ROW_PX, card, lock_note, menu_anchor, menu_value, searchable_setting, searchable_setting_with_lock,
+    tilde, value_button,
 };
 use crate::icons;
 use crate::shader::EXAMPLES;
@@ -45,7 +46,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, dark: bool) -> Vec<El> {
         card(
             k,
             vec![
-                setting_with_lock(
+                searchable_setting_with_lock(
                     k,
                     &icons::SPARKLES,
                     "Backdrop",
@@ -53,7 +54,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, dark: bool) -> Vec<El> {
                     backdrop,
                     s.lock_note(locked),
                 ),
-                setting(
+                searchable_setting(
                     k,
                     &icons::FOLDER,
                     "Shaders folder",
@@ -123,7 +124,7 @@ fn pick_backdrop(s: &mut Prefs, tx: &mut Tx) {
     }
     tx.popup_menu(
         menu.selected(selected),
-        anchor(BACKDROP),
+        menu_anchor(BACKDROP),
         |s: &mut Prefs, picked, _| {
             let Some(picked) = picked else { return };
             let next = if picked == FLOW {
@@ -226,7 +227,7 @@ fn pick_family(s: &mut Prefs, tx: &mut Tx) {
     }
     tx.popup_menu(
         menu.selected(selected),
-        anchor("theme-font"),
+        menu_anchor("theme-font"),
         |s: &mut Prefs, picked, _| {
             let Some(picked) = picked else { return };
             let next = match picked {

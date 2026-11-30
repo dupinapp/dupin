@@ -30,8 +30,14 @@ impl Default for Find {
 pub(super) struct ResultRow {
     page: Page,
     title: String,
-    target: Option<String>,
+    target: Destination,
     matched_aliases: Vec<String>,
+}
+
+enum Destination {
+    Page,
+    Row(String),
+    Extension(dupin_extension_bridge::PackageId),
 }
 
 // Use the same row key for rendering and navigation, without changing control keys.
@@ -111,6 +117,13 @@ const SETTINGS: &[(Page, &str, &str)] = &[
         Page::Extensions,
         "Extensions folder",
         "toggle enable plugins directory 拡張機能 フォルダ",
+    ),
+    (Page::Keywords, "Dictionary keywords", "dictionary shortcuts 辞書"),
+    (Page::Keywords, "Snippet keywords", "snippet shortcuts スニペット"),
+    (
+        Page::Snippets,
+        "Manage snippets",
+        "add snippet edit delete templates 定型文",
     ),
     (
         Page::Appearance,
@@ -247,7 +260,7 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
     }
     let terms: Vec<_> = query.split_whitespace().collect();
     let mut found = Vec::new();
-    let mut consider = |page: Page, title: &str, words: &str, index: &Normalized, target: Option<String>| {
+    let mut consider = |page: Page, title: &str, words: &str, index: &Normalized, target: Destination| {
         if let Some(score) = index.rank(&query, &terms) {
             let matched_aliases = words
                 .split_whitespace()
@@ -279,7 +292,7 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
             page.title(),
             words,
             &Normalized::new(page, page.title(), words),
-            None,
+            Destination::Page,
         );
     }
     let index = INDEX.get_or_init(|| {
@@ -291,13 +304,23 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
     });
     for (&(page, title, words), index) in SETTINGS.iter().chain(GENERAL_ADVANCED).zip(index) {
         if page != Page::Updates || has_updates {
-            consider(page, title, words, index, Some(anchor(title)));
+            consider(page, title, words, index, Destination::Row(anchor(title)));
         }
+    }
+    for &(title, words) in super::sync::searchable_rows(s) {
+        consider(
+            Page::Sync,
+            title,
+            words,
+            &Normalized::new(Page::Sync, title, words),
+            Destination::Row(anchor(title)),
+        );
     }
     for permission in permissions::used_permissions() {
         use dupin_mac::privacy::Permission::*;
         let words = match permission {
             Accessibility => "permission screen control keyboard アクセシビリティ",
+            Bluetooth => "bluetooth devices permission ブルートゥース",
             Calendars => "events permission カレンダー",
             Pasteboard => "clipboard paste permission クリップボード",
         };
@@ -307,19 +330,19 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
             title,
             words,
             &Normalized::new(Page::Permissions, title, words),
-            Some(anchor(title)),
+            Destination::Row(anchor(title)),
         );
     }
     if s.access.is_some() {
-        for (i, extension) in s.extensions.0.iter().enumerate() {
+        for extension in &s.extensions.0 {
             let title = &extension.title;
-            let words = extension.keyword.as_deref().unwrap_or("");
+            let words = super::extensions::search_keywords(s, extension);
             consider(
                 Page::Extensions,
                 title,
-                words,
-                &Normalized::new(Page::Extensions, title, words),
-                Some(format!("extension-{i}")),
+                &words,
+                &Normalized::new(Page::Extensions, title, &words),
+                Destination::Extension(extension.package.clone()),
             );
         }
     }
@@ -377,8 +400,13 @@ pub(super) fn selected_page(s: &Prefs, entries: &[ResultRow]) -> Option<Page> {
 
 impl Prefs {
     fn reveal_search_result(&mut self, entry: &ResultRow, tx: &mut Tx) {
+        if let Destination::Extension(id) = &entry.target {
+            self.show_extensions(id.clone(), tx);
+            self.find.revealed = Some(entry.title.clone());
+            return;
+        }
         self.show(entry.page);
-        if let Some(target) = &entry.target {
+        if let Destination::Row(target) = &entry.target {
             if entry.page == Page::General
                 && GENERAL_ADVANCED.iter().any(|(_, title, _)| *title == entry.title)
             {
@@ -391,7 +419,7 @@ impl Prefs {
         }
     }
 
-    pub(crate) fn search_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    pub(super) fn search_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
         if event.key != Key::Command('f') {
             return false;
         }
@@ -447,7 +475,10 @@ impl Find {
     }
 }
 
-pub(super) fn field(s: &Prefs, k: &Kit) -> El {
+pub(super) fn field(s: &Prefs, k: &Kit, entries: &[ResultRow]) -> El {
+    let active = (!entries.is_empty())
+        .then(|| result_key(s.find.selected.min(entries.len() - 1)))
+        .unwrap_or_default();
     row()
         .w_full()
         .h(30.0)
@@ -463,6 +494,7 @@ pub(super) fn field(s: &Prefs, k: &Kit) -> El {
                 .key(FIELD)
                 .role("searchbox")
                 .label("Search settings")
+                .active_descendant(active)
                 .grow(1.0)
                 .min_w(0.0)
                 .single_line()
@@ -489,10 +521,7 @@ pub(super) fn field(s: &Prefs, k: &Kit) -> El {
                 .radius(k.radius.sm)
                 .hover(k.c.hover)
                 .child(text("×").font(k.ty.ui).color(k.c.text_muted).a11y_hidden())
-                .on_press_tx(|s: &mut Prefs, tx| {
-                    s.find = Find::default();
-                    tx.focus(FIELD, false);
-                })
+                .on_press_tx(Prefs::clear_settings_search)
         }))
 }
 
@@ -512,13 +541,14 @@ pub(super) fn rows(s: &Prefs, k: &Kit, entries: Vec<ResultRow>) -> Vec<El> {
     let selected = s.find.selected.min(entries.len() - 1);
     let count = entries.len();
     let list = entries.into_iter().enumerate().fold(
-        col().key("settings-results").role("list").w_full().gap(4.0),
+        col().key("settings-results").role("listbox").w_full().gap(4.0),
         |list, (i, entry)| {
             let label = format!("{}, {}", entry.title, entry.page.title());
             let aliases = entry.matched_aliases.join(" · ");
             let mut result = row()
                 .key(result_key(i))
-                .role("button")
+                .role("option")
+                .focus_selected(i == selected)
                 .label(label)
                 .focusable(true)
                 .focus_ring(2.0, 0.0, k.c.border_focus)
@@ -592,12 +622,14 @@ mod tests {
     fn app_at(size: (f32, f32)) -> Runtime<Prefs> {
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
-        Runtime::new(
+        let mut runtime = Runtime::new(
             super::super::tests::state(current, settings, false),
             super::super::view,
             size,
             Env::default(),
-        )
+        );
+        runtime.on_key = Some(Prefs::key);
+        runtime
     }
 
     fn click(runtime: &mut Runtime<Prefs>, key: &str) {
@@ -648,28 +680,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "manual search timing; not a CI threshold"]
-    fn measure_warm_search() {
-        let mut runtime = app();
-        runtime.update(|state, _| {
-            let inputs = ["font", "ＣＬＩＰ－ｉｍ", "フォント", "corner radius", "no-match"];
-            for input in inputs {
-                state.find.query.text = input.into();
-                std::hint::black_box(results(state));
-                let start = std::time::Instant::now();
-                for _ in 0..1_000 {
-                    std::hint::black_box(results(state));
-                }
-                eprintln!(
-                    "{input}: mean {:?} including rank, match collection and sorting",
-                    start.elapsed() / 1_000
-                );
-            }
-        });
-        runtime.frame(0.0);
-    }
-
-    #[test]
     fn extensions_folder_is_indexed_under_its_current_page() {
         let mut runtime = app();
         runtime.frame(0.0);
@@ -686,9 +696,179 @@ mod tests {
                 .next()
                 .expect("Extensions folder result");
             assert!(hit.page == Page::Extensions);
-            assert_eq!(hit.target, Some(anchor("Extensions folder")));
+            assert!(matches!(hit.target, Destination::Row(key) if key == anchor("Extensions folder")));
         });
         runtime.frame(0.0);
+    }
+
+    #[test]
+    fn catalogue_targets_resolve_to_unique_rendered_rows() {
+        let mut runtime = app();
+        let mut check = |page, title: &str| {
+            runtime.update(|state, _| {
+                state.page = page;
+                state.advanced = true;
+                state.permissions = permissions::used_permissions()
+                    .map(|_| dupin_mac::privacy::PermissionStatus::Unavailable)
+                    .collect();
+            });
+            runtime.frame(0.0);
+            let key = anchor(title);
+            let count = runtime
+                .elements()
+                .iter()
+                .filter(|element| {
+                    element.key.as_deref().is_some_and(|actual| {
+                        actual == key
+                            || actual
+                                .strip_prefix(&key)
+                                .is_some_and(|suffix| suffix.starts_with("#dup"))
+                    })
+                })
+                .count();
+            assert_eq!(count, 1, "{title} should have one anchor on {}", page.title());
+        };
+        for &(page, title, _) in SETTINGS.iter().chain(GENERAL_ADVANCED) {
+            check(page, title);
+        }
+        for permission in permissions::used_permissions() {
+            check(Page::Permissions, permission.name());
+        }
+    }
+
+    #[test]
+    fn sync_indexes_only_controls_available_in_each_rendered_state() {
+        let mut runtime = app();
+        for (status, expected, hidden) in [
+            (None, None, "Turn On Sync"),
+            (
+                Some(serde_json::json!({"on": false})),
+                Some("Turn On Sync"),
+                "Turn Off Sync",
+            ),
+            (
+                Some(serde_json::json!({"on": true})),
+                Some("Turn Off Sync"),
+                "Turn On Sync",
+            ),
+            (
+                Some(serde_json::json!({"leaving": true})),
+                Some("Turning off"),
+                "Turn Off Sync",
+            ),
+        ] {
+            let mut titles = Vec::new();
+            runtime.update(|s, _| {
+                s.page = Page::Sync;
+                if let Some(status) = status {
+                    s.sync_answered(Ok(status));
+                }
+                titles.extend(
+                    super::super::sync::searchable_rows(s)
+                        .iter()
+                        .map(|&(title, _)| title),
+                );
+            });
+            runtime.frame(0.0);
+            assert!(runtime.find("page-sync").is_some());
+            assert!(!titles.contains(&hidden), "{hidden} was indexed");
+            if let Some(expected) = expected {
+                assert!(titles.contains(&expected), "missing {expected}");
+            }
+            for title in titles {
+                assert!(
+                    runtime.find(&anchor(title)).is_some(),
+                    "missing Sync anchor for {title}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn results_expose_keyboard_selection_in_the_accessibility_tree() {
+        let mut runtime = app();
+        runtime.frame(0.0);
+        click(&mut runtime, FIELD);
+        runtime.paste("rows");
+        runtime.frame(0.0);
+        let selected = |r: &Runtime<Prefs>| {
+            let tree = r.accessibility_tree();
+            let (_, field) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some("Search settings"))
+                .expect("search field");
+            let (id, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == rune::accesskit::Role::ListBoxOption && node.is_selected() == Some(true)
+                })
+                .expect("a settings result should be selected");
+            assert_eq!(field.active_descendant(), Some(*id));
+            node.label().unwrap().to_owned()
+        };
+        let first = selected(&runtime);
+        press(&mut runtime, Key::Down);
+        assert_ne!(first, selected(&runtime));
+    }
+
+    #[test]
+    fn global_extension_hit_opens_the_extension_and_preserves_local_search() {
+        use crate::extensions::packages::{Kind, Listed};
+        use dupin_extension_bridge::{Bridge, Broker, PackageId, Services};
+
+        let mut runtime = app();
+        runtime.update(|s, _| {
+            s.reflect_extensions(
+                ["Calendar", "Dictionary"]
+                    .into_iter()
+                    .map(|name| Listed {
+                        package: PackageId::new(&format!("bundled:{}", name.to_lowercase())).unwrap(),
+                        title: name.into(),
+                        keyword: None,
+                        icon: None,
+                        kind: Kind::Bundled,
+                        registered: true,
+                        main_search: false,
+                        built_in: true,
+                    })
+                    .collect(),
+                Vec::new(),
+            );
+            s.reflect_extension_access(Bridge::new(
+                Broker::new(Default::default(), Default::default()),
+                None,
+                Services::none(),
+            ));
+            s.show(Page::Extensions);
+        });
+        runtime.frame(0.0);
+        press(&mut runtime, Key::Command('f'));
+        assert!(
+            runtime
+                .elements()
+                .iter()
+                .any(|e| e.focused && e.key.as_deref() == Some("extension-search"))
+        );
+        runtime.paste("calendar");
+        runtime.frame(0.0);
+        assert!(runtime.find("extension-1").is_none());
+
+        click(&mut runtime, FIELD);
+        runtime.paste("dictionary");
+        runtime.frame(0.0);
+        let index = {
+            let mut index = None;
+            runtime.update(|s, _| {
+                index = results(s)
+                    .iter()
+                    .position(|row| matches!(row.target, Destination::Extension(_)));
+            });
+            index.unwrap()
+        };
+        click(&mut runtime, &result_key(index));
+        assert!(runtime.find("extension-detail-bundled:dictionary").is_some());
     }
 
     #[test]
@@ -710,15 +890,29 @@ mod tests {
     }
 
     #[test]
-    fn settings_search_is_available_from_snapshots() {
+    fn snapshots_preserve_local_shortcut_and_sidebar_search() {
         let mut runtime = app();
-        runtime.update(|s, _| s.show(Page::Snapshots));
+        runtime.update(|s, tx| {
+            s.show(Page::Snapshots);
+            tx.focus("page-snapshots", false);
+        });
         runtime.frame(0.0);
-        click(&mut runtime, "snapshot-search");
         press(&mut runtime, Key::Command('f'));
+        runtime.frame(0.0);
+        assert!(
+            runtime
+                .elements()
+                .into_iter()
+                .any(|e| e.focused && e.key.as_deref() == Some("snapshot-search"))
+        );
+        runtime.paste("local");
+        runtime.frame(0.0);
+        assert!(runtime.find("search-body").is_none());
+        runtime.update(|s, _| assert!(s.find.query.text.is_empty()));
+
+        click(&mut runtime, FIELD);
         runtime.paste("snapsh");
         runtime.frame(0.0);
-        assert!(runtime.find("search-body").is_some());
         assert!(runtime.find("page-snapshots-matches").is_some());
         press(&mut runtime, Key::Enter);
         runtime.frame(0.0);

@@ -10,7 +10,7 @@ const VALUE_MAX_W: f32 = 200.0;
 pub(super) const DESCRIPTION: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
 
 /// Where a row's menu opens: its value's trigger, which rune-kit keys after the Select.
-pub(super) fn anchor(key: &str) -> String {
+pub(super) fn menu_anchor(key: &str) -> String {
     format!("{key}-trigger")
 }
 
@@ -25,7 +25,7 @@ pub(super) fn choose(
 ) {
     tx.popup_menu(
         PopupMenu::picker(options, selected),
-        anchor(key),
+        menu_anchor(key),
         move |s: &mut Prefs, picked, _| {
             if let Some(id) = picked {
                 apply(s, id);
@@ -150,7 +150,6 @@ pub(super) fn setting_with_lock(
         );
     }
     row()
-        .key(super::find::anchor(label))
         .w_full()
         .min_h(if detail.is_some() { 60.0 } else { 48.0 })
         .px(ROW_PX)
@@ -161,4 +160,26 @@ pub(super) fn setting_with_lock(
         .child(icon(glyph, 16.0).color(k.c.icon_base))
         .child(words.children(note.map(|note| lock_note(k, note))))
         .child(control)
+}
+
+/// Rows explicitly discoverable by Settings search; dynamic rows need their own stable identities.
+pub(super) fn searchable_setting(
+    k: &Kit,
+    glyph: &'static Icon,
+    label: &str,
+    detail: Option<&str>,
+    control: El,
+) -> El {
+    searchable_setting_with_lock(k, glyph, label, detail, control, None)
+}
+
+pub(super) fn searchable_setting_with_lock(
+    k: &Kit,
+    glyph: &'static Icon,
+    label: &str,
+    detail: Option<&str>,
+    control: El,
+    note: Option<&'static str>,
+) -> El {
+    setting_with_lock(k, glyph, label, detail, control, note).key(super::find::anchor(label))
 }

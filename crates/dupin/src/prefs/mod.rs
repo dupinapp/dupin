@@ -292,7 +292,15 @@ impl Prefs {
     /// Keys no focused element took, which the Snapshots and Extensions pages use while they
     /// show.
     pub fn key(&mut self, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
-        self.search_shortcut(ev, tx)
+        let page_shown = self.welcome.is_none() && !self.find.active();
+        (page_shown
+            && ev.key == rune::Key::Command('f')
+            && match self.page {
+                Page::Snapshots => self.snapshots.key(ev, tx),
+                Page::Extensions if self.access.is_some() => self.extensions_key(ev, tx),
+                _ => false,
+            })
+            || self.search_shortcut(ev, tx)
             || self.cancel_search(ev, tx)
             || (self.welcome.is_none()
                 && !self.find.active()
@@ -661,8 +669,6 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
             .role("listitem")
             .label(page.title())
             .focus_selected(on)
-            // Keep the active page as the first Tab stop; ⌘F always reaches search.
-            .tab_index(if on { 1 } else { 0 })
             .focusable(true)
             .focus_ring(2.0, 0.0, c.border_focus)
             .h(28.0)
@@ -722,7 +728,7 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
         .pl(10.0)
         .pr(6.0)
         .window_drag()
-        .child(find::field(s, k))
+        .child(find::field(s, k, matches))
         .child(pages)
         .child(el().grow(1.0))
         .child(
@@ -1235,7 +1241,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_opened_after_snapshots_comes_back_to_the_settings_page_tab_reaches() {
+    fn settings_opened_after_snapshots_returns_to_the_settings_page_with_natural_tab_order() {
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
@@ -1250,18 +1256,20 @@ mod tests {
         let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
         runtime.on_key = Some(Prefs::key);
         runtime.frame(0.0);
-        runtime.key(rune::KeyEvent {
-            key: rune::Key::Tab,
-            mods: Default::default(),
-        });
-        runtime.frame(0.0);
-        let focused: Vec<_> = runtime
-            .elements()
-            .into_iter()
-            .filter(|element| element.focused)
-            .filter_map(|element| element.key)
-            .collect();
-        assert_eq!(focused, ["page-general"]);
+        for key in ["settings-search", "page-general"] {
+            runtime.key(rune::KeyEvent {
+                key: rune::Key::Tab,
+                mods: Default::default(),
+            });
+            runtime.frame(0.0);
+            let focused: Vec<_> = runtime
+                .elements()
+                .into_iter()
+                .filter(|element| element.focused)
+                .filter_map(|element| element.key)
+                .collect();
+            assert_eq!(focused, [key]);
+        }
     }
 
     #[test]
