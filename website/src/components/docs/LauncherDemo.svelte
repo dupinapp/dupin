@@ -6,7 +6,7 @@
 <figure class="doc-launcher" data-launcher-demo="apps">
 	<div class="doc-launcher-stage">
 		<div data-demo-fallback>{@html fallback}</div>
-		<canvas id="dupin-demo" aria-label="Dupin launcher demo" hidden></canvas>
+		<div data-demo-panel hidden><canvas id="dupin-demo" aria-label="Dupin launcher demo"></canvas></div>
 	</div>
 	<figcaption>
 		Tab into the panel or click its search field. Try typing <kbd>ma</kbd> to find Maps, or

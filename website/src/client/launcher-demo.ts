@@ -10,41 +10,53 @@ function focusField(deadline: number, wanted: () => boolean) {
 	else if (performance.now() < deadline) requestAnimationFrame(() => focusField(deadline, wanted));
 }
 
-// Rune keeps Tab inside its app, cycling back to the only field, so a keyboard user who is in
-// the demo couldn't leave it. Tab and Shift+Tab there go to the page's next and previous stops.
-function leaveOnTab(event: KeyboardEvent, stage: HTMLElement) {
-	if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
-	const active = document.activeElement;
-	const inDemo =
-		stage.contains(active) ||
-		active?.closest('[data-rune-a11y]') ||
-		((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
-			['Search apps', 'Search shaders'].includes(active.getAttribute('aria-label') ?? ''));
-	if (!inDemo) return;
-	const stops = [
+// What Tab can reach, in document order: focusable, not disabled, shown, and not inert (the home
+// page's hidden tabs are).
+function tabStops(): HTMLElement[] {
+	return [
 		...document.querySelectorAll<HTMLElement>(
-			'a[href], button, input, select, textarea, [tabindex]',
+			'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]',
 		),
 	].filter(
 		(el) =>
 			el.tabIndex >= 0 &&
-			!stage.contains(el) &&
-			!el.closest('[data-rune-a11y]') &&
-			el.getClientRects().length > 0,
+			!(el as HTMLButtonElement).disabled &&
+			!el.closest('[inert]') &&
+			el.checkVisibility({ visibilityProperty: true }),
 	);
+}
+
+// Rune keeps Tab inside its app, cycling back to the only field, so a keyboard user who is in
+// the demo couldn't leave it. Tab and Shift+Tab there go to the stops after and before the
+// panel, which include the demo's own caption.
+function leaveOnTab(event: KeyboardEvent, panel: HTMLElement) {
+	if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+	const active = document.activeElement;
+	const inDemo =
+		panel.contains(active) ||
+		((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+			['Search apps', 'Search shaders'].includes(active.getAttribute('aria-label') ?? ''));
+	if (!inDemo) return;
 	const after = (el: HTMLElement) =>
-		stage.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
-	const next = event.shiftKey ? stops.filter((el) => !after(el)).at(-1) : stops.find(after);
-	if (!next) return;
-	event.preventDefault();
-	event.stopImmediatePropagation();
-	next.focus();
+		panel.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+	const outside = tabStops().filter((el) => !panel.contains(el));
+	const order = event.shiftKey
+		? outside.filter((el) => !after(el)).reverse()
+		: outside.filter(after);
+	// Rune still gets the key when nothing outside takes focus, so Tab is never swallowed.
+	for (const el of order) {
+		el.focus();
+		if (document.activeElement !== el) continue;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		return;
+	}
 }
 
 // The page's picture of the panel, where the component keeps one, stands in while the demo
 // isn't drawing.
 function showDemo(stage: HTMLElement, drawing: boolean) {
-	stage.querySelector('canvas')?.toggleAttribute('hidden', !drawing);
+	stage.querySelector('[data-demo-panel]')?.toggleAttribute('hidden', !drawing);
 	stage.querySelector('[data-demo-fallback]')?.toggleAttribute('hidden', drawing);
 }
 
@@ -55,9 +67,12 @@ function fail(stage: HTMLElement, reason: string) {
 }
 
 export function startLauncherDemo(stage: HTMLElement) {
-	const canvas = stage.querySelector<HTMLCanvasElement>('canvas');
-	if (!canvas) return;
-	window.addEventListener('keydown', (event) => leaveOnTab(event, stage), { capture: true });
+	// Rune styles the canvas inline, `display` included, and puts its accessibility mirror beside
+	// it, so the page shows and hides them both through the element that holds them.
+	const panel = stage.querySelector<HTMLElement>('[data-demo-panel]');
+	const canvas = panel?.querySelector('canvas');
+	if (!panel || !canvas) return;
+	window.addEventListener('keydown', (event) => leaveOnTab(event, panel), { capture: true });
 	// A reader comes here to read, so the demo waits to be clicked or tabbed into. Focus that lands
 	// on the canvas goes on to the field inside it, so typing works as in the panel. During a click
 	// that hand-off leaves the field's mirror holding focus with the browser's ring around it, so a

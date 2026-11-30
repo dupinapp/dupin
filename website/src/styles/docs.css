@@ -445,10 +445,6 @@
 	width: 100%;
 }
 
-.docs-content .doc-launcher-stage canvas:not([hidden]) {
-	display: block;
-}
-
 .docs-content .doc-launcher figcaption {
 	margin-top: 12px;
 	color: var(--fg-dim);
