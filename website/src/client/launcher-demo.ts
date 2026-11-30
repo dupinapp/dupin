@@ -32,11 +32,13 @@ function tabStops(): HTMLElement[] {
 function leaveOnTab(event: KeyboardEvent, panel: HTMLElement) {
 	if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
 	const active = document.activeElement;
-	const inDemo =
-		panel.contains(active) ||
-		((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
-			['Search apps', 'Search shaders'].includes(active.getAttribute('aria-label') ?? ''));
-	if (!inDemo) return;
+	// Typing goes through fields Rune adds straight to <body>, or to a form there, where the
+	// page keeps none of its own; a page holds one Rune app, so they are the demo's.
+	const proxy =
+		(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+		(active.parentElement === document.body ||
+			active.parentElement?.parentElement === document.body);
+	if (!panel.contains(active) && !proxy) return;
 	const after = (el: HTMLElement) =>
 		panel.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
 	const outside = tabStops().filter((el) => !panel.contains(el));
@@ -94,11 +96,28 @@ export function startLauncherDemo(stage: HTMLElement) {
 	});
 	import(/* @vite-ignore */ demo)
 		.then(
-			async (module: { default: () => Promise<unknown>; mount: (backdrops: boolean) => void }) => {
+			async (module: {
+				default: () => Promise<unknown>;
+				mount: (backdrops: boolean) => void;
+				set_on_screen: (onScreen: boolean) => void;
+			}) => {
 				await module.default();
 				// Rune lays the app out in the canvas, so it is shown before the app mounts.
 				showDemo(stage, true);
 				module.mount(stage.dataset.launcherDemo === 'backdrops');
+				// The shader animates only while the panel can be seen: in view, and not in a tab
+				// the page has made inert.
+				let inView = true;
+				const update = () => module.set_on_screen(inView && !panel.closest('[inert]'));
+				new IntersectionObserver(([entry]) => {
+					inView = entry?.isIntersecting ?? inView;
+					update();
+				}).observe(panel);
+				new MutationObserver(update).observe(document.body, {
+					subtree: true,
+					attributes: true,
+					attributeFilter: ['inert'],
+				});
 			},
 		)
 		.catch((error: unknown) => fail(stage, String(error)));

@@ -36,6 +36,9 @@ struct Demo {
     shaders: Vec<Shader>,
     theme: Theme,
     launched: Option<String>,
+    // Whether the page shows the panel. The shader animates only while it does, as the app's
+    // does only while its panel shows.
+    on_screen: bool,
     shown_at: f64,
     typed_at: f64,
 }
@@ -90,6 +93,7 @@ impl Demo {
             shaders,
             theme: Theme::default(),
             launched: None,
+            on_screen: true,
             shown_at: 0.0,
             typed_at: f64::NEG_INFINITY,
         };
@@ -290,8 +294,23 @@ fn scene(rt: &Runtime<Demo>, still: bool) -> Option<Scene> {
     Some(Scene {
         module,
         inputs,
-        live: true,
+        live: s.on_screen,
     })
+}
+
+thread_local! {
+    static APP: std::cell::RefCell<Option<rune::AppHandle<Demo>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Tells the panel whether the page shows it, so its shader stops drawing frames while it is
+/// scrolled away or behind another tab.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
+pub fn set_on_screen(on_screen: bool) {
+    APP.with_borrow(|app| {
+        if let Some(app) = app {
+            app.update_if(move |s, _| std::mem::replace(&mut s.on_screen, on_screen) != on_screen);
+        }
+    });
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
@@ -304,6 +323,7 @@ pub fn mount(backdrops: bool) -> Result<(), String> {
     };
     let spec = AppSpec::new("Dupin", (width, HEADER_H), init, view);
     let app = rune::App::new(spec).compositor(Backdrop::new(scene));
+    APP.set(Some(app.handle()));
     #[cfg(target_arch = "wasm32")]
     let app = app.canvas_id("dupin-demo").fit_content_height();
     app.try_run().map_err(|error| error.to_string())
