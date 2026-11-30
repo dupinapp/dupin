@@ -35,6 +35,8 @@ pub const MAX_ENTRIES: usize = 16;
 pub const MAX_PAGE_TEXT_BYTES: usize = 256 * 1024;
 /// The fewest digits a number dials with.
 const MIN_DIGITS: usize = 3;
+/// The most: E.164's 15, and room for a trunk or international prefix.
+const MAX_DIGITS: usize = 20;
 
 const LINK: &str = "addressbook://";
 
@@ -317,21 +319,65 @@ fn encoded(address: &str) -> String {
     url
 }
 
-/// The digits `number` dials, with a leading `+`, up to an extension or a pause: none when it
-/// holds anything a phone number doesn't, or fewer than [`MIN_DIGITS`] digits.
+/// The digits `number` dials, with a leading `+`: the whole number, its letters as a phone's
+/// keypad spells them (`1-800-FLOWERS`), without an extension or pause written after it
+/// (`x12`, `ext. 12`, `,12`, `;ext=12`), which a link can't dial. None when it holds anything
+/// else a phone number doesn't, or fewer than [`MIN_DIGITS`] or more than [`MAX_DIGITS`] digits.
 fn dialled(number: &str) -> Option<String> {
     let mut dial = String::new();
-    for ch in number.chars() {
+    for ch in without_extension(number).chars() {
         match ch {
             '0'..='9' => dial.push(ch),
             '+' if dial.is_empty() => dial.push(ch),
             ' ' | '\u{a0}' | '-' | '.' | '(' | ')' | '/' => {}
-            // An extension or a pause, which a link can't dial.
-            ',' | ';' | 'x' | 'X' | '#' | '*' | 'e' | 'E' => break,
+            letter if letter.is_ascii_alphabetic() => dial.push(keypad(letter)),
             _ => return None,
         }
     }
-    (dial.bytes().filter(u8::is_ascii_digit).count() >= MIN_DIGITS).then_some(dial)
+    let digits = dial.bytes().filter(u8::is_ascii_digit).count();
+    (MIN_DIGITS..=MAX_DIGITS).contains(&digits).then_some(dial)
+}
+
+/// `number` without an extension or pause after it: digits at its end that follow `x`, `ext`,
+/// `ext.`, `ext=` or a run of `,` and `;`, after a number of its own.
+fn without_extension(number: &str) -> &str {
+    let trimmed = number.trim_end();
+    let digits = trimmed.trim_end_matches(|ch: char| ch.is_ascii_digit());
+    if digits.len() == trimmed.len() {
+        return number;
+    }
+    let before = digits.trim_end();
+    let lower = before.to_ascii_lowercase();
+    let marker = ["ext=", "ext.", "ext", "x"]
+        .into_iter()
+        .find(|marker| lower.ends_with(marker))
+        .map(str::len)
+        .or_else(|| {
+            let pauses = before.len() - before.trim_end_matches([',', ';']).len();
+            (pauses > 0).then_some(pauses)
+        });
+    let Some(marker) = marker else {
+        return number;
+    };
+    let main = before[..before.len() - marker].trim_end_matches([';', ' ', '\u{a0}']);
+    if main.bytes().filter(u8::is_ascii_digit).count() < MIN_DIGITS {
+        return number;
+    }
+    main
+}
+
+/// The digit a phone's keypad puts `letter` on.
+fn keypad(letter: char) -> char {
+    match letter.to_ascii_uppercase() {
+        'A'..='C' => '2',
+        'D'..='F' => '3',
+        'G'..='I' => '4',
+        'J'..='L' => '5',
+        'M'..='O' => '6',
+        'P'..='S' => '7',
+        'T'..='V' => '8',
+        _ => '9',
+    }
 }
 
 /// Fixed cards, in the order Contacts would list them.

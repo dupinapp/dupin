@@ -155,7 +155,7 @@ fn only_addresses_a_message_can_go_to_are_kept_and_nothing_can_add_to_the_messag
 }
 
 #[test]
-fn a_number_dials_its_digits_up_to_an_extension_and_one_it_cant_dial_is_left_out() {
+fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_dial_is_left_out() {
     let contacts = service(
         OsAccess::Allowed,
         vec![Card {
@@ -166,7 +166,13 @@ fn a_number_dials_its_digits_up_to_an_extension_and_one_it_cant_dial_is_left_out
                 "112",
                 "12",
                 "1-800-FLOWERS",
+                "1-800-EXAMPLE",
+                "+1 202 555 0142 ext. 12",
+                "555 0100,,12",
                 "++44 20",
+                "555*67",
+                "#31#",
+                "123456789012345678901",
                 "",
             ]
             .into_iter()
@@ -185,7 +191,16 @@ fn a_number_dials_its_digits_up_to_an_extension_and_one_it_cant_dial_is_left_out
         .collect();
     assert_eq!(
         phones,
-        ["tel:+15550109999", "tel:5550109999", "tel:02079460000", "tel:112"]
+        [
+            "tel:+15550109999",
+            "tel:5550109999",
+            "tel:02079460000",
+            "tel:112",
+            "tel:18003569377",
+            "tel:18003926753",
+            "tel:+12025550142",
+            "tel:5550100",
+        ]
     );
 }
 

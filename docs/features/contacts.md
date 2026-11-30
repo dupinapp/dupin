@@ -29,7 +29,7 @@ On a contact's page, type to narrow its rows by address, number or label:
 | A phone number       | Calls it                                    | **Copy**, **FaceTime** |
 | **Open in Contacts** | Shows the contact in Contacts               |                        |
 
-A number is called without its extension, and only an address that is one plain address is listed, so a contact can never add a subject, a body or another recipient to the message.
+A number is called with every digit and letter it holds, letters as a phone's keypad spells them (`1-800-FLOWERS`), and without an extension written after it (`x12`, `ext. 12`, `,12`); a number with anything else, such as `*` or `#`, isn't listed. Only an address that is one plain address is listed, so a contact can never add a subject, a body or another recipient to the message.
 
 Other keys: [Keys](../usage.md#keys).
 
