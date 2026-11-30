@@ -928,8 +928,8 @@ impl services::Calendar for Shared {
             event
                 .get(key)
                 .and_then(Value::as_str)
+                .map(|text| calendar::Meeting::removed_from(text).to_lowercase())
                 .unwrap_or_default()
-                .to_lowercase()
         };
         let query = query.unwrap_or_default().to_lowercase();
         let terms: Vec<&str> = query.split_whitespace().collect();
@@ -954,10 +954,20 @@ impl services::Calendar for Shared {
                         && event.get("allDay") != Some(&Value::Bool(true)))
             })
             .collect();
-        events.sort_by_key(|event| at(event, "start"));
+        let id = |event: &Value| {
+            event
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        events.sort_by_key(|event| (at(event, "start"), id(event)));
         if joinable {
             // The timed call nearest the range's start first, as the calendar service picks.
-            events.sort_by_key(|event| at(event, "start").map(|start| start.abs_diff(from)));
+            events.sort_by_key(|event| {
+                let start = at(event, "start");
+                (start.map(|start| start.abs_diff(from)), start, id(event))
+            });
         } else if order == calendar::Order::Latest {
             events.reverse();
         }

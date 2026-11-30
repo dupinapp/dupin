@@ -84,6 +84,29 @@ impl Meeting {
         Cow::Owned(out.split_whitespace().collect::<Vec<_>>().join(" "))
     }
 
+    /// Whether `text` holds a link to a site that hosts calls anywhere, even inside another
+    /// link, as a redirect holds its destination, percent-encoded or not. A field a guest reads
+    /// that does is left out whole: the link inside may be a meeting's, passcode and all, in a
+    /// form [`Meeting::parse`] would not take.
+    pub fn named_in(text: &str) -> bool {
+        let decoded = decoded(text);
+        let unescaped = percent_decoded(&decoded);
+        // Every `https://`, also those inside another link, which `candidates` passes over.
+        [&*decoded, &*unescaped].into_iter().any(|text| {
+            let bytes = text.as_bytes();
+            bytes.windows(8).enumerate().any(|(at, window)| {
+                window.eq_ignore_ascii_case(b"https://") && {
+                    let host: String = bytes[at + 8..]
+                        .iter()
+                        .take_while(|b| b.is_ascii_alphanumeric() || **b == b'.' || **b == b'-')
+                        .map(|b| b.to_ascii_lowercase() as char)
+                        .collect();
+                    is_call_site(&host)
+                }
+            })
+        })
+    }
+
     /// `text` as a meeting when it is an `https` link that joins a call, in its canonical
     /// spelling. Anything two parsers could read differently (user info, another port,
     /// backslashes, broken percent-encoding, non-ASCII, a `.` or `..` segment a browser would
@@ -254,6 +277,46 @@ fn provider(host: &str, path: &[&str], query: Option<&str>, fragment: Option<&st
         return None;
     };
     joins.then_some(provider)
+}
+
+/// `text` with its `%XX` escapes decoded, as a browser reads a redirect's destination.
+fn percent_decoded(text: &str) -> Cow<'_, str> {
+    if !text.contains('%') {
+        return Cow::Borrowed(text);
+    }
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let escaped = (bytes[at] == b'%')
+            .then(|| bytes.get(at + 1..at + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                at += 3;
+            }
+            None => {
+                out.push(bytes[at]);
+                at += 1;
+            }
+        }
+    }
+    Cow::Owned(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// Whether `host` serves one of the providers' calls, whatever page of it a link names.
+fn is_call_site(host: &str) -> bool {
+    [
+        "meet.google.com",
+        "teams.microsoft.com",
+        "teams.live.com",
+        "facetime.apple.com",
+    ]
+    .contains(&host)
+        || within(host, "zoom.us")
+        || within(host, "webex.com")
 }
 
 /// `.` or `..`, written plainly or percent-encoded, which a browser resolves before it asks for

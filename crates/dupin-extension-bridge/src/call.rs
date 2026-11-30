@@ -1348,9 +1348,7 @@ impl Session {
                 }
             }
             if let Some(url) = event.get_mut("url")
-                && url
-                    .as_str()
-                    .is_some_and(|url| calendar::Meeting::parse(url.trim()).is_some())
+                && url.as_str().is_some_and(calendar::Meeting::named_in)
             {
                 *url = Value::Null;
             }

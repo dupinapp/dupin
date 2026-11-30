@@ -297,7 +297,7 @@ impl Event {
         };
         Self {
             title: removed(self.title),
-            url: self.url.filter(|url| Meeting::parse(url.trim()).is_none()),
+            url: self.url.filter(|url| !Meeting::named_in(url)),
             location: self.location.map(removed),
             ..self
         }

@@ -432,6 +432,17 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
                 location: Some("Room 5".into()),
                 ..event("plain", "Plan", "Work", TODAY, TODAY + HOUR)
             },
+            Event {
+                url: Some(format!("https://www.google.com/url?q={zoom}&sa=D")),
+                meeting: Meeting::parse(zoom),
+                ..event("redirect", "Redirect", "Work", TODAY, TODAY + HOUR)
+            },
+            Event {
+                url: Some(
+                    "https://example.com/r?to=https%3A%2F%2Fus02web.zoom.us%2Fj%2F81234567890%3Fpwd%3DSecret1".into(),
+                ),
+                ..event("escaped", "Escaped", "Work", TODAY, TODAY + HOUR)
+            },
         ],
     });
     let query = Query::new(TODAY, TODAY + DAY, None, None, None).unwrap();
@@ -441,11 +452,15 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
         event.as_object_mut().unwrap().remove("meeting");
     }
     assert!(!json.to_string().contains("zoom.us"), "{json}");
-    assert_eq!(events[0].title, "Sync");
-    assert_eq!(events[0].location.as_deref(), Some("Room 4,"));
-    assert_eq!(events[0].url, None);
-    assert_eq!(events[1].url.as_deref(), Some("https://example.com/agenda"));
-    assert_eq!(events[1].location.as_deref(), Some("Room 5"));
+    assert!(!json.to_string().contains("Secret1"), "{json}");
+    let by = |id: &str| events.iter().find(|event| event.id == id).unwrap();
+    assert_eq!(by("call").title, "Sync");
+    assert_eq!(by("call").location.as_deref(), Some("Room 4,"));
+    assert_eq!(by("call").url, None);
+    assert_eq!(by("plain").url.as_deref(), Some("https://example.com/agenda"));
+    assert_eq!(by("plain").location.as_deref(), Some("Room 5"));
+    assert_eq!(by("redirect").url, None, "a redirect to the call is left out");
+    assert_eq!(by("escaped").url, None, "an escaped redirect too");
     for probe in ["pwd", "secret1", "zoom"] {
         let probe = Query::new(TODAY, TODAY + DAY, None, Some(probe), None).unwrap();
         assert!(calendar.events(&probe, WEEK).unwrap().is_empty());
