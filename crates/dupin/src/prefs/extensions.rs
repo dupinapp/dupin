@@ -80,7 +80,7 @@ fn selected<'a>(s: &Prefs, shown: &[(usize, &'a Listed)]) -> Option<(usize, &'a 
         .copied()
 }
 
-pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
+pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
     let folder = card(k, vec![folder_setting(s, k)]);
     let Some(bridge) = &s.access else {
         return std::iter::once(folder).chain(skipped(s, k)).collect();
@@ -116,9 +116,53 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     }
     let shown = shown(s);
     let current = selected(s, &shown);
+    if narrow {
+        let mut rows = vec![folder, search(s, k)];
+        if !pending.is_empty() {
+            rows.push(heading(k, "waiting", "Waiting for you"));
+            rows.push(card(
+                k,
+                pending
+                    .iter()
+                    .enumerate()
+                    .map(|(index, request)| pending_row(s, k, index, request))
+                    .collect(),
+            ));
+        }
+        for &(index, extension) in &shown {
+            rows.push(
+                row()
+                    .key(format!("extension-{index}-heading"))
+                    .gap(6.0)
+                    .center_y()
+                    .mx(ROW_PX)
+                    .mt(8.0)
+                    .child(extension_icon(k, format!("extension-{index}-icon"), extension))
+                    .child(
+                        text(&extension.title)
+                            .role("heading")
+                            .font(k.ty.ui_medium)
+                            .color(k.c.text_base),
+                    ),
+            );
+            rows.push(card(k, package_rows(bridge, k, index, extension)));
+        }
+        if shown.is_empty() {
+            rows.push(note(
+                k,
+                if s.extension_browser.query.text.trim().is_empty() {
+                    "No extensions are loaded."
+                } else {
+                    "No matches for this search."
+                },
+            ));
+        }
+        rows.extend(notices);
+        return rows;
+    }
     vec![
         folder,
-        row()
+        (if narrow { col() } else { row() })
             .key("extensions")
             .w_full()
             .grow(1.0)
@@ -132,6 +176,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
                 &shown,
                 current.map(|(index, _)| index),
                 &pending,
+                narrow,
             ))
             .child(detail(s, k, bridge, current, &pending, notices)),
     ]
@@ -167,6 +212,7 @@ fn list(
     shown: &[(usize, &Listed)],
     current: Option<usize>,
     pending: &[ConsentRequest],
+    narrow: bool,
 ) -> El {
     let c = &k.c;
     let mut list = col()
@@ -253,27 +299,33 @@ fn list(
                 .wrap(),
         );
     }
-    col()
+    let sidebar = col()
         .key("extension-sidebar")
-        .w(LIST_WIDTH)
-        .h_full()
         .gap(8.0)
-        .child(
-            text_input(&s.extension_browser.query, k.ty.ui)
-                .key("extension-search")
-                .label("Search extensions")
-                .single_line()
-                .placeholder("Search extensions", c.text_muted)
-                .color(c.text_base)
-                .px(8.0)
-                .py(6.0)
-                .radius(k.radius.sm)
-                .fill(c.layer_02)
-                .on_edit(|p: &mut Prefs| &mut p.extension_browser.query)
-                .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.reveal_extension(tx))
-                .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.extensions_key(ev, tx)),
-        )
-        .child(list)
+        .child(search(s, k))
+        .child(list);
+    let sidebar = if narrow {
+        sidebar.w_full().h(180.0)
+    } else {
+        sidebar.w(LIST_WIDTH).h_full()
+    };
+    sidebar
+}
+
+fn search(s: &Prefs, k: &Kit) -> El {
+    text_input(&s.extension_browser.query, k.ty.ui)
+        .key("extension-search")
+        .label("Search extensions")
+        .single_line()
+        .placeholder("Search extensions", k.c.text_muted)
+        .color(k.c.text_base)
+        .px(8.0)
+        .py(6.0)
+        .radius(k.radius.sm)
+        .fill(k.c.layer_02)
+        .on_edit(|p: &mut Prefs| &mut p.extension_browser.query)
+        .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.reveal_extension(tx))
+        .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.extensions_key(ev, tx))
 }
 
 /// What reaches an extension: its keywords, or that it answers a built-in command that has none.
@@ -308,7 +360,6 @@ fn detail(
         })
         .grow(1.0)
         .min_w(0.0)
-        .h_full()
         .scroll(ScrollSpec { stick_bottom: false });
     let Some((index, extension)) = current else {
         return detail.children(notices).child(

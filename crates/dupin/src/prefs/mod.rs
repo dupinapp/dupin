@@ -478,6 +478,9 @@ fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
 pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
     let k = rune_theme_opencode::kit(cx.system_dark());
     let hair = 1.0 / cx.env().scale;
+    let narrow = cx
+        .layout_with("page-body", |rect| rect[2] < 760.0)
+        .unwrap_or(false);
     let rows = match (s.welcome, s.page) {
         (Some(step), _) => welcome::page(s, k, step),
         (None, Page::General) => general::page(s, k),
@@ -488,7 +491,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Appearance) => appearance::page(s, k, cx.system_dark()),
         (None, Page::Extensions) => extensions::problem(s, k)
             .into_iter()
-            .chain(extensions::page(s, k))
+            .chain(extensions::page(s, k, narrow))
             .collect(),
         (None, Page::Permissions) => permissions::page(s, k),
         (None, Page::Sync) => sync::page(s, k),
@@ -500,7 +503,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        crate::snapshots::page(&s.snapshots, k, now)
+        crate::snapshots::page(&s.snapshots, k, now, narrow)
     });
     let problems = [
         ("config-problem", s.config_problem.as_deref()),
@@ -534,8 +537,9 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Extensions) => extensions::count(s, k),
         _ => None,
     };
-    // Extensions, like Snapshots, scrolls its list and its detail apart.
-    let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some();
+    // Wide Extensions and Snapshots scroll their lists and details apart. The narrow Extensions
+    // page restores the old, single-column cards and must scroll as a whole instead.
+    let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some() && !narrow;
     let body = col().key("page-body").w_full().grow(1.0).min_h(0.0);
     let body = match snapshots {
         Some(page) => body

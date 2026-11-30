@@ -300,8 +300,21 @@ fn kind(saved: &Snapshot) -> &'static str {
 
 /// Settings' Snapshots page: a search over the saved snapshots and their list on the left, the
 /// selected one's saved content and actions on the right.
-pub fn page(s: &Snapshots, k: &Kit, now: u64) -> El {
+pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
     let c = &k.c;
+    let search = text_input(&s.query, k.ty.ui)
+        .key("snapshot-search")
+        .label("Search saved snapshots")
+        .single_line()
+        .placeholder("Search snapshots", c.text_muted)
+        .color(c.text_base)
+        .px(8.0)
+        .py(6.0)
+        .radius(k.radius.sm)
+        .fill(c.layer_02)
+        .on_edit(|p: &mut Prefs| &mut p.snapshots.query)
+        .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.snapshots.filter(tx))
+        .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.snapshots.key(ev, tx));
     let mut list = col()
         .key("snapshot-list")
         .role("list")
@@ -362,28 +375,13 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64) -> El {
                 .wrap(),
         );
     }
-    let left = col()
-        .key("snapshot-sidebar")
-        .w(LIST_WIDTH)
-        .h_full()
-        .gap(8.0)
-        .child(
-            text_input(&s.query, k.ty.ui)
-                .key("snapshot-search")
-                .label("Search saved snapshots")
-                .single_line()
-                .placeholder("Search snapshots", c.text_muted)
-                .color(c.text_base)
-                .px(8.0)
-                .py(6.0)
-                .radius(k.radius.sm)
-                .fill(c.layer_02)
-                .on_edit(|p: &mut Prefs| &mut p.snapshots.query)
-                .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.snapshots.filter(tx))
-                .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.snapshots.key(ev, tx)),
-        )
-        .child(list);
-    row()
+    let left = col().key("snapshot-sidebar").gap(8.0).child(search).child(list);
+    let left = if narrow {
+        left.w_full().h(180.0)
+    } else {
+        left.w(LIST_WIDTH).h_full()
+    };
+    (if narrow { col() } else { row() })
         .key("snapshots")
         .w_full()
         .grow(1.0)
@@ -399,7 +397,7 @@ fn detail(s: &Snapshots, k: &Kit) -> El {
         .key("snapshot-detail")
         .grow(1.0)
         .min_w(0.0)
-        .h_full()
+        .min_h(0.0)
         .gap(12.0)
         .scroll(ScrollSpec { stick_bottom: false });
     let problem = s.archive_problem.as_deref().or(s.problem.as_deref());
