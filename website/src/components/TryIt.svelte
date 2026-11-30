@@ -3,9 +3,9 @@
 </script>
 
 <!-- The launcher's own panel from dupin-panel, built for the browser and started by
-     src/client/launcher-demo.ts. The apps recording's poster stands in until it draws, and again
-     if this browser can't. -->
-<figure class="try" data-launcher-demo="apps">
+     src/client/launcher-demo.ts when its tab is picked. The apps recording's poster stands in until
+     it draws, and again if this browser can't. -->
+<figure class="try" data-launcher-demo="apps" data-deferred>
 	<div class="try-still" data-demo-fallback>
 		<img src={features[0]!.recording.poster} alt="The Dupin panel." />
 	</div>
@@ -14,18 +14,17 @@
 		Type <kbd>ma</kbd> for Maps or <kbd>?</kbd> for keywords; <kbd>↑</kbd> <kbd>↓</kbd> move and
 		<kbd>↩</kbd> shows what would open.
 		<details>
-			<summary>Is this a video?</summary>
-			No, it's running: Dupin's own panel and search, written in Rust and compiled to WebAssembly, drawn on
-			your GPU through WebGPU over a sample list of apps, with a plain card where the app has Liquid Glass.
+			<summary>How does it run here?</summary>
+			Dupin's own panel and search, written in Rust and compiled to WebAssembly, drawn on your GPU through
+			WebGPU, with a plain card where the app has Liquid Glass.
 		</details>
 	</figcaption>
 </figure>
 
 <style>
 	.try {
-		max-width: 680px;
-		min-height: 420px;
-		margin: 0 auto;
+		height: 100%;
+		margin: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;

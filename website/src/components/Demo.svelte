@@ -1,7 +1,9 @@
 <script lang="ts">
 	import glass from '../../../docs/images/glass.json';
 	import { features } from '../recordings.ts';
+	import { startLauncherDemo } from '../client/launcher-demo.ts';
 	import Clip from './Clip.svelte';
+	import TryIt from './TryIt.svelte';
 
 	// A tab per feature over Liquid Glass. Only the one shown is in the page, so the rest load when
 	// picked.
@@ -34,10 +36,23 @@
 		if (ready[tab]) shown = tab;
 	});
 
-	const standIn = $derived(!(`home/${shown}` in captured));
+	const standIn = $derived(shown !== 'live' && !(`home/${shown}` in captured));
+
+	// The first tab is the launcher itself, built for the browser, so it's seen before the
+	// recordings; the page still opens on a recording, and the wasm loads only once the tab is
+	// picked, so the page opens as light as the recordings make it.
+	const ids = ['live', ...tabs.map((choice) => choice.id)];
+	let live = $state<HTMLElement>();
+	let started = false;
 
 	const selectTab = (id: string) => {
 		tab = id;
+		if (id !== 'live') return;
+		ready.live = true;
+		if (!started && live) {
+			started = true;
+			startLauncherDemo(live);
+		}
 	};
 
 	// Arrow keys, Home and End move between the tabs and pick the one they land on, as WAI-ARIA's
@@ -68,12 +83,21 @@
 			role="tablist"
 			aria-label="Features"
 			tabindex="-1"
-			onkeydown={roving(
-				tabs.map((choice) => choice.id),
-				tab,
-				selectTab,
-			)}
+			onkeydown={roving(ids, tab, selectTab)}
 		>
+			<button
+				type="button"
+				role="tab"
+				class="live-tab"
+				id="demo-tab-live"
+				data-id="live"
+				aria-selected={tab === 'live'}
+				aria-controls="demo-stage"
+				tabindex={tab === 'live' ? 0 : -1}
+				onclick={() => selectTab('live')}
+			>
+				Try it live
+			</button>
 			{#each tabs as choice (choice.id)}
 				<button
 					type="button"
@@ -107,9 +131,14 @@
 				/>
 			</div>
 		{/each}
+		<div class="slot" class:shown={shown === 'live'} inert={shown !== 'live'} bind:this={live}>
+			<TryIt />
+		</div>
 	</div>
 	<p class="note" aria-live="polite">
-		{#if standIn}
+		{#if shown === 'live'}
+			Not a recording: Dupin's own panel and search, running in your browser over a sample list of apps.
+		{:else if standIn}
 			This tab is a headless recording, not Liquid Glass.
 		{/if}
 		<a href="/docs/features/appearance/#backdrop">Add a shader behind the query field →</a>
@@ -185,6 +214,10 @@
 
 	.more:hover {
 		color: var(--fg);
+	}
+
+	.live-tab {
+		color: var(--accent);
 	}
 
 	/* As tall as the tallest recording, so switching never moves the page. */

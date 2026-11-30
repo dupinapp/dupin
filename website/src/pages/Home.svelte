@@ -1,21 +1,35 @@
 <script lang="ts">
 	import CopyButton from '../components/CopyButton.svelte';
 	import Demo from '../components/Demo.svelte';
-	import TryIt from '../components/TryIt.svelte';
 	import DownloadButton from '../components/DownloadButton.svelte';
 	import { choices } from '../components/docs/DesignChoices.svelte';
 	import { steps } from '../components/docs/LauncherLoop.svelte';
 	import Footer from '../components/Footer.svelte';
 	import Nav from '../components/Nav.svelte';
 	import SponsorLogos from '../components/SponsorLogos.svelte';
+	import RecordingDialog from '../components/RecordingDialog.svelte';
+	import { features as recordings } from '../recordings.ts';
 	import { channels, downloadChannel, repo, setupPrompt, stableReleased } from '../site.ts';
 
 	type Still = { src: string; width: number; height: number };
 
+	let player = $state<RecordingDialog>();
+	const recording = (id: string) => recordings.find((feature) => feature.id === id);
+
 	// In the order the bento reads at every width; the grid areas below place each tile by its id.
-	const features: { id: string; title: string; text: string; href: string; icon?: string; still?: Still }[] = [
+	const features: {
+		id: string;
+		title: string;
+		text: string;
+		href: string;
+		icon?: string;
+		still?: Still;
+		// The home page recording a tile's Watch button opens.
+		watch?: string;
+	}[] = [
 		{
 			id: 'apps',
+			watch: 'apps',
 			title: 'Apps and files',
 			text: 'Apps by any name macOS knows them by. Space on an empty query searches files, `in` and Space searches inside them, and Tab browses a folder.',
 			href: '/docs/features/apps/',
@@ -23,6 +37,7 @@
 		},
 		{
 			id: 'keywords',
+			watch: 'keywords',
 			title: 'Keywords',
 			text: 'A keyword and Space reaches a command: `cal`, `d`, `clip`, `gh`. `?` lists every one, and you can add your own aliases and global shortcuts.',
 			href: '/docs/features/keywords/',
@@ -30,6 +45,7 @@
 		},
 		{
 			id: 'clipboard',
+			watch: 'clipboard',
 			title: 'Clipboard and snippets',
 			text: 'The text, images and files you copy, searchable and encrypted, and snippets that paste with the date or clipboard filled in.',
 			href: '/docs/features/clipboard/',
@@ -44,6 +60,7 @@
 		},
 		{
 			id: 'answers',
+			watch: 'dictionary',
 			title: 'Answers as you type',
 			text: 'Calculations and unit or currency conversions in the main search, your calendar under `cal`, the dictionary under `d`, emoji under `emoji`.',
 			href: '/docs/features/calculator/',
@@ -152,14 +169,6 @@
 			<a class="link-arrow" href="/sponsors/">All sponsors <span class="arrow">→</span></a>
 		</div>
 	</section>
-	<section class="try-it" aria-labelledby="try-title">
-		<div class="container">
-			<h2 id="try-title" class="section-title">Try it here</h2>
-			<p class="try-sub">Not a recording: the launcher itself, running in your browser.</p>
-			<TryIt />
-		</div>
-	</section>
-
 	<section class="philosophy">
 		<div class="container">
 			<p class="principle">
@@ -231,6 +240,16 @@
 								</div>
 							{/if}
 						</a>
+						{#if feature.watch && recording(feature.watch)}
+							<button
+								type="button"
+								class="watch"
+								aria-label={`Watch ${feature.title}`}
+								onclick={() => player?.show(recording(feature.watch!)!)}
+							>
+								<span class="icon-[ph--play-fill]" aria-hidden="true"></span> Watch
+							</button>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -238,6 +257,7 @@
 		</div>
 	</section>
 </main>
+<RecordingDialog bind:this={player} />
 <Footer />
 
 <style>
@@ -415,16 +435,6 @@
 		color: var(--fg-dim);
 	}
 
-	.try-it {
-		padding: 24px 0 96px;
-	}
-
-	.try-sub {
-		margin: 8px 0 28px;
-		color: var(--fg-muted);
-		text-align: center;
-	}
-
 	.philosophy .container,
 	.features .container {
 		display: flex;
@@ -482,7 +492,32 @@
 	}
 
 	.feature-grid li {
+		position: relative;
 		display: flex;
+	}
+
+	/* Beside the tile's link rather than in it, since a link can't hold a button. */
+	.watch {
+		position: absolute;
+		top: 18px;
+		right: 18px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--bg) 70%, transparent);
+		color: var(--fg-muted);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+
+	.watch:hover,
+	.watch:focus-visible {
+		color: var(--fg);
+		border-color: var(--fg-faint);
 	}
 
 	.tile {
