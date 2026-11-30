@@ -802,11 +802,18 @@ impl Prefs {
         if !matches(self, extension, &self.extension_browser.query.text) {
             self.extension_browser.query = TextEdit::new("");
         }
-        self.extension_browser.selected = Some(id);
+        self.extension_browser.selected = Some(id.clone());
         self.reveal_extension(tx);
-        // Settings may already show it scrolled down; its requests sit under its heading.
-        if let Some((index, _)) = selected(self, &shown(self)) {
-            tx.scroll_into_view(format!("extension-{index}-heading"));
+        // Show what it asks for, wherever the detail was scrolled to: its waiting requests, or
+        // its switch when the request was to turn it on.
+        let waiting = self
+            .access
+            .as_ref()
+            .is_some_and(|bridge| !bridge.pending(Some(&id)).is_empty());
+        if waiting {
+            tx.scroll_into_view("waiting-card");
+        } else if let Some((index, _)) = selected(self, &shown(self)) {
+            tx.scroll_into_view(format!("extension-{index}-enabled"));
         }
     }
 
