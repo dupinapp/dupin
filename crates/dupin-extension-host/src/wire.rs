@@ -224,8 +224,7 @@ impl<T> Held<T> {
     pub fn run(&mut self, name: u64) -> Option<&T> {
         let at = self.packages.iter().position(|(held, ..)| *held == name)?;
         let held = self.packages.remove(at);
-        self.packages.push(held);
-        self.packages.last().map(|(_, package, _)| package)
+        Some(&self.packages.push_mut(held).1)
     }
 
     /// Holds `package`, of `bytes` of bytecode, under `name`, letting the least recently run go
@@ -324,8 +323,8 @@ pub fn read<T: for<'de> Deserialize<'de>>(reader: &mut impl Read) -> io::Result<
         Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(error) => return Err(error),
     }
-    let header_len = u32::from_be_bytes(lengths[..4].try_into().expect("four bytes")) as usize;
-    let tail_len = u32::from_be_bytes(lengths[4..].try_into().expect("four bytes")) as usize;
+    let header_len = u32::from_be_bytes(*lengths.first_chunk().expect("four bytes")) as usize;
+    let tail_len = u32::from_be_bytes(*lengths.last_chunk().expect("four bytes")) as usize;
     if header_len > MAX_HEADER_BYTES || tail_len > MAX_TAIL_BYTES {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "frame too large"));
     }
@@ -340,6 +339,8 @@ pub fn read<T: for<'de> Deserialize<'de>>(reader: &mut impl Read) -> io::Result<
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -375,10 +376,10 @@ mod tests {
                 ("lib.js".to_owned(), &b"de"[..])
             ]
         );
-        assert!(matches!(
+        assert_matches!(
             read::<ToHelper>(&mut reader).unwrap().unwrap().0,
             ToHelper::Cancel { id: 2 }
-        ));
+        );
         assert!(read::<ToHelper>(&mut reader).unwrap().is_none());
 
         let mut huge = Vec::new();
@@ -400,42 +401,40 @@ mod tests {
         use dupin_js_runtime::row::{MAX_PAGE_ROWS, Metadata, PageChange, RowAction, RowDetail, RowEffect};
 
         let control = |len: usize| "\u{1}".repeat(len);
-        let mut rows: Vec<Row> = (0..MAX_PAGE_ROWS)
-            .map(|index| Row {
-                id: index.to_string(),
-                title: "a".into(),
-                subtitle: control(1),
-                aliases: vec!["a".into(); 16],
-                keywords: vec!["a".into(); 16],
-                match_text: None,
-                time: None,
-                file: None,
-                icon: Some("a.png".into()),
+        let mut rows: Vec<Row> = Vec::from_fn(MAX_PAGE_ROWS, |index| Row {
+            id: index.to_string(),
+            title: "a".into(),
+            subtitle: control(1),
+            aliases: vec!["a".into(); 16],
+            keywords: vec!["a".into(); 16],
+            match_text: None,
+            time: None,
+            file: None,
+            icon: Some("a.png".into()),
+            image: None,
+            section: Some("a".into()),
+            detail: Some(RowDetail {
                 image: None,
-                section: Some("a".into()),
-                detail: Some(RowDetail {
-                    image: None,
-                    markdown: String::new(),
-                    metadata: vec![
-                        Metadata {
-                            label: "a".into(),
-                            text: "a".into(),
-                        };
-                        12
-                    ],
-                }),
-                actions: vec![
-                    RowAction {
-                        template: true,
-                        ..RowAction::new("a", RowEffect::Copy { text: control(1) })
+                markdown: String::new(),
+                metadata: vec![
+                    Metadata {
+                        label: "a".into(),
+                        text: "a".into(),
                     };
-                    8
+                    12
                 ],
-                web_search: None,
-                accessories: Vec::new(),
-                answer: None,
-            })
-            .collect();
+            }),
+            actions: vec![
+                RowAction {
+                    template: true,
+                    ..RowAction::new("a", RowEffect::Copy { text: control(1) })
+                };
+                8
+            ],
+            web_search: None,
+            accessories: Vec::new(),
+            answer: None,
+        });
         let mut left = MAX_PAGE_BYTES - rows.iter().map(Row::text_bytes).sum::<usize>();
         for row in &mut rows {
             let len = left.min(32 * 1024);
@@ -464,13 +463,13 @@ mod tests {
         write(&mut bytes, &message, &[]).unwrap();
         assert!(bytes.len() > 6 * MAX_PAGE_BYTES, "{}", bytes.len());
         let (read, _) = read::<FromHelper>(&mut &bytes[..]).unwrap().unwrap();
-        assert!(matches!(
+        assert_matches!(
             read,
             FromHelper::Done {
                 answer: Answer::Catalogue { .. },
                 ..
             }
-        ));
+        );
     }
 
     /// One of each message as its JSON reads, so a change of shape can't land without

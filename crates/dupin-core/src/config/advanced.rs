@@ -522,7 +522,7 @@ order = ["quick-look"]
             ),
             (
                 "[advanced.kinds.app]\norder = [\"trash\"]",
-                "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look)",
+                "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look, pin, unpin)",
             ),
             (
                 "[advanced.kinds.file]\norder = [\"configured-file-0\"]",
@@ -549,9 +549,7 @@ order = ["quick-look"]
             let message = problem(source);
             assert!(message.contains(expected), "{source:?}: {message}");
         }
-        let many: Vec<_> = (0..=MAX_ARRANGED)
-            .map(|index| format!("\"p/a{index}\""))
-            .collect();
+        let many = Vec::from_fn(MAX_ARRANGED + 1, |index| format!("\"p/a{index}\""));
         assert!(
             problem(&format!("[advanced.kinds.file]\nhide = [{}]", many.join(", ")))
                 .contains("it takes at most 32")

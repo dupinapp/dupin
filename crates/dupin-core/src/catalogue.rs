@@ -414,14 +414,11 @@ impl Catalogue {
             let section = entry.section.as_deref().map(str::to_owned);
             let batch = match batches.last_mut() {
                 Some(batch) if batch.section == section => batch,
-                _ => {
-                    batches.push(Batch {
-                        section,
-                        details_when_selected: true,
-                        ..Batch::default()
-                    });
-                    batches.last_mut().expect("just pushed")
-                }
+                _ => batches.push_mut(Batch {
+                    section,
+                    details_when_selected: true,
+                    ..Batch::default()
+                }),
             };
             let (item, detail) = shown(entry, now);
             if let Some(detail) = detail {
@@ -586,7 +583,8 @@ fn action_bytes(action: &Action) -> usize {
         | Action::Compress(p)
         | Action::Reveal(p)
         | Action::Preview(p)
-        | Action::ScriptArguments(p) => path(p),
+        | Action::ScriptArguments(p)
+        | Action::SetPinned { app: p, .. } => path(p),
         Action::OpenWith { path: p, application } => path(p) + path(application),
         Action::ChooseDestination { path: p, .. } => path(p),
         Action::OpenUrl(text) | Action::Copy(text) | Action::Keyword(text) | Action::Snippet { text, .. } => {
@@ -638,6 +636,8 @@ fn action_bytes(action: &Action) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::{Payload, View};
 
@@ -1064,11 +1064,9 @@ mod tests {
                 rows: 10,
                 bytes: text.len(),
             };
-            assert!(
-                matches!(
-                    Catalogue::default().apply(Change::Reset(vec![with(action.clone())]), tight),
-                    Err(ChangeError::TooManyBytes { .. })
-                ),
+            assert_matches!(
+                Catalogue::default().apply(Change::Reset(vec![with(action.clone())]), tight),
+                Err(ChangeError::TooManyBytes { .. }),
                 "{action:?}"
             );
         }

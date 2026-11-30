@@ -609,6 +609,7 @@ mod tests {
         }
     }
     use super::*;
+    use std::mem::DropGuard;
     #[test]
     fn extension_messages_name_valid_packages_and_stay_bounded() {
         let check = |command| validate(&Request { id: 1, command });
@@ -738,18 +739,14 @@ mod tests {
     }
     #[test]
     fn another_launcher_can_bind_while_a_child_started_before_the_server_dropped_has_not_exec_ed() {
+        use std::os::fd::AsRawFd;
         let dir = std::env::temp_dir().join(format!("dupin-control-spawning-{}", std::process::id()));
         std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         let path = dir.join("control.sock");
         let server = Server::bind(path.clone(), |_| {}).unwrap();
-        let pipe = || {
-            let mut fds = [0; 2];
-            // SAFETY: fds is the two-descriptor array pipe fills.
-            assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
-            (fds[0], fds[1])
-        };
-        let (forked_read, forked_write) = pipe();
-        let (go_read, go_write) = pipe();
+        let (mut forked_read, forked_write) = io::pipe().unwrap();
+        let (go_read, go_write) = io::pipe().unwrap();
+        let (child_write, child_read) = (forked_write.as_raw_fd(), go_read.as_raw_fd());
         // A forked child holds a copy of every descriptor this process has, as a child being
         // spawned with fork does until its exec completes; this one keeps them until told.
         // SAFETY: the child makes only async-signal-safe calls on descriptors it was given.
@@ -758,25 +755,18 @@ mod tests {
         if child == 0 {
             // SAFETY: as above.
             unsafe {
-                libc::write(forked_write, [1u8].as_ptr().cast(), 1);
+                libc::write(child_write, [1u8].as_ptr().cast(), 1);
                 let mut byte = 0u8;
-                libc::read(go_read, (&raw mut byte).cast(), 1);
+                libc::read(child_read, (&raw mut byte).cast(), 1);
                 libc::_exit(0);
             }
         }
-        /// Lets the child go on and exit, even when an assertion below fails: a child left
-        /// waiting would keep the test run's output open.
-        struct Release(i32);
-        impl Drop for Release {
-            fn drop(&mut self) {
-                // SAFETY: self.0 is the test's end of the pipe the child waits on.
-                unsafe { libc::write(self.0, [1u8].as_ptr().cast(), 1) };
-            }
-        }
-        let release = Release(go_write);
-        let mut byte = 0u8;
-        // SAFETY: byte is the one byte read writes.
-        assert_eq!(unsafe { libc::read(forked_read, (&raw mut byte).cast(), 1) }, 1);
+        // Lets the child go on and exit, even when an assertion below fails: a child left
+        // waiting would keep the test run's output open.
+        let release = DropGuard::new(go_write, |mut pipe| {
+            let _ = pipe.write(&[1]);
+        });
+        assert_eq!(forked_read.read(&mut [0u8]).unwrap(), 1);
         drop(server);
         subprocess("bind", &dir, "/unused-spawning");
         drop(release);
@@ -784,10 +774,6 @@ mod tests {
         // SAFETY: child is this test's own child, and status is the int waitpid fills.
         assert_eq!(unsafe { libc::waitpid(child, &raw mut status, 0) }, child);
         assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
-        for fd in [forked_read, forked_write, go_read, go_write] {
-            // SAFETY: each is a pipe end this test opened and no longer uses.
-            unsafe { libc::close(fd) };
-        }
         remove_control_dir(&dir);
     }
     #[cfg(target_os = "macos")]
@@ -829,15 +815,13 @@ mod tests {
         subprocess("exit", &dir, "/unused-race");
         let path = dir.join("control.sock");
         let barrier = Arc::new(std::sync::Barrier::new(4));
-        let workers: Vec<_> = (0..4)
-            .map(|_| {
-                let (path, barrier) = (path.clone(), barrier.clone());
-                std::thread::spawn(move || {
-                    barrier.wait();
-                    Server::bind(path, |call| call.finish(Ok(Value::Null)))
-                })
+        let workers = Vec::from_fn(4, |_| {
+            let (path, barrier) = (path.clone(), barrier.clone());
+            std::thread::spawn(move || {
+                barrier.wait();
+                Server::bind(path, |call| call.finish(Ok(Value::Null)))
             })
-            .collect();
+        });
         let mut servers = Vec::new();
         for worker in workers {
             match worker.join().unwrap() {

@@ -169,10 +169,7 @@ impl Inline {
 
 impl Document {
     fn parse(markdown: &str) -> Self {
-        let mut end = markdown.len().min(MAX_MARKDOWN_BYTES);
-        while !markdown.is_char_boundary(end) {
-            end -= 1;
-        }
+        let end = markdown.floor_char_boundary(MAX_MARKDOWN_BYTES);
         let mut builder = Builder {
             truncated: end < markdown.len(),
             ..Builder::default()
@@ -385,6 +382,8 @@ pub fn escape_markdown(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     fn paragraph(block: &Block) -> &Inline {
@@ -400,7 +399,7 @@ mod tests {
             Document::parse("# Title\n\nSome **bold** and *slanted* `code`.\n\n```rust\nfn main() {}\n```\n");
         assert!(!doc.truncated);
         assert_eq!(doc.blocks.len(), 3);
-        assert!(matches!(&doc.blocks[0], Block::Heading { level: 1, text } if text.text == "Title"));
+        assert_matches!(&doc.blocks[0], Block::Heading { level: 1, text } if text.text == "Title");
         let text = paragraph(&doc.blocks[1]);
         assert_eq!(text.text, "Some bold and slanted code.");
         let styled: Vec<_> = text
@@ -436,7 +435,7 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(paragraph(&items[0][0]).text, "first");
         assert_eq!(paragraph(&items[1][0]).text, "second");
-        assert!(matches!(&items[1][1], Block::List { start: None, items } if items.len() == 1));
+        assert_matches!(&items[1][1], Block::List { start: None, items } if items.len() == 1);
     }
 
     #[test]

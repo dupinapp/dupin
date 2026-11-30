@@ -951,7 +951,7 @@ fn limits_apply_before_and_while_downloading() {
         "the tree is checked before the archive is fetched"
     );
 
-    let many: Vec<Value> = (0..=1024).map(|n| blob(&format!("f{n}.js"), b"")).collect();
+    let many: Vec<Value> = Vec::from_fn(1024 + 1, |n| blob(&format!("f{n}.js"), b""));
     fixture.serve_tree(&commit, Value::Array(many));
     assert_eq!(install(&installer, SPEC).unwrap_err().code, "package-too-large");
 
@@ -1171,8 +1171,8 @@ fn search_lists_tagged_repositories_with_what_they_request_as_plain_text() {
     );
     let package = counted.package.as_ref().unwrap();
     assert_eq!(
-        (package.title.as_str(), package.keyword.as_str()),
-        ("Word Count", "wc")
+        (package.title.as_str(), package.keyword.as_deref()),
+        ("Word Count", Some("wc"))
     );
     assert_eq!(
         package.capabilities,

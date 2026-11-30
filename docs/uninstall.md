@@ -8,12 +8,12 @@ Removing the app leaves your configuration and your [encrypted data](./features/
 2. Turn **Launch at login** off in Settings → General (<kbd>⌘,</kbd> in the panel), then press <kbd>⌘Q</kbd> in the panel to quit.
 3. Remove the app the way you installed it:
 
-| Installed with          | Remove it with                                                         |
-| ----------------------- | ---------------------------------------------------------------------- |
-| Homebrew                | `brew uninstall --cask dupin@nightly` (or `dupin`)                     |
-| `nix profile install`   | `nix profile remove dupin` (`nix profile list` shows its name)         |
-| The home-manager module | Remove `programs.dupin` and switch; its `launchd` agent goes with it   |
-| A zip or disk image     | Move `Dupin.app` from `/Applications` (or `~/Applications`) to the Bin |
+| Installed with          | Remove it with                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Homebrew                | `brew uninstall --cask dupin@nightly` (or `dupin`)                                                                  |
+| `nix profile install`   | `nix profile remove dupin` (`nix profile list` shows its name)                                                      |
+| The home-manager module | Remove `programs.dupin` and switch; its `launchd` agent goes with it                                                |
+| A zip or disk image     | Move `Dupin.app` from `/Applications` (or `~/Applications`) to the Bin, and delete the `dupin` link if you made one |
 
 ## Remove your data
 
@@ -40,7 +40,7 @@ tccutil reset All app.dupin.Dupin
 | `~/Library/Logs/Dupin`                | `dupin.log`                                                                                                         |
 | Keychain: `app.dupin.Dupin.storage`   | The data key, account `data-key`, named "Dupin storage key"                                                         |
 | `defaults` domain `app.dupin.Dupin`   | Whether Dupin has asked for Accessibility, and where you left the Settings and script output windows                |
-| `tccutil reset`                       | The Accessibility, Automation, Calendars and Paste from Other Apps answers macOS keeps for Dupin                    |
+| `tccutil reset`                       | The Accessibility, Automation, Bluetooth, Calendars and Paste from Other Apps answers macOS keeps for Dupin         |
 
 With `XDG_CONFIG_HOME`, `XDG_DATA_HOME` or `XDG_CACHE_HOME` set, the configuration is in `$XDG_CONFIG_HOME/dupin`, the store in `$XDG_DATA_HOME/dupin` and the cache in `$XDG_CACHE_HOME/dupin`; remove those as well.
 

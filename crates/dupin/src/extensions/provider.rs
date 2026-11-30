@@ -335,14 +335,11 @@ fn sectioned(rows: impl Iterator<Item = Shown>) -> Vec<Batch> {
         } = shown;
         let batch = match batches.last_mut() {
             Some(batch) if batch.section == section => batch,
-            _ => {
-                batches.push(Batch {
-                    section,
-                    details_when_selected: true,
-                    ..Batch::default()
-                });
-                batches.last_mut().expect("just pushed")
-            }
+            _ => batches.push_mut(Batch {
+                section,
+                details_when_selected: true,
+                ..Batch::default()
+            }),
         };
         if let Some(detail) = detail {
             batch.details.insert(item.id.clone(), detail);
@@ -961,6 +958,8 @@ fn capitalized(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     fn search(provider: &ExtensionProvider, query: &str) -> Vec<Item> {
@@ -1062,10 +1061,7 @@ mod tests {
             ("word-count", "save", "Submit")
         );
         assert!(form.fields[0].required());
-        assert!(matches!(
-            form.fields[1].kind,
-            FieldKind::Select { default: 1, .. }
-        ));
+        assert_matches!(form.fields[1].kind, FieldKind::Select { default: 1, .. });
 
         let broken = page(&provider, "broken", "", serde_json::Value::Null);
         assert_eq!(broken[0].items[0].id, PROBLEM_ROW);

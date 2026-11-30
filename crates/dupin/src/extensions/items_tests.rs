@@ -1,6 +1,7 @@
 //! `items()` packages through the provider: the catalogue, its sections and details, actions
 //! that invalidate it, the main search and parity with a native catalogue.
 
+use std::assert_matches;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -89,13 +90,13 @@ fn the_catalogue_lists_its_sections_and_typing_ranks_it_natively() {
         Some(dupin_core::Icon::Image(folder.path().join("icons/dupin.png")))
     );
     assert_eq!(dupin.primary.as_deref(), Some("open"));
-    assert!(matches!(
+    assert_matches!(
         dupin.action("action-1"),
         Some(Action::Extension {
             request: dupin_core::ExtensionRequest::Run { action, data },
             ..
         }) if action == "forget" && *data == Some(serde_json::json!({"id": "dupin"}))
-    ));
+    );
     let detail = &listed[0].details[&dupin.id];
     assert_eq!(
         (detail.title.as_str(), detail.metadata[0].value.as_str()),
@@ -254,10 +255,10 @@ fn a_catalogue_change_the_host_rejects_names_the_package() {
             None,
         )
         .unwrap_err();
-    assert!(
-        matches!(&error, dupin_js_runtime::RunError::Failed(diagnostic)
-            if diagnostic.code == "unknown-id" && diagnostic.file.as_deref() == Some("main.js")),
-        "{error:?}"
+    assert_matches!(
+        &error,
+        dupin_js_runtime::RunError::Failed(diagnostic)
+            if diagnostic.code == "unknown-id" && diagnostic.file.as_deref() == Some("main.js")
     );
 }
 
@@ -495,9 +496,9 @@ fn every_part_of_a_catalogue_shares_one_deadline() {
         .catalogue("", 10, started + deadline, &Call::none(), Role::Keyword, None)
         .unwrap_err();
     let elapsed = super::host_now() - started;
-    assert!(
-        matches!(&error, dupin_js_runtime::RunError::Failed(diagnostic) if diagnostic.code == "deadline"),
-        "{error:?}"
+    assert_matches!(
+        &error,
+        dupin_js_runtime::RunError::Failed(diagnostic) if diagnostic.code == "deadline"
     );
     assert!(elapsed < deadline + Duration::from_millis(300), "{elapsed:?}");
     assert_eq!(extension.catalogue.len(), 0);
@@ -708,27 +709,23 @@ fn now_ms() -> u64 {
 fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carries() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let now = now_ms();
-    let mut seeded: Vec<serde_json::Value> = (0..140)
-        .map(|index| {
-            let body = "the log said nothing useful at all ".repeat(1700);
-            serde_json::json!({
-                "kind": "text",
-                "text": format!("copy{index} {body} tail{index}"),
-                "copiedAt": now - 1000,
-            })
+    let mut seeded: Vec<serde_json::Value> = Vec::from_fn(140, |index| {
+        let body = "the log said nothing useful at all ".repeat(1700);
+        serde_json::json!({
+            "kind": "text",
+            "text": format!("copy{index} {body} tail{index}"),
+            "copiedAt": now - 1000,
         })
-        .collect();
+    });
     seeded.push(serde_json::json!({
         "kind": "text",
         "text": "吾輩は猫である名前はまだ無い".repeat(30),
         "copiedAt": now - 500,
     }));
-    let files: Vec<_> = (0..40)
-        .map(|index| {
-            let name = format!("Quarterly report {index} final version.pdf");
-            serde_json::json!({ "path": format!("/Users/Shared/{name}"), "name": name, "folder": "/Users/Shared" })
-        })
-        .collect();
+    let files = Vec::from_fn(40, |index| {
+        let name = format!("Quarterly report {index} final version.pdf");
+        serde_json::json!({ "path": format!("/Users/Shared/{name}"), "name": name, "folder": "/Users/Shared" })
+    });
     seeded.push(serde_json::json!({ "kind": "files", "files": files, "copiedAt": now }));
     let history = History::new(&clipboard_history(), seeded);
 

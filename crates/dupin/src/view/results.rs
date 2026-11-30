@@ -2,10 +2,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use dupin_core::{Accessory, Item, RowState, Rows, View};
 use rune::tok::type_;
-use rune::{
-    Align, Color, El, GrowthSpec, PointerPress, PopupItem, PopupMenu, ScrollSpec, Span, TextStyle, col, el,
-    rich, row, text,
-};
+use rune::{Align, Color, El, GrowthSpec, ScrollSpec, Span, TextStyle, col, el, rich, row, text};
 
 use crate::ui::{ICON_SIZE, Ui};
 
@@ -458,15 +455,20 @@ fn detail_body(id: &str, body: &str, t: &ResolvedTheme) -> El {
         .w_full()
         .gap(12.0)
         .selection_group(true)
-        .children(boundaries.windows(2).enumerate().map(|(index, range)| {
-            text(body[range[0]..range[1]].trim_end())
-                .key(format!("{}-paragraph-{index}", row_key(id)))
-                .w_full()
-                .font(t.font(TextStyle::new(16.0, 400.0).lh(25.0)))
-                .color(t.text)
-                .wrap()
-                .selectable(true)
-        }))
+        .children(
+            boundaries
+                .array_windows()
+                .enumerate()
+                .map(|(index, &[start, end])| {
+                    text(body[start..end].trim_end())
+                        .key(format!("{}-paragraph-{index}", row_key(id)))
+                        .w_full()
+                        .font(t.font(TextStyle::new(16.0, 400.0).lh(25.0)))
+                        .color(t.text)
+                        .wrap()
+                        .selectable(true)
+                }),
+        )
 }
 
 fn result_row(
@@ -488,8 +490,7 @@ fn result_row(
         if on { t.selected_text } else { t.text },
     );
     let id = s.session.result_key(index);
-    let secondary_id = id.clone();
-    let row = text_row(
+    text_row(
         t,
         accent,
         s.theme.row_height as f32,
@@ -506,39 +507,7 @@ fn result_row(
             accessories: s.session.accessories(index),
         },
     )
-    .on_press_tx(move |s: &mut Ui, tx| s.open(&id, tx));
-    let is_app = s.session.origins().get(index).is_some_and(|origin| {
-        [crate::features::apps::APPS, crate::features::recent::RECENT].contains(&origin.as_str())
-    }) && std::path::Path::new(&item.id)
-        .extension()
-        .is_some_and(|extension| extension == "app")
-        && item
-            .action("open")
-            .is_some_and(|action| matches!(action, dupin_core::Action::Open(_)));
-    if !is_app {
-        return row;
-    }
-    let path = std::path::PathBuf::from(&item.id);
-    let pinned = s.app_is_pinned(&item.id);
-    let menu = PopupMenu::new().item(PopupItem::new(
-        "toggle-pin",
-        if pinned {
-            "Unpin from Favorites"
-        } else {
-            "Pin to Favorites"
-        },
-    ));
-    row.on_secondary_press(move |s: &mut Ui, press: PointerPress, tx| {
-        if !s.session.select_key(&secondary_id) {
-            return;
-        }
-        let path = path.clone();
-        tx.popup_menu(menu.clone(), press, move |s: &mut Ui, picked, _| {
-            if picked == Some("toggle-pin") {
-                s.set_app_pinned(path, !pinned);
-            }
-        });
-    })
+    .on_press_tx(move |s: &mut Ui, tx| s.open(&id, tx))
 }
 
 /// The icon, an empty slot while it loads, or nothing when there is no icon and `gutter` is

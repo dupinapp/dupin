@@ -332,6 +332,8 @@ pub fn answer(installed: Option<&Installed>, command: &crate::control::Command) 
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use dupin_storage::{DataKey, MemoryKey};
 
@@ -362,7 +364,7 @@ mod tests {
             content_hash: "blake3:00".into(),
             installed_at: "2026-01-01T00:00:00Z".into(),
             version: "1.0.0".into(),
-            keyword: "wc".into(),
+            keyword: Some("wc".into()),
             requested: vec!["files:notes".into()],
         }
     }
@@ -412,7 +414,7 @@ mod tests {
         let mut fewer = listed();
         fewer.packages.remove("notes");
         let mut moved = entry("github:someone/notes", Some(&"b".repeat(40)));
-        moved.keyword = "nt".into();
+        moved.keyword = Some("nt".into());
         fewer.packages.insert("notes-git".into(), moved);
         reopened.write(&fewer).unwrap();
         drop(reopened);
@@ -430,7 +432,7 @@ mod tests {
         let before = files(root.path());
 
         let wrong = Installed::new(storage(root.path(), &DataKey::generate().unwrap()));
-        assert!(matches!(wrong.read(), Err(Failure::Other(_))));
+        assert_matches!(wrong.read(), Err(Failure::Other(_)));
         assert!(wrong.write(&Lock::new()).is_err());
         let refusing = Installed::new(Some(Arc::new(Storage::new(root.path(), NoKey))));
         assert!(
@@ -499,8 +501,8 @@ mod tests {
             "a record naming another package is left out"
         );
         let second = Installed::new(Some(storage));
-        assert!(matches!(second.read(), Err(Failure::Busy)));
-        assert!(matches!(second.write(&Lock::new()), Err(Failure::Busy)));
+        assert_matches!(second.read(), Err(Failure::Busy));
+        assert_matches!(second.write(&Lock::new()), Err(Failure::Busy));
         drop(owner);
         assert!(second.read().is_ok());
     }

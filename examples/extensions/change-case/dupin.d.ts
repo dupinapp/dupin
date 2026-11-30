@@ -520,8 +520,11 @@ declare module 'dupin' {
 	export interface Manifest {
 		/** Shown on the keyword chip and in Settings, up to 80 characters. */
 		title: string;
-		/** Typed before a space to reach the extension. Up to 32 bytes, no spaces. */
-		keyword: string;
+		/**
+		 * Typed before a space to reach the extension. Up to 32 bytes, no spaces. A package without
+		 * one only contributes `shaders`: it runs no code and takes none of the keys code reads.
+		 */
+		keyword?: string;
 		/**
 		 * The package's own icon, on its keyword chip, in Settings and on each of its rows in the
 		 * main search that names none (not under its keyword): an image file inside the package,
@@ -546,6 +549,19 @@ declare module 'dupin' {
 		capabilities?: Capabilities;
 		/** Filters and kind actions `[advanced]` in config.toml may compose onto Dupin's own sources and kinds. */
 		provides?: Provides;
+		/** Up to 16 backdrop shaders, by names of 1–64 lowercase letters, digits or hyphens. */
+		shaders?: Record<string, ShaderDeclaration>;
+	}
+
+	/**
+	 * A backdrop shader the package contributes, which Settings lists and config.toml picks as
+	 * `backdrop = "ext:<package>/<name>"`.
+	 */
+	export interface ShaderDeclaration {
+		/** What Settings lists it as, up to 80 characters. */
+		title: string;
+		/** The WGSL file inside the package, up to 32 KiB. */
+		file: `${string}.wgsl`;
 	}
 
 	/** Up to 8 filters, and 8 actions for each kind, named by 1–64 letters, digits or `_`. */
@@ -644,6 +660,11 @@ declare module 'dupin' {
 		 * action the user chose. Neither needs macOS access.
 		 */
 		apps?: ('read' | 'control')[];
+		/**
+		 * `read` lists the Mac's paired Bluetooth devices; `connect` connects or disconnects one,
+		 * from an action the user chose. Both need macOS Bluetooth access.
+		 */
+		bluetooth?: ('read' | 'connect')[];
 		/**
 		 * The fields of each kind of row Dupin's own sources find that the package's filters and
 		 * kind actions may receive. Another extension's rows never reach them.
@@ -1094,5 +1115,63 @@ declare module 'dupin' {
 		quit(app: AppTarget): Promise<AppOutcome | null>;
 		/** Needs `control`, and an action the user chose. */
 		forceQuit(app: AppTarget): Promise<AppOutcome | null>;
+	};
+
+	/** A Bluetooth device paired with the Mac. */
+	export interface BluetoothDevice {
+		/** The device's name, or its address when it has none. */
+		readonly name: string;
+		/** Upper case and colon separated, such as `AA:BB:CC:DD:EE:FF`. */
+		readonly address: string;
+		readonly connected: boolean;
+		/** What the device is, from its Bluetooth class. */
+		readonly kind:
+			| 'computer'
+			| 'phone'
+			| 'headphones'
+			| 'speaker'
+			| 'audio'
+			| 'keyboard'
+			| 'mouse'
+			| 'trackpad'
+			| 'gamepad'
+			| 'wearable'
+			| 'peripheral'
+			| 'other';
+	}
+
+	/**
+	 * What connecting or disconnecting did: `device` as it is after the attempt, and `done`
+	 * whether it ended connected, or disconnected, as asked.
+	 */
+	export interface BluetoothOutcome {
+		readonly device: BluetoothDevice;
+		readonly done: boolean;
+	}
+
+	/**
+	 * `bluetooth` capability: the Mac's paired Bluetooth devices. A request reaches only a device
+	 * `devices()` lists, and resolves to `null` when no paired device has the address, which may
+	 * be written in either case with `:` or `-` between its octets. Every call needs macOS
+	 * Bluetooth access, which you grant in Settings → Permissions.
+	 */
+	export const bluetooth: {
+		/**
+		 * Needs `read`; may run while the user types. Lists paired Bluetooth Classic devices: a
+		 * Bluetooth Low Energy-only device paired in System Settings may be missing.
+		 */
+		devices(): Promise<BluetoothDevice[]>;
+		/**
+		 * Needs `connect`, and an action the user chose. Resolves once the device shows as
+		 * connected, or a few seconds after the attempt returns.
+		 */
+		connect(device: { address: string }): Promise<BluetoothOutcome | null>;
+		/**
+		 * Needs `connect`, and an action the user chose. Resolves once the device shows as
+		 * disconnected, or a few seconds after the attempt returns. A link macOS keeps open
+		 * itself, as it does to an iPhone, iPad, Mac or Apple Watch, stays connected: `done` is
+		 * `false`.
+		 */
+		disconnect(device: { address: string }): Promise<BluetoothOutcome | null>;
 	};
 }

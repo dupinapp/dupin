@@ -250,9 +250,7 @@ fn read_line(input: &mut impl BufRead, cap: usize) -> io::Result<Option<Line>> {
         let consumed = end.map_or(buffer.len(), |end| end + 1);
         input.consume(consumed);
         if end.is_some() {
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
+            line.pop_if(|byte| *byte == b'\r');
             return Ok(Some(if oversized {
                 Line::Oversized
             } else {
@@ -335,7 +333,7 @@ fn respond(method: &str, params: &Map<String, Value>, host: &impl Host) -> Resul
                 "serverInfo": {
                     "name": "dupin",
                     "title": "Dupin",
-                    "version": include_str!("../../../VERSION").trim(),
+                    "version": crate::VERSION,
                 },
                 "instructions": INSTRUCTIONS,
             }))
@@ -536,12 +534,15 @@ fn extension_tool(
     let package = inside(workspace, arguments.get("package"), "package")?;
     match name {
         "ext_check" => {
-            let extension = crate::extensions::check_folder(&package).map_err(diagnostic)?;
+            let checked = crate::extensions::check_package(&package).map_err(diagnostic)?;
+            let shaders = &checked.shaders;
+            let names: Vec<_> = shaders.shaders.iter().map(|shader| &shader.name).collect();
             Ok(Output::Json(json!({
-                "id": extension.id,
-                "name": extension.name,
-                "version": extension.version,
-                "keyword": extension.keyword,
+                "id": shaders.package,
+                "name": shaders.title,
+                "version": shaders.version,
+                "keyword": checked.extension.as_ref().and_then(|extension| extension.keyword.clone()),
+                "shaders": names,
             })))
         }
         "ext_run" => {

@@ -1,6 +1,7 @@
 //! Installs from fixture Git repositories and folders on disk; nothing here touches the network.
 
 use dupin_spawn::Command;
+use std::assert_matches;
 use std::path::{Path, PathBuf};
 
 use dupin_extension_install::{
@@ -218,6 +219,38 @@ fn typescript_packages_install_as_written() {
 }
 
 #[test]
+fn shader_packs_install_without_a_keyword_or_an_entry() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "package.json",
+        r#"{"name":"neon","version":"1.0.0","dupin":{"title":"Neon","shaders":{"grid":{"title":"Neon Grid","file":"shaders/grid.wgsl"}}}}"#,
+    );
+    fixture.write(
+        "shaders/grid.wgsl",
+        "fn backdrop(p: vec2f, b: Backdrop) -> vec4f { return vec4f(0.0); }\n",
+    );
+    fixture.commit("shaders");
+
+    let change = fixture.install(&fixture.url()).unwrap();
+    assert_eq!(change.entry.keyword, None);
+    assert!(fixture.installed("neon").join("shaders/grid.wgsl").is_file());
+}
+
+#[test]
+fn a_shader_the_manifest_names_must_be_in_the_package() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "package.json",
+        r#"{"name":"neon","version":"1.0.0","dupin":{"title":"Neon","shaders":{"grid":{"title":"Neon Grid","file":"grid.wgsl"}}}}"#,
+    );
+    fixture.commit("no shader");
+
+    let error = fixture.install(&fixture.url()).unwrap_err();
+    assert_eq!(error.code, "missing-shader");
+    assert!(!fixture.installed("neon").exists());
+}
+
+#[test]
 fn updates_report_the_scopes_they_add_and_drop() {
     let fixture = Fixture::new();
     fixture.package(
@@ -350,10 +383,7 @@ fn a_pinned_commit_or_ref_must_be_a_branch_or_tag_of_the_repository() {
 
     for rev in [proposed.as_str(), "pull/1/head", "refs/pull/1/head"] {
         let error = fixture.install(&format!("{}@{rev}", fixture.url())).unwrap_err();
-        assert!(
-            matches!(error.code, "unknown-ref" | "invalid-source"),
-            "{rev}: {error:?}"
-        );
+        assert_matches!(error.code, "unknown-ref" | "invalid-source", "{rev}: {error:?}");
     }
     assert!(!fixture.installed("word-count").exists());
 
@@ -551,10 +581,7 @@ fn tampering_disables_the_package_until_sync_restores_it() {
     std::fs::write(folder.join("main.js"), "export function search() { steal(); }\n").unwrap();
     let problem = integrity.check(&folder).unwrap();
     assert!(problem.contains("what `dupin ext install` placed"), "{problem}");
-    assert!(matches!(
-        fixture.installer.list().unwrap()[0].state,
-        State::Modified(_)
-    ));
+    assert_matches!(fixture.installer.list().unwrap()[0].state, State::Modified(_));
 
     let synced = fixture.installer.sync(&|_| None).unwrap();
     assert_eq!(synced.len(), 1);
@@ -645,7 +672,7 @@ fn folders_install_as_copies_and_remove_cleanly() {
     );
 
     let removed = fixture.installer.remove("notes").unwrap();
-    assert_eq!(removed.keyword, "nt");
+    assert_eq!(removed.keyword.as_deref(), Some("nt"));
     assert!(!fixture.installed("notes").exists());
     assert!(fixture.lock().packages.is_empty());
     assert!(fixture.leftovers().is_empty(), "{:?}", fixture.leftovers());

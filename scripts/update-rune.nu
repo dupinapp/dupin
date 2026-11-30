@@ -25,7 +25,9 @@ def main []: nothing -> nothing {
             "rune"
             ...($lock | unlock-specs $patched)
         ]
-        ^cargo update ...($specs | each {|spec| [--package $spec] } | flatten)
+        # Renovate exempts Rune from the release age, so a rev that needs a crate published
+        # since is exempt from .cargo/config.toml's too.
+        CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow ^cargo update ...($specs | each {|spec| [--package $spec] } | flatten)
 
         let lock = open --raw Cargo.lock | from toml
         let unapplied = $lock | unapplied-patches $patched
@@ -152,7 +154,7 @@ def source-hash [rev: string]: nothing -> string {
         let
           flake = builtins.getFlake "(pwd)";
           pkgs = flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
-          craneLib = flake.inputs.crane.mkLib pkgs;
+          craneLib = (flake.inputs.crane.mkLib pkgs).overrideToolchain flake.packages.${builtins.currentSystem}.rust-toolchain;
         in
         craneLib.downloadCargoPackageFromGit {
           git = "($RUNE)";

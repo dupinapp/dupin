@@ -418,6 +418,7 @@ pub(crate) fn searches(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::path::Path;
 
     use super::*;
@@ -478,13 +479,13 @@ mod tests {
         }
 
         config.web_searches = Some(Default::default());
-        config.web_fallbacks = (0..MAX_FALLBACKS + 2).map(|index| format!("f{index}")).collect();
+        config.web_fallbacks = Vec::from_fn(MAX_FALLBACKS + 2, |index| format!("f{index}"));
         let (web, notice) = configured(&config, |_| false);
         assert!(web.aliases.is_empty());
         assert_eq!(Value::Object(web.preferences), json!({ "webSearches": {} }));
         assert!(notice.unwrap().contains("without a valid configured search"));
 
-        let many: Vec<_> = (0..MAX_FALLBACKS + 2).map(|index| format!("f{index}")).collect();
+        let many = Vec::from_fn(MAX_FALLBACKS + 2, |index| format!("f{index}"));
         config.web_searches = Some(searches(
             &many
                 .iter()
@@ -578,7 +579,7 @@ mod tests {
         assert_eq!(url(&item), "https://www.google.com/search?q=rust%20lifetimes");
         assert!(!item.record_usage);
         assert_eq!((item.primary.as_deref(), item.score), (Some("open"), None));
-        assert!(matches!(&item.view, View::Text { subtitle, .. } if subtitle == "g"));
+        assert_matches!(&item.view, View::Text { subtitle, .. } if subtitle == "g");
         assert_eq!(
             url(&collect(&web, "g 日本語 +&/#?", 5)[0]),
             "https://www.google.com/search?q=%E6%97%A5%E6%9C%AC%E8%AA%9E%20%2B%26%2F%23%3F"

@@ -183,6 +183,8 @@ pub struct Ui {
     _apps_watcher: Option<AppsWatcher>,
     pub(crate) clipboard: crate::clipboard::Clipboard,
     apps_provider: Arc<AppsProvider>,
+    /// Whether Recent items, the only place pins show, is on.
+    pins_shown: bool,
     sync: crate::sync::SyncService,
     position: Position,
     display: DisplaySelection,
@@ -209,13 +211,6 @@ pub struct Ui {
 }
 
 impl Ui {
-    pub(crate) fn app_is_pinned(&self, app: &str) -> bool {
-        self.apps_provider
-            .pinned()
-            .iter()
-            .any(|pinned| pinned.as_os_str() == app)
-    }
-
     pub(crate) fn set_app_pinned(&self, path: std::path::PathBuf, pinned: bool) {
         self.prefs
             .update(move |settings, _| settings.set_app_pinned(path, pinned));
@@ -402,6 +397,7 @@ impl Ui {
             _apps_watcher: apps_watcher,
             clipboard,
             apps_provider,
+            pins_shown: config.show_recent,
             sync: match rune::tooling::is_headless() {
                 true => crate::sync::SyncService::disabled(),
                 false => crate::sync::SyncService::start(&config.sync, {

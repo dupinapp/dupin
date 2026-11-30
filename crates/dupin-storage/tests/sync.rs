@@ -1,3 +1,4 @@
+use std::assert_matches;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -161,7 +162,7 @@ fn an_import_moves_the_clock_so_the_next_local_write_wins() {
 fn a_version_far_ahead_is_held_and_never_moves_the_clock() {
     let (a, b) = (Device::new(), Device::new());
     let (sa, sb) = (a.open(), b.open());
-    a.clock.advance(Duration::from_secs(3600));
+    a.clock.advance(Duration::from_hours(1));
     sa.upsert("k", text("from the future")).unwrap();
     let before = b.storage.clock_hlc().unwrap();
     assert_eq!(ship(&sa, &sb), [Imported::Held]);
@@ -249,10 +250,7 @@ fn a_record_waits_for_its_blob_and_a_forged_blob_is_refused() {
         })
         .unwrap();
     let forged = sa.raw_blob(&other.blobs[0].handle).unwrap();
-    assert!(matches!(
-        sb.import_blob(&wanted[0].handle, &forged),
-        Err(Error::Corrupt(_))
-    ));
+    assert_matches!(sb.import_blob(&wanted[0].handle, &forged), Err(Error::Corrupt(_)));
     drop(sb);
     let sb = b.open();
     assert_eq!(sb.wanted_blobs().len(), 1, "a pending record survives reopening");
@@ -316,10 +314,10 @@ fn tampered_truncated_and_misplaced_files_are_refused() {
         .open_synced("notes", Limits::default(), &other_vault)
         .unwrap();
     let foreign = sc.upsert("first", text("other vault")).unwrap();
-    assert!(matches!(
+    assert_matches!(
         sb.import_record(&foreign.id, &sc.raw_record(&foreign.id).unwrap(), DRIFT),
         Err(Error::NewerFormat)
-    ));
+    );
 }
 
 #[test]
@@ -377,10 +375,10 @@ fn a_synced_item_limit_is_at_most_64_mib() {
         max_total_bytes: Limits::MAX_TOTAL_BYTES,
         ..Limits::default()
     };
-    assert!(matches!(
+    assert_matches!(
         device.storage.open_synced("notes", limits, &vault(1)),
         Err(Error::InvalidLimits(_))
-    ));
+    );
 }
 
 #[test]
@@ -388,13 +386,13 @@ fn an_imported_version_past_the_age_limit_is_never_shown() {
     let (a, b) = (Device::new(), Device::new());
     let sa = a.open();
     sa.put(text("old")).unwrap();
-    b.clock.advance(Duration::from_secs(10 * 24 * 3600));
+    b.clock.advance(Duration::from_hours(10 * 24));
     let sb = b
         .storage
         .open_synced(
             "notes",
             Limits {
-                max_age: Some(Duration::from_secs(24 * 3600)),
+                max_age: Some(Duration::from_hours(24)),
                 ..Limits::default()
             },
             &vault(1),
