@@ -165,19 +165,19 @@ fn fetch(
     let completion = RcBlock::new({
         let abandoned = abandoned.clone();
         move |reminders: *mut NSArray<EKReminder>| {
-            if abandoned.load(Ordering::Acquire) {
-                return;
-            }
             autoreleasepool(|_| {
                 let calendar = due_calendar();
                 // SAFETY: EventKit hands the completion an array of reminders, or nil.
                 let reminders = unsafe { reminders.as_ref() };
+                // Cancelling can't stop a completion already running, so it stops itself.
                 let read = reminders
                     .into_iter()
                     .flat_map(|reminders| reminders.iter())
-                    .map(|reminder| read(&reminder, &calendar))
-                    .collect::<Vec<_>>();
-                let _ = sender.send(read);
+                    .map(|reminder| (!abandoned.load(Ordering::Acquire)).then(|| read(&reminder, &calendar)))
+                    .collect::<Option<Vec<_>>>();
+                if let Some(read) = read {
+                    let _ = sender.send(read);
+                }
             });
         }
     });
