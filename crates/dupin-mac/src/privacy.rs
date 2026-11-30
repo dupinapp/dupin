@@ -157,7 +157,7 @@ pub enum EventKit {
 }
 
 impl EventKit {
-    pub const fn permission(self) -> Permission {
+    const fn permission(self) -> Permission {
         match self {
             Self::Events => Permission::Calendars,
             Self::Reminders => Permission::Reminders,
