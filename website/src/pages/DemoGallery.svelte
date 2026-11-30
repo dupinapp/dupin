@@ -2,7 +2,7 @@
 	import Clip from '../components/Clip.svelte';
 	import Footer from '../components/Footer.svelte';
 	import Nav from '../components/Nav.svelte';
-	import { features, type Feature } from '../recordings.ts';
+	import { features, type Recording } from '../recordings.ts';
 
 	// Cards of different sizes, as a bento: the live backdrop demo is the big one, and each
 	// recording opens in front of the page when picked. A card is a button, so Return and Space
@@ -11,14 +11,41 @@
 	// wide cards fill out the rows beside and below it.
 	const sizes: Record<string, string> = {
 		apps: 'wide',
-		clipboard: 'wide',
 	};
 
-	let dialog = $state<HTMLDialogElement>();
-	let open = $state<Feature>();
+	// A card shows a recording of the app, or a still where there is none yet.
+	type Card = {
+		id: string;
+		title: string;
+		key?: string;
+		poster: string;
+		blurb: string;
+		docs: string;
+		recording?: Recording;
+		still?: { src: string; alt: string };
+	};
 
-	const show = (feature: Feature) => {
-		open = feature;
+	const cards: Card[] = [
+		...features.map((feature) => ({ ...feature, poster: feature.recording.poster })),
+		{
+			id: 'settings',
+			title: 'Settings',
+			poster: '/docs/images/settings/appearance-dark.png',
+			blurb:
+				'The theme, the backdrop behind the panel, hotkeys and extensions, in a window of its own; everything is also plain TOML.',
+			docs: '/docs/features/settings/',
+			still: {
+				src: '/docs/images/settings/appearance-dark.png',
+				alt: 'Settings → Appearance: a theme preview with palette, font, width, rows and corners, then the backdrop.',
+			},
+		},
+	];
+
+	let dialog = $state<HTMLDialogElement>();
+	let open = $state<Card>();
+
+	const show = (card: Card) => {
+		open = card;
 		dialog?.showModal();
 	};
 	const close = () => dialog?.close();
@@ -29,6 +56,14 @@
 	<header class="gallery-head">
 		<h1 class="display">See Dupin work</h1>
 		<p>Type into the panel, or pick a card to see a feature in the app.</p>
+		<details class="real">
+			<summary>Is the big panel a video?</summary>
+			<p>
+				No, it's running. The panel and the shader behind it are drawn by Rust compiled to WebAssembly,
+				on your GPU through WebGPU: the backdrop is drawn by the same code the app uses, so what you type
+				changes the shader as it would on your Mac. The other cards are recordings and screenshots of the app itself.
+			</p>
+		</details>
 	</header>
 
 	<div class="bento">
@@ -40,14 +75,14 @@
 				<a href="/docs/features/shaders/">Write your own →</a>
 			</figcaption>
 		</figure>
-		{#each features as feature (feature.id)}
-			<button type="button" class="card tile {sizes[feature.id] ?? ''}" onclick={() => show(feature)}>
+		{#each cards as card (card.id)}
+			<button type="button" class="card tile {sizes[card.id] ?? ''}" onclick={() => show(card)}>
 				<!-- The whole recording, fitted in, over a blurred copy that fills whatever shape the card
 				     has, so the panel is never cut at the card's edge. -->
-				<img class="tile-fill" src={feature.recording.poster} alt="" loading="lazy" />
-				<img class="tile-shot" src={feature.recording.poster} alt="" loading="lazy" />
+				<img class="tile-fill" src={card.poster} alt="" loading="lazy" />
+				<img class="tile-shot" src={card.poster} alt="" loading="lazy" />
 				<span class="tile-label">
-					{feature.title}{#if feature.key}&nbsp;<kbd>{feature.key}</kbd>{/if}
+					{card.title}{#if card.key}&nbsp;<kbd>{card.key}</kbd>{/if}
 				</span>
 			</button>
 		{/each}
@@ -61,15 +96,19 @@
 			<button type="button" class="feature-close" aria-label="Close" onclick={close}>×</button>
 			<h2>{open.title}</h2>
 			<p>{open.blurb}</p>
-			<Clip
-				class="feature-clip"
-				src={open.recording.src}
-				poster={open.recording.poster}
-				width={680}
-				height={578}
-				preload="auto"
-				label={open.recording.label}
-			/>
+			{#if open.recording}
+				<Clip
+					class="feature-clip"
+					src={open.recording.src}
+					poster={open.recording.poster}
+					width={680}
+					height={578}
+					preload="auto"
+					label={open.recording.label}
+				/>
+			{:else if open.still}
+				<img class="feature-still" src={open.still.src} alt={open.still.alt} />
+			{/if}
 			<a class="feature-docs" href={open.docs}>Read the docs →</a>
 		</div>
 	{/if}
@@ -88,6 +127,23 @@
 
 	.gallery-head p {
 		color: var(--fg-muted);
+	}
+
+	.real {
+		max-width: 640px;
+		color: var(--fg-dim);
+		font-size: 14px;
+	}
+
+	.real summary {
+		cursor: pointer;
+		color: var(--fg-muted);
+	}
+
+	.real p {
+		margin: 8px 0 0;
+		color: var(--fg-dim);
+		line-height: 1.6;
 	}
 
 	.bento {
@@ -217,6 +273,7 @@
 		color: var(--fg-muted);
 	}
 
+	.feature-still,
 	.feature-body :global(.feature-clip) {
 		width: 100%;
 		height: auto;
