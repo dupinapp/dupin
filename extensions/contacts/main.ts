@@ -82,6 +82,8 @@ interface Progress {
 }
 
 const CUT_ID = 'more-contacts';
+/** The cursor of the part that holds only the row saying the list was cut, after a full one. */
+const CUT_CURSOR = /^more-contacts:(\d+)$/;
 
 /** The last row of a list cut short at `shown` contacts. */
 function cutRow(shown: number): CatalogueItem {
@@ -112,10 +114,8 @@ function progress(ctx: ItemsContext): Progress {
  * A list past what one catalogue holds ends with a row that says so.
  */
 export async function items(ctx: ItemsContext): Promise<CatalogueList | CatalogueUpdate> {
-	const cutAt = ctx.reason === 'more' ? ctx.cursor?.split(`${CUT_ID}:`)[1] : undefined;
-	if (cutAt !== undefined) {
-		return { type: 'update', append: [cutRow(Number(cutAt))], ttl: TTL_SECONDS };
-	}
+	const cutAt = ctx.reason === 'more' ? CUT_CURSOR.exec(ctx.cursor ?? '') : null;
+	if (cutAt) return { type: 'update', append: [cutRow(Number(cutAt[1]))], ttl: TTL_SECONDS };
 	const done = progress(ctx);
 	try {
 		// A read stops early at its own text budget, so a part takes as many reads as fit, and a

@@ -996,17 +996,27 @@ fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_wa
     for file in ["package.json", "main.ts"] {
         fs::copy(shipped.join(file), package.join(file)).unwrap();
     }
-    // The second list has a card with nothing to name it by in its first part, so the last full
-    // part ends exactly at the limit and the row that says so needs a part of its own.
-    for blank in [None, Some(3)] {
+    // In the second list a card with nothing to name it by, and names long enough that the
+    // first part ends at its text budget, leave that part 499 rows, so the last full part ends
+    // exactly at the limit and the row that says so needs a part of its own. In the third, the
+    // contact that ends the first part has an ID shaped like that part's cursor.
+    for (blank, long, odd) in [
+        (None, false, None),
+        (Some(3), true, None),
+        (None, false, Some(499)),
+    ] {
         let cards: Vec<_> = (0..10_050)
             .map(|index| {
-                let name = if Some(index) == blank {
-                    String::new()
-                } else {
-                    format!("Person {index:05}")
+                let name = match (Some(index) == blank, long && index < 500) {
+                    (true, _) => String::new(),
+                    (false, true) => format!("Person {index:05} {}", "x".repeat(120)),
+                    (false, false) => format!("Person {index:05}"),
                 };
-                json!({ "id": format!("c{index}"), "name": name })
+                let id = match Some(index) == odd {
+                    true => "more-contacts:9".to_owned(),
+                    false => format!("c{index}"),
+                };
+                json!({ "id": id, "name": name })
             })
             .collect();
         write_fixture(
@@ -1025,19 +1035,26 @@ fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_wa
         );
         let report = test(&package, true, &|| false).unwrap();
         assert!(report.passed, "{}", report.text);
-        let titles: Vec<Vec<_>> = steps(&report, 0)
+        let found: Vec<Vec<_>> = steps(&report, 0)
             .iter()
             .map(|step| {
                 step["outcome"]["rows"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|row| row["title"].as_str().unwrap().to_owned())
+                    .map(|row| {
+                        row["title"]
+                            .as_str()
+                            .unwrap()
+                            .chars()
+                            .take(12)
+                            .collect::<String>()
+                    })
                     .collect()
             })
             .collect();
         assert_eq!(
-            titles,
+            found,
             [
                 vec!["Person 00000".to_owned()],
                 vec!["Person 09998".to_owned()],
@@ -1046,9 +1063,11 @@ fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_wa
                 } else {
                     vec![]
                 },
-                vec!["Only the first 9999 contacts are listed".to_owned()],
+                vec!["Only the fir".to_owned()],
             ],
-            "{blank:?}"
+            "{blank:?} {odd:?}"
         );
+        let cut = &steps(&report, 0)[3]["outcome"]["rows"][0]["title"];
+        assert_eq!(cut, "Only the first 9999 contacts are listed");
     }
 }
