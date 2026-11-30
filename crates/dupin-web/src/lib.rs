@@ -252,17 +252,23 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
         &t,
         dupin_panel::launcher(radius, &t, dark, s.current_shader().map(|_| MARK), parts),
     );
-    col().w_full().child(panel).child(
-        text(
-            s.launched
-                .as_ref()
-                .map_or_else(String::new, |name| format!("Would open {name}")),
-        )
-        .key("launch-status")
-        .live_region(LiveRegion::Polite)
-        .font(t.font(type_::LABEL))
-        .color(t.text_secondary),
+    // The live region is there from the first frame, so a screen reader announces what Return
+    // would open; until then it takes no height, so the canvas ends where the panel does.
+    let status = text(
+        s.launched
+            .as_ref()
+            .map_or_else(String::new, |name| format!("Would open {name}")),
     )
+    .key("launch-status")
+    .live_region(LiveRegion::Polite)
+    .font(t.font(type_::LABEL))
+    .color(t.text_secondary);
+    let status = if s.launched.is_some() {
+        status
+    } else {
+        status.h(0.0)
+    };
+    col().w_full().child(panel).child(status)
 }
 
 fn scene(rt: &Runtime<Demo>, still: bool) -> Option<Scene> {
