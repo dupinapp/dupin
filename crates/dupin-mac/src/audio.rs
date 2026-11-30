@@ -13,18 +13,19 @@ use objc2_core_audio::{
     AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize, AudioObjectHasProperty, AudioObjectID,
     AudioObjectIsPropertySettable, AudioObjectPropertyAddress, AudioObjectPropertyElement,
     AudioObjectPropertyScope, AudioObjectPropertySelector, AudioObjectSetPropertyData,
-    kAudioDevicePropertyDeviceCanBeDefaultDevice, kAudioDevicePropertyDeviceUID,
-    kAudioDevicePropertyIsHidden, kAudioDevicePropertyMute, kAudioDevicePropertyStreams,
-    kAudioDevicePropertyTransportType, kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAirPlay,
-    kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE,
-    kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeContinuityCaptureWired,
-    kAudioDeviceTransportTypeContinuityCaptureWireless, kAudioDeviceTransportTypeDisplayPort,
-    kAudioDeviceTransportTypeFireWire, kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypePCI,
-    kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeVirtual,
-    kAudioHardwareBadDeviceError, kAudioHardwareBadObjectError, kAudioHardwarePropertyDefaultInputDevice,
-    kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal,
-    kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
+    kAudioDevicePropertyDeviceCanBeDefaultDevice, kAudioDevicePropertyDeviceIsAlive,
+    kAudioDevicePropertyDeviceUID, kAudioDevicePropertyIsHidden, kAudioDevicePropertyMute,
+    kAudioDevicePropertyStreams, kAudioDevicePropertyTransportType, kAudioDeviceTransportTypeAggregate,
+    kAudioDeviceTransportTypeAirPlay, kAudioDeviceTransportTypeBluetooth,
+    kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeBuiltIn,
+    kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless,
+    kAudioDeviceTransportTypeDisplayPort, kAudioDeviceTransportTypeFireWire, kAudioDeviceTransportTypeHDMI,
+    kAudioDeviceTransportTypePCI, kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypeUSB,
+    kAudioDeviceTransportTypeVirtual, kAudioHardwareBadDeviceError, kAudioHardwareBadObjectError,
+    kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
+    kAudioHardwarePropertyDevices, kAudioObjectPropertyElementMain, kAudioObjectPropertyName,
+    kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput,
+    kAudioObjectSystemObject,
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
@@ -359,6 +360,10 @@ fn find(direction: Direction, uid: &str) -> Result<AudioObjectID, ServiceError> 
         .ok_or_else(|| gone(direction))
 }
 
+fn alive(device: AudioObjectID) -> bool {
+    get::<u32>(device, &global(kAudioDevicePropertyDeviceIsAlive)).is_some_and(|alive| alive != 0)
+}
+
 fn listable(device: AudioObjectID) -> bool {
     get::<u32>(device, &global(kAudioDevicePropertyIsHidden)).unwrap_or(0) == 0
 }
@@ -419,17 +424,24 @@ impl Audio for SoundDevices {
             };
             let name = string(device, kAudioObjectPropertyName).unwrap_or_default();
             let transport = transport(device);
-            if serves(device, Direction::Output) {
+            let output = serves(device, Direction::Output).then(|| (volume(device), muted(device)));
+            let input = serves(device, Direction::Input);
+            // A device unplugged while it was read answers nothing for what was left, so it would
+            // be listed without its volume or mute, as if it had none; it is left out instead.
+            if !alive(device) {
+                continue;
+            }
+            if let Some((volume, muted)) = output {
                 devices.outputs.push(Device {
                     id: id.clone(),
                     name: name.clone(),
                     transport,
                     default: defaults.0 == Some(device),
-                    volume: volume(device),
-                    muted: muted(device),
+                    volume,
+                    muted,
                 });
             }
-            if serves(device, Direction::Input) {
+            if input {
                 devices.inputs.push(Device {
                     id,
                     name,
