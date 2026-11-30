@@ -25,7 +25,10 @@ pub(super) fn action_header(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
         .gap(12.0)
         .center_y()
         .children(icon)
-        .child(mode_chip(screen.item.display_title(), None, t, accent))
+        .child(
+            mode_chip(screen.item.display_title(), None, t, accent)
+                .max_w((s.theme.panel_width as f32 * 0.3).min(280.0)),
+        )
         .child(query_field(s, placeholder, t, accent))
         .child(back_label(back, t))
 }
