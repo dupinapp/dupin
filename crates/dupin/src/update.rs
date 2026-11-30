@@ -12,6 +12,7 @@
 //! says where to download the update. `DUPIN_DISABLE_UPDATES=1` turns the updater off.
 
 use dupin_spawn::Command;
+use std::borrow::Cow;
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,20 @@ const ARCHIVED_BUNDLE: &str = "Dupin.app";
 /// What a staging folder beside the installed bundle is named with. Only folders with this
 /// prefix are ever removed.
 const PREFIX: &str = ".Dupin-update-";
+const LEGACY_FEED_PREFIX: &str = "https://github.com/x-ryoppippi/dupin/";
+const CURRENT_FEED_PREFIX: &str = "https://github.com/dupinapp/dupin/";
+
+/// Treat the old and current repository addresses as the same channel after the move.
+/// Keep the rest of the URL intact so stable and nightly feeds remain distinct.
+fn same_channel_feed(first: &str, second: &str) -> bool {
+    fn current_address(feed: &str) -> Cow<'_, str> {
+        feed.strip_prefix(LEGACY_FEED_PREFIX)
+            .map(|path| Cow::Owned(format!("{CURRENT_FEED_PREFIX}{path}")))
+            .unwrap_or(Cow::Borrowed(feed))
+    }
+
+    current_address(first) == current_address(second)
+}
 
 /// What a channel's `update.json` says about its newest build.
 #[derive(Debug, Deserialize, PartialEq, Eq)]
@@ -556,7 +571,7 @@ fn unpack_and_verify(installed: &Installed, feed: &Feed, folder: &Path) -> Resul
             installed.build
         ));
     }
-    if info_value(&new, "DupinUpdateFeed")? != installed.feed {
+    if !same_channel_feed(&installed.feed, &info_value(&new, "DupinUpdateFeed")?) {
         return Err("the update belongs to another channel".into());
     }
     Ok(new)
@@ -694,6 +709,26 @@ mod tests {
     #[test]
     fn rejects_a_feed_without_a_checksum() {
         assert!(Feed::parse(r#"{"version":"0.2.0","build":42,"url":"u"}"#).is_err());
+    }
+
+    #[test]
+    fn accepts_the_repository_move_without_crossing_channels() {
+        assert!(same_channel_feed(
+            "https://github.com/x-ryoppippi/dupin/releases/latest/download/update.json",
+            "https://github.com/dupinapp/dupin/releases/latest/download/update.json",
+        ));
+        assert!(same_channel_feed(
+            "https://github.com/x-ryoppippi/dupin/releases/download/nightly/update.json",
+            "https://github.com/dupinapp/dupin/releases/download/nightly/update.json",
+        ));
+        assert!(!same_channel_feed(
+            "https://github.com/x-ryoppippi/dupin/releases/download/nightly/update.json",
+            "https://github.com/dupinapp/dupin/releases/latest/download/update.json",
+        ));
+        assert!(!same_channel_feed(
+            "https://github.com/x-ryoppippi/dupin/releases/download/nightly/update.json",
+            "https://github.com/example/dupin/releases/download/nightly/update.json",
+        ));
     }
 
     #[test]
