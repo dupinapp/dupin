@@ -315,6 +315,33 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
         .on_edit(|p: &mut Prefs| &mut p.snapshots.query)
         .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.snapshots.filter(tx))
         .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.snapshots.key(ev, tx));
+    if s.entries.is_empty() {
+        return col()
+            .key("snapshots")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .gap(12.0)
+            .child(search)
+            .child(
+                col()
+                    .key("snapshot-empty")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .center()
+                    .gap(6.0)
+                    .child(text("No snapshots yet").font(k.ty.body_medium).color(c.text_base))
+                    .child(
+                        text(
+                            "Save a settled calculation, search or extension view with ⇧⌘S in the launcher.",
+                        )
+                        .font(k.ty.small)
+                        .color(c.text_muted)
+                        .wrap(),
+                    ),
+            );
+    }
     let mut list = col()
         .key("snapshot-list")
         .role("list")
