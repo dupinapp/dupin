@@ -167,7 +167,7 @@ impl Calendars for EventStore {
                         writers
                     }
                     _ => kept.insert(Writers {
-                        days: Days::new(&now, &calendar),
+                        days: Days::new(&now, &calendar, None),
                         times: Times::new(&now, &calendar, &zone),
                         links: Links::new(&zone),
                         key,
@@ -280,12 +280,15 @@ pub(crate) struct Days {
 }
 
 impl Days {
-    /// Writes dates in `calendar`'s time zone.
-    pub(crate) fn new(now: &NSDate, calendar: &NSCalendar) -> Self {
+    /// Writes dates in `calendar`'s time zone and `locale`, or the user's locale.
+    pub(crate) fn new(now: &NSDate, calendar: &NSCalendar, locale: Option<&NSLocale>) -> Self {
         let zone = calendar.timeZone();
         let formatter = |template: &str| {
             let formatter = NSDateFormatter::new();
             formatter.setTimeZone(Some(&zone));
+            if let Some(locale) = locale {
+                formatter.setLocale(Some(locale));
+            }
             formatter.setLocalizedDateFormatFromTemplate(&NSString::from_str(template));
             formatter
         };
@@ -606,9 +609,10 @@ mod tests {
         let zone = NSTimeZone::timeZoneForSecondsFromGMT(0);
         let calendar = NSCalendar::currentCalendar();
         calendar.setTimeZone(&zone);
-        let days = Days::new(&now, &calendar);
+        let locale = NSLocale::localeWithLocaleIdentifier(&NSString::from_str("en_GB"));
+        let days = Days::new(&now, &calendar, Some(&locale));
         let mut times = Times::new(&now, &calendar, &zone);
-        times.locale = Some(NSLocale::localeWithLocaleIdentifier(&NSString::from_str("en_GB")));
+        times.locale = Some(locale);
         let mut events = [event.into_service()];
         describe(&mut events, &days, &times, &Links::new(&zone));
         let [event] = events;

@@ -251,7 +251,7 @@ impl Writer {
         };
         Self {
             key,
-            days: Days::new(now, calendar),
+            days: Days::new(now, calendar, locale),
             calendar: calendar.retain(),
             year: calendar.component_fromDate(NSCalendarUnit::Year, now),
             time: formatter("jmm"),
