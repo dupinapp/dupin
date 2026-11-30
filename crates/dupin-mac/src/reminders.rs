@@ -1,5 +1,6 @@
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use dupin_host_services::calendar::Millis;
@@ -18,6 +19,8 @@ use crate::privacy::{EventKit, EventKitAccess, authorization};
 
 /// How long a read waits for EventKit, which answers a fetch of reminders on a queue of its own.
 const FETCH_WAIT: Duration = Duration::from_secs(5);
+/// How often a read waiting for EventKit checks whether its caller has gone.
+const POLL: Duration = Duration::from_millis(10);
 const LINK: &str = "x-apple-reminderkit://REMCDReminder/";
 
 /// Reminders for the extension `reminders` service, as EventKit keeps them. It only reads
@@ -52,7 +55,11 @@ impl Reminders for ReminderStore {
         })
     }
 
-    fn reminders(&self, completed_since: Option<Millis>) -> Result<Vec<service::Reminder>, ServiceError> {
+    fn reminders(
+        &self,
+        completed_since: Option<Millis>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<service::Reminder>, ServiceError> {
         autoreleasepool(|_| {
             let mut reminders = STORE.with(|store| {
                 // SAFETY: Neither predicate names a calendar, so each reads every list.
@@ -60,9 +67,12 @@ impl Reminders for ReminderStore {
                     store
                         .predicateForIncompleteRemindersWithDueDateStarting_ending_calendars(None, None, None)
                 };
-                fetch(store, &incomplete)
+                fetch(store, &incomplete, stop)
             })?;
             if let Some(since) = completed_since {
+                if stop() {
+                    return Err(given_up());
+                }
                 let completed = STORE.with(|store| {
                     let since = date(since);
                     // SAFETY: As above, with a start and no end.
@@ -73,7 +83,7 @@ impl Reminders for ReminderStore {
                             None,
                         )
                     };
-                    fetch(store, &completed)
+                    fetch(store, &completed, stop)
                 })?;
                 reminders.extend(completed);
             }
@@ -143,29 +153,55 @@ impl Reminders for ReminderStore {
 }
 
 /// The reminders `predicate` matches, read into the service's shape on EventKit's queue, since
-/// its reminders are only theirs to read until the completion returns.
-fn fetch(store: &EKEventStore, predicate: &NSPredicate) -> Result<Vec<service::Reminder>, ServiceError> {
+/// its reminders are only theirs to read until the completion returns. Once `stop` says the
+/// caller has gone, or [`FETCH_WAIT`] passes, the fetch is cancelled and nothing more is read.
+fn fetch(
+    store: &EKEventStore,
+    predicate: &NSPredicate,
+    stop: &dyn Fn() -> bool,
+) -> Result<Vec<service::Reminder>, ServiceError> {
     let (sender, received) = mpsc::channel();
-    let completion = RcBlock::new(move |reminders: *mut NSArray<EKReminder>| {
-        autoreleasepool(|_| {
-            let calendar = due_calendar();
-            // SAFETY: EventKit hands the completion an array of reminders, or nil.
-            let reminders = unsafe { reminders.as_ref() };
-            let read = reminders
-                .into_iter()
-                .flat_map(|reminders| reminders.iter())
-                .map(|reminder| read(&reminder, &calendar))
-                .collect::<Vec<_>>();
-            let _ = sender.send(read);
-        });
+    let abandoned = Arc::new(AtomicBool::new(false));
+    let completion = RcBlock::new({
+        let abandoned = abandoned.clone();
+        move |reminders: *mut NSArray<EKReminder>| {
+            if abandoned.load(Ordering::Acquire) {
+                return;
+            }
+            autoreleasepool(|_| {
+                let calendar = due_calendar();
+                // SAFETY: EventKit hands the completion an array of reminders, or nil.
+                let reminders = unsafe { reminders.as_ref() };
+                let read = reminders
+                    .into_iter()
+                    .flat_map(|reminders| reminders.iter())
+                    .map(|reminder| read(&reminder, &calendar))
+                    .collect::<Vec<_>>();
+                let _ = sender.send(read);
+            });
+        }
     });
     // SAFETY: EventKit copies the completion block and calls it once.
     let fetching = unsafe { store.fetchRemindersMatchingPredicate_completion(predicate, &completion) };
-    received.recv_timeout(FETCH_WAIT).map_err(|_| {
-        // SAFETY: `fetching` is the value the fetch returned, as cancelling takes.
-        unsafe { store.cancelFetchRequest(&fetching) };
-        ServiceError::Failed("Reminders didn't answer in time".into())
+    let started = Instant::now();
+    loop {
+        match received.recv_timeout(POLL) {
+            Ok(read) => return Ok(read),
+            Err(mpsc::RecvTimeoutError::Timeout) if !stop() && started.elapsed() < FETCH_WAIT => {}
+            Err(_) => break,
+        }
+    }
+    abandoned.store(true, Ordering::Release);
+    // SAFETY: `fetching` is the value the fetch returned, as cancelling takes.
+    unsafe { store.cancelFetchRequest(&fetching) };
+    Err(match stop() {
+        true => given_up(),
+        false => ServiceError::Failed("Reminders didn't answer in time".into()),
     })
+}
+
+fn given_up() -> ServiceError {
+    ServiceError::Failed("the search ended before Reminders answered".into())
 }
 
 fn read(reminder: &EKReminder, calendar: &NSCalendar) -> service::Reminder {

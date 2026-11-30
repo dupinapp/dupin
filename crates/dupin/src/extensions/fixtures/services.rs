@@ -920,9 +920,15 @@ impl services::Apps for Shared {
 }
 
 impl services::Reminders for Shared {
-    fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure> {
+    fn list(
+        &self,
+        query: Option<&str>,
+        completed_days: u32,
+        limit: usize,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
         let query = reminders::Query::new(query, completed_days, Some(limit))?;
-        encoded(self.reminders()?.list(&query)?)
+        encoded(self.reminders()?.list(&query, stop)?)
     }
 
     fn complete(&self, id: &str) -> Result<bool, Failure> {

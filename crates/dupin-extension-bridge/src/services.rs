@@ -231,8 +231,14 @@ pub trait Reminders: Send + Sync {
     /// The reminders not yet completed and, when `completed_days` isn't 0, those completed today
     /// and the days before it, whose title or list holds every word of `query`: at most `limit`
     /// in the reminders service's order, as a JSON array whose dates are milliseconds since the
-    /// epoch.
-    fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure>;
+    /// epoch. It gives up once `stop` says the call has ended or run out of time.
+    fn list(
+        &self,
+        query: Option<&str>,
+        completed_days: u32,
+        limit: usize,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure>;
     /// Marks reminder `id` completed, and says whether a reminder has that ID.
     fn complete(&self, id: &str) -> Result<bool, Failure>;
 }
@@ -366,7 +372,13 @@ impl Apps for Unavailable {
 }
 
 impl Reminders for Unavailable {
-    fn list(&self, _query: Option<&str>, _completed_days: u32, _limit: usize) -> Result<Value, Failure> {
+    fn list(
+        &self,
+        _query: Option<&str>,
+        _completed_days: u32,
+        _limit: usize,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
     fn complete(&self, _id: &str) -> Result<bool, Failure> {
@@ -720,9 +732,15 @@ pub(crate) mod fixture {
     }
 
     impl super::Reminders for Arc<Reminders> {
-        fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure> {
+        fn list(
+            &self,
+            query: Option<&str>,
+            completed_days: u32,
+            limit: usize,
+            stop: &dyn Fn() -> bool,
+        ) -> Result<Value, Failure> {
             let query = dupin_host_services::reminders::Query::new(query, completed_days, Some(limit))?;
-            Ok(serde_json::to_value(self.0.list(&query)?).unwrap())
+            Ok(serde_json::to_value(self.0.list(&query, stop)?).unwrap())
         }
         fn complete(&self, id: &str) -> Result<bool, Failure> {
             Ok(self.0.complete(id)?)

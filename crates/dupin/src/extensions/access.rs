@@ -373,9 +373,15 @@ impl services::Calendar for Calendars {
 struct Reminders(reminders::Service<dupin_mac::ReminderStore>);
 
 impl services::Reminders for Reminders {
-    fn list(&self, query: Option<&str>, completed_days: u32, limit: usize) -> Result<Value, Failure> {
+    fn list(
+        &self,
+        query: Option<&str>,
+        completed_days: u32,
+        limit: usize,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
         let query = reminders::Query::new(query, completed_days, Some(limit)).map_err(Failure::from)?;
-        encoded(self.0.list(&query).map_err(Failure::from)?)
+        encoded(self.0.list(&query, stop).map_err(Failure::from)?)
     }
 
     fn complete(&self, id: &str) -> Result<bool, Failure> {

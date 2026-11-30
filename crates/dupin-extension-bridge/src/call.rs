@@ -526,11 +526,13 @@ impl Session {
                 let limit = limit.map_or(reminders::MAX_REMINDERS, |limit| {
                     (limit as usize).min(reminders::MAX_REMINDERS)
                 });
-                let listed = self
-                    .bridge
-                    .services
-                    .reminders
-                    .list(query.as_deref(), completed_days, limit)?;
+                let listed =
+                    self.bridge
+                        .services
+                        .reminders
+                        .list(query.as_deref(), completed_days, limit, &|| {
+                            asker.ended.load(Ordering::Relaxed) || Instant::now() >= deadline
+                        })?;
                 self.release(&permit, asker)?;
                 self.issue_links(&listed);
                 Ok(json!({ "reminders": listed }))

@@ -70,7 +70,7 @@ fn ids(reminders: &[Reminder]) -> Vec<&str> {
 
 fn read(service: &Service<Fixture>, query: Option<&str>, completed_days: u32) -> Vec<Reminder> {
     service
-        .list(&Query::new(query, completed_days, None).unwrap())
+        .list(&Query::new(query, completed_days, None).unwrap(), &|| false)
         .unwrap()
 }
 
@@ -99,7 +99,9 @@ fn a_query_matches_every_word_in_the_title_or_list_and_the_limit_keeps_the_first
     let service = fixture(OsAccess::Allowed);
     assert_eq!(ids(&read(&service, Some("THE personal"), 0)), ["call"]);
     assert_eq!(ids(&read(&service, Some("home"), 1)), ["bins", "milk"]);
-    let first = service.list(&Query::new(None, 0, Some(2)).unwrap()).unwrap();
+    let first = service
+        .list(&Query::new(None, 0, Some(2)).unwrap(), &|| false)
+        .unwrap();
     assert_eq!(ids(&first), ["passport", "invoice"]);
 }
 
@@ -144,7 +146,7 @@ fn neither_reading_nor_completing_runs_without_reminders_access() {
     ] {
         let service = fixture(access);
         assert_eq!(
-            service.list(&Query::new(None, 0, None).unwrap()),
+            service.list(&Query::new(None, 0, None).unwrap(), &|| false),
             Err(expected.clone())
         );
         assert_eq!(service.complete("invoice"), Err(expected));
@@ -172,6 +174,46 @@ fn titles_names_and_links_are_bounded_and_an_id_too_long_to_complete_is_left_out
     assert!(listed.title.len() <= MAX_TITLE_BYTES && !listed.title.contains('\n'));
     assert_eq!(listed.list.name.len(), MAX_TEXT_BYTES);
     assert_eq!((listed.list.color, listed.link), (None, None));
+}
+
+/// Reads the incomplete reminders, then the completed ones, as EventKit's two fetches do.
+struct TwoReads(Vec<Reminder>, Vec<Reminder>);
+
+impl Reminders for TwoReads {
+    fn access(&self) -> OsAccess {
+        OsAccess::Allowed
+    }
+    fn since(&self, _days: u32) -> Result<Millis, ServiceError> {
+        Ok(TODAY)
+    }
+    fn reminders(
+        &self,
+        _since: Option<Millis>,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<Reminder>, ServiceError> {
+        Ok(self.0.iter().chain(&self.1).cloned().collect())
+    }
+    fn complete(&self, _id: &str) -> Result<bool, ServiceError> {
+        Ok(false)
+    }
+}
+
+#[test]
+fn a_reminder_completed_between_the_two_reads_is_listed_once_as_completed() {
+    let milk = reminder("milk", "Buy milk", "Home");
+    let completed = Reminder {
+        completed: Some(NOW - HOUR),
+        ..milk.clone()
+    };
+    let service = Service::new(TwoReads(
+        vec![milk, reminder("bins", "Put the bins out", "Home")],
+        vec![completed],
+    ));
+    let listed = service
+        .list(&Query::new(None, 1, None).unwrap(), &|| false)
+        .unwrap();
+    assert_eq!(ids(&listed), ["bins", "milk"]);
+    assert_eq!(listed[1].completed, Some(NOW - HOUR));
 }
 
 #[test]

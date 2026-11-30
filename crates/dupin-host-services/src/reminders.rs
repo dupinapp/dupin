@@ -30,7 +30,8 @@ pub const PERMISSION: OsPermission = OsPermission::Reminders;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Reminder {
-    /// Stable for as long as the reminder exists; [`Service::complete`] takes it back.
+    /// This Mac's ID for the reminder, which [`Service::complete`] takes back. A full sync of
+    /// its account can change it.
     pub id: String,
     /// One line, up to [`MAX_TITLE_BYTES`].
     pub title: String,
@@ -144,8 +145,13 @@ pub trait Reminders: Send + Sync {
     /// zone: the earliest completion a read of `days` reaches. `days` is at least 1.
     fn since(&self, days: u32) -> Result<Millis, ServiceError>;
     /// The reminders not yet completed and, with `completed_since`, those completed since then,
-    /// in any order.
-    fn reminders(&self, completed_since: Option<Millis>) -> Result<Vec<Reminder>, ServiceError>;
+    /// in any order. A reminder read twice, as one completed between two reads is, is listed
+    /// twice, the later reading last. It gives up once `stop` says the caller has gone.
+    fn reminders(
+        &self,
+        completed_since: Option<Millis>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<Reminder>, ServiceError>;
     /// Fills in the `labels` of the reminders a read returns, once the rest are left out,
     /// since writing dates takes far longer than matching them.
     fn describe(&self, reminders: &mut [Reminder]) {
@@ -172,16 +178,15 @@ impl<R: Reminders> Service<R> {
     }
 
     /// The reminders the query matches: those not yet completed, soonest due first and those
-    /// with no due date after them, then the completed ones, the latest completed first.
-    pub fn list(&self, query: &Query) -> Result<Vec<Reminder>, ServiceError> {
+    /// with no due date after them, then the completed ones, the latest completed first. `stop`
+    /// says the caller has gone, so the read is given up.
+    pub fn list(&self, query: &Query, stop: &dyn Fn() -> bool) -> Result<Vec<Reminder>, ServiceError> {
         self.allowed()?;
         let since = match query.completed_days {
             0 => None,
             days => Some(self.backend.since(days)?),
         };
-        let mut reminders: Vec<Reminder> = self
-            .backend
-            .reminders(since)?
+        let mut reminders: Vec<Reminder> = latest(self.backend.reminders(since, stop)?)
             .into_iter()
             .filter(|reminder| reminder.id.len() <= MAX_ID_BYTES)
             .filter(|reminder| match reminder.completed {
@@ -215,6 +220,18 @@ impl<R: Reminders> Service<R> {
         self.allowed()?;
         self.backend.complete(id)
     }
+}
+
+/// Each reminder once, as its last reading has it.
+fn latest(reminders: Vec<Reminder>) -> Vec<Reminder> {
+    let mut seen = std::collections::HashSet::new();
+    let mut kept: Vec<Reminder> = reminders
+        .into_iter()
+        .rev()
+        .filter(|reminder| seen.insert(reminder.id.clone()))
+        .collect();
+    kept.reverse();
+    kept
 }
 
 fn order(a: &Reminder, b: &Reminder) -> std::cmp::Ordering {
@@ -294,7 +311,11 @@ impl Reminders for Fixture {
         Ok(today - Millis::from(days.saturating_sub(1)) * DAY)
     }
 
-    fn reminders(&self, completed_since: Option<Millis>) -> Result<Vec<Reminder>, ServiceError> {
+    fn reminders(
+        &self,
+        completed_since: Option<Millis>,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<Reminder>, ServiceError> {
         Ok(self
             .reminders()
             .iter()
