@@ -87,7 +87,7 @@ pub fn build(
     }
     let rolldown = rolldown.ok_or_else(missing_rolldown)?;
     let outfile = dir.join(&package.main);
-    let map = outfile.with_added_extension("map");
+    let map = map_path(&outfile);
     let previous = [&outfile, &map].map(|path| std::fs::read(path).ok());
     let result = bundle(dir, &package, rolldown, &outfile, options).and_then(|()| validate(dir));
     if let Err(error) = result {
@@ -115,6 +115,14 @@ pub(crate) fn missing_rolldown() -> Diagnostic {
     .file(MANIFEST_FILE)
     .field("source")
     .hint("Add it to the package with `bun add -d rolldown` or `pnpm add -D rolldown`; Dupin never downloads a bundler.")
+}
+
+// Appended to the path's bytes rather than added as an extension, which would drop a trailing
+// separator and name a sibling's map: a failed build restores or removes this path.
+fn map_path(outfile: &Path) -> PathBuf {
+    let mut map = outfile.as_os_str().to_owned();
+    map.push(".map");
+    PathBuf::from(map)
 }
 
 /// The package's own `rolldown.config.*`, relative to it. One the loader would read as
