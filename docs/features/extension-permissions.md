@@ -483,6 +483,7 @@ export async function search() {
 | `query`                  | Up to 200 characters: only events whose title or location holds every word of it, in any order and case.                                          |
 | `limit`                  | Up to 500 events, 100 by default.                                                                                                                 |
 | `order`                  | Earliest start first, the limit keeping the earliest; `order: 'latest'` for latest first, keeping the latest, as a read of past events wants.     |
+| `joinable`               | `true` for only the events with a `meeting`, picked before the limit applies, so events without one never crowd them out.                         |
 
 With `query`, a search sends the extension only what matches.
 
@@ -504,7 +505,7 @@ With `query`, a search sends the extension only what matches.
 	"location": "Meeting room",
 	"url": null,
 	"link": "ical://ekevent/20261124T100000Z/7F3C…?method=show&options=more",
-	"conference": "https://meet.google.com/abc-defg-hij",
+	"meeting": { "provider": "Google Meet", "join": "held://12" },
 	"labels": {
 		"day": "Tuesday 24 November",
 		"time": "10:00 – 11:00",
@@ -518,7 +519,7 @@ With `query`, a search sends the extension only what matches.
 - A title comes as one line of up to 512 bytes, so it fits a row's `title` as it is; locations and names are cut to 1 KiB.
 - `url` is the event's own link, if its calendar holds one.
 - `link` shows the occurrence in Calendar: give it as an [`open` action](./extension-api.md#actions) of the `search` that read it, the only scheme besides `http` and `https` one opens. A link no read in that search returned, or one in an `items()` catalogue, fails the answer with `invalid-url`.
-- `conference` joins the event's video call: an `https` link to a Google Meet, Zoom, Microsoft Teams, FaceTime or Webex meeting that Dupin found in the event's URL, location or notes, or `null`. Dupin reads the notes on the Mac and hands over only that link; the notes themselves never reach an extension. It is a web URL, so any `open` action may open it.
+- `meeting` is the event's video call, or `null`: a Google Meet, Zoom, Microsoft Teams, FaceTime or Webex meeting that Dupin found in the event's URL, location or notes. Neither the notes nor the link, which may carry a passcode, reach an extension: `provider` says whose call it is, and `join` is a [held link](../capability-broker.md#held-links), which an `open` action of the `search` that read it may offer and Dupin opens when the user chooses it. Reading meetings is part of `calendar`; it asks nothing more.
 - The guest has no `Intl`, so `labels` has the event's dates as this Mac's locale and time zone write them: `day` the weekday and date it starts, `time` only its time, or `All day`, when it falls within one day and `null` otherwise, and `dates` its dates and times, each with the year when it isn't this year.
 
 </details>

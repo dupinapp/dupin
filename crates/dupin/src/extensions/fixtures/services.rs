@@ -913,16 +913,16 @@ impl services::Calendar for Shared {
     }
 
     /// The fixture's events overlapping the range whose title or location holds every word of
-    /// `query`, in `order`, as the calendar service matches them.
-    fn events(
-        &self,
-        from: i64,
-        to: i64,
-        query: Option<&str>,
-        limit: usize,
-        order: calendar::Order,
-        _scope: &Scope,
-    ) -> Result<Value, Failure> {
+    /// the query, in its order, as the calendar service matches them.
+    fn events(&self, read: &services::EventsRead<'_>, _scope: &Scope) -> Result<Value, Failure> {
+        let services::EventsRead {
+            from,
+            to,
+            query,
+            limit,
+            order,
+            joinable,
+        } = *read;
         let at = |event: &Value, key: &str| event.get(key).and_then(Value::as_i64);
         let text = |event: &Value, key: &str| {
             event
@@ -948,6 +948,7 @@ impl services::Calendar for Shared {
                     .iter()
                     .all(|term| title.contains(term) || location.contains(term))
             })
+            .filter(|event| !joinable || event.get("meeting").is_some_and(|meeting| !meeting.is_null()))
             .collect();
         events.sort_by_key(|event| at(event, "start"));
         if order == calendar::Order::Latest {

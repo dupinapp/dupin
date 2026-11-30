@@ -17,7 +17,7 @@ fn event(id: &str, title: &str, calendar: &str, start: Millis, end: Millis) -> E
         location: None,
         url: None,
         link: None,
-        conference: None,
+        meeting: None,
         labels: Labels::default(),
     }
 }
@@ -30,7 +30,7 @@ fn fixture(access: OsAccess) -> Fixture {
             Event {
                 location: Some("Meeting room".into()),
                 url: Some("https://example.com/review".into()),
-                conference: Some("https://meet.google.com/abc-defg-hij".into()),
+                meeting: Meeting::parse("https://meet.google.com/abc-defg-hij"),
                 ..event(
                     "review",
                     "Design review",
@@ -117,6 +117,76 @@ fn a_latest_first_read_keeps_the_events_nearest_the_end_of_the_range() {
     assert_eq!(
         titles(&calendar.events(&query, WEEK).unwrap()),
         ["Out of office", "Design review"]
+    );
+}
+
+/// Events whose calls only their notes name, which it reports reading.
+struct NotesOnly {
+    fixture: Fixture,
+    read: std::sync::Mutex<Vec<String>>,
+}
+
+impl Calendars for NotesOnly {
+    fn access(&self) -> OsAccess {
+        self.fixture.access()
+    }
+
+    fn day_offset(&self, at: Millis) -> Result<i64, ServiceError> {
+        self.fixture.day_offset(at)
+    }
+
+    fn events(&self, start: Millis, end: Millis) -> Result<Vec<Event>, ServiceError> {
+        self.fixture.events(start, end)
+    }
+
+    fn meetings(&self, events: &mut [Event]) {
+        for event in events {
+            self.read.lock().unwrap().push(event.id.clone());
+            if event.id == "call" {
+                event.meeting = Meeting::parse("https://zoom.us/j/81234567890");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_read_for_calls_finds_one_however_many_events_come_first() {
+    let mut events: Vec<Event> = (0..40)
+        .map(|n| Event {
+            all_day: true,
+            ..event(
+                &format!("holiday-{n:02}"),
+                "Holiday",
+                "Personal",
+                TODAY,
+                TODAY + DAY,
+            )
+        })
+        .collect();
+    events.push(event("call", "Standup", "Work", TODAY + HOUR, TODAY + 2 * HOUR));
+    let calendar = Calendar::new(NotesOnly {
+        fixture: Fixture {
+            access: OsAccess::Allowed,
+            today: TODAY,
+            events,
+        },
+        read: Default::default(),
+    });
+    let query = Query::new(TODAY, TODAY + DAY, None, None, Some(30)).unwrap();
+    let crowded = calendar.events(&query, WEEK).unwrap();
+    assert_eq!(crowded.len(), 30);
+    assert!(crowded.iter().all(|event| event.meeting.is_none()));
+    assert_eq!(
+        calendar.backend.read.lock().unwrap().len(),
+        30,
+        "only the events a read returns have their notes read"
+    );
+
+    let joinable = calendar.events(&query.joinable(true), WEEK).unwrap();
+    assert_eq!(titles(&joinable), ["Standup"]);
+    assert_eq!(
+        joinable[0].meeting.as_ref().map(|meeting| meeting.provider),
+        Some(Provider::Zoom)
     );
 }
 
@@ -286,7 +356,10 @@ fn events_serialize_for_javascript_within_their_bounds() {
             location: Some("  ".into()),
             url: Some(format!("https://example.com/{}", "a".repeat(MAX_URL_BYTES))),
             link: Some(format!("ical://ekevent/{}", "a".repeat(MAX_URL_BYTES))),
-            conference: Some("https://example.com/not-a-call".into()),
+            meeting: Some(Meeting {
+                provider: Provider::Zoom,
+                url: "https://example.com/not-a-call".into(),
+            }),
             calendar: CalendarInfo {
                 name: "Work".into(),
                 color: Some("red".into()),
@@ -301,7 +374,7 @@ fn events_serialize_for_javascript_within_their_bounds() {
     assert_eq!(event.location, None);
     assert_eq!(event.url, None);
     assert_eq!(event.link, None);
-    assert_eq!(event.conference, None);
+    assert_eq!(event.meeting, None);
     assert_eq!(event.calendar.color, None);
 
     let json = serde_json::to_value(&fixture(OsAccess::Allowed).events[0]).unwrap();
@@ -317,7 +390,7 @@ fn events_serialize_for_javascript_within_their_bounds() {
             "location": "Meeting room",
             "url": "https://example.com/review",
             "link": null,
-            "conference": "https://meet.google.com/abc-defg-hij",
+            "meeting": { "provider": "Google Meet", "url": "https://meet.google.com/abc-defg-hij" },
             "labels": { "day": "", "time": null, "dates": "" },
         })
     );

@@ -403,7 +403,7 @@ Each action has a one-line `title` of up to 512 bytes and exactly one of:
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                        |
 | `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard). |
-| `open`   | Opens the `http`, `https` or `dict://` URL, or a [calendar event's `link`](./extension-permissions.md#calendar).                                          |
+| `open`   | Opens the `http`, `https` or `dict://` URL, or a [calendar event's `link` or `meeting.join`](./extension-permissions.md#calendar).                        |
 | `reveal` | Shows the file at the absolute path selected in Finder; it opens nothing.                                                                                 |
 | `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                           |
 | `push`   | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                    |

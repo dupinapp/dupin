@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::service::{ServiceError, bounded};
 
-mod conference;
+mod meeting;
 
-pub use conference::conference;
+pub use meeting::{Meeting, NOTES_END_BYTES, Provider};
 
 pub const DEFAULT_EVENTS: usize = 100;
 pub const MAX_EVENTS: usize = 500;
@@ -45,9 +45,10 @@ pub struct Event {
     pub url: Option<String>,
     /// Opens this occurrence in the Mac's Calendar.
     pub link: Option<String>,
-    /// Joins the event's video call: an `https` link of a provider [`conference`] knows,
-    /// found in the event's URL, location or notes. The notes themselves never leave the host.
-    pub conference: Option<String>,
+    /// The event's video call, found in its URL, location or notes. The notes themselves never
+    /// leave the host, and the bridge hands a guest only whose call it is and a held link that
+    /// joins it.
+    pub meeting: Option<Meeting>,
     pub labels: Labels,
 }
 
@@ -93,6 +94,7 @@ pub struct Query {
     terms: Vec<String>,
     limit: usize,
     order: Order,
+    joinable: bool,
 }
 
 impl Query {
@@ -138,11 +140,18 @@ impl Query {
                 .collect(),
             limit,
             order: Order::Earliest,
+            joinable: false,
         })
     }
 
     pub fn ordered(self, order: Order) -> Self {
         Self { order, ..self }
+    }
+
+    /// Only the events with a call to join, picked before the limit applies, so events
+    /// without one can never crowd them out.
+    pub fn joinable(self, joinable: bool) -> Self {
+        Self { joinable, ..self }
     }
 }
 
@@ -178,9 +187,14 @@ pub trait Calendars: Send + Sync {
     fn day_offset(&self, at: Millis) -> Result<i64, ServiceError>;
     /// Events overlapping `start..end`, in any order.
     fn events(&self, start: Millis, end: Millis) -> Result<Vec<Event>, ServiceError>;
-    /// Fills in the `link` and `labels` of the events a read returns, and a `conference` found
-    /// only in their notes, once the rest are left out, since writing dates and reading notes
-    /// take far longer than matching them.
+    /// Fills in the `meeting` of `events` that only their notes name. It is asked only for the
+    /// events a read returns, or for those a read for calls matches, since reading notes takes
+    /// far longer than matching titles.
+    fn meetings(&self, events: &mut [Event]) {
+        let _ = events;
+    }
+    /// Fills in the `link` and `labels` of the events a read returns, once the rest are left
+    /// out, since writing dates takes far longer than matching them.
     fn describe(&self, events: &mut [Event]) {
         let _ = events;
     }
@@ -244,11 +258,18 @@ impl<C: Calendars> Calendar<C> {
                     .all(|term| title.contains(term) || location.contains(term))
             })
             .collect();
+        if query.joinable {
+            self.backend.meetings(&mut events);
+            events.retain(|event| event.meeting.is_some());
+        }
         events.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
         if query.order == Order::Latest {
             events.reverse();
         }
         events.truncate(query.limit);
+        if !query.joinable {
+            self.backend.meetings(&mut events);
+        }
         self.backend.describe(&mut events);
         Ok(events.into_iter().map(Event::bounded).collect())
     }
@@ -269,7 +290,9 @@ impl Event {
                 .map(|location| bounded(location, MAX_TEXT_BYTES)),
             url: self.url.filter(|url| url.len() <= MAX_URL_BYTES),
             link: self.link.filter(|link| link.len() <= MAX_URL_BYTES),
-            conference: self.conference.and_then(|url| conference::joins(&url)),
+            meeting: self
+                .meeting
+                .and_then(|meeting| Meeting::parse(&meeting.url).filter(|parsed| *parsed == meeting)),
             ..self
         }
     }

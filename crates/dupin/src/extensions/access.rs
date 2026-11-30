@@ -344,18 +344,11 @@ impl services::Calendar for Calendars {
         Ok((bounds.past_days, bounds.future_days))
     }
 
-    fn events(
-        &self,
-        from: i64,
-        to: i64,
-        query: Option<&str>,
-        limit: usize,
-        order: calendar::Order,
-        scope: &Scope,
-    ) -> Result<Value, Failure> {
-        let query = calendar::Query::new(from, to, None, query, Some(limit))
+    fn events(&self, read: &services::EventsRead<'_>, scope: &Scope) -> Result<Value, Failure> {
+        let query = calendar::Query::new(read.from, read.to, None, read.query, Some(read.limit))
             .map_err(Failure::from)?
-            .ordered(order);
+            .ordered(read.order)
+            .joinable(read.joinable);
         let bounds = calendar::Bounds::of(scope)
             .ok_or_else(|| Failure::new("failed", "the permit isn't for calendars"))?;
         encoded(self.0.events(&query, bounds).map_err(Failure::from)?)

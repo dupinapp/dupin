@@ -850,6 +850,64 @@ fn a_call_opens_only_the_calendar_links_its_own_reads_returned() {
 }
 
 #[test]
+fn a_meetings_link_stays_with_the_host_until_the_user_chooses_to_join() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "calendar": { "access": ["read"], "pastDays": 0, "futureDays": 2 } }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    world.grant("calendar");
+    world
+        .bridge
+        .set_os_access(OsPermission::Calendars, OsAccess::Allowed);
+    let read = |call: &Call| -> serde_json::Value {
+        serde_json::from_slice(&call.services.call(
+            ASKED,
+            "calendar.events",
+            br#"{"from":0,"to":86400000}"#,
+            Instant::now() + Duration::from_secs(1),
+            &Default::default(),
+        ))
+        .unwrap()
+    };
+    let call = world.bridge.call(&world.id, Trigger::Query);
+    let reply = read(&call);
+    let meeting = &reply["ok"]["events"][0]["meeting"];
+    assert_eq!(meeting["provider"], "Zoom");
+    let join = meeting["join"].as_str().unwrap().to_owned();
+    assert!(dupin_extension_host::is_held_link(&join), "{join}");
+    assert!(
+        !reply.to_string().contains("zoom.us"),
+        "the guest never reads the link: {reply}"
+    );
+    assert!(call.services.opens(&join));
+    assert!(!world.bridge.call(&world.id, Trigger::Query).services.opens(&join));
+    assert_eq!(
+        read(&world.bridge.call(&world.id, Trigger::Query))["ok"]["events"][0]["meeting"]["join"],
+        join.as_str(),
+        "the same link keeps its number"
+    );
+
+    assert_eq!(
+        world.bridge.open_held(&world.id, &join).unwrap(),
+        "https://zoom.us/j/81234567890"
+    );
+    let other = PackageId::new("other").unwrap();
+    assert!(world.bridge.open_held(&other, &join).is_err());
+    assert!(world.bridge.open_held(&world.id, "held://999").is_err());
+
+    world
+        .bridge
+        .revoke(&world.id, &"calendar".parse().unwrap())
+        .unwrap();
+    assert!(
+        world.bridge.open_held(&world.id, &join).is_err(),
+        "revoking the scope takes the link away"
+    );
+}
+
+#[test]
 fn a_latest_first_calendar_read_reaches_the_service() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(

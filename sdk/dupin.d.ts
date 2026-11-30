@@ -980,11 +980,15 @@ declare module 'dupin' {
 		/** Shows this occurrence in Calendar, as an `open` action of the `search` that read it. */
 		readonly link: string | null;
 		/**
-		 * Joins the event's video call: an `https` link to a Google Meet, Zoom, Microsoft Teams,
-		 * FaceTime or Webex meeting, found in the event's URL, location or notes. The notes
-		 * themselves are never handed over.
+		 * The event's video call, which Dupin found in its URL, location or notes. Neither the
+		 * notes nor the link reach the extension: `join` is a held link, which only an `open`
+		 * action of the `search` that read it may offer, and which Dupin opens when that action
+		 * is chosen.
 		 */
-		readonly conference: string | null;
+		readonly meeting: {
+			readonly provider: 'Google Meet' | 'Zoom' | 'Microsoft Teams' | 'FaceTime' | 'Webex';
+			readonly join: string;
+		} | null;
 		/** Its dates as this Mac's locale and time zone write them, since the guest has no `Intl`. */
 		readonly labels: {
 			/** The day it starts, such as `Wednesday 25 November`, with the year when it isn't this year. */
@@ -1009,6 +1013,8 @@ declare module 'dupin' {
 			query?: string;
 			limit?: number;
 			order?: 'earliest' | 'latest';
+			/** Only events with a call to join, picked before `limit` applies. */
+			joinable?: boolean;
 		}): Promise<CalendarEvent[]>;
 	};
 

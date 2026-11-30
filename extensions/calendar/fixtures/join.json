@@ -20,7 +20,10 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261123T000000Z/hackathon?method=show&options=more",
-				"conference": "https://meet.google.com/abc-defg-hij",
+				"meeting": {
+					"provider": "Google Meet",
+					"url": "https://meet.google.com/abc-defg-hij"
+				},
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "All day",
@@ -40,7 +43,10 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261123T070000Z/retro?method=show&options=more",
-				"conference": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjQ0YzJh%40thread.v2/0?context=%7b%22Tid%22%3a%2272f988bf%22%7d",
+				"meeting": {
+					"provider": "Microsoft Teams",
+					"url": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjQ0YzJh%40thread.v2/0?context=%7b%22Tid%22%3a%2272f988bf%22%7d"
+				},
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "07:00 – 08:10",
@@ -60,7 +66,10 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/20261123T081000Z/one-to-one?method=show&options=more",
-				"conference": "https://us02web.zoom.us/j/81234567890?pwd=AbCdEf123.1",
+				"meeting": {
+					"provider": "Zoom",
+					"url": "https://us02web.zoom.us/j/81234567890?pwd=AbCdEf123.1"
+				},
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "08:10 – 08:40",
@@ -80,7 +89,7 @@
 				"location": "Canteen",
 				"url": null,
 				"link": "ical://ekevent/20261123T120000Z/lunch?method=show&options=more",
-				"conference": null,
+				"meeting": null,
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "12:00 – 13:00",
@@ -100,7 +109,10 @@
 				"location": "Studio",
 				"url": null,
 				"link": "ical://ekevent/20261123T082000Z/planning?method=show&options=more",
-				"conference": "https://meet.google.com/abc-defg-hij",
+				"meeting": {
+					"provider": "Google Meet",
+					"url": "https://meet.google.com/abc-defg-hij"
+				},
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "08:20 – 09:20",
@@ -119,10 +131,15 @@
 						"title": "One-to-one",
 						"subtitle": "08:10 – 08:40 · Work",
 						"section": "Next",
+						"accessories": [
+							{
+								"tag": "Zoom"
+							}
+						],
 						"actions": [
 							{
 								"title": "Join Meeting",
-								"url": "https://us02web.zoom.us/j/81234567890?pwd=AbCdEf123.1"
+								"url": "held://3"
 							},
 							{
 								"title": "Open in Calendar",
@@ -135,10 +152,15 @@
 						"title": "Hackathon",
 						"subtitle": "All day · Work",
 						"section": "Today",
+						"accessories": [
+							{
+								"tag": "Google Meet"
+							}
+						],
 						"actions": [
 							{
 								"title": "Join Meeting",
-								"url": "https://meet.google.com/abc-defg-hij"
+								"url": "held://1"
 							},
 							{
 								"title": "Open in Calendar",
@@ -151,10 +173,15 @@
 						"title": "Retro",
 						"subtitle": "07:00 – 08:10 · Work",
 						"section": "Today",
+						"accessories": [
+							{
+								"tag": "Microsoft Teams"
+							}
+						],
 						"actions": [
 							{
 								"title": "Join Meeting",
-								"url": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjQ0YzJh%40thread.v2/0?context=%7b%22Tid%22%3a%2272f988bf%22%7d"
+								"url": "held://2"
 							},
 							{
 								"title": "Open in Calendar",
@@ -167,10 +194,15 @@
 						"title": "Project planning",
 						"subtitle": "08:20 – 09:20 · Work",
 						"section": "Today",
+						"accessories": [
+							{
+								"tag": "Google Meet"
+							}
+						],
 						"actions": [
 							{
 								"title": "Join Meeting",
-								"url": "https://meet.google.com/abc-defg-hij"
+								"url": "held://1"
 							},
 							{
 								"title": "Open in Calendar",
@@ -198,7 +230,7 @@
 			"activate": "Join Meeting",
 			"expect": {
 				"effect": {
-					"url": "https://us02web.zoom.us/j/81234567890?pwd=AbCdEf123.1"
+					"url": "held://3"
 				}
 			}
 		},
@@ -219,10 +251,15 @@
 						"title": "Retro",
 						"subtitle": "07:00 – 08:10 · Work",
 						"section": "Now",
+						"accessories": [
+							{
+								"tag": "Microsoft Teams"
+							}
+						],
 						"actions": [
 							{
 								"title": "Join Meeting",
-								"url": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjQ0YzJh%40thread.v2/0?context=%7b%22Tid%22%3a%2272f988bf%22%7d"
+								"url": "held://2"
 							},
 							{
 								"title": "Open in Calendar",
@@ -238,7 +275,7 @@
 			"activate": "Join Meeting",
 			"expect": {
 				"effect": {
-					"url": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjQ0YzJh%40thread.v2/0?context=%7b%22Tid%22%3a%2272f988bf%22%7d"
+					"url": "held://2"
 				}
 			}
 		},

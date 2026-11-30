@@ -1,4 +1,7 @@
-use dupin_host_services::calendar::{self as service, CalendarInfo, Calendars, Millis};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use dupin_host_services::calendar::{self as service, CalendarInfo, Calendars, Meeting, Millis};
 use dupin_host_services::{OsAccess, ServiceError};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
@@ -48,9 +51,9 @@ struct Event {
     all_day: bool,
     occurrence: Option<Retained<NSDate>>,
     url: Option<String>,
-    /// The link that joins its video call, when its URL or location has one.
-    conference: Option<String>,
-    /// Where to look for that link otherwise, which `describe` reads only for the events a read
+    /// Its video call, when its URL or location names one.
+    meeting: Option<Meeting>,
+    /// Where to look for one otherwise, which `meetings` reads only for the events a read
     /// returns.
     notes: Option<Notes>,
     color: Option<String>,
@@ -63,22 +66,65 @@ enum Notes {
     Fixture(&'static str),
 }
 
+/// What an event's notes were found to name, by the event and when it last changed, since a
+/// keystroke reads the same events as the one before. Only Dupin's own process holds it.
+static MEETINGS: Mutex<Option<HashMap<Kept, Option<Meeting>>>> = Mutex::new(None);
+/// An event by the id the service gives it and when it last changed, in milliseconds.
+type Kept = (String, i64);
+const MAX_KEPT_MEETINGS: usize = 1024;
+
 impl Notes {
-    fn conference(&self) -> Option<String> {
-        match self {
-            // SAFETY: `notes` takes no arguments and returns a string or nil, as declared.
-            Self::EventKit(event) => {
-                unsafe { event.notes() }.and_then(|notes| service::conference(None, "", &notes.to_string()))
-            }
-            Self::Fixture(notes) => service::conference(None, "", notes),
+    fn meeting(&self, id: &str) -> Option<Meeting> {
+        let event = match self {
+            Self::Fixture(notes) => return Meeting::in_notes(notes),
+            Self::EventKit(event) => event,
+        };
+        // SAFETY: `lastModifiedDate` takes no arguments and returns a date or nil.
+        let modified = unsafe { event.lastModifiedDate() }.map(|date| millis(&date));
+        let key = modified.map(|modified| (id.to_owned(), modified));
+        let mut kept = MEETINGS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(found) = key.as_ref().and_then(|key| kept.as_ref()?.get(key)) {
+            return found.clone();
         }
+        // SAFETY: `notes` takes no arguments and returns a string or nil, as declared.
+        let found = unsafe { event.notes() }.and_then(|notes| meeting_in(&notes));
+        if let Some(key) = key {
+            let kept = kept.get_or_insert_with(HashMap::new);
+            if kept.len() >= MAX_KEPT_MEETINGS {
+                kept.clear();
+            }
+            kept.insert(key, found.clone());
+        }
+        found
     }
 }
 
+/// The meeting `notes` name, converting only the ends [`Meeting::in_notes`] looks through.
+fn meeting_in(notes: &NSString) -> Option<Meeting> {
+    // UTF-16 units, each at least one byte of UTF-8.
+    let window = service::NOTES_END_BYTES;
+    let length = notes.length();
+    if length <= 2 * window {
+        return Meeting::in_notes(&notes.to_string());
+    }
+    // Never split a surrogate pair, which would leave half a character on either side.
+    let boundary = |at: usize| {
+        let unit = notes.characterAtIndex(at);
+        if (0xdc00..0xe000).contains(&unit) {
+            at + 1
+        } else {
+            at
+        }
+    };
+    let head = notes.substringToIndex(boundary(window)).to_string();
+    let tail = notes.substringFromIndex(boundary(length - window)).to_string();
+    Meeting::in_note_ends(&head, &tail)
+}
+
 thread_local! {
-    /// The notes of the last read's events without a link in their URL or location, by the id
-    /// the service gives the event, for the `describe` that follows the read on this thread.
-    static UNREAD_NOTES: std::cell::RefCell<std::collections::HashMap<String, Notes>> =
+    /// The notes of the last read's events without a call in their URL or location, by the id
+    /// the service gives the event, for the `meetings` that follows the read on this thread.
+    static UNREAD_NOTES: std::cell::RefCell<HashMap<String, Notes>> =
         std::cell::RefCell::default();
 }
 
@@ -110,13 +156,13 @@ fn read_events(
             let location = event
                 .location()
                 .map_or_else(String::new, |location| location.to_string());
-            let conference = service::conference(url.as_deref(), &location, "");
+            let meeting = Meeting::of(url.as_deref(), &location);
             let calendar = event.calendar();
             Some(Event {
                 id: event.calendarItemIdentifier().to_string(),
                 title: title.map_or_else(String::new, |title| title.to_string()),
-                notes: conference.is_none().then(|| Notes::EventKit(event.retain())),
-                conference,
+                notes: meeting.is_none().then(|| Notes::EventKit(event.retain())),
+                meeting,
                 location,
                 url,
                 color: calendar.as_deref().and_then(color),
@@ -177,7 +223,7 @@ impl Calendars for EventStore {
                 }
                 Source::Fixtures => fixture_events(&self.clock().0),
             };
-            let mut unread = std::collections::HashMap::new();
+            let mut unread = HashMap::new();
             let events = events
                 .into_iter()
                 .map(|mut event| {
@@ -194,17 +240,25 @@ impl Calendars for EventStore {
         })
     }
 
+    fn meetings(&self, events: &mut [service::Event]) {
+        UNREAD_NOTES.with_borrow(|unread| {
+            autoreleasepool(|_| {
+                for event in events.iter_mut() {
+                    if let Some(notes) = unread.get(&event.id) {
+                        event.meeting = notes.meeting(&event.id);
+                    }
+                }
+            });
+        });
+    }
+
     fn describe(&self, events: &mut [service::Event]) {
-        let mut unread = UNREAD_NOTES.take();
+        // The read is over: nothing is left to look up in the notes it kept.
+        drop(UNREAD_NOTES.take());
         if events.is_empty() {
             return;
         }
         autoreleasepool(|_| {
-            for event in events.iter_mut() {
-                if let Some(notes) = unread.remove(&event.id) {
-                    event.conference = notes.conference();
-                }
-            }
             let (now, calendar) = self.clock();
             let zone = calendar.timeZone();
             let key = format!(
@@ -299,7 +353,7 @@ impl Event {
             },
             location: Some(self.location).filter(|location| !location.is_empty()),
             url: self.url,
-            conference: self.conference,
+            meeting: self.meeting,
             title: self.title,
         }
     }
@@ -321,7 +375,7 @@ impl Event {
             all_day: event.all_day,
             occurrence,
             url: None,
-            conference: None,
+            meeting: None,
             notes: None,
             color: None,
         }
@@ -498,8 +552,19 @@ impl Links {
     }
 }
 
-/// Design review's notes, as Google Calendar writes a Meet link into an event it syncs.
-const FIXTURE_MEET_NOTES: &str = "Walk through the new panel.\n\n\
+/// Design review's notes: a long description, as people paste into an invitation, then the
+/// block Google Calendar adds to an event it syncs, so headless runs and the latency benchmark
+/// pay what reading long notes costs.
+fn fixture_notes() -> &'static str {
+    static NOTES: OnceLock<String> = OnceLock::new();
+    NOTES.get_or_init(|| {
+        let description =
+            "Walk through the new panel, then go over what reviewers said last time. ".repeat(4096);
+        format!("{description}\n\n{FIXTURE_MEET_BLOCK}")
+    })
+}
+
+const FIXTURE_MEET_BLOCK: &str = "\
     -::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-\n\
     Join with Google Meet: https://meet.google.com/abc-defg-hij\n\
     Or dial: (GB) +44 20 3956 0467 PIN: 123 456 789#\n\
@@ -514,7 +579,7 @@ fn fixture_events(now: &NSDate) -> Vec<Event> {
         (
             "Design review",
             "Meeting room",
-            FIXTURE_MEET_NOTES,
+            fixture_notes(),
             "Work",
             28_800,
             30_600,
@@ -527,7 +592,7 @@ fn fixture_events(now: &NSDate) -> Vec<Event> {
     .map(|(title, location, notes, calendar, start, end, all_day)| Event {
         id: title.replace(' ', "-").to_lowercase(),
         title: title.into(),
-        conference: service::conference(None, location, ""),
+        meeting: Meeting::of(None, location),
         notes: (!notes.is_empty()).then_some(Notes::Fixture(notes)),
         location: location.into(),
         calendar: calendar.into(),
@@ -618,6 +683,25 @@ mod tests {
     }
 
     #[test]
+    fn long_notes_are_converted_only_at_their_ends() {
+        let meet = "https://meet.google.com/abc-defg-hij";
+        let window = service::NOTES_END_BYTES;
+        // An emoji is a surrogate pair, whose halves the window must not split.
+        let notes = format!("{}😀{}{meet}", "x".repeat(window - 1), "y".repeat(3 * window));
+        assert_eq!(
+            meeting_in(&NSString::from_str(&notes)).map(|meeting| meeting.url),
+            Some(meet.into())
+        );
+        let start = format!("{meet} {}", "y".repeat(3 * window));
+        assert_eq!(
+            meeting_in(&NSString::from_str(&start)).map(|meeting| meeting.url),
+            Some(meet.into())
+        );
+        let middle = format!("{}{meet}{}", "y".repeat(2 * window), "y".repeat(2 * window));
+        assert_eq!(meeting_in(&NSString::from_str(&middle)), None);
+    }
+
+    #[test]
     fn calendar_links_escape_ids_and_include_recurring_occurrences() {
         let now = NSDate::dateWithTimeIntervalSince1970(FIXTURE_NOW);
         let mut events = fixture_events(&now);
@@ -666,7 +750,7 @@ mod tests {
             ["Design review"]
         );
         assert_eq!(
-            events[0].conference.as_deref(),
+            events[0].meeting.as_ref().map(|meeting| meeting.url.as_str()),
             Some("https://meet.google.com/abc-defg-hij"),
             "the Meet link Google wrote into the notes, without the notes"
         );
@@ -732,7 +816,7 @@ mod tests {
                 Some("https://example.com/plan"),
             )
         );
-        assert_eq!(planning.conference, None);
+        assert_eq!(planning.meeting, None);
         let holiday = service_event(events.nth(1).unwrap());
         assert!(holiday.all_day);
         assert_eq!(holiday.location, None);

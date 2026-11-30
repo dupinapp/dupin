@@ -3,7 +3,17 @@ use super::*;
 const MEET: &str = "https://meet.google.com/abc-defg-hij";
 
 fn in_notes(notes: &str) -> Option<String> {
-    conference(None, "", notes)
+    Meeting::in_notes(notes).map(|meeting| meeting.url)
+}
+
+fn found(url: Option<&str>, location: &str, notes: &str) -> Option<String> {
+    Meeting::of(url, location)
+        .or_else(|| Meeting::in_notes(notes))
+        .map(|meeting| meeting.url)
+}
+
+fn joins(link: &str) -> Option<String> {
+    Meeting::parse(link).map(|meeting| meeting.url)
 }
 
 #[test]
@@ -152,13 +162,13 @@ fn webex_links_name_a_meeting_on_a_site() {
 fn the_events_url_wins_then_its_location_then_its_notes() {
     let zoom = "https://zoom.us/j/81234567890";
     let teams = "https://teams.live.com/meet/9876543210123";
-    assert_eq!(conference(Some(zoom), teams, MEET).as_deref(), Some(zoom));
+    assert_eq!(found(Some(zoom), teams, MEET).as_deref(), Some(zoom));
     assert_eq!(
-        conference(Some("https://example.com/agenda"), teams, MEET).as_deref(),
+        found(Some("https://example.com/agenda"), teams, MEET).as_deref(),
         Some(teams)
     );
-    assert_eq!(conference(None, "Meeting room 4", MEET).as_deref(), Some(MEET));
-    assert_eq!(conference(None, "Meeting room 4", "Bring snacks"), None);
+    assert_eq!(found(None, "Meeting room 4", MEET).as_deref(), Some(MEET));
+    assert_eq!(found(None, "Meeting room 4", "Bring snacks"), None);
 }
 
 #[test]
@@ -279,4 +289,93 @@ fn repeated_schemes_are_each_scanned_once() {
     let text = "https://".repeat(10_000);
     assert_eq!(in_notes(&text), None);
     assert_eq!(in_notes(&format!("{text} {MEET}")).as_deref(), Some(MEET));
+}
+
+#[test]
+fn each_link_names_whose_call_it_joins() {
+    for (link, provider) in [
+        (MEET, Provider::GoogleMeet),
+        ("https://zoom.us/j/81234567890", Provider::Zoom),
+        ("https://teams.live.com/meet/9876543210123", Provider::Teams),
+        (
+            "https://facetime.apple.com/join#v=1&p=Ab&k=Cd",
+            Provider::FaceTime,
+        ),
+        ("https://acme.webex.com/meet/ryo", Provider::Webex),
+    ] {
+        assert_eq!(
+            Meeting::parse(link).map(|meeting| meeting.provider),
+            Some(provider)
+        );
+    }
+    assert_eq!(
+        serde_json::to_value(Provider::GoogleMeet).unwrap(),
+        serde_json::json!("Google Meet")
+    );
+}
+
+#[test]
+fn html_notes_are_read_as_their_text() {
+    assert_eq!(
+        in_notes("<p>https://us02web.zoom.us/j/81234567890?pwd=Ab1&nbsp;Room&nbsp;four</p>").as_deref(),
+        Some("https://us02web.zoom.us/j/81234567890?pwd=Ab1")
+    );
+    assert_eq!(
+        in_notes("<a href=\"https://facetime.apple.com/join#v=1&amp;p=Ab&amp;k=Cd\">Join</a>").as_deref(),
+        Some("https://facetime.apple.com/join#v=1&p=Ab&k=Cd")
+    );
+    assert_eq!(
+        in_notes("Join: https://meet.google.com/abc-defg-hij&#160;now").as_deref(),
+        Some(MEET)
+    );
+    assert_eq!(
+        in_notes("https://zoom.us/j/81234567890?pwd=Ab1&uname=x").as_deref(),
+        Some("https://zoom.us/j/81234567890?pwd=Ab1&uname=x"),
+        "an `&` that starts no reference stays"
+    );
+}
+
+#[test]
+fn the_events_own_url_is_taken_whole() {
+    let link = "https://acme.webex.com/meet/ryo!";
+    assert_eq!(found(Some(link), "", "").as_deref(), Some(link));
+    assert_eq!(
+        found(Some("Join at https://zoom.us/j/81234567890"), "", ""),
+        None,
+        "a URL field holds one link, not prose"
+    );
+    assert_eq!(
+        found(None, link, "").as_deref(),
+        Some("https://acme.webex.com/meet/ryo"),
+        "a location is free text"
+    );
+}
+
+#[test]
+fn long_notes_are_looked_through_only_at_their_ends() {
+    let filler = "Lorem ipsum dolor sit amet. ".repeat(10_000);
+    assert_eq!(
+        in_notes(&format!("{filler}Join with Google Meet: {MEET}\n")).as_deref(),
+        Some(MEET)
+    );
+    assert_eq!(
+        in_notes(&format!(
+            "Join Zoom Meeting https://zoom.us/j/81234567890\n{filler}"
+        ))
+        .as_deref(),
+        Some("https://zoom.us/j/81234567890")
+    );
+    let middle = format!("{filler}{MEET}{filler}");
+    assert_eq!(in_notes(&middle), None);
+    let cut = format!(
+        "{}https://zoom.us/j/81234567890123{filler}",
+        "x".repeat(NOTES_END_BYTES - "https://zoom.us/j/812345678".len())
+    );
+    assert_eq!(
+        in_notes(&cut),
+        None,
+        "a link the start's end cuts off is passed over"
+    );
+    let wide = format!("{}é{filler}{MEET}", "x".repeat(NOTES_END_BYTES - 1));
+    assert_eq!(in_notes(&wide).as_deref(), Some(MEET));
 }
