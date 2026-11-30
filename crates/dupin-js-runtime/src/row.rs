@@ -697,13 +697,33 @@ pub(crate) fn check_file(file: &str) -> Result<(), String> {
 
 /// What a row may open: a web URL; a `dict://` URL, which only shows a word in Dictionary; or,
 /// outside a catalogue, which reaches no host service, the `link` the calendar service gave an
-/// event, which only shows that event in Calendar.
+/// event, which only shows that event in Calendar, or a [held link](is_held_link).
 pub(crate) fn is_openable(url: &str, source: Source) -> bool {
     if url.len() > MAX_URL_BYTES {
         return false;
     }
-    is_web_url(url) || is_dictionary_url(url) || (source == Source::Search && is_calendar_link(url))
+    is_web_url(url)
+        || is_dictionary_url(url)
+        || (source == Source::Search && (is_calendar_link(url) || is_held_link(url)))
 }
+
+/// A link the host keeps for a package and names to its guest by number only, such as the one
+/// that joins a calendar event's call, which a guest must not read: `held://` and the number.
+pub fn held_link(number: u64) -> String {
+    format!("{HELD_LINK}{number}")
+}
+
+/// Whether `url` is a [held link](held_link). Only the host knows what it opens, and only a
+/// row of the call it was handed to may offer it.
+pub fn is_held_link(url: &str) -> bool {
+    url.strip_prefix(HELD_LINK).is_some_and(|number| {
+        (1..=20).contains(&number.len())
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+            && !number.starts_with('0')
+    })
+}
+
+const HELD_LINK: &str = "held://";
 
 /// Whether `url` only shows a word in Dictionary, which any row may open without a host
 /// service having given it.

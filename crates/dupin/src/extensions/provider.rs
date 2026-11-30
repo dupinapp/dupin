@@ -565,6 +565,15 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                         request: ExtensionRequest::Paste { text, template },
                     },
                 ),
+                // Only Dupin knows what a held link opens, so no kind action may take it.
+                RowEffect::OpenUrl { url } if dupin_js_runtime::row::is_held_link(&url) => ItemAction::new(
+                    &format!("action-{index}"),
+                    &action.title,
+                    Action::Extension {
+                        extension: extension.id.clone(),
+                        request: ExtensionRequest::OpenHeld { link: url },
+                    },
+                ),
                 RowEffect::OpenUrl { url } => {
                     configure(Subject::Url(url.clone()), &mut urls);
                     kind_action(kinds, &Subject::Url(url), name(&mut open, "open"), &action.title)
@@ -1214,6 +1223,51 @@ script = "app"
             false,
         );
         assert!(unconfigured.item.actions.is_empty());
+    }
+
+    #[test]
+    fn a_held_link_opens_through_the_host_and_reaches_no_configured_action() {
+        use dupin_js_runtime::row::RowAction;
+
+        let kinds = dupin_mac::kinds::native();
+        kinds.configure(
+            &dupin_core::Config::parse(
+                r#"
+[[advanced.kinds.url.actions]]
+title = "Archive"
+script = "archive"
+"#,
+            )
+            .unwrap()
+            .advanced
+            .kinds,
+        );
+        let extension = super::super::tests::extension("Guest", "g");
+        let mut row: Row =
+            serde_json::from_value(serde_json::json!({"id": "call", "title": "Standup"})).unwrap();
+        row.actions = vec![RowAction::new(
+            "Join Meeting",
+            RowEffect::OpenUrl {
+                url: "held://7".into(),
+            },
+        )];
+        let item = row_item_with(&kinds, &extension, row, false).item;
+        assert_eq!(
+            item.actions
+                .iter()
+                .map(|action| action.id.as_str())
+                .collect::<Vec<_>>(),
+            ["action-0"]
+        );
+        assert_eq!(
+            item.action("action-0"),
+            Some(&Action::Extension {
+                extension: extension.id.clone(),
+                request: ExtensionRequest::OpenHeld {
+                    link: "held://7".into()
+                },
+            })
+        );
     }
 
     #[test]
