@@ -244,16 +244,27 @@ fn listed(devices: Vec<Device>, direction: Direction) -> Vec<Device> {
 }
 
 /// Fixed devices that the requests change in place: choosing a default moves the flag to it,
-/// and an output's volume and mute take the value set.
+/// and an output's volume and mute take the value set, the volume rounded to the nearest of
+/// `volume_steps` steps when the fixture has them, as many devices round it.
 #[derive(Debug, Default)]
 pub struct Fixture {
     devices: Mutex<Devices>,
+    volume_steps: Option<u32>,
 }
 
 impl Fixture {
     pub fn new(devices: Devices) -> Self {
         Self {
             devices: Mutex::new(devices),
+            volume_steps: None,
+        }
+    }
+
+    /// Rounds every volume set to the nearest of `steps` steps from 0 to 1.
+    pub fn with_volume_steps(self, steps: u32) -> Self {
+        Self {
+            volume_steps: Some(steps.max(1)),
+            ..self
         }
     }
 
@@ -306,6 +317,10 @@ impl Audio for Fixture {
     }
 
     fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<(), ServiceError> {
+        let volume = match self.volume_steps.map(f64::from) {
+            Some(steps) => (volume * steps).round() / steps,
+            None => volume,
+        };
         self.output(id, authority, |device| device.volume = Some(volume))
     }
 
@@ -530,6 +545,19 @@ mod tests {
             "not-found",
             "a device that isn't there is looked up before authority is asked"
         );
+    }
+
+    #[test]
+    fn a_device_that_rounds_the_volume_reports_what_it_took() {
+        let service = Service::new(
+            Fixture::new(Devices {
+                outputs: vec![output("usb", "USB", Transport::Usb, 0.1875)],
+                inputs: Vec::new(),
+            })
+            .with_volume_steps(16),
+        );
+        let taken = service.set_volume("usb", 0.2, Authority::granted()).unwrap();
+        assert_eq!(taken.volume, Some(0.1875));
     }
 
     #[test]

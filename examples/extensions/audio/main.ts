@@ -55,12 +55,20 @@ function percent(volume: number): string {
 	return `${Math.round(volume * 100)}%`;
 }
 
-/** The volume one step up or down, on the steps' grid, so 19% goes up to 20% and down to 10%. */
+/**
+ * The volume one step up or down from the level the device reports: the next tenth at least
+ * half a step away, so 19% goes up to 30% and down to 10%. A device that rounds to its own
+ * steps, as many round to sixteenths, then still moves, where the nearest tenth (20% from
+ * 18.75%) would round back to where it was.
+ */
 export function stepped(volume: number, direction: 1 | -1): number {
-	const steps = volume / STEP;
+	const steps = (volume + (direction * STEP) / 2) / STEP;
 	const next = direction > 0 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
 	return Math.min(1, Math.max(0, Math.round(next * STEP * 100) / 100));
 }
+
+/** How many tenths Volume Up or Down tries before it says the device didn't move. */
+const ATTEMPTS = 3;
 
 /** UTF-8 bytes, as Dupin counts an ID's length. */
 function bytes(text: string): number {
@@ -162,7 +170,18 @@ function volume(direction: 1 | -1): Actions[string] {
 			const device = await output(id);
 			if (device?.volume === null || device?.volume === undefined)
 				return `${name} has no volume Dupin can set`;
-			const now = await audio.setVolume({ id, volume: stepped(device.volume, direction) });
+			const from = device.volume;
+			let now = device;
+			let target = from;
+			// A device with coarser steps than a tenth rounds a request back to where it was,
+			// so the next tenth is asked for until it moves or the end of the range is reached.
+			for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+				const next = stepped(target, direction);
+				if (next === target) break;
+				target = next;
+				now = await audio.setVolume({ id, volume: target });
+				if (now.volume !== null && (now.volume - from) * direction > 0) break;
+			}
 			const level = now.volume === null ? '' : ` ${percent(now.volume)}`;
 			return `${name} volume${level}${now.muted ? ', muted' : ''}`;
 		});

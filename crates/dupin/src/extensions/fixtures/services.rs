@@ -575,11 +575,30 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     )))
 }
 
-/// The audio service a fixture's `replies.audio` describes, read as the service's own shapes.
+/// A fixture's `replies.audio`: the devices in the service's own shapes, and the steps a
+/// device rounds a volume to, as many do.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AudioReply {
+    #[serde(default)]
+    outputs: Vec<audio::Device>,
+    #[serde(default)]
+    inputs: Vec<audio::Device>,
+    volume_steps: Option<u32>,
+}
+
 fn audio_fixture(reply: &Value) -> Result<audio::Service<audio::Fixture>, Diagnostic> {
-    let devices = serde_json::from_value(reply.clone())
+    let AudioReply {
+        outputs,
+        inputs,
+        volume_steps,
+    } = serde_json::from_value(reply.clone())
         .map_err(|error| Diagnostic::new("invalid-fixture", error.to_string()).field("replies.audio"))?;
-    Ok(audio::Service::new(audio::Fixture::new(devices)))
+    let fixture = audio::Fixture::new(audio::Devices { outputs, inputs });
+    Ok(audio::Service::new(match volume_steps {
+        Some(steps) => fixture.with_volume_steps(steps),
+        None => fixture,
+    }))
 }
 
 /// Each record's data, oldest first; blobs are left out.

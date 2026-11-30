@@ -245,7 +245,8 @@ pub struct Replies {
     /// Left out, listing or quitting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
-    /// The sound devices, in the audio service's `{ outputs, inputs }` shape. Choosing a
+    /// The sound devices, in the audio service's `{ outputs, inputs }` shape, with an optional
+    /// `volumeSteps` that every volume set is rounded to, as many devices round it. Choosing a
     /// default, a volume or mute changes them for the steps after. Left out, listing or
     /// changing them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]

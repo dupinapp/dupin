@@ -12,10 +12,10 @@ Lists your Mac's sound outputs and inputs, makes one the default, and changes an
 
 `audio` and <kbd>Space</kbd> lists every output, then every input, that macOS lets be the default, as Sound settings does. The default of each is tagged **Default**, and an output shows its volume, or **Muted**. Typing a name or a transport, such as `bluetooth` or `airplay`, finds a device.
 
-| Key           | Does                                                                                                                        |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| <kbd>↩</kbd>  | **Use for Output** or **Use for Input**: makes the device the default.                                                      |
-| <kbd>⌘K</kbd> | On an output: **Mute** or **Unmute**, and **Volume Up** and **Volume Down**, which move it a tenth, from 19% to 20% or 10%. |
+| Key           | Does                                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>↩</kbd>  | **Use for Output** or **Use for Input**: makes the device the default.                                                                                                                                                 |
+| <kbd>⌘K</kbd> | On an output: **Mute** or **Unmute**, and **Volume Up** and **Volume Down**, which move it to the next tenth at least half a tenth away, from 19% to 30% or 10%, so a device that rounds to its own steps still moves. |
 
 An output without a volume or mute macOS can set, as a display over HDMI or DisplayPort often is, offers only **Use for Output**. Raising the volume of a muted output leaves it muted, as the toast says.
 
@@ -24,7 +24,7 @@ An output without a volume or mute macOS can set, as a display over HDMI or Disp
 The example of the `audio` capability.
 
 - **`items()`**: reads `audio.devices()` once and answers with an Output and an Input section and a `ttl` of 2 seconds, so Dupin refreshes the list in the background only while its keyword shows it, and a device you plug in appears without a keystroke. Typing never waits on CoreAudio, and the main search never runs it.
-- **Actions:** **Use for Output** and **Use for Input** call `audio.setDefault`; **Mute** and **Unmute** call `audio.setMuted`; **Volume Up** and **Volume Down** read the output's volume again, so a stale row can't jump it, and call `audio.setVolume`. Each calls `items.invalidate()` and says what changed, or that the device is no longer connected when the service answers `not-found`.
+- **Actions:** **Use for Output** and **Use for Input** call `audio.setDefault`; **Mute** and **Unmute** call `audio.setMuted`; **Volume Up** and **Volume Down** read the output's volume again, so a stale row can't jump it, and call `audio.setVolume`, asking for the next tenth again, up to three times, while a device with coarser steps rounds back to where it was. Each calls `items.invalidate()` and says what changed, or that the device is no longer connected when the service answers `not-found`.
 - **Capabilities:** `audio`:
 
   | Scope           | Why                                                                       |
@@ -36,11 +36,11 @@ The example of the `audio` capability.
 
 ## Files
 
-| Path              | What                                                                                    |
-| ----------------- | --------------------------------------------------------------------------------------- |
-| `package.json`    | The manifest.                                                                           |
-| `main.ts`         | `items`, the volume steps and the actions.                                              |
-| `fixtures/*.json` | The list, choosing a default, volume and mute, waiting for consent, and a denied scope. |
+| Path              | What                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `package.json`    | The manifest.                                                                                                            |
+| `main.ts`         | `items`, the volume steps and the actions.                                                                               |
+| `fixtures/*.json` | The list, choosing a default, volume and mute, a device that rounds its volume, waiting for consent, and a denied scope. |
 
 ## Test it
 
