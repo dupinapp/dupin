@@ -612,18 +612,18 @@ impl Bridge {
     }
 
     /// Reports what macOS allows, read without prompting. Losing access takes authority from
-    /// each package that needs it; gaining it answers their requests for it, and what they read
-    /// without it, such as an empty catalogue, is read again.
+    /// each package that needs it. Whenever macOS's answer changes, the requests waiting for it
+    /// are answered and each package that needs it is reported changed, so what it read under
+    /// the old answer, such as an empty catalogue before access was allowed, is read again.
     pub fn set_os_access(&self, permission: OsPermission, access: OsAccess) {
         let changed: Vec<_> = {
             let mut state = self.inner.lock();
-            let gained = access == OsAccess::Allowed
-                && state
-                    .os
-                    .get(&permission)
-                    .copied()
-                    .unwrap_or(OsAccess::NotDetermined)
-                    != OsAccess::Allowed;
+            let previous = state
+                .os
+                .get(&permission)
+                .copied()
+                .unwrap_or(OsAccess::NotDetermined);
+            let answered = access != OsAccess::NotDetermined && access != previous;
             let before: Vec<_> = state
                 .broker
                 .os_consumers()
@@ -638,14 +638,14 @@ impl Bridge {
                 .collect();
             state.broker.set_os_access(permission, access);
             state.os.insert(permission, access);
-            if gained {
+            if answered {
                 state
                     .pending
                     .retain(|request| request.reason != ConsentReason::OsAccess(permission));
             }
             let mut changed: Vec<_> = before
                 .into_iter()
-                .filter(|(id, generation)| gained || state.broker.generation(id) != *generation)
+                .filter(|(id, generation)| answered || state.broker.generation(id) != *generation)
                 .map(|(id, _)| id)
                 .collect();
             changed.dedup();

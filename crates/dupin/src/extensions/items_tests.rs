@@ -902,3 +902,57 @@ fn a_keyword_catalogue_loads_outside_the_helper_the_main_search_waits_for() {
     assert_eq!(rows(Role::DefaultSearch), 1);
     assert!(super::host().helper_pid(&slow.compiled).is_some());
 }
+
+#[test]
+fn a_refusal_from_macos_shows_where_to_change_it_instead_of_a_request() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "capabilities": { "contacts": ["read"] }"#,
+        &[(
+            "main.js",
+            r#"import { contacts } from 'dupin';
+               export async function items() {
+                 return (await contacts.list().catch(() => ({ contacts: [] }))).contacts
+                   .map((contact) => ({ id: contact.id, title: contact.name }));
+               }"#,
+        )],
+    );
+    let (keyword, bridge) = bridged(&extension, Role::Keyword);
+    let id = &extension.package;
+    bridge.set_enabled(id, true).unwrap();
+    titles_of(&keyword, "");
+    let request = &bridge.pending(Some(id))[0];
+    bridge.allow(id, &request.revision, &request.scope, None).unwrap();
+    use dupin_extension_bridge::{OsAccess, OsPermission};
+
+    let shown = |access| {
+        bridge.set_os_access(OsPermission::Contacts, access);
+        extension.forget_catalogue();
+        batches(&keyword, "")
+            .into_iter()
+            .flat_map(|batch| batch.items)
+            .map(|item| {
+                let actions: Vec<_> = item.actions.iter().map(|action| action.title.clone()).collect();
+                (item.display_title().to_owned(), actions)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown(OsAccess::NotDetermined)[0].1,
+        ["Request Access", "Deny"],
+        "macOS hasn't been asked"
+    );
+    assert_eq!(
+        shown(OsAccess::Denied),
+        [(
+            "macOS doesn't allow Dupin Contacts access".to_owned(),
+            vec!["Open System Settings".to_owned()]
+        )],
+        "the request is answered, and the row says where to change it"
+    );
+    assert_eq!(
+        shown(OsAccess::Restricted),
+        [("macOS doesn't allow Dupin Contacts access".to_owned(), vec![])]
+    );
+    assert!(shown(OsAccess::Allowed).is_empty());
+}

@@ -8,7 +8,9 @@ use dupin_core::{
     Accessory, Action, Batch, Detail, ExtensionRequest, HostImage, HostImageSource, Icon, Item, ItemAction,
     Page, Payload, Provider, ProviderError, Request, RowState, View, snippets,
 };
-use dupin_extension_bridge::{Bridge, Call, ConsentReason, ConsentRequest, PackageId, Trigger};
+use dupin_extension_bridge::{
+    Bridge, Call, ConsentReason, ConsentRequest, ConsentState, OsAccess, PackageId, Trigger,
+};
 use dupin_js_runtime::row::{self, Row, RowEffect, RowImage};
 use dupin_js_runtime::view::{self, ViewAnswer};
 use dupin_js_runtime::{PageContext, RunError};
@@ -784,6 +786,7 @@ impl Provider for ExtensionProvider {
             if bridge.asked_while_off(id) {
                 asking.insert(0, turn_on_row(&self.extension));
             }
+            asking.extend(os_refused_rows(&self.extension, bridge, id));
             if !asking.is_empty() {
                 emit(Batch::from(asking));
             }
@@ -936,6 +939,54 @@ pub(crate) fn is_answered_consent_row(row: &Item, bridge: &Bridge, id: &PackageI
         .pending(Some(id))
         .iter()
         .any(|request| request.key().to_string() == asked)
+}
+
+/// What the panel shows while macOS refuses Dupin access a granted scope needs: no question
+/// to answer, only where it is changed, so nothing waits on a request macOS already answered.
+fn os_refused_rows(extension: &Extension, bridge: &Bridge, id: &PackageId) -> Vec<Item> {
+    let mut permissions: Vec<_> = bridge
+        .scopes(id)
+        .into_iter()
+        .filter(|entry| matches!(entry.state, ConsentState::Granted(_)))
+        .filter_map(|entry| entry.permission)
+        .collect();
+    permissions.sort();
+    permissions.dedup();
+    permissions
+        .into_iter()
+        .filter_map(|permission| {
+            let restricted = match bridge.os_access(permission) {
+                OsAccess::Denied => false,
+                OsAccess::Restricted => true,
+                OsAccess::Allowed | OsAccess::NotDetermined => return None,
+            };
+            let row = dupin_mac::privacy::Permission::of(permission);
+            Some(notice_row(
+                format!("os-refused-{}", permission.name()),
+                format!("macOS doesn't allow Dupin {} access", permission.name()),
+                if restricted {
+                    format!(
+                        "A profile or Screen Time decides, so {} can't use it.",
+                        extension.name
+                    )
+                } else {
+                    format!(
+                        "{} can use it once you allow Dupin in System Settings → Privacy & Security.",
+                        extension.name
+                    )
+                },
+                if restricted {
+                    Vec::new()
+                } else {
+                    vec![ItemAction::new(
+                        "open-settings",
+                        "Open System Settings",
+                        Action::OpenUrl(row.settings_url().into()),
+                    )]
+                },
+            ))
+        })
+        .collect()
 }
 
 fn turn_on_row(extension: &Extension) -> Item {
