@@ -897,6 +897,9 @@ fn a_meetings_link_stays_with_the_host_until_the_user_chooses_to_join() {
     assert!(world.bridge.open_held(&other, &join).is_err());
     assert!(world.bridge.open_held(&world.id, "held://999").is_err());
 
+    assert_eq!(reply["ok"]["events"][0]["url"], serde_json::Value::Null);
+    assert_eq!(reply["ok"]["events"][0]["location"], "Room 4");
+
     world
         .bridge
         .revoke(&world.id, &"calendar".parse().unwrap())
@@ -904,6 +907,17 @@ fn a_meetings_link_stays_with_the_host_until_the_user_chooses_to_join() {
     assert!(
         world.bridge.open_held(&world.id, &join).is_err(),
         "revoking the scope takes the link away"
+    );
+    world.grant("calendar");
+    let again = read(&world.bridge.call(&world.id, Trigger::Query))["ok"]["events"][0]["meeting"]["join"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(again, join, "a new generation gets a new number");
+    assert!(world.bridge.open_held(&world.id, &again).is_ok());
+    assert!(
+        world.bridge.open_held(&world.id, &join).is_err(),
+        "an action kept from before the revocation still opens nothing"
     );
 }
 

@@ -16,9 +16,10 @@ const MAX_HELD: usize = 1024;
 #[derive(Default)]
 pub(crate) struct Held {
     last: u64,
-    /// Each held link's number, by the package it was held for and the link, so a link a
-    /// package is handed again keeps its number.
-    numbers: HashMap<(PackageId, String), u64>,
+    /// Each held link's number, by the package it was held for, its generation then and the
+    /// link, so a link handed over again keeps its number until authority changes; after that
+    /// it gets a new one, and an action kept from before still opens nothing.
+    numbers: HashMap<(PackageId, Generation, String), u64>,
     /// The links by number, oldest first.
     links: BTreeMap<u64, Entry>,
 }
@@ -26,30 +27,29 @@ pub(crate) struct Held {
 struct Entry {
     package: PackageId,
     url: String,
-    /// The package's generation when the link was last handed over. Anything that takes
-    /// authority away moves the generation on, and the link with it.
+    /// The package's generation when the link was handed over. Anything that takes authority
+    /// away moves the generation on, and the link is then gone.
     generation: Generation,
 }
 
 impl Held {
     /// The held link that stands for `url` to `package`.
     pub(crate) fn hold(&mut self, package: &PackageId, generation: Generation, url: String) -> String {
-        let key = (package.clone(), url);
-        if let Some(&number) = self.numbers.get(&key)
-            && let Some(entry) = self.links.get_mut(&number)
-        {
-            entry.generation = generation;
+        let key = (package.clone(), generation, url);
+        if let Some(&number) = self.numbers.get(&key) {
             return held_link(number);
         }
         while self.links.len() >= MAX_HELD {
             let Some((_, oldest)) = self.links.pop_first() else {
                 break;
             };
-            self.numbers.remove(&(oldest.package, oldest.url));
+            self.numbers
+                .remove(&(oldest.package, oldest.generation, oldest.url));
         }
         self.last += 1;
-        let (package, url) = key;
-        self.numbers.insert((package.clone(), url.clone()), self.last);
+        let (package, generation, url) = key;
+        self.numbers
+            .insert((package.clone(), generation, url.clone()), self.last);
         self.links.insert(
             self.last,
             Entry {

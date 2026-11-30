@@ -14,7 +14,7 @@ A port of the former native Calendar search; see [Built-ins as bundled extension
 
 - **`search(query, ctx)`** with **`emptyQuery: true`**, so it answers as soon as the keyword is typed: the next seven days with nothing typed, or matches from 30 days back to 90 ahead. It returns a `List` of `sections`, one per day (Today, Tomorrow, then the day's label) and Earlier for events that have ended.
 - **Actions:** **Join Meeting** (<kbd>↩</kbd>) opens the event's `meeting.join`, a held link Dupin opens for it, when the calendar service found a call, and the row is tagged with the call's provider; **Open in Calendar** opens its `link`, and is <kbd>⌘↩</kbd> (`alternate`) beside Join Meeting. An event without `meeting`, as an older fixture's, has only Open in Calendar.
-- **Joining:** when the first read is cut off at the row limit, a second read with `joinable: true` finds a call the limit left out. The timed event with a call to join that is under way or starts within 15 minutes, the one whose start is nearest now, comes first under **Now** or **Next**, so `cal` <kbd>↩</kbd> joins it.
+- **Joining:** when the first read is cut off at the row limit, a second read with `joinable: true` and `limit: 1` asks the calendars for the timed call whose start is nearest now, which the limit may have left out. The timed event with a call to join that is under way or starts within 15 minutes, the one whose start is nearest now, comes first under **Now** or **Next**, so `cal` <kbd>↩</kbd> joins it.
 - **Capabilities:** `calendar: { access: ["read"], pastDays: 30, futureDays: 90 }`, for `calendar.events(...)` over exactly the range the search covers. macOS Calendars access is asked for separately, only by **Request Access**.
 
 ## Files

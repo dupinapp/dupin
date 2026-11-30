@@ -118,7 +118,10 @@ fn meeting_in(notes: &NSString) -> Option<Meeting> {
     };
     let head = notes.substringToIndex(boundary(window)).to_string();
     let tail = notes.substringFromIndex(boundary(length - window)).to_string();
-    Meeting::in_note_ends(&head, &tail)
+    // Cut to the same bytes `Meeting::in_notes` looks through, whatever the script.
+    let head = &head[..head.floor_char_boundary(window)];
+    let tail = &tail[tail.ceil_char_boundary(tail.len().saturating_sub(window))..];
+    Meeting::in_note_ends(head, tail)
 }
 
 thread_local! {
@@ -699,6 +702,13 @@ mod tests {
         );
         let middle = format!("{}{meet}{}", "y".repeat(2 * window), "y".repeat(2 * window));
         assert_eq!(meeting_in(&NSString::from_str(&middle)), None);
+        // Japanese takes three bytes a character: the link is past the first 8 KiB.
+        let japanese = format!("{}{meet}{}", "会".repeat(window / 2), "y".repeat(3 * window));
+        assert_eq!(
+            meeting_in(&NSString::from_str(&japanese)),
+            Meeting::in_notes(&japanese)
+        );
+        assert_eq!(Meeting::in_notes(&japanese), None);
     }
 
     #[test]

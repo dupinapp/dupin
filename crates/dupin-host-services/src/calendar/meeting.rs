@@ -61,7 +61,27 @@ impl Meeting {
     /// HTML.
     fn in_text(text: &str, cut: bool) -> Option<Self> {
         let text = decoded(text);
-        candidates(&text, cut).find_map(Self::parse)
+        candidates(&text, cut).find_map(|(_, link)| Self::parse(link))
+    }
+
+    /// `text` with every link in it that joins a call taken out, for a field a guest reads,
+    /// such as an event's title or location: the link carries the meeting's passcode, which
+    /// stays on the host.
+    pub fn removed_from(text: &str) -> Cow<'_, str> {
+        let decoded = decoded(text);
+        let mut out = String::new();
+        let mut kept = 0;
+        for (at, link) in candidates(&decoded, false) {
+            if Self::parse(link).is_some() {
+                out.push_str(&decoded[kept..at]);
+                kept = at + link.len();
+            }
+        }
+        if kept == 0 {
+            return Cow::Borrowed(text);
+        }
+        out.push_str(&decoded[kept..]);
+        Cow::Owned(out.split_whitespace().collect::<Vec<_>>().join(" "))
     }
 
     /// `text` as a meeting when it is an `https` link that joins a call, in its canonical
@@ -115,10 +135,11 @@ fn decoded(text: &str) -> Cow<'_, str> {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
-        let reference = rest
-            .get(1..rest.len().min(12))
-            .and_then(|after| after.split_once(';'))
-            .and_then(|(name, _)| Some((character(name)?, name.len() + 2)));
+        // The semicolon is ASCII, so the name before it ends on a character boundary.
+        let reference = rest.as_bytes()[1..rest.len().min(12)]
+            .iter()
+            .position(|&b| b == b';')
+            .and_then(|end| Some((character(&rest[1..1 + end])?, end + 2)));
         match reference {
             Some((ch, len)) => {
                 out.push(ch);
@@ -155,7 +176,7 @@ fn character(name: &str) -> Option<char> {
 /// Each `https://` in `text` and what follows it up to a character plain text never carries in
 /// a link, without the punctuation a sentence puts after one. With `cut`, `text` was cut off,
 /// and a link that runs to its end is passed over.
-fn candidates(text: &str, cut: bool) -> impl Iterator<Item = &str> {
+fn candidates(text: &str, cut: bool) -> impl Iterator<Item = (usize, &str)> {
     const SCHEME: &[u8] = b"https://";
     let bytes = text.as_bytes();
     // The search goes on after each candidate's end, so no stretch of text is scanned twice.
@@ -183,7 +204,7 @@ fn candidates(text: &str, cut: bool) -> impl Iterator<Item = &str> {
             } else {
                 0
             };
-            return Some(&link[..trimmed.len() + dots]);
+            return Some((at, &link[..trimmed.len() + dots]));
         }
     })
 }

@@ -107,20 +107,18 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 			: [],
 	]);
 	// A read cut off at `limit` may have left out a meeting about to begin, behind events that
-	// started earlier, so the calendars are asked for one directly.
+	// started earlier, so the calendars are asked for it directly: the timed call whose start
+	// is nearest now, up to and including `JOIN_AHEAD_MS` ahead.
 	const soon =
 		upcoming.length < limit
 			? upcoming
-			: [
-					...upcoming,
-					...(await read({
-						from: now,
-						to: new Date(now.getTime() + JOIN_AHEAD_MS),
-						query: words,
-						limit,
-						joinable: true,
-					})),
-				];
+			: await read({
+					from: now,
+					to: new Date(now.getTime() + JOIN_AHEAD_MS + 1),
+					query: words,
+					limit: 1,
+					joinable: true,
+				});
 	const next = joinable(soon, now.getTime());
 	const listed = upcoming
 		.filter((each) => each.event.id !== next?.event.id)

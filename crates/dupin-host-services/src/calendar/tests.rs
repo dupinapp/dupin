@@ -142,7 +142,7 @@ impl Calendars for NotesOnly {
     fn meetings(&self, events: &mut [Event]) {
         for event in events {
             self.read.lock().unwrap().push(event.id.clone());
-            if event.id == "call" {
+            if event.id.starts_with("call") {
                 event.meeting = Meeting::parse("https://zoom.us/j/81234567890");
             }
         }
@@ -164,6 +164,11 @@ fn a_read_for_calls_finds_one_however_many_events_come_first() {
         })
         .collect();
     events.push(event("call", "Standup", "Work", TODAY + HOUR, TODAY + 2 * HOUR));
+    events.push(Event {
+        all_day: true,
+        ..event("call-all-day", "Hackathon", "Work", TODAY, TODAY + DAY)
+    });
+    events.push(event("call-earlier", "Retro", "Work", TODAY, TODAY + 2 * HOUR));
     let calendar = Calendar::new(NotesOnly {
         fixture: Fixture {
             access: OsAccess::Allowed,
@@ -175,14 +180,21 @@ fn a_read_for_calls_finds_one_however_many_events_come_first() {
     let query = Query::new(TODAY, TODAY + DAY, None, None, Some(30)).unwrap();
     let crowded = calendar.events(&query, WEEK).unwrap();
     assert_eq!(crowded.len(), 30);
-    assert!(crowded.iter().all(|event| event.meeting.is_none()));
+    assert!(
+        crowded
+            .iter()
+            .all(|event| event.title == "Holiday" || event.title == "Hackathon" || event.title == "Retro")
+    );
     assert_eq!(
         calendar.backend.read.lock().unwrap().len(),
         30,
         "only the events a read returns have their notes read"
     );
+    calendar.backend.read.lock().unwrap().clear();
 
-    let joinable = calendar.events(&query.joinable(true), WEEK).unwrap();
+    // From an hour in, Standup starts now and Retro began an hour ago; Hackathon is all day.
+    let soon = Query::new(TODAY + HOUR, TODAY + HOUR + 1, None, None, Some(1)).unwrap();
+    let joinable = calendar.events(&soon.joinable(true), WEEK).unwrap();
     assert_eq!(titles(&joinable), ["Standup"]);
     assert_eq!(
         joinable[0].meeting.as_ref().map(|meeting| meeting.provider),
@@ -400,4 +412,42 @@ fn events_serialize_for_javascript_within_their_bounds() {
 fn colors_are_srgb_hex() {
     assert_eq!(hex_color(1.0, 0.5, 0.0), "#ff8000");
     assert_eq!(hex_color(-1.0, 2.0, 0.1), "#00ff1a");
+}
+
+#[test]
+fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
+    let zoom = "https://us02web.zoom.us/j/81234567890?pwd=Secret1";
+    let calendar = Calendar::new(Fixture {
+        access: OsAccess::Allowed,
+        today: TODAY,
+        events: vec![
+            Event {
+                url: Some(zoom.into()),
+                location: Some(format!("Room 4, {zoom}")),
+                meeting: Meeting::parse(zoom),
+                ..event("call", &format!("Sync {zoom}"), "Work", TODAY, TODAY + HOUR)
+            },
+            Event {
+                url: Some("https://example.com/agenda".into()),
+                location: Some("Room 5".into()),
+                ..event("plain", "Plan", "Work", TODAY, TODAY + HOUR)
+            },
+        ],
+    });
+    let query = Query::new(TODAY, TODAY + DAY, None, None, None).unwrap();
+    let events = calendar.events(&query, WEEK).unwrap();
+    let mut json = serde_json::to_value(&events).unwrap();
+    for event in json.as_array_mut().unwrap() {
+        event.as_object_mut().unwrap().remove("meeting");
+    }
+    assert!(!json.to_string().contains("zoom.us"), "{json}");
+    assert_eq!(events[0].title, "Sync");
+    assert_eq!(events[0].location.as_deref(), Some("Room 4,"));
+    assert_eq!(events[0].url, None);
+    assert_eq!(events[1].url.as_deref(), Some("https://example.com/agenda"));
+    assert_eq!(events[1].location.as_deref(), Some("Room 5"));
+    for probe in ["pwd", "secret1", "zoom"] {
+        let probe = Query::new(TODAY, TODAY + DAY, None, Some(probe), None).unwrap();
+        assert!(calendar.events(&probe, WEEK).unwrap().is_empty());
+    }
 }

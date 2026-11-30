@@ -702,7 +702,7 @@ pub(crate) mod fixture {
                 .filter(|start| *start >= from)
                 .take(limit)
                 .map(|start| {
-                    serde_json::json!({ "id": format!("standup-{start}"), "title": "Standup", "start": start, "end": start + DAY / 24, "allDay": false, "calendar": { "name": "Work", "color": null }, "location": null, "url": null, "link": format!("ical://ekevent/standup-{start}?method=show&options=more"), "meeting": { "provider": "Zoom", "url": "https://zoom.us/j/81234567890" } })
+                    serde_json::json!({ "id": format!("standup-{start}"), "title": "Standup", "start": start, "end": start + DAY / 24, "allDay": false, "calendar": { "name": "Work", "color": null }, "location": "Room 4 https://zoom.us/j/81234567890", "url": "https://zoom.us/j/81234567890", "link": format!("ical://ekevent/standup-{start}?method=show&options=more"), "meeting": { "provider": "Zoom", "url": "https://zoom.us/j/81234567890" } })
                 })
                 .collect();
             Ok(Value::Array(events))

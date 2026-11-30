@@ -1013,7 +1013,10 @@ declare module 'dupin' {
 			query?: string;
 			limit?: number;
 			order?: 'earliest' | 'latest';
-			/** Only events with a call to join, picked before `limit` applies. */
+			/**
+			 * Only timed events with a call to join, the one whose start is nearest `from` first,
+			 * picked before `limit` applies, in place of `order`.
+			 */
 			joinable?: boolean;
 		}): Promise<CalendarEvent[]>;
 	};

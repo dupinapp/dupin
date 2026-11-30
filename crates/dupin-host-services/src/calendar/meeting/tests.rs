@@ -379,3 +379,25 @@ fn long_notes_are_looked_through_only_at_their_ends() {
     let wide = format!("{}é{filler}{MEET}", "x".repeat(NOTES_END_BYTES - 1));
     assert_eq!(in_notes(&wide).as_deref(), Some(MEET));
 }
+
+#[test]
+fn a_reference_before_wide_characters_is_still_decoded() {
+    assert_eq!(
+        in_notes("Join: https://meet.google.com/abc-defg-hij&nbsp; 会議室").as_deref(),
+        Some(MEET)
+    );
+}
+
+#[test]
+fn only_the_links_that_join_a_call_are_taken_out_of_text() {
+    assert_eq!(
+        Meeting::removed_from("Room 4 https://zoom.us/j/81234567890?pwd=Secret1 (east wing)"),
+        "Room 4 (east wing)"
+    );
+    assert_eq!(
+        Meeting::removed_from("Agenda: https://example.com/doc &amp; more"),
+        "Agenda: https://example.com/doc &amp; more",
+        "text without a call stays as written"
+    );
+    assert_eq!(Meeting::removed_from(&format!("{MEET}&nbsp;or {MEET}")), "or");
+}

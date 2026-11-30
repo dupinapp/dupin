@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "A calendar so crowded that the first read is filled by all-day events that began earlier still finds the meeting about to begin, through a read for calls alone, and lists it first, keeping to the row limit.",
+	"description": "A calendar so crowded that the first read is filled by all-day events that began earlier, one with a call of its own, still finds the meeting starting in exactly 15 minutes, through a read for the timed call nearest now, ahead of a call that began two hours ago, and lists it first, keeping to the row limit.",
 	"environment": {
 		"now": "2026-11-23T08:00:00Z",
 		"timeZone": "UTC"
@@ -20,7 +20,10 @@
 				"location": null,
 				"url": null,
 				"link": "ical://ekevent/holiday-00?method=show&options=more",
-				"meeting": null,
+				"meeting": {
+					"provider": "Google Meet",
+					"url": "https://meet.google.com/abc-defg-hij"
+				},
 				"labels": {
 					"day": "Monday 23 November",
 					"time": "All day",
@@ -608,10 +611,33 @@
 				}
 			},
 			{
-				"id": "standup:1795421100000",
+				"id": "retro:1795413600000",
+				"title": "Retro",
+				"start": 1795413600000,
+				"end": 1795422600000,
+				"allDay": false,
+				"calendar": {
+					"name": "Work",
+					"color": "#1badf8"
+				},
+				"location": null,
+				"url": null,
+				"link": "ical://ekevent/retro?method=show&options=more",
+				"meeting": {
+					"provider": "Microsoft Teams",
+					"url": "https://teams.live.com/meet/9876543210123"
+				},
+				"labels": {
+					"day": "Monday 23 November",
+					"time": "06:00 – 08:30",
+					"dates": "23 Nov, 06:00 – 08:30"
+				}
+			},
+			{
+				"id": "standup:1795421700000",
 				"title": "Standup",
-				"start": 1795421100000,
-				"end": 1795422000000,
+				"start": 1795421700000,
+				"end": 1795422600000,
 				"allDay": false,
 				"calendar": {
 					"name": "Work",
@@ -626,8 +652,8 @@
 				},
 				"labels": {
 					"day": "Monday 23 November",
-					"time": "08:05 – 08:20",
-					"dates": "23 Nov, 08:05 – 08:20"
+					"time": "08:15 – 08:30",
+					"dates": "23 Nov, 08:15 – 08:30"
 				}
 			}
 		]
@@ -638,9 +664,9 @@
 			"expect": {
 				"rows": [
 					{
-						"id": "standup:1795421100000",
+						"id": "standup:1795421700000",
 						"title": "Standup",
-						"subtitle": "08:05 – 08:20 · Work",
+						"subtitle": "08:15 – 08:30 · Work",
 						"section": "Next",
 						"accessories": [
 							{
@@ -650,7 +676,7 @@
 						"actions": [
 							{
 								"title": "Join Meeting",
-								"url": "held://1"
+								"url": "held://2"
 							},
 							{
 								"title": "Open in Calendar",
@@ -663,7 +689,16 @@
 						"title": "Holiday 1",
 						"subtitle": "All day · Work",
 						"section": "Today",
+						"accessories": [
+							{
+								"tag": "Google Meet"
+							}
+						],
 						"actions": [
+							{
+								"title": "Join Meeting",
+								"url": "held://1"
+							},
 							{
 								"title": "Open in Calendar",
 								"url": "ical://ekevent/holiday-00?method=show&options=more"
@@ -1014,7 +1049,7 @@
 			"activate": "Join Meeting",
 			"expect": {
 				"effect": {
-					"url": "held://1"
+					"url": "held://2"
 				}
 			}
 		}

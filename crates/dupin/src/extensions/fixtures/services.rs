@@ -948,10 +948,17 @@ impl services::Calendar for Shared {
                     .iter()
                     .all(|term| title.contains(term) || location.contains(term))
             })
-            .filter(|event| !joinable || event.get("meeting").is_some_and(|meeting| !meeting.is_null()))
+            .filter(|event| {
+                !joinable
+                    || (event.get("meeting").is_some_and(|meeting| !meeting.is_null())
+                        && event.get("allDay") != Some(&Value::Bool(true)))
+            })
             .collect();
         events.sort_by_key(|event| at(event, "start"));
-        if order == calendar::Order::Latest {
+        if joinable {
+            // The timed call nearest the range's start first, as the calendar service picks.
+            events.sort_by_key(|event| at(event, "start").map(|start| start.abs_diff(from)));
+        } else if order == calendar::Order::Latest {
             events.reverse();
         }
         Ok(Value::from(

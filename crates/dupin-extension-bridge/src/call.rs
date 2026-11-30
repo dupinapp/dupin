@@ -1331,8 +1331,29 @@ fn with_cancel<T>(
 impl Session {
     /// Puts a held link in place of the link that joins each event's call, so the guest learns
     /// whose call it is and can offer to join it, but never reads the link or its passcode.
+    /// The calendar service has taken such links out of the other fields already; they are
+    /// taken out again here, for a service, such as a fixture's, that hasn't.
     fn hold_meetings(&self, events: &mut Value) {
         for event in events.as_array_mut().into_iter().flatten() {
+            for field in ["title", "location"] {
+                if let Some(text) = event.get_mut(field)
+                    && let Some(removed) =
+                        text.as_str()
+                            .and_then(|text| match calendar::Meeting::removed_from(text) {
+                                std::borrow::Cow::Owned(removed) => Some(removed),
+                                std::borrow::Cow::Borrowed(_) => None,
+                            })
+                {
+                    *text = Value::String(removed);
+                }
+            }
+            if let Some(url) = event.get_mut("url")
+                && url
+                    .as_str()
+                    .is_some_and(|url| calendar::Meeting::parse(url.trim()).is_some())
+            {
+                *url = Value::Null;
+            }
             let Some(meeting) = event.get_mut("meeting") else {
                 continue;
             };
