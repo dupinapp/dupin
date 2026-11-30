@@ -571,7 +571,7 @@ GitHub Actions deploys both Cloudflare Workers from `main`, never from a develop
 
 Both can also be run by hand from **Actions**. One run of each deploys at a time, and a deployment that started finishes.
 
-A pull request that changes the site also gets a Worker Preview named `pr-<number>` (`just website::deploy-preview`), whose URL the `Website` run shows in a notice and its summary. Each push updates it, and closing the pull request deletes it (`just website::delete-preview`). Pull requests from forks get no secrets, so they get no Preview. Until the credentials below exist, a run builds and tests as usual, skips the deployment and says so in a notice, so CI stays green.
+A pull request that changes the site also gets a Worker Preview named `pr-<number>` (`just website::deploy-preview`), whose URL the `Website` run shows in a notice and its summary. Each push updates it, and closing the pull request deletes it (`Website Preview Cleanup`, with `just website::delete-preview`). Pull requests from forks get no secrets, so they get no Preview. Until the credentials below exist, a run builds and tests as usual, skips the deployment and says so in a notice, so CI stays green.
 
 They read these from the repository's **Settings → Secrets and variables → Actions**:
 

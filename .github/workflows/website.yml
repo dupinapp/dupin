@@ -56,20 +56,19 @@ on:
       - nix/**
       - justfile
       - .github/workflows/website.yml
-    # Closing a pull request deletes its Preview.
-    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  # Website Preview Cleanup shares a pull request's group, so a Preview upload and its deletion
+  # never run at once.
+  group: website-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || 'production' }}
   # A deployment that started finishes; a newer push to a pull request replaces its build.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   website:
-    if: github.event.action != 'closed'
     runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 20
     permissions:
@@ -119,32 +118,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PREVIEW: pr-${{ github.event.pull_request.number }}
+        shell: bash
         run: |
+          set -o pipefail
           just website::deploy-preview "$PREVIEW" 2>&1 | tee preview.log
           url=$(grep -oE 'https://[^[:space:]"]+\.workers\.dev[^[:space:]"]*' preview.log | head -n 1)
           if [ -n "$url" ]; then
             echo "::notice title=Preview $PREVIEW::$url"
             echo "Preview \`$PREVIEW\`: $url" >> "$GITHUB_STEP_SUMMARY"
           fi
-
-  delete-preview:
-    if: >-
-      github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12 nixpkgs#just
-      - name: Delete the pull request's Preview
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW: pr-${{ github.event.pull_request.number }}
-        run: just website::delete-preview "$PREVIEW"
