@@ -205,10 +205,7 @@ impl windows::Windows for Windows {
         let target = self.0.target().ok_or_else(no_window)?;
         let window = trusted(focused_window(target.pid))?.ok_or_else(no_window)?;
         let initial = read_frame(&window).ok_or_else(unreadable)?;
-        authority.check()?;
-        trusted(update_frame(&window, initial, frame).ok_or_else(|| {
-            ServiceError::Failed("The window couldn't be moved or resized as requested.".into())
-        }))?;
+        trusted(update_frame(&window, initial, frame, authority))?;
         Ok(read_frame(&window).unwrap_or(frame))
     }
 }
@@ -261,7 +258,15 @@ fn read_frame(window: &CFType) -> Option<Frame> {
     frame.is_valid().then_some(frame)
 }
 
-fn update_frame(window: &CFType, initial: Frame, target: Frame) -> Option<()> {
+/// Moves and resizes `window`, checking `authority` just before each attribute it sets, since
+/// asking the app whether they are settable is another round trip to it.
+fn update_frame(
+    window: &CFType,
+    initial: Frame,
+    target: Frame,
+    authority: Authority<'_>,
+) -> Result<(), ServiceError> {
+    let unmoved = || ServiceError::Failed("The window couldn't be moved or resized as requested.".into());
     let size_changed = initial.width != target.width || initial.height != target.height;
     let position_changed = initial.x != target.x || initial.y != target.y;
     let position_attribute = CFString::from_str("AXPosition");
@@ -271,31 +276,34 @@ fn update_frame(window: &CFType, initial: Frame, target: Frame) -> Option<()> {
     if (size_changed && !is_settable(window, &size_attribute))
         || (position_changed && !is_settable(window, &position_attribute))
     {
-        return None;
+        return Err(unmoved());
     }
 
     if size_changed {
         let size = NSSize::new(target.width, target.height);
         let value = unsafe {
-            CFRetained::from_raw(NonNull::new(AXValueCreate(AX_SIZE, ptr::from_ref(&size).cast()))?)
+            CFRetained::from_raw(
+                NonNull::new(AXValueCreate(AX_SIZE, ptr::from_ref(&size).cast())).ok_or_else(unmoved)?,
+            )
         };
+        authority.check()?;
         if unsafe { AXUIElementSetAttributeValue(window, &size_attribute, &value) } != 0 {
-            return None;
+            return Err(unmoved());
         }
     }
     if position_changed {
         let position = NSPoint::new(target.x, target.y);
         let value = unsafe {
-            CFRetained::from_raw(NonNull::new(AXValueCreate(
-                AX_POINT,
-                ptr::from_ref(&position).cast(),
-            ))?)
+            CFRetained::from_raw(
+                NonNull::new(AXValueCreate(AX_POINT, ptr::from_ref(&position).cast())).ok_or_else(unmoved)?,
+            )
         };
+        authority.check()?;
         if unsafe { AXUIElementSetAttributeValue(window, &position_attribute, &value) } != 0 {
-            return None;
+            return Err(unmoved());
         }
     }
-    Some(())
+    Ok(())
 }
 
 fn is_settable(window: &CFType, attribute: &CFString) -> bool {
