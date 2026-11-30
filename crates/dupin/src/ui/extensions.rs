@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dupin_core::{Anchor, CommandId, ExtensionRequest, Navigated, Page, Provider};
@@ -27,6 +27,9 @@ pub(crate) struct Extensions {
     ports: HashMap<CommandId, Arc<Port>>,
     /// Every guest call's host requests go through it.
     pub(super) bridge: Bridge,
+    /// Packages turned on or allowed a scope from the panel, whose search runs again once the
+    /// bridge reports the change.
+    search_on_change: HashSet<PackageId>,
 }
 
 #[derive(Default)]
@@ -57,6 +60,7 @@ impl Extensions {
             registered: HashMap::new(),
             ports,
             bridge,
+            search_on_change: HashSet::new(),
         }
     }
 
@@ -143,18 +147,16 @@ impl Extensions {
             && (self.registered.contains_key(current) || self.ports.contains_key(current));
         let ports = &self.ports;
         let mut dropped = Vec::new();
-        self.registered.retain(|id, (extension, _)| {
-            let keep = registered
+        for (id, _) in self.registered.extract_if(|id, (extension, _)| {
+            !registered
                 .get(id)
-                .is_some_and(|(next, _)| Arc::ptr_eq(next, extension));
-            if !keep {
-                match ports.get(id) {
-                    Some(port) => port.set(None),
-                    None => dropped.push(id.clone()),
-                }
+                .is_some_and(|(next, _)| Arc::ptr_eq(next, extension))
+        }) {
+            match ports.get(&id) {
+                Some(port) => port.set(None),
+                None => dropped.push(id),
             }
-            keep
-        });
+        }
         let mut searchers = Vec::new();
         for (id, (extension, role)) in registered {
             if self.registered.contains_key(&id) {
@@ -368,9 +370,9 @@ impl Ui {
     }
 
     /// Called from the bridge's listener: refresh what shows a package's access, and register
-    /// the extensions again if turning one on or off changed which run. An answer takes its
-    /// question off the panel but never searches again, since granting runs nothing the
-    /// extension asked for before.
+    /// the extensions again if turning one on or off changed which run. A change takes its
+    /// answered question off the panel. An answer given in the panel
+    /// ([`Self::answer_extension_row`]) searches again here, after the catalogue is forgotten.
     pub(crate) fn extension_access_changed(&mut self, notice: Notice, tx: &mut Tx) {
         if let Notice::Changed(id) = &notice {
             self.resume_bound_row(id, tx);
@@ -405,6 +407,9 @@ impl Ui {
             if !unchanged {
                 let config = self.configuration.values.borrow().clone();
                 self.apply_config(&config, tx);
+            }
+            if self.extensions.search_on_change.remove(id) {
+                self.search_again_if_listed(id, true, tx);
             }
         }
         self.prefs.update(|prefs, _| prefs.refresh_permissions());
@@ -742,8 +747,9 @@ impl Ui {
         }
     }
 
-    /// Answers a consent row: Allow, Deny, Request Access, Turn On or Open Settings. Answering
-    /// runs nothing the extension asked for before.
+    /// Answers a consent row: Allow, Deny, Request Access, Turn On or Open Settings. Turn On and
+    /// Allow search again, so the extension's rows or its next question show without typing;
+    /// no answer runs an action the extension asked for before.
     pub(super) fn answer_extension_row(
         &mut self,
         row: Option<String>,
@@ -763,6 +769,7 @@ impl Ui {
         if matches!(request, ExtensionRequest::Deny { .. }) {
             self.drop_bound_row(&id);
         }
+        let search_again = searches_again(&request);
         let outcome = match request {
             ExtensionRequest::Run { .. } | ExtensionRequest::Paste { .. } | ExtensionRequest::Kind { .. } => {
                 return;
@@ -795,6 +802,10 @@ impl Ui {
                         crate::extensions::access::request_accessibility();
                         Ok(String::new())
                     }
+                    Some(dupin_extension_bridge::OsPermission::Bluetooth) => {
+                        crate::extensions::access::request_bluetooth();
+                        Ok(String::new())
+                    }
                     None => Ok(String::new()),
                 }
             }
@@ -803,7 +814,7 @@ impl Ui {
                 .map(|()| format!("Turned on {}.", extension.name))
                 .map_err(|error| error.to_string()),
             ExtensionRequest::Review => {
-                self.prefs.update(|prefs, _| prefs.show_extensions());
+                self.prefs.update(move |prefs, tx| prefs.show_extensions(id, tx));
                 self.prepare_settings();
                 self.hide(tx);
                 return;
@@ -811,6 +822,9 @@ impl Ui {
         };
         if let Some(row) = row {
             self.session.forget(&row);
+        }
+        if outcome.is_ok() && search_again {
+            self.extensions.search_on_change.insert(id);
         }
         match outcome {
             Ok(text) if text.is_empty() => {}
@@ -833,6 +847,12 @@ impl Ui {
     }
 }
 
+/// Whether answering a consent row with `request` searches again: only turning the extension on
+/// or allowing a scope lets its search read more. Request Access is answered later by macOS.
+fn searches_again(request: &ExtensionRequest) -> bool {
+    matches!(request, ExtensionRequest::TurnOn | ExtensionRequest::Allow { .. })
+}
+
 /// Whether `current` lists `package`'s catalogue, given which extension and role each command
 /// routes to: its keyword does, and so does the main search while it answers there.
 fn lists_catalogue_of<'a>(
@@ -850,6 +870,34 @@ fn lists_catalogue_of<'a>(
                 Role::MainSearch => false,
             }
     })
+}
+
+#[cfg(test)]
+#[test]
+fn only_turning_on_or_allowing_searches_again() {
+    let scope = || "storage".to_owned();
+    for (request, again) in [
+        (ExtensionRequest::TurnOn, true),
+        (
+            ExtensionRequest::Allow {
+                scope: scope(),
+                revision: "r".into(),
+            },
+            true,
+        ),
+        (ExtensionRequest::Deny { scope: scope() }, false),
+        (ExtensionRequest::RequestAccess { scope: scope() }, false),
+        (ExtensionRequest::Review, false),
+        (
+            ExtensionRequest::Run {
+                action: "save".into(),
+                data: None,
+            },
+            false,
+        ),
+    ] {
+        assert_eq!(searches_again(&request), again, "{request:?}");
+    }
 }
 
 #[cfg(test)]

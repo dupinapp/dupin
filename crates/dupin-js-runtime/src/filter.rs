@@ -52,13 +52,7 @@ impl FilterInput {
             .into_iter()
             .take(MAX_CANDIDATES)
             .map(|mut title| {
-                if title.len() > MAX_TITLE_BYTES {
-                    let mut end = MAX_TITLE_BYTES;
-                    while !title.is_char_boundary(end) {
-                        end -= 1;
-                    }
-                    title.truncate(end);
-                }
+                title.truncate(title.floor_char_boundary(MAX_TITLE_BYTES));
                 title
             })
             .collect();
@@ -186,7 +180,7 @@ pub(crate) fn read(
                         })
                         .transpose()?;
                     let length = input.titles[index as usize].chars().count() as u64;
-                    let ascending = found.positions.windows(2).all(|pair| pair[0] < pair[1]);
+                    let ascending = found.positions.is_sorted_by(|a, b| a < b);
                     if found.positions.len() > MAX_POSITIONS
                         || !ascending
                         || found.positions.last().is_some_and(|&last| last >= length)

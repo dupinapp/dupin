@@ -1,6 +1,6 @@
 # Development
 
-Dupin targets Apple silicon macOS only. It builds with Nix; the Rust toolchain is nixpkgs' own, which matches the version Rune's `rust-toolchain.toml` pins.
+Dupin targets Apple silicon macOS only. It builds with Nix, with the Rust toolchain `rust-toolchain.toml` names, from [rust-overlay](https://github.com/oxalica/rust-overlay).
 
 ## Build and run
 
@@ -30,7 +30,7 @@ just footprint   # the peak-footprint budget (see Peak memory)
 ```sh
 cargo run -p dupin
 cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --config 'build.warnings="deny"'
 cargo run -p dupin-mac --example search -- in invoice # a provider from the terminal: apps, files or in
 ```
 
@@ -51,6 +51,7 @@ Every workflow step that builds, tests, measures or formats calls a `just` recip
 | CI `e2e-tests`            | `just e2e <Dupin.app> --record`                                                                                                                                                    |
 | CI `telemetry`            | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::build`                                                                                                       |
 | Latency (CI's `latency`)  | `just latency-build`, `just latency-measure`, `just latency-fetch-main`, `just latency-report`, `just latency-parity`                                                              |
+| PR title                  | `just pr-title-check <title>`                                                                                                                                                      |
 | Website                   | `just website::check` (build, lint and test), `just website::deploy`                                                                                                               |
 | Telemetry                 | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::deploy`                                                                                                      |
 | autofix.ci                | `just formatter`, `just update-rune`, `just fmt`                                                                                                                                   |
@@ -62,7 +63,7 @@ Every workflow step that builds, tests, measures or formats calls a `just` recip
 
 ## Branch rules
 
-`main`'s ruleset lives in `.github/rulesets/main.json`, the body GitHub's [rulesets API](https://docs.github.com/en/rest/repos/rules) takes. It requires the CI `check` and `e2e` jobs and the CLA workflow's `cla` job from GitHub Actions, and nobody can bypass it, so auto-merge waits for all three. Every pull request reports each of them: `check` and `cla` always run, and `e2e` is skipped when only prose changed, which GitHub counts as passing. To run every job anyway, add the `ci:full` label and push or use **Re-run all jobs** on the CI run (re-running only failed jobs keeps the old `changes` result); the `changes` job reads the label when it runs. A required check that never reports blocks the merge, so gate a job behind a path filter the way `e2e` is, not with `paths-ignore`.
+`main`'s ruleset lives in `.github/rulesets/main.json`, the body GitHub's [rulesets API](https://docs.github.com/en/rest/repos/rules) takes. It requires the CI `check` and `e2e` jobs, the CLA workflow's `cla` job and the PR title workflow's `pr-title` job from GitHub Actions, and nobody can bypass it, so auto-merge waits for all four. Every pull request reports each of them: `check`, `cla` and `pr-title` always run, and `e2e` is skipped when only prose changed, which GitHub counts as passing. To run every job anyway, add the `ci:full` label and push or use **Re-run all jobs** on the CI run (re-running only failed jobs keeps the old `changes` result); the `changes` job reads the label when it runs. A required check that never reports blocks the merge, so gate a job behind a path filter the way `e2e` is, not with `paths-ignore`.
 
 Edit the file, then, with a token that can administer the repository:
 
@@ -72,6 +73,10 @@ just ruleset-apply  # create or update each ruleset by name; one that already ma
 ```
 
 Both take `--repo <owner>/<name>`, which defaults to the repository of the git remote. Apply after the change merges, then run `just ruleset-diff` again to confirm it matches.
+
+## Commits and pull requests
+
+Commit subjects and pull request titles are [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <description>` or `<type>: <description>`, with an optional `!` before the colon for a breaking change. The type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` and `test`, and a scope is lowercase letters, digits and hyphens. Pull requests are squash-merged, so the title becomes the commit on `main`. `scripts/commit-title.nu` holds both to this: the `commit-msg` hook checks each commit's subject, skipping the ones Git writes itself for a merge, a revert or an autosquash, and the PR title workflow checks the title whenever a pull request opens, its title changes or it gets new commits.
 
 ## Remote development with Testbox
 
@@ -98,7 +103,7 @@ blacksmith auth status
 blacksmith --org <account> testbox warmup .github/workflows/testbox-dev.yml \
   --ref <pushed-branch> --job dev --idle-timeout 15
 blacksmith --org <account> testbox run --id <id> \
-  'nix develop --command cargo clippy --workspace --all-targets -- -D warnings'
+  "nix develop --command cargo clippy --workspace --all-targets --config 'build.warnings=\"deny\"'"
 blacksmith --org <account> testbox run --id <id> \
   'nix develop --command cargo test --workspace'
 blacksmith --org <account> testbox stop --id <id>
@@ -147,13 +152,13 @@ builder. The non-flake `default.nix` build uses it too, with crane at the rev
 Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Rune's own workspace patches, at one commit of Rune's default branch, `dev`. An update flows through three steps:
 
 1. Renovate proposes the newest `dev` commit once a week (Mondays, 00:00–06:00 UTC) as one pull request that rewrites every rev. A Git commit has no release timestamp, so the three-day release age can't apply; instead the pull request never automerges, and a person merges it.
-2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
+2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. `.cargo/config.toml` holds `cargo update` and `cargo add` to the same three-day release age Renovate waits for (versions already in `Cargo.lock` are exempt); the script lifts that for its relock, so a rev that needs a crate published since still relocks. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
 3. CI builds and tests the result like any other change.
 
-Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs:
+Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
 
 ```sh
-nix shell --inputs-from . nixpkgs#nushell nixpkgs#cargo --command nu scripts/update-rune.nu
+nix shell --inputs-from . nixpkgs#nushell .#rust-toolchain --command nu scripts/update-rune.nu
 ```
 
 ## Build caching
@@ -203,7 +208,7 @@ RUSTC_WRAPPER="$PWD/target/sccache/bin/sccache" cargo build
 
 `nix fmt` runs treefmt with nixfmt, deadnix and statix for Nix, rustfmt, oxfmt (configured in `.oxfmtrc.json`) for JSON, YAML, TOML and Markdown, nufmt for Nushell, typos (`typos.toml`; it only reports, since a typo's fix needs a person), and actionlint and zizmor for the workflows. `nix flake check` fails on anything left unformatted.
 
-Entering the development shell installs Git hooks (`nix/git-hooks.nix`, run by prek): treefmt and `gitleaks protect` on each commit, and `treefmt --fail-on-change` and `gitleaks detect` on each push. The hooks and their config live in the repository's common Git directory, so one shell entry from any worktree covers every worktree of the clone, including those created later with `git worktree add`. Never skip them with `PREK_ALLOW_NO_CONFIG` or `--no-verify`; if a commit reports a missing config, enter the development shell once.
+Entering the development shell installs Git hooks (`nix/git-hooks.nix`, run by prek): treefmt and `gitleaks protect` on each commit, the [commit subject check](#commits-and-pull-requests) on each commit message, and `treefmt --fail-on-change` and `gitleaks detect` on each push. The hooks and their config live in the repository's common Git directory, so one shell entry from any worktree covers every worktree of the clone, including those created later with `git worktree add`. Never skip them with `PREK_ALLOW_NO_CONFIG` or `--no-verify`; if a commit reports a missing config, enter the development shell once.
 
 On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune step](#rune-updates), and autofix.ci commits both fixes in one commit, so unformatted files come back formatted instead of failing CI. The flake targets only aarch64-darwin, but it exports the same treefmt configuration as `formatter.x86_64-linux`, so the workflow runs on a cheap Linux runner. The `treefmt` check in CI still fails where autofix.ci can't commit, such as a pull request from a fork that hasn't installed the app, and on what the formatters report but can't fix, such as a typo, an actionlint error or a zizmor finding. The workflow also runs on every push to `main`, without formatting or committing anything, because Blacksmith saves the job's Nix store only from `main`; without it, every pull request would download the formatter, Nushell and cargo again.
 
@@ -300,8 +305,8 @@ For local inspection, the uploader defaults to a JSON manifest without network
 access. Explicit upload reads `GH_TOKEN` from the caller's environment:
 
 ```sh
-nu scripts/e2e-assets.nu x-ryoppippi/dupin target/e2e
-nu scripts/e2e-assets.nu x-ryoppippi/dupin target/e2e --upload
+nu scripts/e2e-assets.nu dupinapp/dupin target/e2e
+nu scripts/e2e-assets.nu dupinapp/dupin target/e2e --upload
 nu scripts/tests/e2e-assets.nu
 ```
 
@@ -430,7 +435,7 @@ The comparison goes to the job's summary, and the Latency comment workflow (`lat
 Agents working on or reviewing a pull request should read its latency comment and investigate any scenario it flags before calling the work done.
 
 ```sh
-nu scripts/latency.nu fetch-main x-ryoppippi/dupin <commit> --out target/latency/main.json   # needs gh
+nu scripts/latency.nu fetch-main dupinapp/dupin <commit> --out target/latency/main.json   # needs gh
 nu scripts/latency.nu report target/latency/results.json target/latency/main.json
 ```
 
@@ -446,7 +451,7 @@ On a pull request, `scripts/size.nu report` compares them with those of the CI r
 nix build .#dupin
 nu scripts/size.nu measure result/Applications/Dupin.app --out target/size.json
 nu scripts/size.nu report target/size.json                              # the sizes alone
-nu scripts/size.nu report target/size.json --repo x-ryoppippi/dupin    # against main's (needs gh)
+nu scripts/size.nu report target/size.json --repo dupinapp/dupin    # against main's (needs gh)
 ```
 
 There is no per-crate breakdown: the shipped binary is stripped, and `cargo bloat --crates` would need a second fat-LTO build with symbols, which takes several times the minute it could cost.
@@ -459,7 +464,7 @@ Keypress latency measures how fast the results arrive; search quality measures w
 cargo build -p dupin-search-quality                                    # or nix build .#dupin-search-quality
 nu scripts/search-quality.nu run                                       # target/search-quality/results.json
 nu scripts/search-quality.nu compare main.json target/search-quality/results.json
-nu scripts/search-quality.nu report target/search-quality/results.json --repo x-ryoppippi/dupin   # against main's (needs gh)
+nu scripts/search-quality.nu report target/search-quality/results.json --repo dupinapp/dupin   # against main's (needs gh)
 ```
 
 `scripts/search-quality/corpus.toml` holds the fixtures, none of them read from a real Mac: a stock macOS install's apps and a plausible set of third-party ones chosen for names that compete for the same letters (Arc, Ardia and Arto; AppCleaner, Activity Monitor and Alfred 6), the other names Spotlight knows an app by (System Settings as System Preferences, Music as Apple Radio), the commands keywords enter (`cal`, `d`, `clip`, `emoji`, `snap`, …), web search aliases, `[aliases]` for apps, and named histories of picks: `base`, a heavy user's month, and smaller ones for particular scenarios, such as the report of #300. The web search's own row stands in for the bundled web-search extension, which the benchmark leaves out: it only has to take the pinned first place a typed alias gives it.

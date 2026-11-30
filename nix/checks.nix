@@ -9,7 +9,12 @@ let
 in
 {
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      rustToolchain,
+      ...
+    }:
     let
       inherit (config.packages) dupin changelogithub;
       # A check that runs the Nushell `script` over the repository's tracked files.
@@ -47,7 +52,7 @@ in
         # `checks.treefmt`, from nix/treefmt.nix.
         lint-and-test = dupin.lintAndTest;
         dependency-cache-keys = import ./tests/dependency-cache-keys.nix {
-          inherit pkgs;
+          inherit pkgs rustToolchain;
           inherit (inputs) crane;
           native = dupin.baseline;
           inherit (config.packages) cargo-hawk rolldown;
@@ -98,6 +103,7 @@ in
               touch $out
             '';
         renovate = repoCheck "dupin-renovate" [ ] "nu scripts/tests/renovate.nu";
+        commit-title = repoCheck "dupin-commit-title" [ ] "nu scripts/tests/commit-title.nu";
         # ImageMagick draws the composites again, to check they match their sources.
         docs-images = repoCheck "dupin-docs-images" [ pkgs.imagemagick ] ''
           nu scripts/tests/docs-images.nu
@@ -110,7 +116,7 @@ in
           pkgs.runCommand "dupin-licences"
             {
               nativeBuildInputs = [
-                pkgs.rustPlatform.rust.cargo
+                rustToolchain
                 pkgs.cargo-deny
                 pkgs.nushell
                 pkgs.ripgrep
