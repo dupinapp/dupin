@@ -22,31 +22,50 @@
 </figure>
 
 <style>
+	/* The panel floats over the landscape the recordings beside it are filmed over
+	   (`nu scripts/docs-glass.nu wallpaper`), the margin they keep around the glass, so switching
+	   tabs only swaps what the panel shows. The wallpaper is opaque, so the recording just left
+	   never shows through while this tab fades in. */
 	.try {
+		position: relative;
 		height: 100%;
 		margin: 0;
+		padding: 32px 32px 0;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+		background: #1a1244 url('/docs/images/home/wallpaper-dusk.webp') center / cover no-repeat;
+		overflow: hidden;
 	}
 
-	.try canvas:not([hidden]),
-	.try-still:not([hidden]) {
+	.try canvas:not([hidden]) {
 		display: block;
 		width: 100%;
+	}
+
+	/* The recording's poster, panel and wallpaper both, covers the whole frame until the panel
+	   draws. */
+	.try-still:not([hidden]) {
+		position: absolute;
+		inset: 0;
 	}
 
 	.try-still img {
 		display: block;
 		width: 100%;
-		border-radius: var(--radius);
+		height: 100%;
+		object-fit: cover;
+		object-position: top;
 	}
 
 	/* The panel keeps its field at the top as its list grows and shrinks, as the app's does; the
-	   caption stays below the space the panel can take. */
+	   caption sits on the lake at the foot of the frame. */
 	.try figcaption {
-		margin-top: auto;
-		color: var(--fg-dim);
+		position: relative;
+		margin: auto -32px 0;
+		padding: 28px 32px 16px;
+		background: linear-gradient(transparent, rgba(10, 8, 30, 0.85));
+		color: var(--fg-muted);
 		font-size: 13px;
 		line-height: 1.5;
 	}
@@ -54,6 +73,6 @@
 	.try summary {
 		margin-top: 6px;
 		cursor: pointer;
-		color: var(--fg-muted);
+		color: var(--fg);
 	}
 </style>
