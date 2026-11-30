@@ -264,7 +264,7 @@ def dark-mode [] {
 # recorded, so the cut is where the Apps clip's poster matches the wallpaper best, at 2x.
 def "main wallpaper" [
     name: string = "dusk" # A preset (dusk, lagoon or night)
-    out: path = "docs/images/home/wallpaper-dusk.webp" # Where to write it
+    out: path = "website/src/assets/wallpaper-dusk.webp" # Where to write it
 ]: nothing -> nothing {
     let root = $env.FILE_PWD | path dirname
     cd $root

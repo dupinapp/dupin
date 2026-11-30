@@ -1,11 +1,12 @@
 <script lang="ts">
+	import wallpaper from '../assets/wallpaper-dusk.webp';
 	import { features } from '../recordings.ts';
 </script>
 
 <!-- The launcher's own panel from dupin-panel, built for the browser and started by
      src/client/launcher-demo.ts when its tab is picked. The apps recording's poster stands in until
      it draws, and again if this browser can't. -->
-<figure class="try" data-launcher-demo="apps" data-deferred>
+<figure class="try" data-launcher-demo="apps" data-deferred style:background-image={`url(${wallpaper})`}>
 	<div class="try-still" data-demo-fallback>
 		<img src={features[0]!.recording.poster} alt="The Dupin panel." />
 	</div>
@@ -36,7 +37,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		background: #1a1244 url('/docs/images/home/wallpaper-dusk.webp') center / cover no-repeat;
+		background: #1a1244 center / cover no-repeat;
 		overflow: hidden;
 	}
 
