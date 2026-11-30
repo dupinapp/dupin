@@ -78,7 +78,7 @@ let
   debugArgs = baseArgs // {
     CARGO_PROFILE = "dev";
     cargoExtraArgs = "--offline --locked --workspace";
-    nativeBuildInputs = [ rustToolchain ];
+    nativeBuildInputs = [ ];
   };
   latencyArgs = baseArgs // {
     pname = "dupin-latency";
