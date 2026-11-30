@@ -1491,7 +1491,9 @@ mod tests {
         assert!(String::from_utf8(reply).unwrap().contains("needs-consent"));
         narrow_state.reflect_extensions(narrow_listed, Vec::new());
         narrow_state.reflect_extension_access(bridge);
-        narrow_state.show_extensions(last_id.unwrap(), &mut Tx::default());
+        // Not `show_extensions`, whose `show` reads macOS access.
+        narrow_state.page = Page::Extensions;
+        narrow_state.extension_browser.selected = last_id;
         let mut narrow =
             rune::Runtime::new(narrow_state, view, (MIN_SIZE.0, MIN_SIZE.1), rune::Env::default());
         narrow.on_key = Some(Prefs::key);
@@ -1503,12 +1505,11 @@ mod tests {
                 .any(|element| element.key.as_deref() == Some("extension-sidebar")),
             "the first frame is already narrow"
         );
-        let search_visible_before = elements
+        let search = elements
             .iter()
             .find(|element| element.key.as_deref() == Some("extension-search"))
-            .unwrap()
-            .visible;
-        assert!(search_visible_before[3] > 0.0);
+            .unwrap();
+        assert!(search.visible[3] > 0.0);
         let title = elements
             .iter()
             .find(|element| element.key.as_deref() == Some("extension-23"))
@@ -1537,14 +1538,22 @@ mod tests {
             key,
             mods: Default::default(),
         };
-        let search_y = |narrow: &rune::Runtime<Prefs>| {
-            narrow
-                .elements()
-                .into_iter()
-                .find(|element| element.key.as_deref() == Some("extension-search"))
-                .unwrap()
-                .visible[1]
+        // How far the page body is scrolled, read from its first row rather than from the search
+        // field: a store problem another test reports process-wide adds or drops rows above the
+        // field between frames.
+        let scrolled = |narrow: &rune::Runtime<Prefs>| {
+            let elements = narrow.elements();
+            let body = elements
+                .iter()
+                .position(|element| element.key.as_deref() == Some("page-body"))
+                .unwrap();
+            let first = elements
+                .iter()
+                .find(|element| element.parent == Some(body))
+                .unwrap();
+            elements[body].rect[1] - first.rect[1]
         };
+        assert_eq!(scrolled(&narrow), 0.0);
         // The cards show no selection, so ↑ and ↓ don't move one and scroll the page to it,
         // whether the window or the search field has them. The window's keys hear the first
         // layout's width a frame after it.
@@ -1552,16 +1561,16 @@ mod tests {
         narrow.key(key(rune::Key::Up));
         narrow.frame(0.0);
         narrow.frame(1.0);
-        assert_eq!(search_y(&narrow), search_visible_before[1]);
+        assert_eq!(scrolled(&narrow), 0.0);
         narrow.key(key(rune::Key::Command('f')));
         narrow.frame(0.0);
         narrow.key(key(rune::Key::Up));
         narrow.frame(0.0);
         narrow.frame(1.0);
-        assert_eq!(search_y(&narrow), search_visible_before[1]);
+        assert_eq!(scrolled(&narrow), 0.0);
         narrow.paste("Item");
         narrow.frame(0.0);
-        assert_eq!(search_y(&narrow), search_visible_before[1]);
+        assert_eq!(scrolled(&narrow), 0.0);
     }
 
     #[test]

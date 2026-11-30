@@ -21,7 +21,7 @@ const LIST_WIDTH: f32 = 240.0;
 /// The page's search and which extension it shows, kept while Dupin runs.
 pub(super) struct Browser {
     pub(super) query: TextEdit,
-    selected: Option<PackageId>,
+    pub(super) selected: Option<PackageId>,
 }
 
 impl Browser {
