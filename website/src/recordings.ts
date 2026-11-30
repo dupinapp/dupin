@@ -1,5 +1,5 @@
 // The app's recordings from scripts/docs-images/images.toml, one per feature, which the home
-// page's tabs and the demo page's cards both show.
+// page's tabs show.
 export type Recording = { src: string; poster: string; label: string };
 
 export type Feature = {
@@ -7,9 +7,6 @@ export type Feature = {
 	title: string;
 	key?: string;
 	recording: Recording;
-	// What the demo page says about it, and where the docs explain it.
-	blurb: string;
-	docs: string;
 };
 
 export const features: Feature[] = [
@@ -21,9 +18,6 @@ export const features: Feature[] = [
 			poster: '/docs/images/home/apps-dark-poster.webp',
 			label: 'Typing maps lists Maps first; ⌘K opens its actions.',
 		},
-		blurb:
-			'A few letters put the app you mean first, and Dupin learns from what you pick. ⌘K opens its actions.',
-		docs: '/docs/features/apps/',
 	},
 	{
 		id: 'files',
@@ -34,9 +28,6 @@ export const features: Feature[] = [
 			label:
 				'With recent items on, the Reports folder is listed before you type; Tab browses into it and the arrows move through its files.',
 		},
-		blurb:
-			'Recent items come first; Tab browses into a folder and the arrows move through its files.',
-		docs: '/docs/features/folder-browsing/',
 	},
 	{
 		id: 'in-files',
@@ -46,8 +37,6 @@ export const features: Feature[] = [
 			poster: '/docs/images/home/in-files-dark-poster.webp',
 			label: 'Typing in and Space switches to searching inside files with Spotlight.',
 		},
-		blurb: 'in and Space searches inside your files with Spotlight, without leaving the panel.',
-		docs: '/docs/features/files/',
 	},
 	{
 		id: 'dictionary',
@@ -57,8 +46,6 @@ export const features: Feature[] = [
 			poster: '/docs/images/home/dictionary-dark-poster.webp',
 			label: 'd and Space looks up serendipity in the dictionary.',
 		},
-		blurb: 'd and Space looks a word up in the Mac’s own dictionaries.',
-		docs: '/docs/features/dictionary/',
 	},
 	{
 		id: 'keywords',
@@ -69,8 +56,6 @@ export const features: Feature[] = [
 			poster: '/docs/images/home/keywords-dark-poster.webp',
 			label: '? lists every command with its keyword.',
 		},
-		blurb: 'A short keyword and Space reaches anything else; ? lists every one.',
-		docs: '/docs/features/keywords/',
 	},
 	{
 		id: 'clipboard',
@@ -80,7 +65,5 @@ export const features: Feature[] = [
 			poster: '/docs/images/home/clipboard-dark-poster.webp',
 			label: 'clip and Space lists the clipboard history, text and images, newest first.',
 		},
-		blurb: 'clip and Space lists what you copied, text and images, newest first, kept encrypted.',
-		docs: '/docs/features/clipboard/',
 	},
 ];

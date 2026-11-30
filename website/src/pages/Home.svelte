@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CopyButton from '../components/CopyButton.svelte';
-	import Bento from '../components/Bento.svelte';
+	import Demo from '../components/Demo.svelte';
+	import TryIt from '../components/TryIt.svelte';
 	import DownloadButton from '../components/DownloadButton.svelte';
 	import { choices } from '../components/docs/DesignChoices.svelte';
 	import { steps } from '../components/docs/LauncherLoop.svelte';
@@ -124,7 +125,7 @@
 			</div>
 		</div>
 		<div class="container rise" style="--d: 300ms">
-			<Bento />
+			<Demo />
 			<ul class="traits">
 				<li>
 					<strong>Under 3 ms</strong>
@@ -151,6 +152,14 @@
 			<a class="link-arrow" href="/sponsors/">All sponsors <span class="arrow">→</span></a>
 		</div>
 	</section>
+	<section class="try-it" aria-labelledby="try-title">
+		<div class="container">
+			<h2 id="try-title" class="section-title">Try it here</h2>
+			<p class="try-sub">Not a recording: the launcher itself, running in your browser.</p>
+			<TryIt />
+		</div>
+	</section>
+
 	<section class="philosophy">
 		<div class="container">
 			<p class="principle">
@@ -404,6 +413,16 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--fg-dim);
+	}
+
+	.try-it {
+		padding: 24px 0 96px;
+	}
+
+	.try-sub {
+		margin: 8px 0 28px;
+		color: var(--fg-muted);
+		text-align: center;
 	}
 
 	.philosophy .container,
