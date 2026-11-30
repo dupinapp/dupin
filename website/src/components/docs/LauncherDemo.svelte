@@ -4,8 +4,10 @@
 </script>
 
 <figure class="doc-launcher" data-launcher-demo="apps">
-	<div data-demo-fallback>{@html fallback}</div>
-	<canvas id="dupin-demo" aria-label="Dupin launcher demo" hidden></canvas>
+	<div class="doc-launcher-stage">
+		<div data-demo-fallback>{@html fallback}</div>
+		<canvas id="dupin-demo" aria-label="Dupin launcher demo" hidden></canvas>
+	</div>
 	<figcaption>
 		Tab into the panel or click its search field. Try typing <kbd>ma</kbd> to find Maps, or
 		<kbd>?</kbd> to see the demo's keywords. Use <kbd>↑</kbd> and <kbd>↓</kbd> to select a result

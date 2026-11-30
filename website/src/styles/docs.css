@@ -424,11 +424,29 @@
 	margin: 28px 0;
 }
 
-.docs-content .doc-launcher canvas:not([hidden]) {
-	display: block;
-	width: 100%;
+/* The panel's room is kept from the start, as tall as the page's screenshot of it (or, for the
+   backdrop picker, its five rows), so neither swapping the screenshot for the panel nor the list
+   growing and shrinking as you type moves the page below. */
+.docs-content .doc-launcher-stage {
+	position: relative;
 	max-width: 680px;
 	margin: 0 auto;
+	aspect-ratio: 680 / 493;
+}
+
+.docs-content .doc-launcher-stage.short {
+	aspect-ratio: 680 / 337;
+}
+
+.docs-content .doc-launcher-stage > * {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+}
+
+.docs-content .doc-launcher-stage canvas:not([hidden]) {
+	display: block;
 }
 
 .docs-content .doc-launcher figcaption {
