@@ -395,6 +395,10 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "Room 4 (east wing)"
     );
     assert_eq!(
+        Meeting::removed_from("Zoom, room 4 – see zoom.us/j/81234567890?pwd=x."),
+        "Zoom, room 4 – see"
+    );
+    assert_eq!(
         Meeting::removed_from("Agenda: https://example.com/doc &amp; more"),
         "Agenda: https://example.com/doc &amp; more",
         "text without a call stays as written"
@@ -409,6 +413,9 @@ fn a_call_site_is_named_however_deep_a_redirect_escapes_it_up_to_a_bound() {
         "https://example.com/r?u=https%253A%252F%252Fmeet.google.com%252Fabc-defg-hij"
     ));
     assert!(!Meeting::named_in("https://example.com/agenda?q=50%25"));
+    assert!(!Meeting::named_in("https://example.com/agenda?q=50%25252525"));
+    assert!(Meeting::named_in("us02web.zoom.us/j/81234567890"));
+    assert!(!Meeting::named_in("https://notzoom.us/j/1 and zoom.usage"));
     let mut deep = "https://zoom.us/j/81234567890".to_owned();
     for _ in 0..MAX_ESCAPES + 1 {
         deep = deep.replace('%', "%25").replace(':', "%3A").replace('/', "%2F");

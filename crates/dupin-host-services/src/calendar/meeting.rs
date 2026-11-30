@@ -71,11 +71,19 @@ impl Meeting {
         let decoded = decoded(text);
         let mut out = String::new();
         let mut kept = 0;
-        for (at, link) in candidates(&decoded, false) {
-            if Self::parse(link).is_some() || Self::named_in(link) {
+        // Each word, as a link of any scheme or none would run, that names a site hosting
+        // calls goes, whether it joins a call itself or leads to one.
+        let mut at = 0;
+        for word in decoded.split(|c: char| c.is_whitespace() || "<>\"'`{}|\\^[]()".contains(c)) {
+            if Self::named_in(word) {
                 out.push_str(&decoded[kept..at]);
-                kept = at + link.len();
+                kept = at + word.len();
             }
+            at += word.len()
+                + decoded[at + word.len()..]
+                    .chars()
+                    .next()
+                    .map_or(0, char::len_utf8);
         }
         if kept == 0 {
             return Cow::Borrowed(text);
@@ -101,7 +109,8 @@ impl Meeting {
                 _ => return false,
             }
         }
-        true
+        // Escaped once more than looked through: left out only if there is still more.
+        names_call_site(&text) || percent_decoded(&text) != text
     }
 
     /// `text` as a meeting when it is an `https` link that joins a call, in its canonical
@@ -279,21 +288,34 @@ fn provider(host: &str, path: &[&str], query: Option<&str>, fragment: Option<&st
 /// How many times a link is unescaped looking for a call site inside it.
 const MAX_ESCAPES: usize = 4;
 
-/// Whether any link in `text`, with any scheme and inside another or not, is to a site that
-/// hosts calls.
+/// Whether `text` names a site that hosts calls, as the host of a link with any scheme or
+/// none, inside another link or not.
 fn names_call_site(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
     let bytes = text.as_bytes();
-    bytes.windows(3).enumerate().any(|(at, window)| {
-        window == b"://" && {
-            let host: String = bytes[at + 3..]
-                .iter()
-                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'.' || **b == b'-')
-                .map(|b| b.to_ascii_lowercase() as char)
-                .collect();
-            is_call_site(&host)
-        }
+    let label = |b: u8| b.is_ascii_alphanumeric() || b == b'-';
+    CALL_SITES.iter().any(|site| {
+        text.match_indices(site).any(|(at, _)| {
+            let before = at.checked_sub(1).map(|at| bytes[at]);
+            let after = &bytes[at + site.len()..];
+            // A subdomain may come before, as `us02web.` does before `zoom.us`, but not more
+            // of a label, as in `notzoom.us`; nor may more of the name follow.
+            !before.is_some_and(label)
+                && !after.first().copied().is_some_and(label)
+                && !(after.first() == Some(&b'.') && after.get(1).copied().is_some_and(label))
+        })
     })
 }
+
+/// The hosts of the providers' calls, and the domains whose every subdomain may serve one.
+const CALL_SITES: [&str; 6] = [
+    "meet.google.com",
+    "teams.microsoft.com",
+    "teams.live.com",
+    "facetime.apple.com",
+    "zoom.us",
+    "webex.com",
+];
 
 /// `text` with its `%XX` escapes decoded, as a browser reads a redirect's destination.
 fn percent_decoded(text: &str) -> Cow<'_, str> {
@@ -320,19 +342,6 @@ fn percent_decoded(text: &str) -> Cow<'_, str> {
         }
     }
     Cow::Owned(String::from_utf8_lossy(&out).into_owned())
-}
-
-/// Whether `host` serves one of the providers' calls, whatever page of it a link names.
-fn is_call_site(host: &str) -> bool {
-    [
-        "meet.google.com",
-        "teams.microsoft.com",
-        "teams.live.com",
-        "facetime.apple.com",
-    ]
-    .contains(&host)
-        || within(host, "zoom.us")
-        || within(host, "webex.com")
 }
 
 /// `.` or `..`, written plainly or percent-encoded, which a browser resolves before it asks for

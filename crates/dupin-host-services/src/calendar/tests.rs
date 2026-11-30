@@ -450,6 +450,15 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
                 location: Some(format!("Room 6 https://example.com/r?to={twice} (east)")),
                 ..event("twice", &format!("Twice https://example.com/r?to={twice}"), "Work", TODAY, TODAY + HOUR)
             },
+            Event {
+                url: Some(format!("http://example.com/r?to={twice}")),
+                location: Some(format!("Room 7 http://example.com/r?to={twice}")),
+                ..event("plain-http", &format!("Over http://example.com/r?to={twice}"), "Work", TODAY, TODAY + HOUR)
+            },
+            Event {
+                location: Some("Room 8, us02web.zoom.us/j/81234567890?pwd=Secret1".into()),
+                ..event("schemeless", "Bare", "Work", TODAY, TODAY + HOUR)
+            },
         ],
     });
     let query = Query::new(TODAY, TODAY + DAY, None, None, None).unwrap();
@@ -472,6 +481,10 @@ fn links_that_join_a_call_never_reach_a_guest_or_a_query() {
     assert_eq!(by("twice").url, None, "and one escaped twice");
     assert_eq!(by("twice").title, "Twice");
     assert_eq!(by("twice").location.as_deref(), Some("Room 6 (east)"));
+    assert_eq!(by("plain-http").url, None);
+    assert_eq!(by("plain-http").title, "Over");
+    assert_eq!(by("plain-http").location.as_deref(), Some("Room 7"));
+    assert_eq!(by("schemeless").location.as_deref(), Some("Room 8,"));
     for probe in ["pwd", "secret1", "zoom"] {
         let probe = Query::new(TODAY, TODAY + DAY, None, Some(probe), None).unwrap();
         assert!(calendar.events(&probe, WEEK).unwrap().is_empty());
