@@ -430,6 +430,9 @@
 .docs-content .doc-launcher-stage {
 	position: relative;
 	max-width: 680px;
+	/* Rune lays the panel out in CSS pixels, so it keeps its height on a narrow page: its tallest,
+	   the field over five rows (crates/dupin-web's ROWS), is room the ratio can't shrink below. */
+	min-height: 337px;
 	margin: 0 auto;
 	aspect-ratio: 680 / 493;
 }
