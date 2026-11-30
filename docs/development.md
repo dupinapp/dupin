@@ -553,7 +553,7 @@ just website::lint    # oxlint, type-aware and type-checked through tsrs
 just website::deploy  # build and deploy the static site
 ```
 
-Building and deploying go through `cf`, with the Cloudflare Vite plugin producing the Build Output. The `Website` workflow builds and lints the site on every pull request that changes `website/`, `docs/`, `assets/logo/` or `VERSION`, and deploys it with `just website::deploy` (the `dupin` Worker on `dupin.app`) when such a change reaches `main`; see [Deployment](#deployment). The site is static assets only, with no Worker code: HTTP reaches HTTPS through the `dupin.app` zone's Always Use HTTPS setting, and `dupin.app/gh` redirects to the repository through `_redirects`, declared in `website/vite.config.ts`.
+Building and deploying go through `cf`, with the Cloudflare Vite plugin producing the Build Output. The `Website` workflow builds and lints the site on every pull request that changes what it serves (`website/`, `docs/`, `assets/logo/`, `VERSION`, and the crates, fixtures and toolchain the wasm demos are built from; `.github/workflows/website.yml` lists them), uploads it as that pull request's Preview, and deploys it with `just website::deploy` (the `dupin` Worker on `dupin.app`) when such a change reaches `main`; see [Deployment](#deployment). The site is static assets only, with no Worker code: HTTP reaches HTTPS through the `dupin.app` zone's Always Use HTTPS setting, and `dupin.app/gh` redirects to the repository through `_redirects`, declared in `website/vite.config.ts`.
 
 Icons are `icon-[set--name]` classes that ox-content turns into one self-hosted stylesheet from the `@iconify-json/*` collections installed in `website/`; add the collection before using a new set. For agents and crawlers the site also serves `/llms.txt`, a Markdown twin of each page (`/index.md`, `/download.md`), `sitemap.xml` and `robots.txt`; the Markdown is built in `website/src/markdown.ts` from the same data as the pages, and `website/public/_headers` sets their content types.
 
@@ -564,10 +564,10 @@ Every page gets its own 1200 × 630 social image, drawn at build time by Takumi 
 
 GitHub Actions deploys both Cloudflare Workers from `main`, never from a developer's Mac:
 
-| Workflow    | Runs when `main` changes                       | Deploys                                                              |
-| ----------- | ---------------------------------------------- | -------------------------------------------------------------------- |
-| `Website`   | `website/`, `docs/`, `assets/logo/`, `VERSION` | `dupin.app`, with `cf deploy` (`just website::deploy`)               |
-| `Telemetry` | `telemetry/`, `assets/logo/dupin.svg`          | `telemetry.dupin.app`, with `void deploy` (`just telemetry::deploy`) |
+| Workflow    | Runs when `main` changes                                                | Deploys                                                              |
+| ----------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Website`   | `website/`, `docs/`, `assets/logo/`, `VERSION`, the wasm demos' sources | `dupin.app`, with `cf deploy` (`just website::deploy`)               |
+| `Telemetry` | `telemetry/`, `assets/logo/dupin.svg`                                   | `telemetry.dupin.app`, with `void deploy` (`just telemetry::deploy`) |
 
 Both can also be run by hand from **Actions**. One run of each deploys at a time, and a deployment that started finishes.
 

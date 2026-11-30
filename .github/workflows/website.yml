@@ -25,6 +25,11 @@ on:
       - rust-toolchain.toml
       - scripts/web-demo.nu
       - scripts/search-quality/corpus.toml
+      # The toolchain and wasm-bindgen CLI the job installs from the flake.
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - justfile
       - .github/workflows/website.yml
   pull_request:
     paths:
@@ -45,6 +50,11 @@ on:
       - rust-toolchain.toml
       - scripts/web-demo.nu
       - scripts/search-quality/corpus.toml
+      # The toolchain and wasm-bindgen CLI the job installs from the flake.
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - justfile
       - .github/workflows/website.yml
     # Closing a pull request deletes its Preview.
     types: [opened, synchronize, reopened, closed]
