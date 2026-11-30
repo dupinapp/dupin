@@ -996,43 +996,59 @@ fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_wa
     for file in ["package.json", "main.ts"] {
         fs::copy(shipped.join(file), package.join(file)).unwrap();
     }
-    let cards: Vec<_> = (0..10_050)
-        .map(|index| json!({ "id": format!("c{index}"), "name": format!("Person {index:05}") }))
-        .collect();
-    write_fixture(
-        &package,
-        "many.json",
-        json!({
-            "fixture": 1,
-            "replies": { "contacts": cards },
-            "steps": [
-                { "query": "Person 00000" },
-                { "query": "Person 09998" },
-                { "query": "Person 09999" },
-                { "query": "only the first" },
+    // The second list has a card with nothing to name it by in its first part, so the last full
+    // part ends exactly at the limit and the row that says so needs a part of its own.
+    for blank in [None, Some(3)] {
+        let cards: Vec<_> = (0..10_050)
+            .map(|index| {
+                let name = if Some(index) == blank {
+                    String::new()
+                } else {
+                    format!("Person {index:05}")
+                };
+                json!({ "id": format!("c{index}"), "name": name })
+            })
+            .collect();
+        write_fixture(
+            &package,
+            "many.json",
+            json!({
+                "fixture": 1,
+                "replies": { "contacts": cards },
+                "steps": [
+                    { "query": "Person 00000" },
+                    { "query": "Person 09998" },
+                    { "query": "Person 09999" },
+                    { "query": "only the first" },
+                ],
+            }),
+        );
+        let report = test(&package, true, &|| false).unwrap();
+        assert!(report.passed, "{}", report.text);
+        let titles: Vec<Vec<_>> = steps(&report, 0)
+            .iter()
+            .map(|step| {
+                step["outcome"]["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|row| row["title"].as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                vec!["Person 00000".to_owned()],
+                vec!["Person 09998".to_owned()],
+                if blank.is_some() {
+                    vec!["Person 09999".to_owned()]
+                } else {
+                    vec![]
+                },
+                vec!["Only the first 9999 contacts are listed".to_owned()],
             ],
-        }),
-    );
-    let report = test(&package, true, &|| false).unwrap();
-    assert!(report.passed, "{}", report.text);
-    let titles: Vec<Vec<_>> = steps(&report, 0)
-        .iter()
-        .map(|step| {
-            step["outcome"]["rows"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|row| row["title"].as_str().unwrap().to_owned())
-                .collect()
-        })
-        .collect();
-    assert_eq!(
-        titles,
-        [
-            vec!["Person 00000".to_owned()],
-            vec!["Person 09998".to_owned()],
-            vec![],
-            vec!["Only the first 9999 contacts are listed".to_owned()],
-        ]
-    );
+            "{blank:?}"
+        );
+    }
 }

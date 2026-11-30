@@ -81,6 +81,18 @@ interface Progress {
 	text: number;
 }
 
+const CUT_ID = 'more-contacts';
+
+/** The last row of a list cut short at `shown` contacts. */
+function cutRow(shown: number): CatalogueItem {
+	return {
+		id: CUT_ID,
+		title: `Only the first ${shown} contacts are listed`,
+		subtitle: 'Find the rest in Contacts',
+		icon: 'sf:ellipsis.circle',
+	};
+}
+
 /** The cursor as `parts:rows:text:offset:after`, last since a contact's ID holds colons. */
 function progress(ctx: ItemsContext): Progress {
 	const fields = (ctx.reason === 'more' ? (ctx.cursor ?? '') : '').split(':');
@@ -100,6 +112,10 @@ function progress(ctx: ItemsContext): Progress {
  * A list past what one catalogue holds ends with a row that says so.
  */
 export async function items(ctx: ItemsContext): Promise<CatalogueList | CatalogueUpdate> {
+	const cutAt = ctx.reason === 'more' ? ctx.cursor?.split(`${CUT_ID}:`)[1] : undefined;
+	if (cutAt !== undefined) {
+		return { type: 'update', append: [cutRow(Number(cutAt))], ttl: TTL_SECONDS };
+	}
 	const done = progress(ctx);
 	try {
 		// A read stops early at its own text budget, so a part takes as many reads as fit, and a
@@ -120,28 +136,16 @@ export async function items(ctx: ItemsContext): Promise<CatalogueList | Catalogu
 		}
 		const parts = done.parts + 1;
 		const cut = next !== null && (!room() || parts >= MAX_PARTS);
+		const shown = done.rows + rows.length;
+		let more = {};
 		if (cut) {
-			const shown = done.rows + rows.length;
-			rows.push({
-				id: 'more-contacts',
-				title: `Only the first ${shown} contacts are listed`,
-				subtitle: 'Find the rest in Contacts',
-				icon: 'sf:ellipsis.circle',
-			});
+			// A full part leaves the row that says so to a part of its own.
+			if (rows.length < PAGE) rows.push(cutRow(shown));
+			else more = { more: true, cursor: `${CUT_ID}:${shown}` };
+		} else if (next !== null) {
+			const cursor = [parts, shown, done.text + text, next.offset ?? 0, next.after ?? ''];
+			more = { more: true, cursor: cursor.join(':') };
 		}
-		const more =
-			next === null || cut
-				? {}
-				: {
-						more: true,
-						cursor: [
-							parts,
-							done.rows + rows.length,
-							done.text + text,
-							next.offset ?? 0,
-							next.after ?? '',
-						].join(':'),
-					};
 		// The first part replaces what Dupin holds; each further part adds to it.
 		return done.parts === 0
 			? { items: rows, ttl: TTL_SECONDS, ...more }
