@@ -9,6 +9,9 @@ use crate::prefs::Prefs;
 
 /// How wide the list of saved snapshots is, beside the selected one.
 const LIST_WIDTH: f32 = 260.0;
+/// How tall the list of saved snapshots is, above the selected one, when they don't fit side
+/// by side.
+const STACKED_LIST_HEIGHT: f32 = 180.0;
 
 /// The saved snapshots, as Settings' Snapshots page lists them, and the writer that saves and
 /// deletes them.
@@ -315,7 +318,7 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
         .on_edit(|p: &mut Prefs| &mut p.snapshots.query)
         .on_input_change(|p: &mut Prefs, tx: &mut Tx| p.snapshots.filter(tx))
         .on_input_key(|p: &mut Prefs, ev: &KeyEvent, tx: &mut Tx| p.snapshots.key(ev, tx));
-    if s.entries.is_empty() && s.archive_problem.is_none() && s.problem.is_none() {
+    if s.entries.is_empty() && s.archive_problem.is_none() {
         return col()
             .key("snapshots")
             .w_full()
@@ -323,6 +326,7 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
             .min_h(0.0)
             .gap(12.0)
             .child(search)
+            .children(problem(s, k))
             .child(
                 col()
                     .key("snapshot-empty")
@@ -404,7 +408,7 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
     }
     let left = col().key("snapshot-sidebar").gap(8.0).child(search).child(list);
     let left = if narrow {
-        left.w_full().h(180.0)
+        left.w_full().h(STACKED_LIST_HEIGHT)
     } else {
         left.w(LIST_WIDTH).h_full()
     };
@@ -418,6 +422,12 @@ pub fn page(s: &Snapshots, k: &Kit, now: u64, narrow: bool) -> El {
         .child(detail(s, k))
 }
 
+/// Why the snapshots couldn't be read, else why the last thing done with one failed.
+fn problem(s: &Snapshots, k: &Kit) -> Option<El> {
+    let problem = s.archive_problem.as_deref().or(s.problem.as_deref())?;
+    Some(text(problem).key("snapshot-problem").color(k.c.text_base).wrap())
+}
+
 fn detail(s: &Snapshots, k: &Kit) -> El {
     let c = &k.c;
     let mut detail = col()
@@ -427,8 +437,7 @@ fn detail(s: &Snapshots, k: &Kit) -> El {
         .min_h(0.0)
         .gap(12.0)
         .scroll(ScrollSpec { stick_bottom: false });
-    let problem = s.archive_problem.as_deref().or(s.problem.as_deref());
-    detail = detail.children(problem.map(|p| text(p).key("snapshot-problem").color(c.text_base).wrap()));
+    detail = detail.children(problem(s, k));
     let Some(saved) = s
         .selected
         .as_deref()
@@ -438,16 +447,6 @@ fn detail(s: &Snapshots, k: &Kit) -> El {
             (
                 "Snapshots are unavailable",
                 "Saved snapshots stay unreadable until their encrypted storage can be opened.",
-            )
-        } else if s.problem.is_some() {
-            (
-                "Snapshots are unavailable",
-                "Saved snapshots stay unreadable until their storage can be read.",
-            )
-        } else if s.entries.is_empty() {
-            (
-                "No snapshots yet",
-                "Save a settled calculation, search or extension view with ⇧⌘S in the launcher.",
             )
         } else {
             ("", "Select a snapshot.")
@@ -913,13 +912,15 @@ mod tests {
         assert!(contains(&runtime, "Archive can't be opened"));
         assert!(!contains(&runtime, "No snapshots yet"));
 
+        // A save that failed leaves the archive readable, and still empty.
         runtime.update(|s, _| {
             s.archive_problem = None;
-            s.problem = Some("Snapshot index failed".into());
+            s.problem = Some("Snapshot writer is unavailable.".into());
         });
         runtime.frame(0.0);
-        assert!(contains(&runtime, "Snapshot index failed"));
-        assert!(!contains(&runtime, "No snapshots yet"));
+        assert!(contains(&runtime, "Snapshot writer is unavailable."));
+        assert!(contains(&runtime, "No snapshots yet"));
+        assert!(!contains(&runtime, "Snapshots are unavailable"));
     }
 
     #[test]
