@@ -7,9 +7,10 @@
 	// Cards of different sizes, as a bento: the live backdrop demo is the big one, and each
 	// recording opens in front of the page when picked. A card is a button, so Return and Space
 	// open it; the dialog takes Esc and holds focus until it closes.
+	// Sized so the cards close as a rectangle: the live demo takes 2×2 of four columns, and the
+	// wide cards fill out the rows beside and below it.
 	const sizes: Record<string, string> = {
 		apps: 'wide',
-		keywords: 'tall',
 		clipboard: 'wide',
 	};
 
@@ -152,10 +153,6 @@
 		grid-column: span 2;
 	}
 
-	.tile.tall {
-		grid-row: span 2;
-	}
-
 	.tile img {
 		position: absolute;
 		inset: 0;
@@ -171,7 +168,7 @@
 
 	.tile-shot {
 		object-fit: contain;
-		padding: 10px 10px 36px;
+		padding: 6px 6px 30px;
 	}
 
 	.tile-label {
@@ -266,8 +263,7 @@
 			grid-auto-rows: 180px;
 		}
 		.live,
-		.tile.wide,
-		.tile.tall {
+		.tile.wide {
 			grid-column: auto;
 			grid-row: auto;
 		}
