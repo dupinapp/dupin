@@ -1393,6 +1393,27 @@ mod tests {
         runtime.frame(1.0);
         assert!(!keys(&runtime).iter().any(|k| k == "extension-1"));
         assert_eq!(switch(&runtime, "Dupin"), Some(true));
+
+        // What a search finds stays selected once ⎋ clears it.
+        runtime.update(|s, _| s.extension_browser.query = rune::TextEdit::new(""));
+        runtime.frame(0.0);
+        let key = |key| rune::KeyEvent {
+            key,
+            mods: Default::default(),
+        };
+        runtime.key(key(rune::Key::Up));
+        runtime.frame(0.0);
+        assert_eq!(switch(&runtime, "Dupin"), Some(true));
+        runtime.key(key(rune::Key::Command('f')));
+        runtime.frame(0.0);
+        runtime.paste("wo");
+        runtime.frame(0.0);
+        assert_eq!(switch(&runtime, "Words"), Some(false));
+        runtime.key(key(rune::Key::Escape));
+        runtime.frame(0.0);
+        runtime.frame(1.0);
+        assert!(keys(&runtime).iter().any(|k| k == "extension-0"));
+        assert_eq!(switch(&runtime, "Words"), Some(false));
     }
 
     #[test]

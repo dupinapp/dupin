@@ -751,11 +751,15 @@ impl Prefs {
         true
     }
 
-    /// Scrolls the list to the selected extension, which a changed search may have moved.
-    fn reveal_extension(&self, tx: &mut Tx) {
-        if let Some((index, _)) = selected(self, &shown(self)) {
-            tx.scroll_into_view(format!("extension-{index}"));
-        }
+    /// After the search changes, keeps the selection while the search still finds it, else
+    /// selects the first it finds, so clearing the search doesn't move the detail elsewhere, and
+    /// scrolls the list to it.
+    fn reveal_extension(&mut self, tx: &mut Tx) {
+        let Some((index, extension)) = selected(self, &shown(self)) else {
+            return;
+        };
+        self.extension_browser.selected = Some(extension.package.clone());
+        tx.scroll_into_view(format!("extension-{index}"));
     }
 
     pub fn reflect_extension_access(&mut self, bridge: Bridge) {
