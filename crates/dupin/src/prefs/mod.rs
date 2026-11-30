@@ -46,6 +46,12 @@ const SIDEBAR_WIDTH: f32 = 220.0;
 const SIDEBAR_ROW_INSET: f32 = 6.0;
 /// Minimum content width for a Settings list and its detail to stay side by side.
 const SPLIT_PANE_MIN_WIDTH: f32 = 680.0;
+
+/// Whether a page body laid out at `rect` is too narrow for a list beside its detail.
+fn is_narrow([_, _, width, _]: [f32; 4]) -> bool {
+    width < SPLIT_PANE_MIN_WIDTH
+}
+
 /// The page title's band, level with the traffic lights.
 const TITLE_HEIGHT: f32 = 52.0;
 /// Text on a page lines up this far in; cards reach `ROW_PX` past it.
@@ -149,7 +155,8 @@ pub struct Prefs {
     access: Option<dupin_extension_bridge::Bridge>,
     /// Why the last Allow, Revoke or switch on Extensions didn't apply.
     extension_problem: Option<String>,
-    /// Whether the settings body is narrow, shared with the window-level key handler.
+    /// [`is_narrow`] of the page body's last layout, for the window's keys, which can't read
+    /// layout. The view reads layout itself, so its first frame is already right.
     narrow_layout: bool,
     extension_browser: extensions::Browser,
     keywords: keywords::Keywords,
@@ -483,9 +490,7 @@ fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
 pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
     let k = rune_theme_opencode::kit(cx.system_dark());
     let hair = 1.0 / cx.env().scale;
-    let narrow = cx
-        .layout_with("page-body", |rect| rect[2] < SPLIT_PANE_MIN_WIDTH)
-        .unwrap_or(false);
+    let narrow = cx.layout_with("page-body", is_narrow).unwrap_or(false);
     let rows = match (s.welcome, s.page) {
         (Some(step), _) => welcome::page(s, k, step),
         (None, Page::General) => general::page(s, k),
@@ -517,8 +522,9 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         .min_h(0.0)
         .px(GUTTER - ROW_PX)
         .gap(12.0)
-        .on_layout(|s: &mut Prefs, rect| {
-            s.narrow_layout = rect[2] < SPLIT_PANE_MIN_WIDTH;
+        .on_layout_tx(|s: &mut Prefs, rect, tx: &mut Tx| {
+            s.narrow_layout = is_narrow(rect);
+            tx.live_only();
         })
         .children(
             [
