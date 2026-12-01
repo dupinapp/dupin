@@ -1155,8 +1155,6 @@ impl Session {
         }
     }
 
-    /// Checks the permit again before a result is released or an effect performed, so a
-    /// revocation during the operation drops what it produced.
     /// Runs a service's change with the permit as its [`Authority`], which the service checks
     /// once it has found its target, just before the OS call that makes the change: a scope
     /// taken away while it looked the target up, which can take a while, then stops the change.
@@ -1185,6 +1183,8 @@ impl Session {
         result
     }
 
+    /// Checks the permit again before a result is released or an effect performed, so a
+    /// revocation during the operation drops what it produced.
     fn release(&self, permit: &Permit, asker: Asker<'_>) -> Result<(), Failure> {
         self.bridge.sync();
         let state = self.bridge.lock();
