@@ -590,7 +590,7 @@ Dates are ISO 8601 in UTC:
 - `due` is `null` without a due date. A reminder due on a day, at no time, has `allDay` set, `at` the start of that day and no `time` label.
 - `priority` is `high`, `medium`, `low` or `null`, as Reminders shows it. Reminders' flags aren't available to Dupin.
 - `color` is the list's colour in sRGB. A title comes as one line of up to 512 bytes; list names are cut to 1 KiB.
-- `link` shows the reminder in Reminders: give it as an [`open` action](./extension-api.md#actions) of the `search` that read it. As for a calendar event's link, one no read in that search returned, or one in an `items()` catalogue, fails the answer with `invalid-url`.
+- `link` shows the reminder in Reminders: give it as an [`open` action](./extension-api.md#actions) of the `search` or view whose own read returned it. As for a calendar event's link, one no read in that call returned, or one in an `items()` catalogue, fails the answer with `invalid-url`.
 - The guest has no `Intl`, so `labels` has the due date as this Mac's locale and time zone write it: `day` the weekday and date, `time` only the time or `null`, and `date` the date and any time, each with the year when it isn't this year.
 
 </details>

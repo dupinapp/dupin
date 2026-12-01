@@ -1123,7 +1123,7 @@ declare module 'dupin' {
 		readonly priority: 'high' | 'medium' | 'low' | null;
 		/** ISO 8601, UTC: when it was completed, or `null` while it isn't. */
 		readonly completed: string | null;
-		/** Shows the reminder in Reminders, as an `open` action of the `search` that read it. */
+		/** Shows the reminder in Reminders, as an `open` action of the `search` or view whose own read returned it. */
 		readonly link: string | null;
 	}
 
