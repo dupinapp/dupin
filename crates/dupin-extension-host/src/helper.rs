@@ -29,6 +29,12 @@ pub fn serve() -> ! {
     std::process::exit(code)
 }
 
+fn confine() -> Result<(), String> {
+    // SAFETY: no other thread of this process reads or sets the time zone.
+    unsafe { tzset() };
+    sandbox::enter()
+}
+
 fn run(socket: UnixStream) -> io::Result<()> {
     let mut writer = socket.try_clone()?;
     let cancelled = Arc::new(AtomicU64::new(0));
@@ -40,9 +46,7 @@ fn run(socket: UnixStream) -> io::Result<()> {
             .name("extension-host-reader".into())
             .spawn(move || read(socket, &cancelled, &messages, &replies))?
     };
-    // SAFETY: no other thread of this process reads or sets the time zone.
-    unsafe { tzset() };
-    if let Err(reason) = sandbox::enter() {
+    if let Err(reason) = confine() {
         wire::write(&mut writer, &FromHelper::Refused { reason }, &[])?;
         return Err(io::Error::other("no sandbox"));
     }
