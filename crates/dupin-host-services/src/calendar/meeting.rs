@@ -131,7 +131,12 @@ impl Meeting {
             match MarkdownLink::at(kept, at, &closes) {
                 Read::Link(link) => {
                     from = link.end;
-                    after_link = link.end;
+                    // Only a link that starts a word, not one inside an address, starts the
+                    // next one afresh, as the strip itself reads them.
+                    let lead = &kept[word_start(kept, at, after_link)..at];
+                    if !is_address(lead) && !Meeting::named_in(lead) {
+                        after_link = link.end;
+                    }
                 }
                 _ if closes
                     .get(&at)
