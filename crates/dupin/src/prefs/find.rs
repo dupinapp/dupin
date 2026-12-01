@@ -324,6 +324,7 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
             Accessibility => "permission screen control keyboard アクセシビリティ",
             Bluetooth => "bluetooth devices permission ブルートゥース",
             Calendars => "events permission カレンダー",
+            Contacts => "people address book phone email permission 連絡先",
             Pasteboard => "clipboard paste permission クリップボード",
         };
         let title = permission.name();
