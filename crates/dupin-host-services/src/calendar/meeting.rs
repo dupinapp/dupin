@@ -124,19 +124,13 @@ impl Meeting {
         // Links read whole are stepped over, so a `[` in one's title can't be taken for one
         // left open.
         let mut from = 0;
-        // Where the last link read whole ended: an open link's address starts no earlier.
-        let mut after_link = 0;
+        let mut words = Words::default();
         while let Some(found) = kept[from..].find('[') {
             let at = from + found;
             match MarkdownLink::at(kept, at, &closes) {
                 Read::Link(link) => {
                     from = link.end;
-                    // Only a link that starts a word, not one inside an address, starts the
-                    // next one afresh, as the strip itself reads them.
-                    let lead = &kept[word_start(kept, at, after_link)..at];
-                    if !is_address(lead) && !Meeting::named_in(lead) {
-                        after_link = link.end;
-                    }
+                    words.read(kept, at, link.end);
                 }
                 _ if closes
                     .get(&at)
@@ -146,7 +140,7 @@ impl Meeting {
                 }
                 // A link left open goes, with the address it sits in, if it does.
                 _ => {
-                    let start = word_start(kept, at, after_link);
+                    let start = words.start(kept, at);
                     let lead = &kept[start..at];
                     let cut = if is_address(lead) || Meeting::named_in(lead) {
                         start
@@ -422,8 +416,7 @@ fn call_sites(text: &str) -> Vec<usize> {
 fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     let mut out = String::new();
     let mut kept = 0;
-    // Where the last link read ended: what follows it starts afresh, as a word does.
-    let mut after_link = 0;
+    let mut words = Words::default();
     let mut from = 0;
     let closes = closing_brackets(text);
     while let Some(found) = text[from..].find('[') {
@@ -436,9 +429,12 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
         if matches!(read, Read::NoLink) {
             continue;
         }
-        let word_start = word_start(text, open, after_link);
+        let word_start = words.start(text, open);
         let lead = &text[word_start..open];
         let in_address = is_address(lead) || Meeting::named_in(lead);
+        if let Read::Link(link) = &read {
+            words.read(text, open, link.end);
+        }
         let link = match read {
             // A link too long to read whole may hide anything: it goes, with all after it, and
             // with the address it sits in, if it does.
@@ -452,8 +448,13 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
                 out.push_str(&text[kept..word_start]);
                 let end = word_end(text, link.end, &closes);
                 kept = end;
-                after_link = end;
+                words.restart(end);
                 from = end;
+                continue;
+            }
+            // A link inside an address is stepped over whole; the address goes in the word pass.
+            Read::Link(link) if in_address => {
+                from = link.end;
                 continue;
             }
             _ if in_address => continue,
@@ -462,7 +463,6 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
         };
         let destination = &text[link.destination.clone()];
         if !Meeting::named_in(destination) {
-            after_link = link.end;
             from = link.end;
             continue;
         }
@@ -494,7 +494,7 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             }
         }
         kept = end;
-        after_link = end;
+        words.restart(end);
         from = end;
     }
     if kept == 0 {
@@ -502,6 +502,47 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     }
     out.push_str(&text[kept..]);
     Cow::Owned(out)
+}
+
+/// Where words start, as links run, for the Markdown links read one after another: a link
+/// that starts a word starts the next one afresh after it, and one inside an address carries
+/// that address on to whatever is glued after it, however many spaces its label holds.
+#[derive(Default)]
+struct Words {
+    after: usize,
+    /// The end of the last link read inside an address, and where that address starts.
+    address: Option<(usize, usize)>,
+}
+
+impl Words {
+    fn start(&self, text: &str, at: usize) -> usize {
+        let start = word_start(text, at, self.after);
+        match self.address {
+            Some((end, from))
+                if end <= at
+                    && !text[end..at].contains(|c: char| c.is_whitespace() || "<>\"".contains(c)) =>
+            {
+                start.min(from)
+            }
+            _ => start,
+        }
+    }
+
+    /// The link from `at` to `end` was read whole.
+    fn read(&mut self, text: &str, at: usize, end: usize) {
+        let start = self.start(text, at);
+        let lead = &text[start..at];
+        if is_address(lead) || Meeting::named_in(lead) {
+            self.address = Some((end, start));
+        } else {
+            self.restart(end);
+        }
+    }
+
+    fn restart(&mut self, at: usize) {
+        self.after = at;
+        self.address = None;
+    }
 }
 
 /// Where the word holding the byte `at` of `text` starts, as a link would run: after

@@ -695,6 +695,9 @@ fn a_call_link_glued_to_an_address_goes_with_it_cut_or_not() {
         )),
         "Room today"
     );
+    let spaced = format!("Room calendar.example/r?token=Secret2&to=[a b c](b)[y](<{MEET}>) today");
+    let shown = Meeting::removed_from(&spaced);
+    assert!(!shown.contains("Secret2"), "{shown}");
     let touching = format!(
         "word [calendar.example/r?token=Secret2 (weekly)]({MEET})[y](<{MEET}> \"a long title of words\")"
     );
@@ -702,6 +705,7 @@ fn a_call_link_glued_to_an_address_goes_with_it_cut_or_not() {
         touching,
         format!("word calendar.example/r?token=Secret2&to=[a](b)[y](<{MEET}> \"a long title of words\")"),
         format!("word calendar.example/r?token=Secret2&to=[a](b)x[y](<{MEET}> \"a long title of words\")"),
+        format!("word calendar.example/r?token=Secret2&to=[a b c](b)[y](<{MEET}> \"a long title of words\")"),
     ] {
         for back in [8, 14] {
             let shown = Meeting::removed_from(Meeting::cut_whole(&text, text.len() - back));
