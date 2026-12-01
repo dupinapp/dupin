@@ -8,6 +8,7 @@ use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
 use super::Prefs;
 use super::controls::{card, note, setting};
+use super::extensions::ExtensionUse;
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
@@ -169,12 +170,20 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
     };
     let features: Vec<_> = uses_of(permission).map(|usage| usage.label).collect();
     let mut detail = used_by(&features).unwrap_or_default();
-    let unused = match permission {
-        // Only extensions use these, and a bundled one runs with the extensions folder off.
-        Permission::Bluetooth | Permission::Contacts => !s.extension_uses(permission),
-        _ => !uses_of(permission).any(|usage| (usage.enabled)(&s.config)),
+    // Only extensions use these, and a bundled one runs with the extensions folder off.
+    let by_extensions = match permission {
+        Permission::Bluetooth | Permission::Contacts => Some(s.extension_use(permission)),
+        _ => None,
     };
-    if unused {
+    if by_extensions == Some(ExtensionUse::NotAllowed) {
+        detail = format!(
+            "Allow an extension that is on to use {} in Extensions.",
+            permission.name()
+        );
+    } else if by_extensions.map_or(
+        !uses_of(permission).any(|usage| (usage.enabled)(&s.config)),
+        |used| used == ExtensionUse::Off,
+    ) {
         match permission {
             Permission::Accessibility => {
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
