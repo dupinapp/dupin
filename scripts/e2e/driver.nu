@@ -14,6 +14,9 @@ export def run-suite [
     out: path
     suite: closure
     --record
+    # Launch Dupin as a recording, in a home of its own: it shows fixtures, such as the
+    # calendar's, and reads none of the runner's apps, contacts or calendars.
+    --recording
 ] {
     mkdir $out
     let out = $out | path expand
@@ -29,6 +32,10 @@ export def run-suite [
     # The runner image grants Runner.Listener, the app that launches every step, so
     # agent-desktop, osascript, screencapture and ffmpeg inherit Accessibility, Automation, PostEvent and
     # Screen Recording.
+    # Automation is the grant to drive System Events, and macOS can only answer for an app that
+    # is running. System Events quits itself once idle, as it is after a long build on a
+    # Testbox, and then the check reads `unknown`.
+    ^open -gj -b com.apple.systemevents
     let denied = ad $out permissions permissions
     | get data
     | transpose permission grant
@@ -56,7 +63,8 @@ export def run-suite [
     mkdir ($config | path join dupin)
     prepare-image-extension $out
     prepare-reminders-extension $out
-    "hotkey = \"alt+space\"\nbackdrop = \"flow\"\nup_key = \"ctrl+p\"\ndown_key = \"ctrl+n\"\nextensions = true\n" | save --force ($config | path join dupin config.toml)
+    let calendar = if $recording { "\n[calendar]\nenabled = true\n" } else { '' }
+    $"hotkey = \"alt+space\"\nbackdrop = \"flow\"\nup_key = \"ctrl+p\"\ndown_key = \"ctrl+n\"\nextensions = true\n($calendar)" | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
         try { cleanup $out }
@@ -70,14 +78,25 @@ export def run-suite [
     mkdir $runtime
     ^chmod 700 $runtime
     let binary = $app | path join Contents MacOS dupin
+    let recording = if $recording {
+        let home = $out | path join home
+        mkdir $home
+        {
+            DUPIN_RECORDING: '1'
+            HOME: $home
+            DUPIN_HEADLESS_APPS: '/System/Applications'
+        }
+    } else {
+        {}
+    }
     let dupin = job spawn {
-        with-env {
+        with-env ({
             XDG_CONFIG_HOME: $config
             XDG_DATA_HOME: $data
             XDG_RUNTIME_DIR: $runtime
             DUPIN_TRACE: '1'
             DUPIN_E2E_SCRIPT_OUT: ($out | path join script-fixtures)
-        } {
+        } | merge $recording) {
             ^($app | path join Contents MacOS dupin) o+e> $log
         }
     }
