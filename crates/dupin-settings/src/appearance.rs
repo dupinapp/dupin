@@ -358,11 +358,7 @@ fn theme_card<S: Host>(s: &S, k: &Kit, dark: bool) -> El {
         .gap(8.0)
         .center_y()
         .child(opacity_slider)
-        .child(
-            text(format!("{opacity}%"))
-                .font(k.ty.small)
-                .color(k.c.text_muted),
-        );
+        .child(text(format!("{opacity}%")).font(k.ty.small).color(k.c.text_muted));
     let mut reset = value_button(k, "reset-theme", "Reset", &icons::REFRESH);
     if locked || *t == Theme::default() {
         reset = reset.disabled(true).layer_opacity(0.5);
