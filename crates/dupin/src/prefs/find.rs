@@ -114,6 +114,11 @@ const SETTINGS: &[(Page, &str, &str)] = &[
         "text expansion snippet スニペット",
     ),
     (
+        Page::Search,
+        "Clipboard exclusions",
+        "ignore exclude apps password manager privacy 除外 クリップボード",
+    ),
+    (
         Page::Extensions,
         "Extensions folder",
         "toggle enable plugins directory 拡張機能 フォルダ",
