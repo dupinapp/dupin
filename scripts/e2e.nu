@@ -5,6 +5,7 @@
 
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
+use e2e/bottom.nu bottom-stage
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu settings-stage
@@ -22,6 +23,7 @@ use e2e/calendar.nu calendar-stage
 def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
+        bottom-stage $out
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out
@@ -45,7 +47,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
         cp $file ($out | path join $name)
     }
-    print 'e2e: Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, CLI picker, Snapshot controls, Script Commands, the Audio example and joining a calendar meeting passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, CLI picker, Snapshot controls, Script Commands, the Audio example and joining a calendar meeting passed'
 }
 
 def main [] {

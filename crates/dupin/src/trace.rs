@@ -57,6 +57,12 @@ fn link_host(url: &str) -> &str {
     host.split(':').next().unwrap_or_default()
 }
 
+pub fn config_applied(position: dupin_core::config::Position) {
+    if on() {
+        eprintln!("dupin-trace: config applied position={position:?}");
+    }
+}
+
 pub fn snapshot(event: &str) {
     if on() {
         eprintln!("dupin-trace: snapshot {event}");
