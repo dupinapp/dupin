@@ -243,11 +243,12 @@ pub fn refresh_os_access(bridge: &Bridge, prompts: &Prompts) {
         return;
     }
     for permission in OsPermission::ALL {
-        bridge.set_os_access(permission, os_access(permission, prompts));
-    }
-    // A recording's calendar is the fixtures', which need no access of the Mac's.
-    if crate::recording::active() {
-        bridge.set_os_access(OsPermission::Calendars, OsAccess::Allowed);
+        // A recording's calendar is the fixtures', which need no access of the Mac's.
+        let access = match permission {
+            OsPermission::Calendars if crate::recording::active() => OsAccess::Allowed,
+            _ => os_access(permission, prompts),
+        };
+        bridge.set_os_access(permission, access);
     }
 }
 

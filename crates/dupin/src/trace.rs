@@ -38,6 +38,17 @@ pub fn navigation(direction: &str, previous: usize, selected: usize) {
     }
 }
 
+/// A held link the user chose was resolved and handed to macOS to open. Only its host is
+/// printed: the rest, such as a meeting's passcode, stays out of the log.
+pub fn held_link_opened(url: &str) {
+    if on() {
+        let host = url.split_once("://").map_or("", |(_, rest)| {
+            rest.split(['/', '?', '#']).next().unwrap_or_default()
+        });
+        eprintln!("dupin-trace: held link opened host={host}");
+    }
+}
+
 pub fn snapshot(event: &str) {
     if on() {
         eprintln!("dupin-trace: snapshot {event}");

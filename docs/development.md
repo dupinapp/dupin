@@ -311,7 +311,7 @@ The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on 
 
 ## Native E2E evidence
 
-The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K, which opens Safari. Its screenshots and video sit beside the first launch's under `calendar-` names.
+The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show the held link it opened to `meet.google.com`, by host alone, and the browser that opens `https` links must come to the front, whether it was running or not. Its screenshots and video sit beside the first launch's under `calendar-` names.
 
 CI collects screenshots and any MP4, MOV or WebM recordings in `e2e-media`, with
 logs and detailed replies in `e2e`. The reporting workflow uses the same body

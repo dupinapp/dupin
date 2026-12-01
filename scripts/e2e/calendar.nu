@@ -1,11 +1,11 @@
 use driver.nu [
     DUPIN
-    ad
-    mentions
+    log-count
     poll
     press
     evidence
     type-text
+    wait-for-log
     wait-frontmost
 ]
 
@@ -26,16 +26,24 @@ export def calendar-stage [out: path] {
     poll $out calendar-open-action $action find --app $DUPIN --role statictext --name 'Open in Calendar' --exact --first | ignore
     evidence $out calendar-actions
 
-    let before = poll $out calendar-before-join {|r| $r.ok } list-apps
-    if (mentions $before Safari) {
-        error make {
-            msg: 'Safari was running before Join Meeting, so its launch would prove nothing'
-        }
-    }
+    # What Dupin controls: the held link it resolved names the meeting's host, which only the
+    # host ever knew. The browser that then opens it, already running or not, must come to the
+    # front; what Google's page shows is no part of the check.
+    let log = $out | path join dupin.log
+    let opened = log-count $log 'dupin-trace: held link opened host=meet.google.com'
+    let browser = https-handler
     press $out calendar-join return | ignore
-    poll $out calendar-after-join {|r| $r.ok and (mentions $r Safari) } list-apps | ignore
-    wait-frontmost Safari
-    let page = {|r| $r.ok and $r.data?.match? != null }
-    poll --tries 20 $out calendar-meet-page $page find --app Safari --text 'meet.google.com' --first | ignore
-    evidence $out calendar-joined --app Safari
+    wait-for-log --after $opened $log 'dupin-trace: held link opened host=meet.google.com'
+    wait-frontmost $browser
+    evidence $out calendar-joined --app $browser
+}
+
+# The name of the app macOS opens `https` links with.
+def https-handler []: nothing -> string {
+    let script = 'ObjC.import("AppKit"); const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://example.com")); $.NSFileManager.defaultManager.displayNameAtPath(app.path).js.replace(/\.app$/, "")'
+    let reply = ^osascript -l JavaScript -e $script | complete
+    if $reply.exit_code != 0 or ($reply.stdout | str trim | is-empty) {
+        error make {msg: $"could not find the app that opens https links: ($reply.stderr)"}
+    }
+    $reply.stdout | str trim
 }
