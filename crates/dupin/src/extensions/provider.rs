@@ -794,10 +794,12 @@ impl Provider for ExtensionProvider {
             if bridge.asked_while_off(id) {
                 asking.insert(0, turn_on_row(&self.extension));
             }
-            // A question explains the failure it is asked for; a refusal stays up after the
-            // read it met, so it explains no failure of a later query.
+            // A question explains the failure it is asked for. A refusal stays up after the read
+            // it met, so it explains a failure only when this query's own request met it.
             asked = !asking.is_empty();
-            asking.extend(os_refused_rows(&self.extension, bridge, id));
+            let refused = os_refused_rows(&self.extension, bridge, id);
+            asked |= !refused.is_empty() && call.met_refusal();
+            asking.extend(refused);
             if !asking.is_empty() {
                 emit(Batch::from(asking));
             }

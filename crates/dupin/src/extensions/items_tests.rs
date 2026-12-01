@@ -983,7 +983,7 @@ fn a_refusal_from_macos_shows_where_to_change_it_instead_of_a_request() {
 }
 
 #[test]
-fn a_refusal_left_on_the_panel_hides_no_later_failure() {
+fn a_refusal_explains_only_the_failure_of_a_query_that_met_it() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_folder, extension) = package(
         r#", "capabilities": { "contacts": ["read"] }"#,
@@ -992,6 +992,7 @@ fn a_refusal_left_on_the_panel_hides_no_later_failure() {
             r#"import { contacts } from 'dupin';
                export async function search(query) {
                  if (query === 'boom') throw new Error('boom');
+                 if (query === 'read') await contacts.list();
                  return [];
                }
                export async function items() {
@@ -1019,5 +1020,10 @@ fn a_refusal_left_on_the_panel_hides_no_later_failure() {
         titles_of(&keyword, "boom"),
         ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
         "the refusal explains the read it met, not a failure of a later query"
+    );
+    assert_eq!(
+        titles_of(&keyword, "read"),
+        ["macOS doesn't allow Dupin Contacts access"],
+        "a query whose own read meets the refusal fails for the reason the row gives"
     );
 }
