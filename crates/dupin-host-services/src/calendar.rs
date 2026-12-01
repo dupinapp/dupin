@@ -8,7 +8,7 @@
 use dupin_broker::{OsAccess, OsPermission, Scope};
 use serde::{Deserialize, Serialize};
 
-use crate::service::{ServiceError, bounded};
+use crate::service::{ServiceError, bounded, one_line};
 
 mod meeting;
 
@@ -323,15 +323,6 @@ impl Event {
             ..self
         }
     }
-}
-
-/// `text` with each run of spaces, line breaks and other control characters as one space,
-/// since a title pasted from an invitation may carry them.
-fn one_line(text: &str) -> String {
-    text.split(|ch: char| ch.is_whitespace() || ch.is_control())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn is_hex_color(color: &str) -> bool {

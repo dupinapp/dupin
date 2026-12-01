@@ -12,7 +12,7 @@ use objc2_foundation::{
     NSString, NSTimeZone, NSURL,
 };
 
-use crate::privacy::{CalendarAccess, calendar_authorization};
+use crate::privacy::{Permission, Prompts, calendar_authorization};
 
 /// When the fixture events are laid out around, in milliseconds: 23 November 2026, 08:00 UTC.
 pub const FIXTURE_CLOCK: i64 = 1_795_420_800_000;
@@ -23,7 +23,7 @@ thread_local! {
 }
 
 enum Source {
-    EventKit(CalendarAccess),
+    EventKit(Prompts),
     Fixtures,
 }
 
@@ -32,7 +32,7 @@ enum Source {
 pub struct EventStore(Source);
 
 impl EventStore {
-    pub fn new(access: CalendarAccess) -> Self {
+    pub fn new(access: Prompts) -> Self {
         Self(Source::EventKit(access))
     }
 
@@ -200,7 +200,7 @@ fn color(calendar: &EKCalendar) -> Option<String> {
 impl Calendars for EventStore {
     fn access(&self) -> OsAccess {
         match &self.0 {
-            Source::EventKit(access) => access.status().os_access(),
+            Source::EventKit(access) => access.status(Permission::Calendars).os_access(),
             Source::Fixtures => OsAccess::Allowed,
         }
     }
