@@ -12,7 +12,7 @@ function focusField(deadline: number, wanted: () => boolean) {
 
 // What Tab can reach, in document order: focusable, not disabled, shown, and not inert (the home
 // page's hidden tabs are).
-function tabStops(): HTMLElement[] {
+export function tabStops(): HTMLElement[] {
 	return [
 		...document.querySelectorAll<HTMLElement>(
 			'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]',

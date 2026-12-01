@@ -1,6 +1,8 @@
 // Starts the Appearance settings demo on a docs page that holds one
 // (components/docs/AppearanceDemo.svelte). `just web-demo` builds it into public/demo/appearance:
 // Settings' own Appearance page (crates/dupin-settings), drawn by Rune over settings kept in memory.
+import { tabStops } from './launcher-demo.ts';
+
 const demo = '/demo/appearance/app.js';
 
 type Demo = {
@@ -17,11 +19,7 @@ function inDemo(stage: HTMLElement, el: Element | null) {
 
 // Where Tab goes from the demo: the page's next stop after it, or with `back` the last before it.
 function stopBeside(stage: HTMLElement, back: boolean) {
-	const stops = [
-		...document.querySelectorAll<HTMLElement>(
-			'a[href], button, input, select, textarea, [tabindex]',
-		),
-	].filter((el) => el.tabIndex >= 0 && !inDemo(stage, el) && el.getClientRects().length > 0);
+	const stops = tabStops().filter((el) => !inDemo(stage, el));
 	const after = (el: HTMLElement) =>
 		stage.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
 	return back ? stops.filter((el) => !after(el)).at(-1) : stops.find(after);
