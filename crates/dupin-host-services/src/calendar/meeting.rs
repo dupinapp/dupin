@@ -85,17 +85,27 @@ impl Meeting {
         let mut at = 0;
         for word in text.split(|c: char| c.is_whitespace() || "<>\"".contains(c)) {
             if Self::named_in(word) {
+                // What comes before the link stays only when it can't be part of another link,
+                // as a redirect without a scheme is: `example.com/r?to=` holds a path or query.
                 let before = link_start(word)
                     .map(|start| &word[..start])
+                    .filter(|before| !before.contains(['/', '?', '=', '&', '%', '#']))
                     .filter(|before| !Self::named_in(before))
-                    .map_or("", |before| {
-                        before
-                            .strip_suffix("](")
-                            .and_then(|label| label.strip_prefix('['))
-                            .unwrap_or(before)
-                    });
+                    .unwrap_or("");
                 out.push_str(&text[kept..at]);
-                out.push_str(before);
+                match before.strip_suffix("](") {
+                    // A Markdown link keeps its label, whose `[` may open an earlier word.
+                    Some(label) => match label.strip_prefix('[') {
+                        Some(label) => out.push_str(label),
+                        None => {
+                            if let Some(open) = out.rfind('[').filter(|&open| !out[open..].contains(']')) {
+                                out.remove(open);
+                            }
+                            out.push_str(label);
+                        }
+                    },
+                    None => out.push_str(before),
+                }
                 kept = at + word.len();
             }
             at += word.len() + text[at + word.len()..].chars().next().map_or(0, char::len_utf8);

@@ -414,6 +414,16 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "a Markdown link keeps its label"
     );
     assert_eq!(
+        Meeting::removed_from("[Daily standup](https://meet.google.com/abc-defg-hij) today"),
+        "Daily standup today",
+        "a label of several words keeps its words"
+    );
+    assert_eq!(
+        Meeting::removed_from("Room 9 calendar.example/r?token=demo&to=https://meet.google.com/abc-defg-hij"),
+        "Room 9",
+        "a redirect without a scheme goes whole too"
+    );
+    assert_eq!(
         Meeting::removed_from(
             "Room 9 https://calendar.example/r?token=Secret2&label=週次&to=https://meet.google.com/abc-defg-hij"
         ),
