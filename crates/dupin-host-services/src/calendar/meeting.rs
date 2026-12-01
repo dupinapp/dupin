@@ -333,6 +333,9 @@ fn names_call_site(text: &str) -> bool {
             c => Some(c),
         })
         .collect();
+    if !mapped.contains('\\') {
+        return !call_sites(&mapped).is_empty();
+    }
     [mapped.replace('\\', "/"), mapped.replace('\\', "")]
         .iter()
         .any(|text| !call_sites(text).is_empty())
@@ -372,10 +375,11 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     // Where the last link read ended: what follows it starts afresh, as a word does.
     let mut after_link = 0;
     let mut from = 0;
+    let closes = closing_brackets(text);
     while let Some(found) = text[from..].find('[') {
         let open = from + found;
         from = open + 1;
-        let Some(link) = MarkdownLink::at(text, open) else {
+        let Some(link) = MarkdownLink::at(text, open, &closes) else {
             continue;
         };
         // What the word holds before the `[` must be no address, as a redirect's query is;
@@ -408,7 +412,7 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             if c.is_whitespace() || "<>\"".contains(c) {
                 break;
             }
-            match (c == '[').then(|| MarkdownLink::at(text, end)).flatten() {
+            match (c == '[').then(|| MarkdownLink::at(text, end, &closes)).flatten() {
                 Some(glued) => {
                     let label = &text[glued.label.clone()];
                     if !Meeting::named_in(&text[glued.destination.clone()]) {
@@ -432,8 +436,28 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// The longest Markdown label read; a longer one is no link.
-const MAX_LABEL_BYTES: usize = 512;
+/// Where the `]` that closes each `[` of `text` is, by byte, found in one pass: brackets
+/// balance, and an escaped one is text.
+fn closing_brackets(text: &str) -> std::collections::HashMap<usize, usize> {
+    let mut closes = std::collections::HashMap::new();
+    let mut open = Vec::new();
+    let mut escaped = false;
+    for (at, b) in text.bytes().enumerate() {
+        if !escaped {
+            match b {
+                b'[' => open.push(at),
+                b']' => {
+                    if let Some(start) = open.pop() {
+                        closes.insert(start, at);
+                    }
+                }
+                _ => {}
+            }
+        }
+        escaped = b == b'\\' && !escaped;
+    }
+    closes
+}
 
 /// An inline Markdown link, `[label](destination "title")`, by where its parts are.
 struct MarkdownLink {
@@ -446,31 +470,9 @@ impl MarkdownLink {
     /// The link whose `[` is at `open`, when the text there is one, written whole: a label
     /// without brackets, then a destination between `<` and `>`, or one whose parentheses
     /// balance, an optional title and the closing `)`. Anything else is no link.
-    fn at(text: &str, open: usize) -> Option<Self> {
+    fn at(text: &str, open: usize, closes: &std::collections::HashMap<usize, usize>) -> Option<Self> {
         let bytes = text.as_bytes();
-        // A label may hold brackets that balance, and escaped ones.
-        let mut depth = 0usize;
-        let mut escaped = false;
-        // A label is short; looking no further keeps a run of unmatched `[` from taking time
-        // that grows with the square of its length.
-        let label_end = text.len().min(open + 1 + MAX_LABEL_BYTES);
-        let close = open
-            + 1
-            + text.as_bytes()[open + 1..label_end]
-                .iter()
-                .copied()
-                .position(|b| {
-                    let ends = b == b']' && !escaped && depth == 0;
-                    if !escaped {
-                        match b {
-                            b'[' => depth += 1,
-                            b']' => depth = depth.saturating_sub(1),
-                            _ => {}
-                        }
-                    }
-                    escaped = b == b'\\' && !escaped;
-                    ends
-                })?;
+        let close = *closes.get(&open)?;
         if bytes.get(close + 1) != Some(&b'(') {
             return None;
         }

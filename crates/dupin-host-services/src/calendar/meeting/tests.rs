@@ -481,6 +481,13 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         ),
         (format!("[Plan [Q1]]({MEET}) today"), "Plan [Q1] today"),
         (
+            format!(
+                "[calendar.example/r?token=Secret2&pad={}](<{MEET}>)",
+                "a".repeat(600)
+            ),
+            "",
+        ),
+        (
             "[Join](https://zoom\\.us/j/81234567890?pwd=SECRET) today".to_owned(),
             "Join today",
         ),
