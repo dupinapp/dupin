@@ -1,6 +1,6 @@
 //! A stand-in for the miniature panel the app's Settings previews a theme with
-//! (`crates/dupin/src/view/theme.rs`). That one is made of the launcher's own header and rows,
-//! which don't build for the browser yet; until they do, this draws the same geometry and
+//! (`crates/dupin/src/view/theme.rs`). That one is still in the app's crate; until it moves
+//! beside the launcher's header and rows in `dupin-panel`, this draws the same geometry and
 //! colours by hand, at the miniature's size. Unlike the app's it runs the backdrop inside the
 //! panel, since the page has a compositor and nothing to keep idle.
 
