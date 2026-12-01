@@ -1141,6 +1141,12 @@ impl Session {
         {
             dupin_broker::Decision::Allow(permit) => Ok(permit),
             dupin_broker::Decision::Deny(denial) => {
+                if let dupin_broker::Denial::OsDenied(permission)
+                | dupin_broker::Denial::OsRestricted(permission) = denial
+                    && asker.request.is_some()
+                {
+                    state.os_refused.insert((self.package.clone(), permission));
+                }
                 if denial == dupin_broker::Denial::Disabled {
                     let up = !state.asked_while_off.insert(self.package.clone());
                     state.asked(&self.package, Ask::TurnOn, up, asker.request);

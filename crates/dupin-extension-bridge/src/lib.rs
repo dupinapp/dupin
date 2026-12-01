@@ -259,6 +259,9 @@ struct State {
     askers: HashMap<(PackageId, Ask), Askers>,
     /// What the host last reported for each OS permission.
     os: HashMap<OsPermission, OsAccess>,
+    /// The OS permissions whose refusal failed a request of each package's own code since
+    /// macOS last changed its answer.
+    os_refused: HashSet<(PackageId, OsPermission)>,
     /// Problems reading or saving grants, for Settings.
     problems: Vec<String>,
     /// The base file as the bridge last read it.
@@ -311,6 +314,7 @@ impl Bridge {
                     asked_while_off: HashSet::new(),
                     askers: HashMap::new(),
                     os: HashMap::new(),
+                    os_refused: HashSet::new(),
                     problems: Vec::new(),
                     seen,
                     origins: HashMap::new(),
@@ -593,6 +597,7 @@ impl Bridge {
         self.change(id, |broker| broker.forget(id))?;
         let mut state = self.inner.lock();
         state.asked_while_off.remove(id);
+        state.os_refused.retain(|(package, _)| package != id);
         state.pending.retain(|request| request.package != *id);
         Ok(())
     }
@@ -638,6 +643,9 @@ impl Bridge {
                 .collect();
             state.broker.set_os_access(permission, access);
             state.os.insert(permission, access);
+            if access != previous {
+                state.os_refused.retain(|(_, refused)| *refused != permission);
+            }
             if answered {
                 state
                     .pending
@@ -666,6 +674,22 @@ impl Bridge {
             .get(&permission)
             .copied()
             .unwrap_or(OsAccess::NotDetermined)
+    }
+
+    /// The OS permissions macOS refused a request of `id`'s own code for since it last changed
+    /// its answer. Effects Dupin performs itself, such as pasting, and watches aren't counted:
+    /// those explain a refusal, or fall back, on their own.
+    pub fn os_refused(&self, id: &PackageId) -> Vec<OsPermission> {
+        let mut refused: Vec<_> = self
+            .inner
+            .lock()
+            .os_refused
+            .iter()
+            .filter(|(package, _)| package == id)
+            .map(|(_, permission)| *permission)
+            .collect();
+        refused.sort();
+        refused
     }
 
     /// Consent requests waiting for an answer, newest first: all of them, or `id`'s.

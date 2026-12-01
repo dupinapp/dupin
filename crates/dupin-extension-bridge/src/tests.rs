@@ -886,11 +886,20 @@ fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
         world.bridge.pending(Some(&world.id)).is_empty(),
         "a refusal answers the request for it too, so nothing waits on a prompt macOS won't show"
     );
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "holding a scope macOS refuses isn't a refusal until a request needs it"
+    );
     assert_eq!(world.first(""), "os-denied os-denied os-denied os-denied");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Contacts]);
     world
         .bridge
         .set_os_access(OsPermission::Contacts, OsAccess::Allowed);
     assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "a new answer from macOS forgets the refusal"
+    );
     assert_eq!(
         world.first(""),
         r#"ok "Ada Lovelace+ada" ok "facetime:+442079460000" ok null invalid"#
@@ -1529,6 +1538,13 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         Some(OsPermission::Accessibility)
     );
 
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    assert_eq!(refused.code(), "os-denied");
+    assert!(
+        bridge.os_refused(&id).is_empty(),
+        "Dupin's own paste falls back to copying, so its refusal isn't the package's"
+    );
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
     let permit = bridge.authorize(&id, &paste, Trigger::Activation).unwrap();
     assert!(bridge.validate(&permit));

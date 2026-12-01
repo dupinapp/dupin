@@ -959,19 +959,21 @@ pub(crate) fn is_answered_consent_row(row: &Item, bridge: &Bridge, id: &PackageI
         .any(|request| request.key().to_string() == asked)
 }
 
-/// What the panel shows while macOS refuses Dupin access a granted scope needs: no question
-/// to answer, only where it is changed, so nothing waits on a request macOS already answered.
+/// What the panel shows once macOS refused Dupin access a granted scope needs to one of the
+/// package's own requests: no question to answer, only where it is changed, so nothing waits on
+/// a request macOS already answered. Holding such a scope isn't enough: a package that never
+/// asked, or whose need Dupin meets another way, as pasting falls back to copying, works.
 fn os_refused_rows(extension: &Extension, bridge: &Bridge, id: &PackageId) -> Vec<Item> {
-    let mut permissions: Vec<_> = bridge
+    let granted: Vec<_> = bridge
         .scopes(id)
         .into_iter()
         .filter(|entry| matches!(entry.state, ConsentState::Granted(_)))
         .filter_map(|entry| entry.permission)
         .collect();
-    permissions.sort();
-    permissions.dedup();
-    permissions
+    bridge
+        .os_refused(id)
         .into_iter()
+        .filter(|permission| granted.contains(permission))
         .filter_map(|permission| {
             let restricted = match bridge.os_access(permission) {
                 OsAccess::Denied => false,

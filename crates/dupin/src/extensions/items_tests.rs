@@ -751,6 +751,26 @@ fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carrie
 }
 
 #[test]
+fn a_permission_macos_refuses_only_shows_a_row_once_a_request_needed_it() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    use dupin_extension_bridge::{OsAccess, OsPermission};
+
+    let history = History::new(&clipboard_history(), Vec::new());
+    history.copy("foo");
+    // Clipboard history holds pre-granted watch and paste scopes, but its keyword reads only its
+    // storage: the feature explains the pasteboard itself, and pasting falls back to copying.
+    history
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Denied);
+    history
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Restricted);
+    let keyword =
+        ExtensionProvider::with_bridge(history.extension.clone(), Role::Keyword, history.bridge.clone());
+    assert_eq!(titles_of(&keyword, ""), ["foo"]);
+}
+
+#[test]
 fn copying_back_and_forth_keeps_both_copies_in_the_clipboard_history() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let history = History::new(&clipboard_history(), Vec::new());
