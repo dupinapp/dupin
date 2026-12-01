@@ -629,3 +629,12 @@ fn government_clouds_and_web_clients_join_too() {
         assert_eq!(Meeting::removed_from(link), "", "{link}");
     }
 }
+
+#[test]
+fn a_field_full_of_markdown_openers_is_read_in_time_linear_in_its_length() {
+    for unit in ["[](", "[a](b (", "[a](b \"", "[a](<"] {
+        let field = format!("{} v1.2 {MEET}", unit.repeat(100_000 / unit.len()));
+        let removed = Meeting::removed_from(&field);
+        assert!(!removed.contains("meet.google.com"), "{unit}");
+    }
+}

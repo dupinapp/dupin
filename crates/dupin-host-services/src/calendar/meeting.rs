@@ -481,9 +481,13 @@ impl MarkdownLink {
                 .find(|c: char| c != ' ' && c != '\t')
                 .unwrap_or(text.len() - at)
         };
+        // A destination or title is read for no longer than a link may be, so a field holding
+        // many `[](` can't take time growing with the square of its length; one longer is no
+        // link, and the word pass takes out its word whole.
+        let window = |from: usize| &text[from..text.floor_char_boundary(from + MAX_URL_BYTES)];
         let mut at = blank(close + 2);
         let destination = if bytes.get(at) == Some(&b'<') {
-            let end = at + 1 + text[at + 1..].find(['<', '>', '\n'])?;
+            let end = at + 1 + window(at + 1).find(['<', '>', '\n'])?;
             if bytes[end] != b'>' {
                 return None;
             }
@@ -494,6 +498,9 @@ impl MarkdownLink {
             let start = at;
             let mut depth = 0usize;
             while let Some(c) = text[at..].chars().next() {
+                if at - start > MAX_URL_BYTES {
+                    return None;
+                }
                 match c {
                     '\\' => at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8),
                     '(' => depth += 1,
@@ -512,7 +519,7 @@ impl MarkdownLink {
         if let Some(quote) = bytes.get(at).copied().filter(|b| b"\"'(".contains(b)) {
             let closer = if quote == b'(' { b')' } else { quote };
             let mut escaped = false;
-            let title = text[at + 1..].bytes().position(|b| {
+            let title = window(at + 1).bytes().position(|b| {
                 let ends = b == closer && !escaped;
                 escaped = b == b'\\' && !escaped;
                 ends
