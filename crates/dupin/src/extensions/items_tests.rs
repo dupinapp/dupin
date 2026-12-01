@@ -935,7 +935,7 @@ fn a_refusal_from_macos_shows_where_to_change_it_instead_of_a_request() {
     };
     assert_eq!(
         shown(OsAccess::NotDetermined)[0].1,
-        ["Request Access", "Deny"],
+        ["Request Access", "Open Settings", "Deny"],
         "macOS hasn't been asked"
     );
     assert_eq!(
