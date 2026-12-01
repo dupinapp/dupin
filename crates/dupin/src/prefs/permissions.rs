@@ -175,9 +175,10 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
             }
             Permission::Calendars => detail = "Turn on Calendar search in Search to use it.".into(),
-            Permission::Contacts => detail = "Turn on extensions in Settings → Extensions to use it.".into(),
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
-            Permission::Bluetooth => detail = "Turn on the extensions folder in Extensions to use it.".into(),
+            Permission::Bluetooth | Permission::Contacts => {
+                detail = "Turn on the extensions folder in Extensions to use it.".into();
+            }
         }
     }
     let extensions = s.extension_consumers(permission);
