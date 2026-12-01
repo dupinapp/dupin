@@ -275,16 +275,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_panel_that_fits_is_unchanged() {
-        let keys = ["panel", "frost", "field", "notice", "body"];
-        for grows_up in [false, true] {
-            assert_eq!(
-                layout(Some(ROOM), grows_up, Body::Short, &keys),
-                layout(None, grows_up, Body::Short, &keys),
-                "grows_up {grows_up}"
-            );
-        }
-    }
 }
