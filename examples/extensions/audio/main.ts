@@ -197,6 +197,8 @@ function volume(direction: 1 | -1): Actions[string] {
 				now = await audio.setVolume({ id, volume: target });
 				if (now.volume !== null && (now.volume - from) * direction > 0) break;
 			}
+			if (target !== from && now.volume === from)
+				return `${name} didn't move from ${percent(from)}`;
 			const level = now.volume === null ? '' : ` ${percent(now.volume)}`;
 			return `${name} volume${level}${now.muted ? ', muted' : ''}`;
 		});

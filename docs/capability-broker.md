@@ -64,7 +64,7 @@ An effect the host performs itself on a package's behalf goes through the same c
 
 A service acts only within its permit: the HTTP service connects to the permit's origin, and the files service opens paths beneath the permit's binding, so its parsing can't disagree with the broker's. Redirects, resolved addresses and symlinks are still the service's to check.
 
-Before releasing a result or performing an effect, the service calls `Broker::validate(permit)`. A service that looks its target up before an effect, as moving the focused window, hiding or quitting an app and changing a sound device do, takes the check as an `Authority` and makes it once the target is found, immediately before the OS call that changes anything, so a scope taken away while it looked doesn't let the change through. A permit holds only while the package keeps the same revision and generation, is enabled, and still holds the scope with the same binding and OS access.
+Before releasing a result or performing an effect, the service calls `Broker::validate(permit)`. A service that looks its target up before an effect, as moving the focused window, hiding or quitting an app and changing a sound device do, takes the check as an `Authority` and makes it once the target is found, immediately before the OS call that changes anything, so a scope taken away while it looked doesn't let the change through. A change made by several OS calls checks before each, so one revoked between them, as between a window's resize and its move, leaves the first in place. A permit holds only while the package keeps the same revision and generation, is enabled, and still holds the scope with the same binding and OS access.
 
 ## Generations
 
