@@ -186,8 +186,8 @@ fn rendered_wrong(bundled: &Path, fixture: &Path, png: &Path) -> Option<String> 
     }
     let shown: Vec<String> = serde_json::from_value(json(&output)["shown"].clone()).unwrap();
     let stated: Value = serde_json::from_slice(&std::fs::read(fixture).unwrap()).unwrap();
-    // What the last visible step expects. Hide and Paste close the panel, so rows from
-    // an earlier extension search are no longer expected after their final action.
+    // What the last step that lists rows expects, unless the last step's action closed the
+    // panel, which leaves it on the main search.
     let steps = stated["steps"].as_array().unwrap();
     let closes_panel = steps
         .last()
