@@ -867,6 +867,18 @@ impl Prefs {
         names
     }
 
+    /// Whether an extension that is on and allowed uses `permission`, whatever the extensions
+    /// folder's switch says, since a bundled package runs without it.
+    pub(super) fn extension_uses(&self, permission: dupin_mac::privacy::Permission) -> bool {
+        self.access.as_ref().is_some_and(|bridge| {
+            bridge.os_consumers().into_iter().any(|consumer| {
+                dupin_mac::privacy::Permission::of(consumer.permission) == permission
+                    && consumer.granted
+                    && consumer.enabled
+            })
+        })
+    }
+
     /// Opens Settings on Extensions with `id` selected, as a consent row's Open Settings does,
     /// clearing a search that would hide it.
     pub fn show_extensions(&mut self, id: PackageId, tx: &mut Tx) {

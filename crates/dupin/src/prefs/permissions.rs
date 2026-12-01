@@ -169,21 +169,32 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
     };
     let features: Vec<_> = uses_of(permission).map(|usage| usage.label).collect();
     let mut detail = used_by(&features).unwrap_or_default();
-    if !uses_of(permission).any(|usage| (usage.enabled)(&s.config)) {
+    let unused = match permission {
+        // Only extensions use these, and a bundled one runs with the extensions folder off.
+        Permission::Bluetooth | Permission::Contacts => !s.extension_uses(permission),
+        _ => !uses_of(permission).any(|usage| (usage.enabled)(&s.config)),
+    };
+    if unused {
         match permission {
             Permission::Accessibility => {
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
             }
             Permission::Calendars => detail = "Turn on Calendar search in Search to use it.".into(),
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
-            Permission::Bluetooth | Permission::Contacts => {
-                detail = "Turn on the extensions folder in Extensions to use it.".into();
+            Permission::Contacts => detail = "Turn on Contacts in Extensions to use it.".into(),
+            Permission::Bluetooth => {
+                detail = "Turn on an extension that uses Bluetooth in Extensions.".into();
             }
         }
     }
     let extensions = s.extension_consumers(permission);
     if !extensions.is_empty() {
-        detail.push_str(&format!(". Extensions: {}", extensions.join(", ")));
+        let joined = match () {
+            () if detail.is_empty() => "",
+            () if detail.ends_with('.') => " ",
+            () => ". ",
+        };
+        detail.push_str(&format!("{joined}Extensions: {}", extensions.join(", ")));
     }
     if status == PermissionStatus::Unavailable {
         detail.push_str(" Open the packaged Dupin.app to grant access.");
