@@ -695,6 +695,11 @@ fn a_call_link_glued_to_an_address_goes_with_it_cut_or_not() {
         )),
         "Room today"
     );
+    let nested = format!(
+        "Room calendar.example/r?token=Secret2&to=[a](https://example.org \"see [calendar.example/r?token=Secret3](<{MEET}>)\") today"
+    );
+    let shown = Meeting::removed_from(&nested);
+    assert!(!shown.contains("Secret"), "{shown}");
     let spaced = format!("Room calendar.example/r?token=Secret2&to=[a b c](b)[y](<{MEET}>) today");
     let shown = Meeting::removed_from(&spaced);
     assert!(!shown.contains("Secret2"), "{shown}");

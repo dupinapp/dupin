@@ -444,7 +444,8 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
                 break;
             }
             // A link to a call inside an address goes with the address, and with all glued on.
-            Read::Link(link) if in_address && Meeting::named_in(&text[link.destination.clone()]) => {
+            // Its label or title naming one counts too, as a link written inside either would.
+            Read::Link(link) if in_address && Meeting::named_in(&text[open..link.end]) => {
                 out.push_str(&text[kept..word_start]);
                 let end = word_end(text, link.end, &closes);
                 kept = end;
