@@ -227,107 +227,22 @@ fn transport(device: AudioObjectID) -> Transport {
         .map_or(Transport::Other, |(_, transport)| *transport)
 }
 
-// AudioToolbox's Audio Hardware Service, the public API the menu bar's volume slider uses. Its
-// virtual main volume is one value for a device whose volume controls are only per channel, as
-// AirPods' are, and setting it keeps the channels' balance; CoreAudio's own properties have no
-// such control, and setting channels one by one would reset the balance.
-#[link(name = "AudioToolbox", kind = "framework")]
-unsafe extern "C" {
-    fn AudioHardwareServiceHasProperty(
-        object: AudioObjectID,
-        address: NonNull<AudioObjectPropertyAddress>,
-    ) -> u8;
-    fn AudioHardwareServiceIsPropertySettable(
-        object: AudioObjectID,
-        address: NonNull<AudioObjectPropertyAddress>,
-        settable: NonNull<u8>,
-    ) -> i32;
-    fn AudioHardwareServiceGetPropertyData(
-        object: AudioObjectID,
-        address: NonNull<AudioObjectPropertyAddress>,
-        qualifier_size: u32,
-        qualifier: *const c_void,
-        size: NonNull<u32>,
-        data: NonNull<c_void>,
-    ) -> i32;
-    fn AudioHardwareServiceSetPropertyData(
-        object: AudioObjectID,
-        address: NonNull<AudioObjectPropertyAddress>,
-        qualifier_size: u32,
-        qualifier: *const c_void,
-        size: u32,
-        data: NonNull<c_void>,
-    ) -> i32;
-}
-
-/// `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`, a `Float32` from 0 to 1.
+/// The virtual main volume (`kAudioHardwareServiceDeviceProperty_VirtualMainVolume`), a
+/// `Float32` from 0 to 1: the control the menu bar's slider sets. It is one value even for a
+/// device whose volume controls are only per channel, as AirPods' are, and setting it keeps the
+/// channels' balance, where setting them one by one would reset it.
 const VIRTUAL_MAIN_VOLUME: AudioObjectPropertySelector = u32::from_be_bytes(*b"vmvc");
 
-/// The output's virtual main volume, when the device has one Dupin can set.
-fn volume_control(device: AudioObjectID) -> Option<AudioObjectPropertyAddress> {
-    let main = address(
-        VIRTUAL_MAIN_VOLUME,
-        kAudioObjectPropertyScopeOutput,
-        kAudioObjectPropertyElementMain,
-    );
-    let mut settable = 0u8;
-    // SAFETY: every pointer is valid for the length of its call.
-    let usable = unsafe {
-        AudioHardwareServiceHasProperty(device, NonNull::from(&main)) != 0
-            && AudioHardwareServiceIsPropertySettable(
-                device,
-                NonNull::from(&main),
-                NonNull::from(&mut settable),
-            ) == 0
-            && settable != 0
-    };
-    usable.then_some(main)
-}
-
 fn volume(device: AudioObjectID) -> Option<f64> {
-    let control = volume_control(device)?;
-    let mut volume = 0f32;
-    let mut size = u32::try_from(size_of::<f32>()).ok()?;
-    // SAFETY: `volume` has room for `size` bytes, and the service writes at most that many.
-    let status = unsafe {
-        AudioHardwareServiceGetPropertyData(
-            device,
-            NonNull::from(&control),
-            0,
-            null(),
-            NonNull::from(&mut size),
-            NonNull::from(&mut volume).cast::<c_void>(),
-        )
-    };
-    if status != 0 || size as usize != size_of::<f32>() || !volume.is_finite() {
-        return None;
-    }
+    let volume =
+        get::<f32>(device, &control(device, VIRTUAL_MAIN_VOLUME)?).filter(|volume| volume.is_finite())?;
     // A 32-bit scalar such as 0.19 widens to 0.18999995; four places is finer than any device's
     // steps.
     Some((f64::from(volume) * 10_000.0).round() / 10_000.0)
 }
 
-fn set_volume(device: AudioObjectID, control: &AudioObjectPropertyAddress, volume: f32) -> Result<(), i32> {
-    let size = u32::try_from(size_of::<f32>()).map_err(|_| -1)?;
-    // SAFETY: `volume` is `size` bytes, which the service only reads.
-    let status = unsafe {
-        AudioHardwareServiceSetPropertyData(
-            device,
-            NonNull::from(control),
-            0,
-            null(),
-            size,
-            NonNull::from(&volume).cast::<c_void>(),
-        )
-    };
-    match status {
-        0 => Ok(()),
-        status => Err(status),
-    }
-}
-
 /// The output's main control for `selector`, when it has one Dupin can set. A device with only
-/// per-channel mutes has none: muting a stereo pair could leave other channels playing.
+/// per-channel mutes has none for mute: muting a stereo pair could leave other channels playing.
 fn control(
     device: AudioObjectID,
     selector: AudioObjectPropertySelector,
@@ -471,15 +386,14 @@ impl Audio for SoundDevices {
 
     fn set_volume(&self, id: &str, volume: f64, authority: Authority<'_>) -> Result<(), ServiceError> {
         let device = find(Direction::Output, id)?;
-        let Some(control) = volume_control(device) else {
+        let Some(control) = control(device, VIRTUAL_MAIN_VOLUME) else {
             return Err(missing(id, "the device has no volume Dupin can set"));
         };
         let before = self::volume(device);
         authority.check()?;
         // CoreAudio takes a 32-bit scalar; the service has already held it to 0–1.
         #[allow(clippy::cast_possible_truncation)]
-        self::set_volume(device, &control, volume as f32)
-            .map_err(refused(Direction::Output, "change the volume"))?;
+        set(device, &control, volume as f32).map_err(refused(Direction::Output, "change the volume"))?;
         // A device may round the volume to its own steps, so for a new volume any move away
         // from the old one, at the four places Dupin reads, means it took the change; the
         // service reads back what it took either way.
@@ -498,5 +412,29 @@ impl Audio for SoundDevices {
         set(device, &control, u32::from(muted)).map_err(refused(Direction::Output, "change mute"))?;
         settled(|| self::muted(device) == Some(muted));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reads only, whatever devices the Mac has, none on a CI runner: what CoreAudio answers fits
+    /// the sizes read, and each direction has one default at most.
+    #[test]
+    fn listing_the_devices_reads_coreaudio_without_failing() {
+        let devices = SoundDevices.devices().unwrap();
+        for listed in [&devices.outputs, &devices.inputs] {
+            assert!(listed.iter().filter(|device| device.default).count() <= 1);
+            assert!(listed.iter().all(|device| !device.id.is_empty()));
+        }
+        assert!(devices.inputs.iter().all(|device| device.volume.is_none()));
+        assert!(
+            devices
+                .outputs
+                .iter()
+                .filter_map(|device| device.volume)
+                .all(|volume| (0.0..=1.0).contains(&volume))
+        );
     }
 }
