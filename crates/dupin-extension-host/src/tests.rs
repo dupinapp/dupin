@@ -696,6 +696,37 @@ fn a_catalogue_asked_for_alone_never_waits_for_a_running_search() {
         "the next part of the run starts no helper of its own"
     );
     assert_eq!(failed(running.join().unwrap()).code, "deadline");
+
+    // A part whose deadline has passed in the run's started helper ran out of its own time.
+    let late = host.items_alone(
+        &mut solo,
+        &busy,
+        None,
+        Reason::More,
+        &crate::Preferences::encode(&serde_json::json!({})),
+        Instant::now(),
+        &|| false,
+        &none(),
+    );
+    assert_eq!(failed(late).code, "deadline");
+
+    // Another compile never runs in a helper started for this one.
+    let other = compile(&host, &[(DEFAULT_ENTRY, source)]).unwrap();
+    ask(&mut solo, Reason::Expired).unwrap();
+    let before = solo.pid();
+    host.items_alone(
+        &mut solo,
+        &other,
+        None,
+        Reason::Expired,
+        &crate::Preferences::encode(&serde_json::json!({})),
+        Instant::now() + Duration::from_secs(1),
+        &|| false,
+        &none(),
+    )
+    .unwrap();
+    assert!(solo.pid().is_some());
+    assert_ne!(solo.pid(), before);
 }
 
 const ROGUE_ENV: &str = "DUPIN_EXTENSION_HOST_ROGUE";

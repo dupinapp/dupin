@@ -694,19 +694,26 @@ impl Host {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<(Answer, Vec<u8>), RunError> {
-        if solo.0.as_mut().is_some_and(|helper| !helper.is_idle()) {
-            solo.0 = None;
+        // A helper answers with the authority of the package it runs, so it serves only the
+        // compile the run started it for.
+        if solo
+            .helper
+            .as_mut()
+            .is_some_and(|helper| solo.package != request.package || !helper.is_idle())
+        {
+            solo.helper = None;
         }
-        let helper = match solo.0.as_mut() {
+        solo.package = request.package;
+        let helper = match solo.helper.as_mut() {
             Some(helper) => helper,
-            None => solo.0.insert(Helper::start(&self.shared.launch)?),
+            None => solo.helper.insert(Helper::start(&self.shared.launch)?),
         };
         let mut meter = Meter::start(&self.shared.clock, helper, greet_by);
         match helper.greet(&request, &meter, self.shared.tick, is_cancelled) {
             Greeting::Ready => {}
             Greeting::Waiting(error) | Greeting::Failed(error) => {
                 drop(meter);
-                solo.0 = None;
+                solo.helper = None;
                 return Err(error);
             }
         }
@@ -714,8 +721,11 @@ impl Host {
         meter.deadline = Some(deadline(meter.now()));
         let answer = helper.run(id, request, &self.shared, &meter, is_cancelled, services);
         drop(meter);
-        solo.0 = solo.0.take().filter(|_| answer.is_ok()).map(Helper::rest);
-        settle(answer)
+        // Only a call that answered leaves the helper for the next; one that failed or was
+        // cancelled, even inside the helper, stops it.
+        let answer = settle(answer);
+        solo.helper = solo.helper.take().filter(|_| answer.is_ok()).map(Helper::rest);
+        answer
     }
 
     /// Waits for `domain`'s helper to be free, unless the caller gives up first.
@@ -864,13 +874,17 @@ fn spawn_reaper(shared: Weak<Shared>) -> bool {
 /// A helper of its own for a run of calls, such as the parts of one catalogue load, which
 /// neither waits for nor holds a resident helper. It is stopped when the run is dropped.
 #[derive(Default)]
-pub struct Solo(Option<Helper>);
+pub struct Solo {
+    /// The compile its helper runs.
+    package: Option<u64>,
+    helper: Option<Helper>,
+}
 
 #[cfg(test)]
 impl Solo {
     /// The process ID of the helper the run holds.
     pub(crate) fn pid(&self) -> Option<u32> {
-        self.0.as_ref().map(|helper| helper.child.id())
+        self.helper.as_ref().map(|helper| helper.child.id())
     }
 }
 
