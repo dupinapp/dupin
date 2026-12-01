@@ -458,6 +458,14 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
             "[Agenda](https://example.org/doc)Standup today",
         ),
         (format!("[Lunch @ noon]({MEET}) today"), "Lunch @ noon today"),
+        (format!("calendar.example/r?token=Secret2&a=](b)[y]({MEET})"), ""),
+        (
+            format!("[Standup]({MEET})[Agenda](https://example.org/doc) today"),
+            "Standup[Agenda](https://example.org/doc) today",
+        ),
+        (format!("[Join](<{MEET}) bring notes"), "[Join](< bring notes"),
+        (format!("[Join](<{MEET}> \"Team call\") today"), "Join today"),
+        (format!("[Join]({MEET} 'Team call') today"), "Join today"),
         (
             format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
             "",

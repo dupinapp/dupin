@@ -352,59 +352,45 @@ fn call_sites(text: &str) -> Vec<usize> {
 fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     let mut out = String::new();
     let mut kept = 0;
+    // Where the last link read ended: what follows it starts afresh, as a word does.
+    let mut after_link = 0;
     let mut from = 0;
-    while let Some(found) = text[from..].find("](") {
-        let middle = from + found;
-        from = middle + 2;
-        let Some(open) = text[kept..middle].rfind('[').map(|open| kept + open) else {
+    while let Some(found) = text[from..].find('[') {
+        let open = from + found;
+        from = open + 1;
+        let Some(link) = MarkdownLink::at(text, open) else {
             continue;
         };
-        let label = &text[open + 1..middle];
-        // What the word holds before the `[` must be no address, as a redirect's query is.
+        let destination = &text[link.destination.clone()];
+        if !Meeting::named_in(destination) {
+            after_link = link.end;
+            from = link.end;
+            continue;
+        }
+        // What the word holds before the `[` must be no address, as a redirect's query is;
+        // otherwise the word is left for the word pass to take out whole.
         let word_start = text[..open]
             .rfind(|c: char| c.is_whitespace() || "<>\"".contains(c))
-            .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8));
+            .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8))
+            .max(after_link);
         let lead = &text[word_start..open];
-        // A complete Markdown link right before this one is its own, not this link's lead.
-        let lead = match lead.strip_suffix(')') {
-            Some(previous) if previous.contains("](") && !Meeting::named_in(previous) => "",
-            _ => lead,
-        };
-        if label.contains(']') || is_address(lead) || Meeting::named_in(lead) {
+        if is_address(lead) || Meeting::named_in(lead) {
             continue;
         }
-        // A destination runs as a link does, to whitespace or a character it can't hold
-        // unescaped, so a `)` in its query can't end it early; one `)` closing it is dropped.
-        let rest = &text[middle + 2..];
-        let destination = match rest.strip_prefix('<') {
-            // `[label](<destination>)` writes the destination between angle brackets.
-            Some(inner) => {
-                let close = inner.find('>').map_or(inner.len(), |close| close + 1);
-                let after = &inner[close..];
-                &rest[..1 + close + usize::from(after.starts_with(')'))]
-            }
-            None => {
-                let destination = &rest[..rest
-                    .find(|c: char| c.is_whitespace() || "<>\"".contains(c))
-                    .unwrap_or(rest.len())];
-                // Another Markdown link right after this one starts at `)[`: when what comes
-                // before it names no call site, this link is someone else's, and the next
-                // turn of the loop reads the one after.
-                match destination.find(")[") {
-                    Some(boundary) if !Meeting::named_in(&destination[..boundary]) => continue,
-                    _ => destination,
-                }
-            }
-        };
-        if !Meeting::named_in(destination) {
-            continue;
-        }
-        let end = middle + 2 + destination.len();
+        let label = &text[link.label.clone()];
         out.push_str(&text[kept..open]);
         if !label.split_whitespace().any(is_address) && !Meeting::named_in(label) {
             out.push_str(label);
         }
+        // Text glued on after the `)` may be the rest of the link, as a passcode holding a `)`
+        // is, so it goes too, up to the end of the word or the next link.
+        let rest = &text[link.end..];
+        let end = link.end
+            + rest
+                .find(|c: char| c.is_whitespace() || "<>\"[".contains(c))
+                .unwrap_or(rest.len());
         kept = end;
+        after_link = end;
         from = end;
     }
     if kept == 0 {
@@ -412,6 +398,69 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     }
     out.push_str(&text[kept..]);
     Cow::Owned(out)
+}
+
+/// An inline Markdown link, `[label](destination "title")`, by where its parts are.
+struct MarkdownLink {
+    label: std::ops::Range<usize>,
+    destination: std::ops::Range<usize>,
+    end: usize,
+}
+
+impl MarkdownLink {
+    /// The link whose `[` is at `open`, when the text there is one, written whole: a label
+    /// without brackets, then a destination between `<` and `>`, or one whose parentheses
+    /// balance, an optional title and the closing `)`. Anything else is no link.
+    fn at(text: &str, open: usize) -> Option<Self> {
+        let bytes = text.as_bytes();
+        let close = open + 1 + text[open + 1..].find(['[', ']'])?;
+        if bytes[close] != b']' || bytes.get(close + 1) != Some(&b'(') {
+            return None;
+        }
+        let blank = |at: usize| {
+            at + text[at..]
+                .find(|c: char| c != ' ' && c != '\t')
+                .unwrap_or(text.len() - at)
+        };
+        let mut at = blank(close + 2);
+        let destination = if bytes.get(at) == Some(&b'<') {
+            let end = at + 1 + text[at + 1..].find(['<', '>', '\n'])?;
+            if bytes[end] != b'>' {
+                return None;
+            }
+            let destination = at + 1..end;
+            at = end + 1;
+            destination
+        } else {
+            let start = at;
+            let mut depth = 0usize;
+            while let Some(c) = text[at..].chars().next() {
+                match c {
+                    '\\' => at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8),
+                    '(' => depth += 1,
+                    ')' if depth == 0 => break,
+                    ')' => depth -= 1,
+                    c if c.is_whitespace() || c.is_control() => break,
+                    _ => {}
+                }
+                if c != '\\' {
+                    at += c.len_utf8();
+                }
+            }
+            start..at
+        };
+        at = blank(at);
+        if let Some(quote) = bytes.get(at).copied().filter(|b| b"\"'(".contains(b)) {
+            let closer = if quote == b'(' { b')' } else { quote };
+            at += 1 + text[at + 1..].bytes().position(|b| b == closer)? + 1;
+            at = blank(at);
+        }
+        (bytes.get(at) == Some(&b')')).then(|| Self {
+            label: open + 1..close,
+            destination,
+            end: at + 1,
+        })
+    }
 }
 
 /// Whether `word` reads as an address, which may carry a token: a link with a scheme, a
