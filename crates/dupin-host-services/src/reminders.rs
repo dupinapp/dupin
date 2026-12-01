@@ -10,8 +10,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use dupin_broker::{OsAccess, OsPermission};
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::{Millis, one_line};
-use crate::service::{ServiceError, bounded};
+use crate::calendar::Millis;
+use crate::service::{ServiceError, bounded, one_line};
 
 pub const DEFAULT_REMINDERS: usize = 100;
 pub const MAX_REMINDERS: usize = 500;

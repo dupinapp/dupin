@@ -91,7 +91,7 @@ impl Ui {
         crate::trace::summoned();
         if !self.shown && !rune::tooling::is_headless() {
             self.front.capture();
-            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.event_kit);
+            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
         }
         if let Some(problem) = self.backdrop.refresh() {
             crate::log::warn(problem);
@@ -350,7 +350,7 @@ impl Ui {
         let updater = self.updater.clone();
         let me = self.me.clone();
         std::thread::spawn(move || {
-            let outcome = match updater.check_and_wait(std::time::Duration::from_secs(10 * 60)) {
+            let outcome = match updater.check_and_wait(std::time::Duration::from_mins(10)) {
                 Some(Status::Ready(_)) => return me.update(|ui, tx| ui.relaunch(tx)),
                 Some(status) => status.outcome(&version),
                 None => "Dupin couldn't finish checking for updates.".into(),

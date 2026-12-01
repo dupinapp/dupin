@@ -15,7 +15,7 @@ use objc2_foundation::{
 };
 
 use crate::calendar::{Days, STORE, color, date, millis};
-use crate::privacy::{EventKit, EventKitAccess, authorization};
+use crate::privacy::{Permission, Prompts, reminders_authorization};
 
 /// How long a read waits for EventKit, which answers a fetch of reminders on a queue of its own.
 const FETCH_WAIT: Duration = Duration::from_secs(5);
@@ -25,17 +25,17 @@ const LINK: &str = "x-apple-reminderkit://REMCDReminder/";
 
 /// Reminders for the extension `reminders` service, as EventKit keeps them. It only reads
 /// Reminders access, never requests it: the app asks on a deliberate action.
-pub struct ReminderStore(EventKitAccess);
+pub struct ReminderStore(Prompts);
 
 impl ReminderStore {
-    pub fn new(access: EventKitAccess) -> Self {
+    pub fn new(access: Prompts) -> Self {
         Self(access)
     }
 }
 
 impl Reminders for ReminderStore {
     fn access(&self) -> OsAccess {
-        self.0.status(EventKit::Reminders).os_access()
+        self.0.status(Permission::Reminders).os_access()
     }
 
     fn since(&self, days: u32) -> Result<Millis, ServiceError> {
@@ -88,7 +88,7 @@ impl Reminders for ReminderStore {
                 reminders.extend(completed);
             }
             // EventKit answers with no reminders when access was taken away meanwhile.
-            if authorization(EventKit::Reminders) != EKAuthorizationStatus::FullAccess {
+            if reminders_authorization() != EKAuthorizationStatus::FullAccess {
                 return Err(ServiceError::PermissionDenied(service::PERMISSION));
             }
             Ok(reminders)
@@ -143,7 +143,7 @@ impl Reminders for ReminderStore {
                             })?;
                     }
                 }
-                if authorization(EventKit::Reminders) != EKAuthorizationStatus::FullAccess {
+                if reminders_authorization() != EKAuthorizationStatus::FullAccess {
                     return Err(ServiceError::PermissionDenied(service::PERMISSION));
                 }
                 Ok(true)

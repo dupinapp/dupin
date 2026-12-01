@@ -9,7 +9,7 @@ use objc2_foundation::{
     NSString, NSTimeZone, NSURL,
 };
 
-use crate::privacy::{EventKit, EventKitAccess, authorization};
+use crate::privacy::{Permission, Prompts, calendar_authorization};
 
 /// When the fixture events are laid out around, in milliseconds: 23 November 2026, 08:00 UTC.
 pub const FIXTURE_CLOCK: i64 = 1_795_420_800_000;
@@ -21,7 +21,7 @@ thread_local! {
 }
 
 enum Source {
-    EventKit(EventKitAccess),
+    EventKit(Prompts),
     Fixtures,
 }
 
@@ -30,7 +30,7 @@ enum Source {
 pub struct EventStore(Source);
 
 impl EventStore {
-    pub fn new(access: EventKitAccess) -> Self {
+    pub fn new(access: Prompts) -> Self {
         Self(Source::EventKit(access))
     }
 
@@ -116,7 +116,7 @@ pub(crate) fn color(calendar: &EKCalendar) -> Option<String> {
 impl Calendars for EventStore {
     fn access(&self) -> OsAccess {
         match &self.0 {
-            Source::EventKit(access) => access.status(EventKit::Events).os_access(),
+            Source::EventKit(access) => access.status(Permission::Calendars).os_access(),
             Source::Fixtures => OsAccess::Allowed,
         }
     }
@@ -135,7 +135,7 @@ impl Calendars for EventStore {
                 Source::EventKit(_) => {
                     let events = STORE.with(|store| read_events(store, &date(start), &date(end), &|| false));
                     // EventKit answers with no events when access was taken away meanwhile.
-                    if authorization(EventKit::Events) != EKAuthorizationStatus::FullAccess {
+                    if calendar_authorization() != EKAuthorizationStatus::FullAccess {
                         return Err(ServiceError::PermissionDenied(service::PERMISSION));
                     }
                     events
@@ -350,8 +350,7 @@ impl Times {
                 formatter.setCalendar(Some(&self.calendar));
                 formatter.setLocale(self.locale.as_deref());
                 formatter.setDateTemplate(Some(&NSString::from_str(template)));
-                formatters.push((template, formatter));
-                &formatters.last().expect("just pushed").1
+                &formatters.push_mut((template, formatter)).1
             }
         };
         formatter.stringFromDate_toDate(from, to).to_string()
@@ -469,6 +468,8 @@ fn fixture_events(now: &NSDate) -> Vec<Event> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     /// Runs `check` with fixture events and an en_GB `Times` whose zone is `offset` from GMT.
@@ -591,7 +592,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Design review"]
         );
-        assert!(matches!(
+        assert_matches!(
             service.events(
                 &query,
                 Bounds {
@@ -600,7 +601,7 @@ mod tests {
                 }
             ),
             Err(ServiceError::OutOfScope(_))
-        ));
+        );
     }
 
     /// `event` as the extension service hands it over, written in en_GB and UTC.

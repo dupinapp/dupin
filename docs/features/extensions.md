@@ -19,7 +19,7 @@ Type an extension's keyword and Space in the panel; `?` lists every keyword. Man
 - The extension's title on a keyword chip, then its rows, and a selected row's detail when it has one.
 - Pages and forms the extension opens above the list.
 - **Turn on _Name_?** or **Allow _Name_ to …?** above the rows when it needs your answer.
-- In Settings → Extensions: every extension with its keyword, switch, source and scopes, and every skipped folder with the reason.
+- In Settings → Extensions: every extension listed with its keyword and whether it is on, searchable by name, keyword or package (<kbd>⌘F</kbd>, <kbd>↑</kbd> and <kbd>↓</kbd>); beside the list, the selected one's switch, source, scopes and any requests waiting for you; and every skipped folder with the reason.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/extensions/keyword-dark.png" />
@@ -33,19 +33,20 @@ Type an extension's keyword and Space in the panel; `?` lists every keyword. Man
 
 ## What you can do
 
-| Key / action                                                         | What it does                                                               |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| <kbd>↩</kbd>                                                         | Runs the row's first action.                                               |
-| <kbd>⌘↩</kbd>                                                        | Runs the row's alternate action.                                           |
-| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists all of the row's actions.                                            |
-| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes a page the extension opened.                                        |
-| **Turn on _Name_?**                                                  | Turns the extension on. It grants nothing.                                 |
-| **Allow** / **Deny**                                                 | Answers the request above the rows.                                        |
-| **Request Access**                                                   | Asks macOS, once, for the access a request needs.                          |
-| Settings → Extensions → **Allow**, **Revoke**, **Delete Data**       | Allows or revokes one scope, or deletes what it stored.                    |
-| `dupin ext install`, `update`, `remove`                              | Manage packages; see [Installing and updating](#installing-and-updating).  |
-| `dupin ext eject NAME`                                               | Copies a bundled extension to change it.                                   |
-| `dupin ext new`, `dev`, `test`                                       | Write and test one; see [A JavaScript extension](#a-javascript-extension). |
+| Key / action                                                         | What it does                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>↩</kbd>                                                         | Runs the row's first action.                                                                                                                                                                                                  |
+| <kbd>⌘↩</kbd>                                                        | Runs the row's alternate action.                                                                                                                                                                                              |
+| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists all of the row's actions.                                                                                                                                                                                               |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes a page the extension opened.                                                                                                                                                                                           |
+| **Turn on _Name_?**                                                  | <kbd>↩</kbd> turns the extension on and searches again; <kbd>⌘↩</kbd> opens Settings. It grants nothing.                                                                                                                      |
+| **Allow** / **Deny**                                                 | Answers the request above the rows; <kbd>↩</kbd> allows and searches again, or opens Settings for a files or exec scope you pick a path for. See [Asking for more](./extension-permissions.md#asking-for-more) for every key. |
+| **Request Access**                                                   | <kbd>↩</kbd> asks macOS, once, for the access a request needs; <kbd>⌘↩</kbd> opens Settings.                                                                                                                                  |
+| **_Name_ failed**                                                    | <kbd>↩</kbd> opens Settings, unless its access changed while it ran; then type again.                                                                                                                                         |
+| Settings → Extensions → **Allow**, **Revoke**, **Delete Data**       | Allows or revokes one scope, or deletes what it stored.                                                                                                                                                                       |
+| `dupin ext install`, `update`, `remove`                              | Manage packages; see [Installing and updating](#installing-and-updating).                                                                                                                                                     |
+| `dupin ext eject NAME`                                               | Copies a bundled extension to change it.                                                                                                                                                                                      |
+| `dupin ext new`, `dev`, `test`                                       | Write and test one; see [A JavaScript extension](#a-javascript-extension).                                                                                                                                                    |
 
 Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
@@ -92,7 +93,7 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 <details>
 <summary>More notes</summary>
 
-- Bundled extensions are on from the start, except Running Apps.
+- Bundled extensions are on from the start, except Running Apps and Contacts.
 - An update that widens what a package asks for asks again.
 - Dupin never asks macOS for access on its own.
 - A third-party extension answers its keyword once it loads, but uses nothing it asks for until you turn it on, and each scope then needs your consent.
@@ -247,10 +248,10 @@ programs.dupin.bundledExtensions = {
 };
 ```
 
-| Option   | Default | Meaning                                                                                                                                                                                                 |
-| -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enable` | `null`  | Leaves the switch to Dupin. `true` turns the package on, Running Apps included, though Settings can still turn it off. `false` keeps it off, and a built-in command it answers says it isn't available. |
-| `deny`   | `[]`    | Scopes the package may never use, though it ships with them granted, such as `calendar`, `clipboard:watch` or `apps:control`.                                                                           |
+| Option   | Default | Meaning                                                                                                                                                                                                              |
+| -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enable` | `null`  | Leaves the switch to Dupin. `true` turns the package on, Running Apps and Contacts included, though Settings can still turn it off. `false` keeps it off, and a built-in command it answers says it isn't available. |
+| `deny`   | `[]`    | Scopes the package may never use, though it ships with them granted, such as `calendar`, `clipboard:watch`, `contacts:read` or `apps:control`.                                                                       |
 
 They go to the same `extension-grants.toml`, under `bundled:<name>` and without a revision, since a bundled package only ever runs as the sealed copy that shipped:
 
@@ -270,11 +271,12 @@ Dupin grants what a bundled package declares in advance, and no bundled package 
 
 Some extensions ship inside Dupin and run whether or not the extensions folder is on, each with a switch in Settings → Extensions.
 
-| Extension                         | Keyword | What it does                                                                                        |
-| --------------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| **Dupin**                         | `help`  | Searches Dupin's documentation, issues, source and website.                                         |
-| [Emoji & Symbols](./emoji.md)     | `emoji` | Picks an emoji or symbol by its English or Japanese name.                                           |
-| [Running Apps](./running-apps.md) | `quit`  | Hides, quits and force quits running apps, and adds those actions to app rows. Off until turned on. |
+| Extension                         | Keyword   | What it does                                                                                        |
+| --------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
+| **Dupin**                         | `help`    | Searches Dupin's documentation, issues, source and website.                                         |
+| [Emoji & Symbols](./emoji.md)     | `emoji`   | Picks an emoji or symbol by its English or Japanese name.                                           |
+| [Contacts](./contacts.md)         | `contact` | Finds a contact and writes to, calls or FaceTimes them. Off until turned on.                        |
+| [Running Apps](./running-apps.md) | `quit`    | Hides, quits and force quits running apps, and adds those actions to app rows. Off until turned on. |
 
 <details>
 <summary>Built-in features as packages</summary>
@@ -301,7 +303,7 @@ Each build of Dupin records a hash of every file in each bundled package folder,
 <details>
 <summary>Grants and keywords</summary>
 
-A bundled extension is on until you turn it off in Settings → Extensions, except Running Apps, which stays off, answering nothing, until you turn it on there or [with Nix](#declaring-them-with-nix). Dupin knows it by its `name` and a hash of its `package.json` and modules: while it runs exactly the copy that shipped, the [capability broker](../capability-broker.md) grants what it declares in advance, and macOS still asks for its own permissions on first use ([Permissions](./permissions.md#extensions)). The broker keeps its grants and its switch under `bundled:<name>`, apart from any package in the extensions folder.
+A bundled extension is on until you turn it off in Settings → Extensions, except Running Apps and Contacts, which stay off, answering nothing, until you turn it on there or [with Nix](#declaring-them-with-nix). Dupin knows it by its `name` and a hash of its `package.json` and modules: while it runs exactly the copy that shipped, the [capability broker](../capability-broker.md) grants what it declares in advance, and macOS still asks for its own permissions on first use ([Permissions](./permissions.md#extensions)). The broker keeps its grants and its switch under `bundled:<name>`, apart from any package in the extensions folder.
 
 A user extension can't take a bundled extension's keyword, as it can't take a built-in command's: `dupin ext install` refuses it, and Settings lists one already in the folder as skipped and marks its row as not answering. Extensions from the folder load only once the bundled ones have been read, so one never holds a bundled keyword for a moment at launch.
 
@@ -375,7 +377,7 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 
 ```sh
-git clone https://github.com/x-ryoppippi/dupin
+git clone https://github.com/dupinapp/dupin
 dupin ext install ./dupin/examples/extensions/proc
 ```
 
@@ -475,7 +477,7 @@ dupin ext dev word-count        # keeps extensions/word-count current while you 
 dupin ext run word-count --query 'two words'
 ```
 
-The reference pages cover: the manifest's icons, preferences, modules and TypeScript without a build; the API's catalogues, details, images and limits; capabilities for HTTP, files, programs, storage, clipboard, calendar, windows and more; `dupin ext check`, `run`, `test` and `render`; and building a bundle, publishing, how installs resolve and check a package, and the installed extensions list.
+The reference pages cover: the manifest's icons, preferences, modules and TypeScript without a build; the API's catalogues, details, images and limits; capabilities for HTTP, files, programs, storage, clipboard, calendar, contacts, windows and more; `dupin ext check`, `run`, `test` and `render`; and building a bundle, publishing, how installs resolve and check a package, and the installed extensions list.
 
 </details>
 

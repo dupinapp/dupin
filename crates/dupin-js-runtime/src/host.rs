@@ -320,6 +320,27 @@ export const apps = Object.freeze({
 	},
 });
 
+export const contacts = Object.freeze({
+	async list(page = {}) {
+		return call('contacts.list', { after: page.after, offset: page.offset, limit: page.limit });
+	},
+	async get(id) {
+		return (await call('contacts.get', { id })).contact;
+	},
+});
+
+export const bluetooth = Object.freeze({
+	async devices() {
+		return (await call('bluetooth.devices', {})).devices;
+	},
+	async connect(device) {
+		return (await call('bluetooth.connect', { address: device?.address })).outcome;
+	},
+	async disconnect(device) {
+		return (await call('bluetooth.disconnect', { address: device?.address })).outcome;
+	},
+});
+
 export const context = Object.freeze({
 	async frontmost() {
 		return (await call('context.frontmost', {})).app;

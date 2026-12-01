@@ -71,7 +71,7 @@ When `config.toml` is read-only, Dupin saves edits in its [encrypted storage](./
 
 Focused window (`display = "active"`) uses any existing Accessibility grant. If access or the focused window is unavailable, the panel opens on the main display with a notice. When access is missing, choose **Set Up Accessibility** in the notice to request access or open Accessibility Settings.
 
-Enabling Calendar search or Paste snippets, setting a Selection hotkey for the first time, or turning on an extension such as Running Apps in Settings, requests the required macOS access when needed. Startup, opening Settings and edits to `config.toml` only read access status. You can request access before using a feature in Settings → Permissions. See [Permissions](./features/permissions.md).
+Enabling Calendar search or Paste snippets, setting a Selection hotkey for the first time, or turning on an extension such as Contacts in Settings, requests the required macOS access when needed. Startup, opening Settings and edits to `config.toml` only read access status. You can request access before using a feature in Settings → Permissions. See [Permissions](./features/permissions.md).
 
 </details>
 
@@ -122,6 +122,21 @@ With `settings` set, `config.toml` links into the Nix store. To change a locked 
 `extensions` declares extension packages and their grants, and `bundledExtensions` switches the extensions that ship with Dupin on or off and denies their scopes.
 
 </details>
+
+### Binary cache
+
+CI pushes the app built from this flake's own lock to [ryoppippi.cachix.org](https://ryoppippi.cachix.org), so Nix downloads it instead of compiling Dupin. `nix profile install` offers the cache from the flake; to trust it once for every flake, add it to your Nix configuration, for example in nix-darwin:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://ryoppippi.cachix.org" ];
+  extra-trusted-public-keys = [
+    "ryoppippi.cachix.org-1:b2LbtWNvJeL/qb1B6TYOMK+apaCps4SCbzlPRfSQIms="
+  ];
+};
+```
+
+The module installs this flake's `packages.<system>.dupin` by default. The cache holds only that build, so it misses when you set `inputs.dupin.inputs.nixpkgs.follows`, which builds Dupin against your nixpkgs.
 
 ## Feature configuration
 

@@ -2,6 +2,7 @@
 //! request crosses to this process, the broker decides and a fixture service answers. Storage
 //! is the real encrypted store in a temporary folder, under an in-memory key.
 
+use std::assert_matches;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -60,6 +61,7 @@ struct World {
     clock: FakeClock,
     clipboard: Arc<fixture::Clipboard>,
     windows: Arc<fixture::Windows>,
+    bluetooth: Arc<fixture::Bluetooth>,
     snippets: fixture::Snippets,
     grants: MemoryLocal,
     folder: tempfile::TempDir,
@@ -101,6 +103,7 @@ fn world_with(
     ));
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
+    let bluetooth = Arc::new(fixture::Bluetooth::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
         http: Box::new(http.clone()),
@@ -114,6 +117,8 @@ fn world_with(
         windows: Box::new(windows.clone()),
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
+        contacts: Box::new(fixture::Contacts::default()),
+        bluetooth: Box::new(bluetooth.clone()),
         reminders: Box::new(Arc::new(fixture::Reminders::new(REMINDERS_NOW))),
     };
     let grants = MemoryLocal::default();
@@ -136,6 +141,7 @@ fn world_with(
         clock,
         clipboard,
         windows,
+        bluetooth,
         snippets,
         grants,
         folder,
@@ -244,7 +250,7 @@ const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
     format!(
-        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, reminders }} from 'dupin';\n{REPORT}\n{body}"
+        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, bluetooth, contacts, reminders }} from 'dupin';\n{REPORT}\n{body}"
     )
 }
 
@@ -335,7 +341,7 @@ fn a_request_without_consent_fails_and_waits_for_the_user_who_runs_nothing_by_gr
     assert_eq!(world.stored(), [serde_json::json!({ "last": "hello" })]);
 
     // A consent for another revision than the installed one is refused.
-    assert!(matches!(
+    assert_matches!(
         world.bridge.allow(
             &world.id,
             &Revision::new("sha256:other").unwrap(),
@@ -343,7 +349,7 @@ fn a_request_without_consent_fails_and_waits_for_the_user_who_runs_nothing_by_gr
             None
         ),
         Err(SaveError::Refused(BrokerError::StaleRevision))
-    ));
+    );
 }
 
 #[test]
@@ -458,27 +464,25 @@ fn concurrent_writes_never_pass_the_quota_together() {
     let args = serde_json::json!({ "data": "x".repeat(98) }).to_string();
     let barrier = Arc::new(std::sync::Barrier::new(24));
     let world = Arc::new(world);
-    let writers: Vec<_> = (0..24)
-        .map(|_| {
-            let (world, barrier, args) = (world.clone(), barrier.clone(), args.clone());
-            std::thread::spawn(move || {
-                let call = world.bridge.call(&world.id, Trigger::Query);
-                barrier.wait();
-                let reply = call.services.call(
-                    ASKED,
-                    "storage.put",
-                    args.as_bytes(),
-                    Instant::now() + Duration::from_secs(5),
-                    &Default::default(),
-                );
-                let reply: serde_json::Value = serde_json::from_slice(&reply).unwrap();
-                match &reply["error"]["code"] {
-                    serde_json::Value::Null => "stored".to_owned(),
-                    code => code.as_str().unwrap().to_owned(),
-                }
-            })
+    let writers = Vec::from_fn(24, |_| {
+        let (world, barrier, args) = (world.clone(), barrier.clone(), args.clone());
+        std::thread::spawn(move || {
+            let call = world.bridge.call(&world.id, Trigger::Query);
+            barrier.wait();
+            let reply = call.services.call(
+                ASKED,
+                "storage.put",
+                args.as_bytes(),
+                Instant::now() + Duration::from_secs(5),
+                &Default::default(),
+            );
+            let reply: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+            match &reply["error"]["code"] {
+                serde_json::Value::Null => "stored".to_owned(),
+                code => code.as_str().unwrap().to_owned(),
+            }
         })
-        .collect();
+    });
     let mut outcomes: Vec<String> = writers.into_iter().map(|writer| writer.join().unwrap()).collect();
     outcomes.sort();
     outcomes.dedup();
@@ -851,6 +855,140 @@ fn a_call_opens_only_the_calendar_links_its_own_reads_returned() {
 }
 
 #[test]
+fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "contacts": ["read"] }),
+        &guest(
+            "export async function search() {
+               const page = await report(() => contacts.list({ limit: 1 }).then((page) => `${page.contacts.map((c) => c.name)}+${page.next.after}`));
+               const ada = await report(() => contacts.get('ada').then((c) => c.phones[0].facetime));
+               const missing = await report(() => contacts.get('nobody'));
+               const invalid = await report(() => contacts.get('../ada'));
+               return [{ title: `${page} ${ada} ${missing} ${invalid}` }];
+             }",
+        ),
+    );
+    world.enable();
+    world.grant("contacts:read");
+    assert_eq!(
+        world.first(""),
+        "needs-consent needs-consent needs-consent needs-consent",
+        "macOS hasn't been asked, so Dupin asks for access before anything is read"
+    );
+    assert_eq!(
+        world.bridge.pending(Some(&world.id))[0].reason,
+        ConsentReason::OsAccess(OsPermission::Contacts)
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    assert!(
+        world.bridge.pending(Some(&world.id)).is_empty(),
+        "a refusal answers the request for it too, so nothing waits on a prompt macOS won't show"
+    );
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "holding a scope macOS refuses isn't a refusal until a request needs it"
+    );
+    assert_eq!(world.first(""), "os-denied os-denied os-denied os-denied");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Contacts]);
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Allowed);
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "a new answer from macOS forgets the refusal"
+    );
+    assert_eq!(
+        world.first(""),
+        r#"ok "Ada Lovelace+ada" ok "facetime:+442079460000" ok null invalid"#
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    assert_eq!(world.first(""), "os-denied os-denied os-denied os-denied");
+}
+
+#[test]
+fn a_call_opens_only_the_contact_links_its_own_reads_returned() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "contacts": ["read"] }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    world.grant("contacts:read");
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Allowed);
+    let ask = |call: &Call, op: &str, args: &[u8]| -> serde_json::Value {
+        serde_json::from_slice(&call.services.call(
+            ASKED,
+            op,
+            args,
+            Instant::now() + Duration::from_secs(1),
+            &Default::default(),
+        ))
+        .unwrap()
+    };
+    let issued = [
+        "addressbook://ada",
+        "mailto:ada@example.com",
+        "tel:+442079460000",
+        "facetime:+442079460000",
+    ];
+
+    let listed = world.bridge.call(&world.id, Trigger::Query);
+    assert_eq!(
+        ask(&listed, "contacts.list", b"{}")["ok"]["next"],
+        serde_json::Value::Null
+    );
+    for link in issued {
+        assert!(listed.services.opens(link), "{link}");
+    }
+    assert!(listed.services.opens("addressbook://grace"));
+    assert!(!listed.services.opens("mailto:someone@example.com"));
+    assert!(!listed.services.opens("tel:999"));
+
+    let got = world.bridge.call(&world.id, Trigger::Query);
+    assert_eq!(
+        ask(&got, "contacts.get", br#"{"id":"ada"}"#)["ok"]["contact"]["id"],
+        "ada"
+    );
+    for link in issued {
+        assert!(got.services.opens(link), "{link}");
+    }
+    assert!(
+        !got.services.opens("addressbook://grace"),
+        "only the contact it read"
+    );
+    assert!(
+        !world
+            .bridge
+            .call(&world.id, Trigger::Query)
+            .services
+            .opens(issued[0])
+    );
+
+    for (op, args) in [
+        ("contacts.list", &br#"{"offset":-1}"#[..]),
+        ("contacts.list", br#"{"limit":0}"#),
+        ("contacts.list", br#"{"cursor":"x"}"#),
+        ("contacts.get", br#"{}"#),
+        ("contacts.get", br#"{"id":7}"#),
+    ] {
+        assert_eq!(
+            ask(&got, op, args)["error"]["code"],
+            "invalid",
+            "{op} {}",
+            String::from_utf8_lossy(args)
+        );
+    }
+}
+
+#[test]
 fn a_latest_first_calendar_read_reaches_the_service() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
@@ -1118,7 +1256,7 @@ fn a_choice_that_cannot_be_saved_changes_nothing() {
     let id = PackageId::new("weather").unwrap();
     bridge.install(&id, revision(), Capabilities::default());
     local.set_unwritable(Some("the disk is full"));
-    assert!(matches!(bridge.set_enabled(&id, true), Err(SaveError::Store(_))));
+    assert_matches!(bridge.set_enabled(&id, true), Err(SaveError::Store(_)));
     assert!(!bridge.is_enabled(&id));
     assert!(!bridge.is_turned_off(&id));
 }
@@ -1231,14 +1369,14 @@ fn unreadable_grants_grant_nothing_are_never_overwritten_and_are_read_once_they_
         revision(),
         Capabilities::parse(&serde_json::json!({ "dictionary": ["lookup"] })).unwrap(),
     );
-    assert!(matches!(
+    assert_matches!(
         bridge.set_enabled(&id, true),
         Err(SaveError::Refused(BrokerError::GrantsUnreadable))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         bridge.forget_grants(&id),
         Err(SaveError::Refused(BrokerError::GrantsUnreadable))
-    ));
+    );
     assert_eq!(local.records()[&id], saved, "what is stored is never overwritten");
 
     assert!(!bridge.grants_read());
@@ -1401,6 +1539,13 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         Some(OsPermission::Accessibility)
     );
 
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    assert_eq!(refused.code(), "os-denied");
+    assert!(
+        bridge.os_refused(&id).is_empty(),
+        "Dupin's own paste falls back to copying, so its refusal isn't the package's"
+    );
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
     let permit = bridge.authorize(&id, &paste, Trigger::Activation).unwrap();
     assert!(bridge.validate(&permit));
@@ -1601,6 +1746,178 @@ fn a_search_may_list_running_apps_but_only_a_chosen_action_quits_one() {
     ] {
         assert_eq!(toast("hide", invalid.clone()), "invalid", "{invalid}");
     }
+}
+
+#[test]
+fn a_search_may_list_bluetooth_devices_but_only_a_chosen_action_connects_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["read", "connect"] }),
+        &guest(
+            "const names = async () => (await bluetooth.devices()).map((d) => `${d.name}:${d.kind}:${d.connected}`).join(',');
+             export async function search() {
+               return [{ title: `${await report(names)} ${await report(() => bluetooth.connect({ address: 'AA:BB:CC:DD:EE:01' }))}` }];
+             }
+             export const actions = {
+               async connect(data) { return { type: 'toast', text: `${await report(() => bluetooth.connect(data))} ${await report(names)}` }; },
+               async disconnect(data) { return { type: 'toast', text: await report(() => bluetooth.disconnect(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:read");
+    world.grant("bluetooth:connect");
+    assert_eq!(
+        world.first(""),
+        "needs-consent needs-activation",
+        "nothing reaches a device until macOS allows Bluetooth"
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    assert_eq!(
+        world.first(""),
+        r#"ok "Headphones:headphones:false,Keyboard:keyboard:true" needs-activation"#,
+        "nothing connects while the user types"
+    );
+    let toast = |name: &str, data: serde_json::Value| {
+        let acted = world.act(name, data).unwrap();
+        match acted.effect {
+            Some(ActionEffect::Toast { text }) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        toast("connect", serde_json::json!({ "address": "aa-bb-cc-dd-ee-01" })),
+        r#"ok {"device":{"address":"AA:BB:CC:DD:EE:01","connected":true,"kind":"headphones","name":"Headphones"},"done":true} ok "Headphones:headphones:true,Keyboard:keyboard:true""#
+    );
+    assert_eq!(
+        toast(
+            "disconnect",
+            serde_json::json!({ "address": "AA:BB:CC:DD:EE:02" })
+        ),
+        r#"ok {"device":{"address":"AA:BB:CC:DD:EE:02","connected":true,"kind":"keyboard","name":"Keyboard"},"done":false}"#,
+        "a device that refuses stays as it was"
+    );
+    assert_eq!(
+        toast(
+            "connect",
+            serde_json::json!({ "address": "AA:BB:CC:DD:EE:02", "name": "Keyboard", "connected": true, "kind": "keyboard" })
+        ),
+        r#"ok {"device":{"address":"AA:BB:CC:DD:EE:02","connected":true,"kind":"keyboard","name":"Keyboard"},"done":true} ok "Headphones:headphones:true,Keyboard:keyboard:true""#,
+        "a device as listed names itself"
+    );
+    assert_eq!(
+        toast(
+            "disconnect",
+            serde_json::json!({ "address": "AA:BB:CC:DD:EE:99" })
+        ),
+        "ok null",
+        "an address no paired device has"
+    );
+    for invalid in [
+        serde_json::json!({}),
+        serde_json::json!({ "address": "AA:BB:CC:DD:EE" }),
+        serde_json::json!({ "address": "AABBCCDDEEFF" }),
+        serde_json::json!({ "address": 1 }),
+    ] {
+        assert_eq!(toast("disconnect", invalid.clone()), "invalid", "{invalid}");
+    }
+}
+
+#[test]
+fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["connect"] }),
+        &guest(
+            "export const actions = {
+               async connect(data) { return { type: 'toast', text: await report(() => bluetooth.connect(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:connect");
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.bluetooth.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world
+                .act("connect", serde_json::json!({ "address": "AA:BB:CC:DD:EE:01" }))
+                .map(|acted| acted.effect)
+        })
+    };
+    wait_for(|| world.bluetooth.attempts.lock().unwrap().len() == 1);
+    world
+        .bridge
+        .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    match acting.join().unwrap().unwrap() {
+        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "bluetooth": ["read", "connect"] }),
+        &guest(
+            "export const actions = {
+               async both() {
+                 const done = await Promise.all([
+                   report(() => bluetooth.connect({ address: 'AA:BB:CC:DD:EE:01' })),
+                   report(() => bluetooth.disconnect({ address: 'AA:BB:CC:DD:EE:02' })),
+                 ]);
+                 return { type: 'toast', text: done.join(' ') };
+               },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("bluetooth:read");
+    world.grant("bluetooth:connect");
+    world
+        .bridge
+        .set_os_access(OsPermission::Bluetooth, OsAccess::Allowed);
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.bluetooth.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world
+                .act("both", serde_json::Value::Null)
+                .map(|acted| acted.effect)
+        })
+    };
+    wait_for(|| {
+        world.bluetooth.attempts.lock().unwrap().len() == 1
+            && world.bluetooth.requests.load(Ordering::Relaxed) == 2
+    });
+    world
+        .bridge
+        .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    match acting.join().unwrap().unwrap() {
+        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked revoked"),
+        other => panic!("{other:?}"),
+    }
+    let attempts = world.bluetooth.attempts.lock().unwrap().clone();
+    assert_eq!(attempts.len(), 1, "the queued request never reached the device");
+    let devices = services::Bluetooth::devices(&world.bluetooth).unwrap();
+    assert_eq!(
+        devices[0]["connected"], attempts[0],
+        "the headphones are connected only when their request went first"
+    );
 }
 
 /// 1 January 1970, 12:00 UTC: the reminder fixture's clock.

@@ -35,7 +35,7 @@ Every command compiles and runs the package in the same sandboxed extension host
 
 | Flag       | `dupin.main`   | For                                                          |
 | ---------- | -------------- | ------------------------------------------------------------ |
-| None       | `main.js`      | Plain JavaScript.                                            |
+| None       | `src/main.js`  | Plain JavaScript.                                            |
 | `--ts`     | `src/main.ts`  | TypeScript that Dupin runs as written.                       |
 | `--bundle` | `dist/main.js` | A package with npm dependencies, bundled from `src/main.ts`. |
 
@@ -47,7 +47,7 @@ The folder must be new or empty. Its name becomes the id, so it takes 1–64 low
 | File                          | Purpose                                                                                                                                                                                 |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `package.json`                | The name, version 0.1.0, `"keywords": ["dupin-extension"]` and the `dupin` key, with the id as the keyword and `sf:puzzlepiece.extension` as the [icon](./extension-manifest.md#icons). |
-| `main.js` or `src/main.ts`    | A `search` that greets the query: `src/main.ts` with `--ts` or `--bundle`.                                                                                                              |
+| `src/main.js`, `src/main.ts`  | A `search` that greets the query: JavaScript by default, TypeScript with `--ts` or `--bundle`.                                                                                          |
 | `dupin.d.ts`                  | The API's declarations, for editors and `tsc --noEmit`.                                                                                                                                 |
 | `fixtures/search.json`        | A [fixture](#fixtures): a query, the row it answers with and what Enter on it does.                                                                                                     |
 | `README.md`                   | How to develop, build and share the package.                                                                                                                                            |
@@ -216,7 +216,7 @@ Symbolic links are refused, so a fixture can't make the runner read outside the 
 	"replies": {
 		"http": [
 			{
-				"request": { "url": "https://api.github.com/repos/x-ryoppippi/dupin" },
+				"request": { "url": "https://api.github.com/repos/dupinapp/dupin" },
 				"response": { "json": { "archived": false } }
 			}
 		]
@@ -324,7 +324,7 @@ The fixture holds the catalogue from step to step as the launcher does, so an `a
 
 ### Replies
 
-`replies` answers host requests in place of this Mac, by service: `http`, `files`, `exec`, `storage`, `clipboard`, `dictionary`, `calculator`, `calendar`, `windows` and `context`, plus `consent` for your decision on each scope. A request with no reply fails rather than reaching the network, a program or a file of yours.
+`replies` answers host requests in place of this Mac, by service: `http`, `files`, `exec`, `storage`, `clipboard`, `dictionary`, `calculator`, `calendar`, `contacts`, `windows` and `context`, plus `consent` for your decision on each scope. A request with no reply fails rather than reaching the network, a program or a file of yours.
 
 <details>
 <summary>Every reply</summary>
@@ -341,6 +341,7 @@ Every request still goes through the broker, against the scopes `package.json` d
 | `dictionary`  | Each term's entries, in the [dictionary](./extension-permissions.md#dictionary)'s shape. Any other term fails with `unavailable`.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `calculator`  | Each expression's answer, in the [calculator](./extension-permissions.md#calculator)'s shape, or `null` for one it doesn't answer. Any other expression fails with `unavailable`.                                                                                                                                                                                                                                                                                                                                 |
 | `calendar`    | The events a read can see, in the [calendar](./extension-permissions.md#calendar)'s shape; a read returns those overlapping its range that match its `query`, in its `order`. Whole days are counted from `now` in UTC.                                                                                                                                                                                                                                                                                           |
+| `contacts`    | `[{ "id", "name", "organization", "emails": [{ "label", "value" }], "phones": [{ "label", "value" }] }]`: the cards a read sees, in the order Contacts would list them, as the service reads them before it bounds them and builds their links; all but `id` may be left out. Left out, every read fails with `unavailable`.                                                                                                                                                                                      |
 | `windows`     | `{ "displays": [...], "focused": … }`: the displays and the focused window, in the [windows](./extension-permissions.md#windows) service's shape, or `null` for no window. A move goes through the same bounds as on a Mac and updates `focused`, so the next step sees where it went.                                                                                                                                                                                                                            |
 | `context`     | `{ "frontmost": …, "document": … }`: the app and the file in the [context](./extension-permissions.md#context) service's shapes, each `null` or left out for none.                                                                                                                                                                                                                                                                                                                                                |
 | `consent`     | Your decision on each declared scope, named as grant files name it: `"allow"`, `"deny"` (granted, then revoked) or `"pending"` (`needs-consent`). A scope left out is allowed, and macOS access counts as allowed. Naming a scope the package doesn't declare is an error.                                                                                                                                                                                                                                        |

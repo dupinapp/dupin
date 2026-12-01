@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::control::{Call, SyncAction};
 
-const FULL_SCAN_EVERY: Duration = Duration::from_secs(5 * 60);
+const FULL_SCAN_EVERY: Duration = Duration::from_mins(5);
 /// How long after a write to a synced namespace its changes go out, so a burst of edits is one
 /// export.
 const EXPORT_AFTER: Duration = Duration::from_secs(2);
@@ -641,7 +641,8 @@ impl Worker {
             DeviceInfo {
                 name: dupin_mac::machine::computer_name().unwrap_or_else(|| "Mac".into()),
                 platform: "macos".into(),
-                version: env!("CARGO_PKG_VERSION").into(),
+                version: dupin_mac::bundle::info_string("CFBundleShortVersionString")
+                    .unwrap_or_else(|| crate::VERSION.to_owned()),
             },
             Arc::new(dupin_storage::SystemClock),
         )

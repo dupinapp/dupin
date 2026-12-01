@@ -2,7 +2,7 @@ cask "dupin" do
   version "0.1.0"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  url "https://github.com/x-ryoppippi/dupin/releases/download/v#{version}/Dupin.zip"
+  url "https://github.com/dupinapp/dupin/releases/download/v#{version}/Dupin.zip"
   name "Dupin"
   desc "Lightweight resident launcher"
   homepage "https://dupin.app/"
@@ -18,6 +18,7 @@ cask "dupin" do
   depends_on macos: ">= :sonoma"
 
   app "Dupin.app"
+  binary "#{appdir}/Dupin.app/Contents/MacOS/dupin"
 
   zap trash: [
     "~/.config/dupin",

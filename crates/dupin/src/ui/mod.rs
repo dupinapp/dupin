@@ -39,7 +39,7 @@ use rune::{AppHandle, Image, ImageCache, TextEdit, Tx};
 pub use self::lifecycle::PanelScreen;
 use crate::scripts::catalog::Catalog;
 
-pub use action_screen::{ActionStage, ApplicationState, SEND_TO};
+pub use action_screen::{ActionStage, ApplicationState, Found, SEND_TO};
 pub use control::pick_indices;
 pub use lifecycle::Busy;
 pub use search::ICON_SIZE;
@@ -179,10 +179,12 @@ pub struct Ui {
     /// results yet.
     headless_acting: usize,
     extensions: Extensions,
-    event_kit: dupin_mac::privacy::EventKitAccess,
+    prompts: dupin_mac::privacy::Prompts,
     _apps_watcher: Option<AppsWatcher>,
     pub(crate) clipboard: crate::clipboard::Clipboard,
     apps_provider: Arc<AppsProvider>,
+    /// Whether Recent items, the only place pins show, is on.
+    pins_shown: bool,
     sync: crate::sync::SyncService,
     position: Position,
     display: DisplaySelection,
@@ -219,7 +221,7 @@ impl Ui {
         updater: crate::update::Updater,
         configuration: Configuration,
         history: History,
-        event_kit: dupin_mac::privacy::EventKitAccess,
+        prompts: dupin_mac::privacy::Prompts,
         quick_look: Rc<RefCell<Option<Previewer>>>,
         running: Arc<AtomicUsize>,
     ) -> Ui {
@@ -256,7 +258,7 @@ impl Ui {
             apps_provider.clone(),
             &composition,
             history,
-            (!rune::tooling::is_headless()).then(|| event_kit.clone()),
+            (!rune::tooling::is_headless()).then(|| prompts.clone()),
         )
         .expect("built-in command registration is valid");
         let runner = crate::scripts::runner::Runner::new(
@@ -273,7 +275,7 @@ impl Ui {
         let bridge = crate::extensions::access::open(crate::extensions::access::Platform {
             scripts: registration.scripts.clone(),
             runner: runner.clone(),
-            event_kit: event_kit.clone(),
+            prompts: prompts.clone(),
             clipboard: clipboard.settings(),
             front: front.clone(),
             calculator: currency.calculator(),
@@ -284,7 +286,7 @@ impl Ui {
             let me = me.clone();
             move |notice| me.update(move |ui, tx| ui.extension_access_changed(notice, tx))
         });
-        crate::extensions::access::refresh_os_access(&bridge, &event_kit);
+        crate::extensions::access::refresh_os_access(&bridge, &prompts);
         crate::snippets::library().on_change({
             let (me, prefs) = (me.clone(), prefs.clone());
             move || {
@@ -391,10 +393,11 @@ impl Ui {
             deadlines: HashMap::new(),
             headless_acting: 0,
             extensions: Extensions::new(bridge, registration.ports),
-            event_kit,
+            prompts,
             _apps_watcher: apps_watcher,
             clipboard,
             apps_provider,
+            pins_shown: config.show_recent,
             sync: match rune::tooling::is_headless() {
                 true => crate::sync::SyncService::disabled(),
                 false => crate::sync::SyncService::start(&config.sync, {

@@ -52,7 +52,7 @@ pub(crate) fn run() {
         .accessory()
         .fit_content_height()
         .srgb_blend(true)
-        .compositor(backdrop::Backdrop::default());
+        .compositor(backdrop::compositor());
     let handle = app.handle();
     let _control = if headless {
         None
@@ -95,11 +95,11 @@ pub(crate) fn run() {
         let prefs = prefs_handle.clone();
         move || prefs.update(|_, _| {})
     });
-    let event_kit = dupin_mac::privacy::EventKitAccess::new({
+    let prompts = dupin_mac::privacy::Prompts::new({
         let panel = handle.clone();
         let prefs = prefs_handle.clone();
-        move || {
-            panel.update(ui::Ui::event_kit_access_changed);
+        move |permission| {
+            panel.update(move |ui, tx| ui.os_access_changed(permission, tx));
             prefs.update(|s, _| s.refresh_permissions());
         }
     });
@@ -147,7 +147,7 @@ pub(crate) fn run() {
         }
     }
     let prefs = prefs.init({
-        let event_kit = event_kit.clone();
+        let prompts = prompts.clone();
         let locked_keys = locked_keys.clone();
         let (config, binding, panel, me, updater, settings, running) = (
             current_config.clone(),
@@ -166,7 +166,7 @@ pub(crate) fn run() {
                 updater,
                 settings,
                 welcome,
-                event_kit,
+                prompts,
             )
         }
     });
@@ -201,7 +201,7 @@ pub(crate) fn run() {
                         true => crate::store::headless_history(),
                         false => dupin_core::History::default(),
                     },
-                    event_kit,
+                    prompts,
                     quick_look,
                     running,
                 );

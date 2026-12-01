@@ -1,6 +1,7 @@
 //! `items()` packages through the provider: the catalogue, its sections and details, actions
 //! that invalidate it, the main search and parity with a native catalogue.
 
+use std::assert_matches;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,7 +57,7 @@ export function items(ctx) {
     sections: [
       { title: 'Projects', items: [
         { id: 'dupin', title: 'Dupin', subtitle: `${ctx.reason} after ${ctx.cursor}`, keywords: ['launcher'], icon: 'icons/dupin.png',
-          url: 'https://github.com/x-ryoppippi/dupin', detail: { markdown: '**Fast**', metadata: [{ label: 'Stars', text: '9' }] },
+          url: 'https://github.com/dupinapp/dupin', detail: { markdown: '**Fast**', metadata: [{ label: 'Stars', text: '9' }] },
           actions: [{ title: 'Forget', run: 'forget', data: { id: 'dupin' } }] },
         { id: 'rune', title: 'Rune', url: 'https://github.com/anomalyco/rune' },
       ] },
@@ -89,13 +90,13 @@ fn the_catalogue_lists_its_sections_and_typing_ranks_it_natively() {
         Some(dupin_core::Icon::Image(folder.path().join("icons/dupin.png")))
     );
     assert_eq!(dupin.primary.as_deref(), Some("open"));
-    assert!(matches!(
+    assert_matches!(
         dupin.action("action-1"),
         Some(Action::Extension {
             request: dupin_core::ExtensionRequest::Run { action, data },
             ..
         }) if action == "forget" && *data == Some(serde_json::json!({"id": "dupin"}))
-    ));
+    );
     let detail = &listed[0].details[&dupin.id];
     assert_eq!(
         (detail.title.as_str(), detail.metadata[0].value.as_str()),
@@ -254,10 +255,10 @@ fn a_catalogue_change_the_host_rejects_names_the_package() {
             None,
         )
         .unwrap_err();
-    assert!(
-        matches!(&error, dupin_js_runtime::RunError::Failed(diagnostic)
-            if diagnostic.code == "unknown-id" && diagnostic.file.as_deref() == Some("main.js")),
-        "{error:?}"
+    assert_matches!(
+        &error,
+        dupin_js_runtime::RunError::Failed(diagnostic)
+            if diagnostic.code == "unknown-id" && diagnostic.file.as_deref() == Some("main.js")
     );
 }
 
@@ -419,12 +420,11 @@ fn a_catalogue_asks_the_broker_as_a_search_does_and_never_with_an_activation() {
     let id = &extension.package;
     bridge.set_enabled(id, true).unwrap();
 
-    let rows = titles_of(&keyword, "");
     assert_eq!(
-        rows[0], "Allow Marks to keep up to 1024 bytes of encrypted data?",
-        "{rows:?}"
+        titles_of(&keyword, ""),
+        ["Allow Marks to keep up to 1024 bytes of encrypted data?"],
+        "the question shows in place of the failure it caused"
     );
-    assert_eq!(rows[1], "Marks failed");
     assert!(
         titles_of(&main, "storage").is_empty(),
         "the main search neither lists the failure nor asks for consent"
@@ -495,9 +495,9 @@ fn every_part_of_a_catalogue_shares_one_deadline() {
         .catalogue("", 10, started + deadline, &Call::none(), Role::Keyword, None)
         .unwrap_err();
     let elapsed = super::host_now() - started;
-    assert!(
-        matches!(&error, dupin_js_runtime::RunError::Failed(diagnostic) if diagnostic.code == "deadline"),
-        "{error:?}"
+    assert_matches!(
+        &error,
+        dupin_js_runtime::RunError::Failed(diagnostic) if diagnostic.code == "deadline"
     );
     assert!(elapsed < deadline + Duration::from_millis(300), "{elapsed:?}");
     assert_eq!(extension.catalogue.len(), 0);
@@ -524,7 +524,7 @@ impl Provider for NativeCatalogue {
 fn a_port_answers_like_the_native_catalogue_it_replaces() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let rows = r#"[
-  { "id": "dupin", "title": "Dupin", "subtitle": "A launcher", "keywords": ["launcher"], "url": "https://github.com/x-ryoppippi/dupin", "section": "Projects" },
+  { "id": "dupin", "title": "Dupin", "subtitle": "A launcher", "keywords": ["launcher"], "url": "https://github.com/dupinapp/dupin", "section": "Projects" },
   { "id": "rune", "title": "Rune", "subtitle": "A UI toolkit", "url": "https://github.com/anomalyco/rune", "section": "Projects" },
   { "id": "book", "title": "The Rust Book", "subtitle": "Reading", "url": "https://doc.rust-lang.org/book/" },
   { "id": "nomicon", "title": "The Rustonomicon", "subtitle": "Reading", "url": "https://doc.rust-lang.org/nomicon/" }
@@ -708,27 +708,23 @@ fn now_ms() -> u64 {
 fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carries() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let now = now_ms();
-    let mut seeded: Vec<serde_json::Value> = (0..140)
-        .map(|index| {
-            let body = "the log said nothing useful at all ".repeat(1700);
-            serde_json::json!({
-                "kind": "text",
-                "text": format!("copy{index} {body} tail{index}"),
-                "copiedAt": now - 1000,
-            })
+    let mut seeded: Vec<serde_json::Value> = Vec::from_fn(140, |index| {
+        let body = "the log said nothing useful at all ".repeat(1700);
+        serde_json::json!({
+            "kind": "text",
+            "text": format!("copy{index} {body} tail{index}"),
+            "copiedAt": now - 1000,
         })
-        .collect();
+    });
     seeded.push(serde_json::json!({
         "kind": "text",
         "text": "吾輩は猫である名前はまだ無い".repeat(30),
         "copiedAt": now - 500,
     }));
-    let files: Vec<_> = (0..40)
-        .map(|index| {
-            let name = format!("Quarterly report {index} final version.pdf");
-            serde_json::json!({ "path": format!("/Users/Shared/{name}"), "name": name, "folder": "/Users/Shared" })
-        })
-        .collect();
+    let files = Vec::from_fn(40, |index| {
+        let name = format!("Quarterly report {index} final version.pdf");
+        serde_json::json!({ "path": format!("/Users/Shared/{name}"), "name": name, "folder": "/Users/Shared" })
+    });
     seeded.push(serde_json::json!({ "kind": "files", "files": files, "copiedAt": now }));
     let history = History::new(&clipboard_history(), seeded);
 
@@ -752,6 +748,26 @@ fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carrie
         "{}",
         report[0]
     );
+}
+
+#[test]
+fn a_permission_macos_refuses_only_shows_a_row_once_a_request_needed_it() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    use dupin_extension_bridge::{OsAccess, OsPermission};
+
+    let history = History::new(&clipboard_history(), Vec::new());
+    history.copy("foo");
+    // Clipboard history holds pre-granted watch and paste scopes, but its keyword reads only its
+    // storage: the feature explains the pasteboard itself, and pasting falls back to copying.
+    history
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Denied);
+    history
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Restricted);
+    let keyword =
+        ExtensionProvider::with_bridge(history.extension.clone(), Role::Keyword, history.bridge.clone());
+    assert_eq!(titles_of(&keyword, ""), ["foo"]);
 }
 
 #[test]
@@ -858,4 +874,101 @@ fn a_binding_finds_one_catalogue_row_by_its_id() {
             .is_none(),
         "a package without a catalogue lists no row"
     );
+}
+
+#[test]
+fn a_keyword_catalogue_loads_outside_the_helper_the_main_search_waits_for() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    // Bundled, so its calls share the resident helper the main search's packages use. Its
+    // catalogue reads as long as a host service slow to answer would.
+    let (folder, _) = package(
+        "",
+        &[(
+            "main.js",
+            r#"export function items() {
+                 const until = Date.now() + 300;
+                 while (Date.now() < until) {}
+                 return [{ id: 'slow', title: 'Slow' }];
+               }"#,
+        )],
+    );
+    let slow = super::load_bundled(folder.path()).unwrap();
+    let rows = |role| {
+        slow.forget_catalogue();
+        slow.catalogue(
+            "",
+            10,
+            super::deadline_in(QUERY_DEADLINE),
+            &Call::none(),
+            role,
+            None,
+        )
+        .unwrap()
+        .iter()
+        .map(|batch| batch.items.len())
+        .sum::<usize>()
+    };
+    assert_eq!(rows(Role::Keyword), 1);
+    assert_eq!(
+        super::host().helper_pid(&slow.compiled),
+        None,
+        "the keyword's load held no resident helper, so a calculation in the main search never waits for it"
+    );
+    // The main search waits for its own catalogue whichever helper reads it.
+    assert_eq!(rows(Role::DefaultSearch), 1);
+    assert!(super::host().helper_pid(&slow.compiled).is_some());
+}
+
+#[test]
+fn a_refusal_from_macos_shows_where_to_change_it_instead_of_a_request() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "capabilities": { "contacts": ["read"] }"#,
+        &[(
+            "main.js",
+            r#"import { contacts } from 'dupin';
+               export async function items() {
+                 return (await contacts.list().catch(() => ({ contacts: [] }))).contacts
+                   .map((contact) => ({ id: contact.id, title: contact.name }));
+               }"#,
+        )],
+    );
+    let (keyword, bridge) = bridged(&extension, Role::Keyword);
+    let id = &extension.package;
+    bridge.set_enabled(id, true).unwrap();
+    titles_of(&keyword, "");
+    let request = &bridge.pending(Some(id))[0];
+    bridge.allow(id, &request.revision, &request.scope, None).unwrap();
+    use dupin_extension_bridge::{OsAccess, OsPermission};
+
+    let shown = |access| {
+        bridge.set_os_access(OsPermission::Contacts, access);
+        extension.forget_catalogue();
+        batches(&keyword, "")
+            .into_iter()
+            .flat_map(|batch| batch.items)
+            .map(|item| {
+                let actions: Vec<_> = item.actions.iter().map(|action| action.title.clone()).collect();
+                (item.display_title().to_owned(), actions)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown(OsAccess::NotDetermined)[0].1,
+        ["Request Access", "Open Settings", "Deny"],
+        "macOS hasn't been asked"
+    );
+    assert_eq!(
+        shown(OsAccess::Denied),
+        [(
+            "macOS doesn't allow Dupin Contacts access".to_owned(),
+            vec!["Open System Settings".to_owned()]
+        )],
+        "the request is answered, and the row says where to change it"
+    );
+    assert_eq!(
+        shown(OsAccess::Restricted),
+        [("macOS doesn't allow Dupin Contacts access".to_owned(), vec![])]
+    );
+    assert!(shown(OsAccess::Allowed).is_empty());
 }

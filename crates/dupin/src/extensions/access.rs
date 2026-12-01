@@ -11,8 +11,10 @@ use dupin_extension_bridge::{
     Base, Bridge, Broker, Failure, Local, OsAccess, OsPermission, PackageStorage, Scope, Trigger,
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
-use dupin_host_services::{apps, calendar, clipboard, context, dictionary, exec, reminders, windows};
-use dupin_mac::privacy::{EventKit, EventKitAccess};
+use dupin_host_services::{
+    apps, bluetooth, calendar, clipboard, contacts, context, dictionary, exec, reminders, windows,
+};
+use dupin_mac::privacy::Prompts;
 use serde_json::Value;
 
 use crate::scripts::catalog::Catalog;
@@ -70,7 +72,7 @@ pub const DEBUG_KEY_FILE_ENV: &str = "DUPIN_DEBUG_STORAGE_KEY_FILE";
 pub struct Platform {
     pub scripts: Arc<RwLock<Catalog>>,
     pub runner: Runner,
-    pub event_kit: EventKitAccess,
+    pub prompts: Prompts,
     /// Clipboard history's settings, whose ignored apps and limits every extension follows.
     pub clipboard: Arc<RwLock<dupin_core::config::Clipboard>>,
     /// The app the panel opened over, whose focused window the `windows` capability moves.
@@ -161,13 +163,13 @@ pub fn open(platform: Platform) -> Bridge {
         calculator: Box::new(platform.calculator),
         snippets: Box::new(crate::snippets::library()),
         calendar: Box::new(Calendars(calendar::Calendar::new(dupin_mac::EventStore::new(
-            platform.event_kit.clone(),
+            platform.prompts.clone(),
         )))),
         // A recording never reads the reminders of the Mac that records it.
         reminders: match crate::recording::active() {
             true => Box::new(services::Unavailable("a recording reads no reminders")),
             false => Box::new(Reminders(reminders::Service::new(dupin_mac::ReminderStore::new(
-                platform.event_kit,
+                platform.prompts.clone(),
             )))),
         },
         windows: Box::new(Windows(windows::Service::new(
@@ -181,6 +183,20 @@ pub fn open(platform: Platform) -> Bridge {
             true => Box::new(services::Unavailable("a recording lists no running apps")),
             false => Box::new(RunningApps(apps::Service::new(
                 dupin_mac::running_apps::RunningApps,
+            ))),
+        },
+        // Nor reads the contacts of the Mac that records it.
+        contacts: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording reads no contacts")),
+            false => Box::new(Contacts(contacts::Service::new(dupin_mac::ContactStore::new(
+                platform.prompts,
+            )))),
+        },
+        // A recording never lists the devices paired with the Mac that records it.
+        bluetooth: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording lists no Bluetooth devices")),
+            false => Box::new(PairedDevices(bluetooth::Service::new(
+                dupin_mac::bluetooth::PairedDevices,
             ))),
         },
     };
@@ -223,25 +239,22 @@ pub fn read_grants(bridge: &Bridge) {
 /// the user's grants again while they couldn't be read, as a locked Keychain may have been
 /// unlocked since. Reading what macOS allows never prompts, so this runs at startup, when the panel shows and when
 /// Settings regains focus.
-pub fn refresh_os_access(bridge: &Bridge, event_kit: &EventKitAccess) {
+pub fn refresh_os_access(bridge: &Bridge, prompts: &Prompts) {
     bridge.reload();
     read_grants(bridge);
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     for permission in OsPermission::ALL {
-        bridge.set_os_access(permission, os_access(permission, event_kit));
+        bridge.set_os_access(permission, os_access(permission, prompts));
     }
 }
 
 /// The broker's view of the Settings → Permissions row `permission` joins.
-pub fn os_access(permission: OsPermission, event_kit: &EventKitAccess) -> OsAccess {
-    use dupin_mac::privacy::Permission;
-    match Permission::of(permission) {
-        Permission::Calendars => event_kit.status(EventKit::Events).os_access(),
-        Permission::Reminders => event_kit.status(EventKit::Reminders).os_access(),
-        row => row.status().os_access(),
-    }
+pub fn os_access(permission: OsPermission, prompts: &Prompts) -> OsAccess {
+    prompts
+        .status(dupin_mac::privacy::Permission::of(permission))
+        .os_access()
 }
 
 /// Asks macOS to trust Dupin with Accessibility, which pasting or arranging windows for an
@@ -253,6 +266,15 @@ pub fn request_accessibility() {
     if dupin_mac::privacy::Permission::Accessibility.status() == dupin_mac::privacy::Access::NotDetermined {
         dupin_mac::accessibility::request_once();
     }
+}
+
+/// Asks macOS for Bluetooth access, which an extension's `bluetooth` scopes need, on a
+/// deliberate press. macOS shows its prompt only while it hasn't been asked.
+pub fn request_bluetooth() {
+    if cfg!(test) || rune::tooling::is_headless() {
+        return;
+    }
+    dupin_mac::bluetooth::request_access();
 }
 
 fn encoded(value: impl serde::Serialize) -> Result<Value, Failure> {
@@ -296,10 +318,9 @@ impl services::Clipboard for Pasteboard {
             .map_err(Failure::from)
     }
 
-    fn write_image(&self, png: &[u8]) -> Result<(), Failure> {
-        let content = clipboard::Write::image(png.to_vec()).map_err(Failure::from)?;
+    fn write_image(&self, image: clipboard::Image) -> Result<(), Failure> {
         self.service()
-            .write(Trigger::Activation, &content)
+            .write(Trigger::Activation, &clipboard::Write::Image(image))
             .map_err(Failure::from)
     }
 
@@ -418,6 +439,40 @@ impl services::Apps for RunningApps {
 
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
         encoded(self.0.quit(target, force))
+    }
+}
+
+struct Contacts(contacts::Service<dupin_mac::ContactStore>);
+
+impl services::Contacts for Contacts {
+    fn list(
+        &self,
+        start: &contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
+        encoded(self.0.list(start, limit, stop)?)
+    }
+
+    fn get(&self, id: &str) -> Result<Value, Failure> {
+        encoded(self.0.get(id)?)
+    }
+}
+
+struct PairedDevices(bluetooth::Service<dupin_mac::bluetooth::PairedDevices>);
+
+impl services::Bluetooth for PairedDevices {
+    fn devices(&self) -> Result<Value, Failure> {
+        encoded(self.0.devices()?)
+    }
+
+    fn set_connected(
+        &self,
+        address: &bluetooth::Address,
+        connect: bool,
+        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
+        encoded(self.0.set_connected(address, connect, proceed)?)
     }
 }
 

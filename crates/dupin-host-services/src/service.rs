@@ -64,6 +64,8 @@ pub fn permission_id(permission: OsPermission) -> &'static str {
         OsPermission::Reminders => "reminders",
         OsPermission::Pasteboard => "pasteboard",
         OsPermission::Accessibility => "accessibility",
+        OsPermission::Contacts => "contacts",
+        OsPermission::Bluetooth => "bluetooth",
     }
 }
 
@@ -110,12 +112,15 @@ impl Serialize for ServiceError {
 
 /// `text` cut to at most `max` bytes on a character boundary.
 pub(crate) fn bounded(mut text: String, max: usize) -> String {
-    if text.len() > max {
-        let mut end = max;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-    }
+    text.truncate(text.floor_char_boundary(max));
     text
+}
+
+/// `text` with each run of spaces, line breaks and other control characters as one space,
+/// since a title pasted from an invitation, or a name from a shared card, may carry them.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split(|ch: char| ch.is_whitespace() || ch.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }

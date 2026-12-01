@@ -5,7 +5,7 @@ use dupin_core::kind::Kinds;
 use dupin_core::{
     CommandError, CommandId, CommandRegistry, Config, History, Provider, QueryPresentation, Session,
 };
-use dupin_mac::privacy::EventKitAccess;
+use dupin_mac::privacy::Prompts;
 use dupin_mac::{AppsProvider, system_commands};
 
 use crate::features::{MANIFEST, apps::APPS, files::FILES};
@@ -156,7 +156,7 @@ pub(super) struct Providers<'a> {
     pub kinds: Kinds,
     composition: &'a crate::composition::Composition,
     /// `None` in a headless run, which reads fixture events.
-    pub event_kit: Option<EventKitAccess>,
+    pub prompts: Option<Prompts>,
 }
 
 impl Providers<'_> {
@@ -185,7 +185,7 @@ pub fn register(
     apps: Arc<AppsProvider>,
     composition: &crate::composition::Composition,
     history: History,
-    event_kit: Option<EventKitAccess>,
+    prompts: Option<Prompts>,
 ) -> Result<Registration, CommandError> {
     let ConfiguredCommands {
         registry,
@@ -218,7 +218,7 @@ pub fn register(
         apps,
         kinds: composition.kinds().clone(),
         composition,
-        event_kit,
+        prompts,
     };
     for feature in MANIFEST {
         (feature.start)(&mut providers);
@@ -228,6 +228,8 @@ pub fn register(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::features::{
         calculator::CALCULATOR,
@@ -307,16 +309,16 @@ mod tests {
         assert_eq!(listed, ["web"]);
         assert_eq!(web.preferences["webFallbacks"], serde_json::json!(["web"]));
         assert_eq!(web.aliases.keys().collect::<Vec<_>>(), ["web"]);
-        assert!(matches!(
+        assert_matches!(
             registry.holder("web"),
             Some(dupin_core::KeywordHolder::Web("Search Example"))
-        ));
+        );
 
         let mut session = Session::new(History::default(), registry).unwrap();
-        assert!(matches!(
+        assert_matches!(
             session.refresh().as_slice(),
             [Effect::Search { command, .. }] if command.as_str() == "recent.items"
-        ));
+        );
         let effects = session.set_query("manifest");
         let providers: Vec<_> = effects
             .iter()
@@ -525,15 +527,25 @@ mod tests {
     }
 
     #[test]
-    fn recent_is_the_only_blank_search_provider_and_can_be_disabled() {
+    fn recent_is_off_by_default_and_the_only_blank_search_provider_when_on() {
         use dupin_core::{Effect, Session};
 
-        let mut config = Config::default();
+        let mut blank = Session::new(
+            History::default(),
+            configured(&Config::default()).unwrap().registry,
+        )
+        .unwrap();
+        assert!(blank.refresh().is_empty());
+
+        let mut config = Config {
+            show_recent: true,
+            ..Config::default()
+        };
         let mut session = Session::new(History::default(), configured(&config).unwrap().registry).unwrap();
-        assert!(matches!(
+        assert_matches!(
             session.refresh().as_slice(),
             [Effect::Search { command, query, .. }] if *command == id(RECENT) && query.is_empty()
-        ));
+        );
 
         config.show_recent = false;
         let effects = session
@@ -1049,11 +1061,11 @@ mod tests {
         assert!(notice.contains("web searches"));
         assert_eq!(configured.snippets["snippets"].as_array().unwrap().len(), 1);
         let mut session = Session::new(History::default(), configured.registry).unwrap();
-        assert!(matches!(
+        assert_matches!(
             session.set_query("s ").as_slice(),
             [Effect::ReplaceQuery(text), Effect::Search { command, query, .. }]
                 if text.is_empty() && *command == id(SNIPPETS) && query.is_empty()
-        ));
+        );
     }
 
     #[test]

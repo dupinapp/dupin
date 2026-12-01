@@ -49,7 +49,7 @@ fn a_scaffolded_package_passes_its_own_fixture() {
 fn a_mismatch_fails_with_the_path_and_both_values_and_update_rewrites_it() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);
-    let main = package.join("main.js");
+    let main = package.join("src/main.js");
     let source = fs::read_to_string(&main).unwrap();
     fs::write(&main, source.replace("`Hello, ${name}!`", "`Hi, ${name}!`")).unwrap();
 
@@ -86,7 +86,7 @@ fn a_mismatch_fails_with_the_path_and_both_values_and_update_rewrites_it() {
 fn errors_steps_that_cannot_run_and_broken_fixtures_are_reported_apart() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);
-    let main = package.join("main.js");
+    let main = package.join("src/main.js");
     let source = fs::read_to_string(&main).unwrap();
     fs::write(
         &main,
@@ -130,7 +130,7 @@ fn errors_steps_that_cannot_run_and_broken_fixtures_are_reported_apart() {
     assert_eq!(boom["code"], "search-threw");
     assert_eq!(
         (boom["file"].as_str(), boom["line"].as_u64()),
-        (Some("main.js"), Some(10))
+        (Some("src/main.js"), Some(10))
     );
 
     assert_eq!(fixtures[1]["passed"], false);
@@ -162,7 +162,7 @@ fn the_fixture_fixes_the_clock_seed_and_time_zone() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);
     fs::write(
-        package.join("main.js"),
+        package.join("src/main.js"),
         "export function search() {\n\tconst now = new Date();\n\treturn [{ title: `${now.toISOString()} ${now.getHours()}:${now.getMinutes()} ${Math.random()}` }];\n}\n",
     )
     .unwrap();
@@ -199,14 +199,14 @@ fn the_fixture_fixes_the_clock_seed_and_time_zone() {
     );
 }
 
-/// A package whose `package.json` declares `capabilities`, with `main.js`.
+/// A package whose `package.json` declares `capabilities`, with `src/main.js`.
 fn capable(capabilities: Value, main: &str) -> (tempfile::TempDir, PathBuf) {
     let (root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);
     let manifest = package.join("package.json");
     let mut json: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
     json["dupin"]["capabilities"] = capabilities;
     fs::write(&manifest, json.to_string()).unwrap();
-    fs::write(package.join("main.js"), main).unwrap();
+    fs::write(package.join("src/main.js"), main).unwrap();
     fs::remove_file(package.join("fixtures/search.json")).unwrap();
     (root, package)
 }
@@ -725,7 +725,7 @@ fn render_scripts_type_each_query_and_move_to_each_selection() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);
     fs::write(
-        package.join("main.js"),
+        package.join("src/main.js"),
         "export function search(query) { return [1, 2, 3].map((n) => ({ title: `${query} ${n}`, text: query || '-' })); }",
     )
     .unwrap();
@@ -777,7 +777,7 @@ fn render_scripts_type_each_query_and_move_to_each_selection() {
         .iter()
         .map(|event| event["t"].as_f64().unwrap())
         .collect();
-    assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
+    assert!(times.is_sorted_by(|a, b| a < b), "{times:?}");
     assert_eq!(
         script_for(&replayed.steps[..1], &[], QUICK).0["events"]
             .as_array()
@@ -985,4 +985,90 @@ fn deep_pushes_oversized_state_and_malformed_effects_are_refused() {
     assert_eq!(root[2]["outcome"]["error"]["field"], "state");
     assert_eq!(root[3]["outcome"]["error"]["field"], "extra");
     assert_eq!(root[4]["problem"], "there is no form on screen to fill in");
+}
+
+#[test]
+fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_was_cut() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let root = tempfile::tempdir().unwrap();
+    let package = root.path().join("contacts");
+    let shipped = crate::extensions::bundled::directory().unwrap().join("contacts");
+    fs::create_dir_all(package.join("fixtures")).unwrap();
+    for file in ["package.json", "main.ts"] {
+        fs::copy(shipped.join(file), package.join(file)).unwrap();
+    }
+    // In the second list a card with nothing to name it by, and names long enough that the
+    // first part ends at its text budget, leave that part 499 rows, so the last full part ends
+    // exactly at the limit and the row that says so needs a part of its own. In the third, the
+    // contact that ends the first part has an ID shaped like that part's cursor.
+    for (blank, long, odd) in [
+        (None, false, None),
+        (Some(3), true, None),
+        (None, false, Some(499)),
+    ] {
+        let cards: Vec<_> = (0..10_050)
+            .map(|index| {
+                let name = match (Some(index) == blank, long && index < 500) {
+                    (true, _) => String::new(),
+                    (false, true) => format!("Person {index:05} {}", "x".repeat(120)),
+                    (false, false) => format!("Person {index:05}"),
+                };
+                let id = match Some(index) == odd {
+                    true => "more-contacts:9".to_owned(),
+                    false => format!("c{index}"),
+                };
+                json!({ "id": id, "name": name })
+            })
+            .collect();
+        write_fixture(
+            &package,
+            "many.json",
+            json!({
+                "fixture": 1,
+                "replies": { "contacts": cards },
+                "steps": [
+                    { "query": "Person 00000" },
+                    { "query": "Person 09998" },
+                    { "query": "Person 09999" },
+                    { "query": "only the first" },
+                ],
+            }),
+        );
+        let report = test(&package, true, &|| false).unwrap();
+        assert!(report.passed, "{}", report.text);
+        let found: Vec<Vec<_>> = steps(&report, 0)
+            .iter()
+            .map(|step| {
+                step["outcome"]["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|row| {
+                        row["title"]
+                            .as_str()
+                            .unwrap()
+                            .chars()
+                            .take(12)
+                            .collect::<String>()
+                    })
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                vec!["Person 00000".to_owned()],
+                vec!["Person 09998".to_owned()],
+                if blank.is_some() {
+                    vec!["Person 09999".to_owned()]
+                } else {
+                    vec![]
+                },
+                vec!["Only the fir".to_owned()],
+            ],
+            "{blank:?} {odd:?}"
+        );
+        let cut = &steps(&report, 0)[3]["outcome"]["rows"][0]["title"];
+        assert_eq!(cut, "Only the first 9999 contacts are listed");
+    }
 }

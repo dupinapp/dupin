@@ -157,7 +157,7 @@ fn indexing_off(volume: &Path) -> bool {
         .arg(volume)
         .output()
         .is_ok_and(|output| {
-            let mut status = String::from_utf8_lossy(&output.stdout).into_owned();
+            let mut status = String::from_utf8_lossy_owned(output.stdout);
             status.push_str(&String::from_utf8_lossy(&output.stderr));
             reports_indexing_off(&status)
         })
@@ -727,7 +727,7 @@ mod tests {
     #[test]
     fn modified_filter_uses_an_inclusive_cutoff_and_saturates_at_epoch() {
         let now = 1_700_000_000;
-        let predicate = modified_predicate(Duration::from_secs(3600), now);
+        let predicate = modified_predicate(Duration::from_hours(1), now);
         assert!(evaluates_date(&predicate, now - 3600));
         assert!(!evaluates_date(&predicate, now - 3601));
 

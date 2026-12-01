@@ -245,6 +245,15 @@ pub struct Replies {
     /// Left out, listing or quitting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
+    /// The contacts a read sees, in the order Contacts lists them, as the contacts service
+    /// reads cards: `[{ id, name?, organization?, emails?, phones? }]`, each address and number
+    /// `{ label?, value }`. Left out, reading them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<Value>,
+    /// The paired Bluetooth devices, in the bluetooth service's shape, and which of them refuse
+    /// to connect or disconnect. Left out, listing or connecting them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bluetooth: Option<BluetoothReply>,
     /// The reminders a read sees, completed or not, in the reminders service's shape; completing
     /// one marks it completed at the fixture's `now`. Left out, reading or completing them fails
     /// as `unavailable`.
@@ -344,6 +353,18 @@ pub struct AppsReply {
     /// forced quit ends them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refuse: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BluetoothReply {
+    /// `[{ name, address, connected, kind }]`. Connecting one marks it connected, and
+    /// disconnecting one marks it disconnected.
+    pub devices: Value,
+    /// The addresses of the devices that stay as they were when asked to connect or
+    /// disconnect, as one out of range does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refuse: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -4,11 +4,13 @@
 pub mod accessibility;
 mod accessibility_window;
 pub mod apps;
+pub mod bluetooth;
 pub mod bundle;
 mod bundle_names;
 mod calendar;
 pub mod clipboard;
 pub mod clock;
+mod contacts;
 pub mod dictionary;
 pub mod file_ops;
 mod folder;
@@ -41,6 +43,7 @@ pub mod workspace;
 
 pub use apps::{AppsProvider, AppsWatcher};
 pub use calendar::{EventStore, FIXTURE_CLOCK};
+pub use contacts::ContactStore;
 pub use dictionary::SystemDictionary;
 pub use folder::{FolderProvider, browsable};
 pub use recent::RecentProvider;

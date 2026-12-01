@@ -6,7 +6,7 @@
 // Import these types with `import type { Item } from 'dupin'`: a type imported as a value stays
 // in the module and fails to link. `enum`, namespaces with values, parameter properties,
 // decorators and JSX need a build (`dupin ext build`), as do npm dependencies.
-// Docs: https://github.com/x-ryoppippi/dupin/blob/main/docs/features/extension-api.md
+// Docs: https://github.com/dupinapp/dupin/blob/main/docs/features/extension-api.md
 
 declare module 'dupin' {
 	/** The guest API this file describes. The host's `dupin` module exports the same value. */
@@ -31,7 +31,10 @@ declare module 'dupin' {
 		subtitle?: string;
 		/** Unique among the items, up to 128 bytes. Dupin numbers `search` items without one. */
 		id?: string;
-		/** An `http` or `https` URL with a host, a `dict://` URL or, from `search`, a calendar event's or reminder's `link`; up to 2,048 bytes. */
+		/**
+		 * An `http` or `https` URL with a host, a `dict://` URL or, from `search` or a view, a link
+		 * the same call's `calendar`, `reminders` or `contacts` replies gave; up to 2,048 bytes.
+		 */
 		url?: string;
 		/** Non-empty, up to 16 KiB. */
 		text?: string;
@@ -661,6 +664,16 @@ declare module 'dupin' {
 		 */
 		apps?: ('read' | 'control')[];
 		/**
+		 * `read` reads each contact's name, organisation, email addresses and phone numbers, which
+		 * needs macOS Contacts access but no action the user chose.
+		 */
+		contacts?: ['read'];
+		/**
+		 * `read` lists the Mac's paired Bluetooth devices; `connect` connects or disconnects one,
+		 * from an action the user chose. Both need macOS Bluetooth access.
+		 */
+		bluetooth?: ('read' | 'connect')[];
+		/**
 		 * `read` lists the reminders not yet completed and those completed in the last
 		 * `completedDays` (0–366, 0 by default); `complete` marks one completed, from an action the
 		 * user chose. Both need macOS Reminders access.
@@ -1171,5 +1184,129 @@ declare module 'dupin' {
 		quit(app: AppTarget): Promise<AppOutcome | null>;
 		/** Needs `control`, and an action the user chose. */
 		forceQuit(app: AppTarget): Promise<AppOutcome | null>;
+	};
+
+	export interface Contact {
+		/** Stable while the contact exists, up to 128 bytes, so it fits an item's `id` as it comes. */
+		readonly id: string;
+		/**
+		 * One line, up to 512 bytes: the full name as Contacts writes it, or for a card without one
+		 * its organisation, first address or first number.
+		 */
+		readonly name: string;
+		/** One line; `null` when it is the name. */
+		readonly organization: string | null;
+		/** Up to 16, in the contact's order. */
+		readonly emails: readonly ContactEmail[];
+		/** Up to 16, in the contact's order. */
+		readonly phones: readonly ContactPhone[];
+		/** Shows the contact in Contacts, as an `open` action of the `search` or view that read it. */
+		readonly link: string;
+	}
+
+	export interface ContactEmail {
+		/** Such as `home`, as this Mac's language writes it. */
+		readonly label: string | null;
+		readonly address: string;
+		/** `mailto:` and the address: a new message to it, as a row's `url` or `open`. */
+		readonly url: string;
+	}
+
+	export interface ContactPhone {
+		/** Such as `mobile`, as this Mac's language writes it. */
+		readonly label: string | null;
+		/** As the contact has it, such as `+44 20 7946 0000`. */
+		readonly number: string;
+		/** `tel:` and the digits it dials, without an extension: a call, as a row's `url` or `open`. */
+		readonly url: string;
+		/** `facetime:` and the same digits: a FaceTime call, as an `open` action. */
+		readonly facetime: string;
+	}
+
+	/** Where a page of contacts starts: after the contact `after` names, or at the `offset`th. */
+	export interface ContactsPage {
+		after?: string | null;
+		offset?: number;
+	}
+
+	/**
+	 * `contacts` capability, reading only. Each read needs macOS Contacts access, which Dupin
+	 * never asks for on its own: until it has it, a read fails with `needs-consent` and Dupin
+	 * lists Request Access above the results. A row may open a contact's `link`, `url` or
+	 * `facetime` only from the `search` or view whose read returned it.
+	 */
+	export const contacts: {
+		/**
+		 * Up to `limit` contacts (200 by default, 500 at most), in the order Contacts lists them,
+		 * from the first, or from where `next` of the page before says: just after the contact
+		 * it names, wherever that is now, so contacts that sync in or out while a list is read
+		 * move nothing. `next` is `null` after the last. A card without a name, organisation,
+		 * address or number is left out, and a page stops early once it holds 256 KiB of text, so
+		 * it may hold fewer. A read that runs out of its call's time fails.
+		 */
+		list(page?: ContactsPage & { limit?: number }): Promise<{
+			readonly contacts: readonly Contact[];
+			readonly next: ContactsPage | null;
+		}>;
+		/** The contact with `id`, or `null` when no contact has it. */
+		get(id: string): Promise<Contact | null>;
+	};
+
+	/** A Bluetooth device paired with the Mac. */
+	export interface BluetoothDevice {
+		/** The device's name, or its address when it has none. */
+		readonly name: string;
+		/** Upper case and colon separated, such as `AA:BB:CC:DD:EE:FF`. */
+		readonly address: string;
+		readonly connected: boolean;
+		/** What the device is, from its Bluetooth class. */
+		readonly kind:
+			| 'computer'
+			| 'phone'
+			| 'headphones'
+			| 'speaker'
+			| 'audio'
+			| 'keyboard'
+			| 'mouse'
+			| 'trackpad'
+			| 'gamepad'
+			| 'wearable'
+			| 'peripheral'
+			| 'other';
+	}
+
+	/**
+	 * What connecting or disconnecting did: `device` as it is after the attempt, and `done`
+	 * whether it ended connected, or disconnected, as asked.
+	 */
+	export interface BluetoothOutcome {
+		readonly device: BluetoothDevice;
+		readonly done: boolean;
+	}
+
+	/**
+	 * `bluetooth` capability: the Mac's paired Bluetooth devices. A request reaches only a device
+	 * `devices()` lists, and resolves to `null` when no paired device has the address, which may
+	 * be written in either case with `:` or `-` between its octets. Every call needs macOS
+	 * Bluetooth access, which you grant in Settings → Permissions.
+	 */
+	export const bluetooth: {
+		/**
+		 * Needs `read`; may run while the user types. Lists paired Bluetooth Classic devices: a
+		 * Bluetooth Low Energy-only device paired in System Settings may be missing.
+		 */
+		devices(): Promise<BluetoothDevice[]>;
+		/**
+		 * Needs `connect`, and an action the user chose. Resolves once the device shows as
+		 * connected, or a few seconds after the attempt returns.
+		 */
+		connect(device: { address: string }): Promise<BluetoothOutcome | null>;
+		/**
+		 * Needs `connect`, and an action the user chose. Resolves once the device shows as
+		 * disconnected, or a few seconds after the attempt returns. A link macOS keeps open
+		 * itself, as it does to an iPhone, iPad, Mac or Apple Watch, stays connected: `done` is
+		 * `false`.
+		 */
+		disconnect(device: { address: string }): Promise<BluetoothOutcome | null>;
 	};
 }

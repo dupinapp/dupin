@@ -80,7 +80,7 @@ pub trait Services: Send + Sync {
         let _ = (run, answered);
     }
     /// Whether one of this call's replies gave the guest `url`, a link not on the web such as
-    /// a calendar event's, which its rows may then open.
+    /// a calendar event's or a contact's, which its rows may then open.
     fn opens(&self, url: &str) -> bool {
         let _ = url;
         false
@@ -1316,7 +1316,7 @@ fn footprint(pid: u32) -> Option<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
     // SAFETY: `usage` is large enough for the RUSAGE_INFO_V2 flavor the call writes.
     let status =
-        unsafe { libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast()) };
+        unsafe { libc::proc_pid_rusage(pid.cast_signed(), libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast()) };
     // SAFETY: a zero status means the call filled `usage`.
     (status == 0).then(|| unsafe { usage.assume_init() }.ri_phys_footprint)
 }
@@ -1424,7 +1424,7 @@ impl<'a> Meter<'a> {
 
     fn read(&self) -> Duration {
         if let Some(time) = processor_time(self.pid) {
-            self.last.set(time.max(self.last.get()));
+            self.last.update(|last| last.max(time));
         }
         self.last.get()
     }
@@ -1476,7 +1476,7 @@ pub(crate) fn processor_time(pid: u32) -> Option<Duration> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
     // SAFETY: `usage` is large enough for the RUSAGE_INFO_V2 flavor the call writes.
     let status =
-        unsafe { libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast()) };
+        unsafe { libc::proc_pid_rusage(pid.cast_signed(), libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast()) };
     if status != 0 {
         return None;
     }
@@ -1529,7 +1529,8 @@ fn validate(items: &[Row], limit: usize) -> Result<(), String> {
 
 /// Fails unless every link that `items` open, other than a web URL or a Dictionary word, came
 /// from one of the call's own replies, so only a package that read an event or a reminder can
-/// show it in Calendar or Reminders, and only that one.
+/// show it in Calendar or Reminders, only one that read a contact can write to or call it, and
+/// only that one.
 fn issued<'a>(
     actions: impl IntoIterator<Item = &'a RowAction>,
     services: &dyn Services,
@@ -1545,10 +1546,12 @@ fn issued<'a>(
     Err(RunError::Failed(
         Diagnostic::new(
             "invalid-url",
-            "an `open` action names a link that no `calendar.events` or `reminders.list` reply in this search gave",
+            "an `open` action names a link that no reply to this call gave",
         )
         .file(package.entry())
-        .hint("Open the `link` of an event or reminder a read returned while answering this query."),
+        .hint(
+            "Open the `link` of an event `calendar.events` or a reminder `reminders.list` returned, or a link of a contact `contacts.list` or `contacts.get` returned, while answering this query.",
+        ),
     ))
 }
 

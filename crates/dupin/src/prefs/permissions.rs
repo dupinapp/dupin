@@ -2,7 +2,7 @@
 //! whether macOS grants it, with controls to request or manage access.
 
 use dupin_core::Config;
-use dupin_mac::privacy::{Access, EventKit, EventKitAccess, Permission, PermissionStatus};
+use dupin_mac::privacy::{Access, Permission, PermissionStatus, Prompts};
 use rune::{El, Icon, row};
 use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
@@ -11,10 +11,12 @@ use super::controls::{card, note, setting};
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
-const ROW_ORDER: [Permission; 4] = [
+const ROW_ORDER: [Permission; 6] = [
     Permission::Accessibility,
+    Permission::Bluetooth,
     Permission::Calendars,
     Permission::Reminders,
+    Permission::Contacts,
     Permission::Pasteboard,
 ];
 const REQUEST_ORDER: [Capability; 3] = [
@@ -39,19 +41,13 @@ pub(super) fn available() -> bool {
 
 /// Status reads are cheap and never prompt, so the page rereads them whenever Settings gains
 /// focus, such as on returning from System Settings.
-pub(super) fn read(event_kit: &EventKitAccess) -> Vec<PermissionStatus> {
+pub(super) fn read(prompts: &Prompts) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
             if rune::tooling::is_headless() {
                 return PermissionStatus::Access(Access::NotDetermined);
             }
-            match permission {
-                Permission::Accessibility | Permission::Pasteboard => {
-                    PermissionStatus::Access(permission.status())
-                }
-                Permission::Calendars => event_kit.status(EventKit::Events),
-                Permission::Reminders => event_kit.status(EventKit::Reminders),
-            }
+            prompts.status(permission)
         })
         .collect()
 }
@@ -59,7 +55,9 @@ pub(super) fn read(event_kit: &EventKitAccess) -> Vec<PermissionStatus> {
 fn glyph(permission: Permission) -> &'static Icon {
     match permission {
         Permission::Accessibility => &icons::ACCESSIBILITY,
+        Permission::Bluetooth => &icons::BLUETOOTH,
         Permission::Calendars => &icons::CALENDAR,
+        Permission::Contacts => &icons::CONTACTS,
         Permission::Reminders => &icons::CHECKLIST,
         Permission::Pasteboard => &icons::CLIPBOARD,
     }
@@ -91,13 +89,16 @@ fn used_by(features: &[&str]) -> Option<String> {
     }
 }
 
-fn request_access(event_kit: &EventKitAccess, capability: Capability) {
+fn request_access(prompts: &Prompts, capability: Capability) {
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     match capability {
-        Capability::Permission(Permission::Calendars) => event_kit.request(EventKit::Events),
-        Capability::Permission(Permission::Reminders) => event_kit.request(EventKit::Reminders),
+        Capability::Permission(
+            permission @ (Permission::Calendars | Permission::Reminders | Permission::Contacts),
+        ) => {
+            prompts.request(permission);
+        }
         Capability::Permission(permission @ Permission::Accessibility) => {
             if permission.status() == Access::NotDetermined {
                 dupin_mac::accessibility::request_once();
@@ -109,6 +110,7 @@ fn request_access(event_kit: &EventKitAccess, capability: Capability) {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
         }
+        Capability::Permission(Permission::Bluetooth) => dupin_mac::bluetooth::request_access(),
         Capability::PostEvent => {
             if !dupin_mac::paste::allowed() {
                 dupin_mac::paste::request_once();
@@ -132,7 +134,7 @@ fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capa
 
 pub(super) fn settings_changed(s: &mut Prefs, before: &Config) {
     request_enabled(before, &s.config, |request| {
-        request_access(&s.event_kit, request);
+        request_access(&s.prompts, request);
     });
     s.refresh_permissions();
 }
@@ -150,7 +152,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
             Button::new("Request Access")
                 .on_press(move |s: &mut Prefs| {
-                    request_access(&s.event_kit, Capability::Permission(permission));
+                    request_access(&s.prompts, Capability::Permission(permission));
                     s.refresh_permissions();
                 })
                 .build(k)
@@ -181,6 +183,9 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
                 detail = "Turn on the extensions folder in Extensions to use it.".into();
             }
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
+            Permission::Bluetooth | Permission::Contacts => {
+                detail = "Turn on the extensions folder in Extensions to use it.".into();
+            }
         }
     }
     let extensions = s.extension_consumers(permission);
@@ -309,6 +314,10 @@ mod tests {
                     ],
                 ),
                 (
+                    Permission::Bluetooth,
+                    vec!["extensions that use Bluetooth devices"],
+                ),
+                (
                     Permission::Calendars,
                     vec!["extensions that read calendars", "calendar search"],
                 ),
@@ -316,6 +325,7 @@ mod tests {
                     Permission::Reminders,
                     vec!["extensions that read or complete reminders"],
                 ),
+                (Permission::Contacts, vec!["extensions that read contacts"]),
                 (
                     Permission::Pasteboard,
                     vec!["extensions that read the clipboard", "clipboard history"],

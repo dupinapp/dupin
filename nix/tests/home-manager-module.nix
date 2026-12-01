@@ -170,6 +170,8 @@ assert
     "rows:app"
   ];
 assert rejects { bundledExtensions.running-apps.deny = [ "apps:quit" ]; };
+assert bundledExtensions.contacts == [ "contacts:read" ];
+assert rejects { bundledExtensions.contacts.deny = [ "contacts:write" ]; };
 assert lib.elem "clipboard:watch" bundledExtensions.clipboard-history;
 assert bundledExtensions.dupin == [ ];
 assert !failed bundledOnly && failed unbundled && failed unbundledExample && failed undeclared;
@@ -181,6 +183,14 @@ assert rejects {
     {
       src = fixture;
       deny = [ "clipboard:copy" ];
+    }
+  ];
+};
+assert rejects {
+  extensions = [
+    {
+      src = fixture;
+      grants = [ "bluetooth:pair" ];
     }
   ];
 };
@@ -206,6 +216,8 @@ assert
           "reminders:read"
           "reminders:complete"
           "query"
+          "bluetooth:read"
+          "bluetooth:connect"
         ];
       }
     ];
