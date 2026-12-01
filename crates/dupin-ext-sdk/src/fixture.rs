@@ -245,6 +245,12 @@ pub struct Replies {
     /// Left out, listing or quitting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
+    /// The sound devices, in the audio service's `{ outputs, inputs }` shape, with an optional
+    /// `volumeSteps` that every volume set is rounded to, as many devices round it. Choosing a
+    /// default, a volume or mute changes them for the steps after. Left out, listing or
+    /// changing them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<Value>,
     /// The contacts a read sees, in the order Contacts lists them, as the contacts service
     /// reads cards: `[{ id, name?, organization?, emails?, phones? }]`, each address and number
     /// `{ label?, value }`. Left out, reading them fails as `unavailable`.
@@ -788,7 +794,12 @@ pub fn chosen(action: &RowAction) -> Map<String, Value> {
 
 /// The error an answer failed with, as fixtures state it.
 pub fn error(diagnostic: &Diagnostic) -> Value {
-    serde_json::to_value(diagnostic).expect("a diagnostic always serializes")
+    let mut error = serde_json::to_value(diagnostic).expect("a diagnostic always serializes");
+    // What host error the guest let through is for Dupin's panel; the message says it already.
+    if let Some(error) = error.as_object_mut() {
+        error.remove("cause");
+    }
+    error
 }
 
 /// Where `actual` differs from `expected`, for the keys `expected` names. Each difference names
