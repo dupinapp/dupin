@@ -11,7 +11,7 @@ use ../e2e-state.nu is-focused-query
 
 export def extension-images-stage [out: path] {
     let log = $out | path join dupin.log
-    let result = {|r| $r.ok }
+    let result = {|r| $r.ok and $r.data?.match?.ref_id? != null }
     press $out extension-images-summon alt+space | ignore
     (poll
 		$out
@@ -52,9 +52,15 @@ export def extension-images-stage [out: path] {
 	) | ignore
     let closed = log-count $log 'dupin-trace: panel closed '
     press $out extension-images-copy-svg return | ignore
-    wait-for-log --after $closed $log 'dupin-trace: panel closed '
-    let svg_on_clipboard = ^swift -e 'import AppKit; let types = NSPasteboard.general.types?.map { $0.rawValue } ?? []; print(types.contains("public.svg"))' | str trim
-    if $svg_on_clipboard != 'true' {
-        error make {msg: $'Expected public.svg on the pasteboard, got ($svg_on_clipboard)'}
+    poll $out extension-images-toast $result find --app $DUPIN --name 'Copied SVG to clipboard' --exact --first | ignore
+    if (log-count $log 'dupin-trace: panel closed ') != $closed {
+        error make {msg: 'A toast action unexpectedly closed the panel'}
+    }
+    let actual_svg = ^swift -e 'import AppKit; if let data = NSPasteboard.general.data(forType: NSPasteboard.PasteboardType("public.svg")), let text = String(data: data, encoding: .utf8) { print(text) }' | str trim
+    let expected_svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="24" fill="#147d64"/><path d="M32 66l22 22 44-48" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="12"/></svg>'
+    if $actual_svg != $expected_svg {
+        error make {
+            msg: 'The SVG clipboard data did not match the image written by the extension'
+        }
     }
 }

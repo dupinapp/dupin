@@ -136,14 +136,16 @@ pub enum Write {
     CopiedFiles(Vec<PathBuf>),
 }
 
-/// A validated image that can be written to the clipboard.
+/// An image with a recognized format that can be written to the clipboard. Format detection
+/// checks a file signature or SVG root; it does not prove the bytes are valid or decodable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     pub format: ImageFormat,
     pub bytes: Vec<u8>,
 }
 
-/// Image formats the extension clipboard API can put on the system pasteboard.
+/// Image formats the extension clipboard API can put on the system pasteboard. Detection is a
+/// format check, not image decoding or content validation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageFormat {
     Png,
@@ -183,7 +185,9 @@ impl ImageFormat {
         }
     }
 
-    fn detect(bytes: &[u8]) -> Option<Self> {
+    /// Detects a supported image format from its file signature or SVG root. This does not
+    /// decode the image or guarantee that its contents are valid.
+    pub fn detect(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(PNG_MAGIC) {
             Some(Self::Png)
         } else if bytes.starts_with(b"\xff\xd8\xff") {

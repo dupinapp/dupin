@@ -5,6 +5,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use dupin_host_services::clipboard::ImageFormat;
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_image_io::{
     CGImageSource, kCGImagePropertyPixelHeight, kCGImagePropertyPixelWidth,
@@ -16,6 +17,10 @@ use crate::clipboard::image::{dimension, encode};
 
 /// The largest encoded image read, as large as a copied image clipboard history reads.
 const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
+/// SVG parsing is more CPU-intensive than reading a raster header. Bound its input separately.
+const MAX_SVG_BYTES: usize = 1024 * 1024;
+/// A simple upper bound on SVG markup nodes before invoking the renderer.
+const MAX_SVG_MARKUP_NODES: usize = 20_000;
 /// The most pixels an image may have: ImageIO may decode a PNG whole before scaling it down, so
 /// this bounds what one thumbnail holds in memory while it is made.
 const MAX_SOURCE_PIXELS: u64 = 64 * 1024 * 1024;
@@ -28,8 +33,14 @@ pub fn from_bytes(data: &[u8], fit: (u32, u32)) -> Option<Vec<u8>> {
     if data.is_empty() || data.len() > MAX_SOURCE_BYTES || fit.0 == 0 || fit.1 == 0 {
         return None;
     }
-    if let Some(svg) = svg_text(data) {
-        return svg_thumbnail(svg, fit);
+    if ImageFormat::detect(data) == Some(ImageFormat::Svg) {
+        if data.len() > MAX_SVG_BYTES
+            || data.iter().filter(|byte| **byte == b'<').count() > MAX_SVG_MARKUP_NODES
+        {
+            return None;
+        }
+        let svg = std::str::from_utf8(data).ok()?;
+        return svg_thumbnail(svg.strip_prefix('\u{feff}').unwrap_or(svg), fit);
     }
     let source = image_source(data)?;
     // SAFETY: The options dictionaries map ImageIO's keys to CF values of the documented types;
@@ -66,37 +77,30 @@ pub fn from_bytes(data: &[u8], fit: (u32, u32)) -> Option<Vec<u8>> {
     }
 }
 
-/// Whether the bytes look like an XML SVG document. SVGZ is intentionally not accepted, so a
-/// small compressed document cannot expand beyond the source byte limit while parsing.
-fn svg_text(data: &[u8]) -> Option<&str> {
-    let text = std::str::from_utf8(data).ok()?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text).trim_start();
-    let opening = text.strip_prefix("<?xml").map_or(text, |xml| {
-        xml.find("?>").map_or("", |end| &xml[end + 2..]).trim_start()
-    });
-    (opening.starts_with('<') || text.starts_with("<?xml")).then_some(text)
-}
-
 /// Rasterizes a vector image directly at its display size, so its declared dimensions never
 /// cause an unbounded pixel allocation. SVG references cannot read files or load embedded data.
 fn svg_thumbnail(data: &str, fit: (u32, u32)) -> Option<Vec<u8>> {
     if data.contains("<!DOCTYPE") {
         return None;
     }
-    static FONTS: OnceLock<Arc<resvg::usvg::fontdb::Database>> = OnceLock::new();
-    let fonts = FONTS.get_or_init(|| {
-        let mut database = resvg::usvg::fontdb::Database::new();
-        database.load_system_fonts();
-        Arc::new(database)
-    });
-    let options = resvg::usvg::Options {
-        fontdb: Arc::clone(fonts),
+    let mut options = resvg::usvg::Options {
         image_href_resolver: resvg::usvg::ImageHrefResolver {
             resolve_data: Box::new(|_, _, _| None),
             resolve_string: Box::new(|_, _| None),
         },
         ..Default::default()
     };
+    // Shape-only SVGs are common for icons. Avoid scanning the system font directories on their
+    // first render; load fonts once, only when the document contains text.
+    if data.contains("<text") {
+        static FONTS: OnceLock<Arc<resvg::usvg::fontdb::Database>> = OnceLock::new();
+        let fonts = FONTS.get_or_init(|| {
+            let mut database = resvg::usvg::fontdb::Database::new();
+            database.load_system_fonts();
+            Arc::new(database)
+        });
+        options.fontdb = Arc::clone(fonts);
+    }
     let tree = resvg::usvg::Tree::from_str(data, &options).ok()?;
     let size = tree.size();
     let scale = (fit.0 as f32 / size.width())
@@ -116,28 +120,15 @@ fn svg_thumbnail(data: &str, fit: (u32, u32)) -> Option<Vec<u8>> {
 /// An ImageIO source for an explicitly allowed extension image type. Check the file signature
 /// before asking ImageIO to inspect it, then confirm the type ImageIO found.
 fn image_source(data: &[u8]) -> Option<CFRetained<CGImageSource>> {
-    let allowed: &[&str] = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        &["public.png"]
-    } else if data.starts_with(b"\xff\xd8\xff") {
-        &["public.jpeg"]
-    } else if data.starts_with(b"II*\0") || data.starts_with(b"MM\0*") {
-        &["public.tiff"]
-    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
-        &["com.compuserve.gif"]
-    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
-        &["org.webmproject.webp"]
-    } else if data.get(4..8) == Some(b"ftyp")
-        && data.get(8..12).is_some_and(|brand| {
-            [
-                b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"msf1",
-            ]
-            .iter()
-            .any(|known| known.as_slice() == brand)
-        })
-    {
-        &["public.heic", "public.heif"]
-    } else {
-        return None;
+    let allowed: &[&str] = match ImageFormat::detect(data)? {
+        ImageFormat::Png => &["public.png"],
+        ImageFormat::Jpeg => &["public.jpeg"],
+        ImageFormat::Tiff => &["public.tiff"],
+        ImageFormat::Heic => &["public.heic", "public.heif"],
+        ImageFormat::Heif => &["public.heif", "public.heic"],
+        ImageFormat::Gif => &["com.compuserve.gif"],
+        ImageFormat::WebP => &["org.webmproject.webp"],
+        ImageFormat::Svg => return None,
     };
     let no_cache = CFDictionary::<CFString, CFType>::from_slices(
         &[unsafe { kCGImageSourceShouldCache }],
@@ -167,10 +158,14 @@ pub fn from_file(path: &Path, fit: (u32, u32)) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::c_void;
+
     use objc2_core_foundation::{CFData, CFRetained};
     use objc2_core_graphics::{
-        CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+        CGBitmapContextCreate, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGContext, CGDataProvider,
+        CGImage, CGImageAlphaInfo,
     };
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::*;
 
@@ -206,6 +201,34 @@ mod tests {
         (number(8), number(12))
     }
 
+    fn decoded_pixels(png: &[u8]) -> Vec<u8> {
+        let source = unsafe { CGImageSource::with_data(&CFData::from_bytes(png), None) }.unwrap();
+        let image = unsafe { source.image_at_index(0, None) }.unwrap();
+        let (width, height) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
+        let mut pixels = vec![0; width * height * 4];
+        let color_space = CGColorSpace::new_device_rgb().unwrap();
+        // SAFETY: `pixels` holds `height` rows of `width * 4` bytes and outlives the context.
+        let context = unsafe {
+            CGBitmapContextCreate(
+                pixels.as_mut_ptr().cast::<c_void>(),
+                width,
+                height,
+                8,
+                width * 4,
+                Some(&color_space),
+                CGImageAlphaInfo::PremultipliedLast.0,
+            )
+        }
+        .unwrap();
+        CGContext::draw_image(
+            Some(&context),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width as f64, height as f64)),
+            Some(&image),
+        );
+        drop(context);
+        pixels
+    }
+
     #[test]
     fn images_shrink_to_fit_keeping_their_shape_and_never_grow() {
         let wide = encoded(400, 100, "public.png");
@@ -236,6 +259,32 @@ mod tests {
         let mislabelled = folder.path().join("a.png");
         std::fs::write(&mislabelled, encoded(8, 8, "com.compuserve.gif")).unwrap();
         assert!(from_file(&mislabelled, (4, 4)).is_some());
+    }
+
+    #[test]
+    fn svg_is_rendered_to_display_sized_png_and_complex_inputs_are_bounded() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#147d64"/></svg>"##;
+        let rendered = from_bytes(svg, (60, 60)).expect("a valid SVG renders");
+        assert_eq!(size(&rendered), (60, 40));
+        assert!(
+            decoded_pixels(&rendered)
+                .chunks_exact(4)
+                .any(|pixel| pixel == [20, 125, 100, 255])
+        );
+
+        let text_svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><text x="4" y="24">A</text></svg>"#;
+        let text_rendered = from_bytes(text_svg, (60, 60)).expect("text SVG renders");
+        assert!(
+            decoded_pixels(&text_rendered)
+                .chunks_exact(4)
+                .any(|pixel| pixel[3] > 0)
+        );
+
+        let too_large = format!("<svg>{}</svg>", " ".repeat(MAX_SVG_BYTES));
+        assert!(from_bytes(too_large.as_bytes(), (60, 60)).is_none());
+
+        let too_many_nodes = format!("<svg>{}</svg>", "<g/>".repeat(MAX_SVG_MARKUP_NODES));
+        assert!(from_bytes(too_many_nodes.as_bytes(), (60, 60)).is_none());
     }
 
     #[test]
