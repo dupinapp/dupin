@@ -649,3 +649,37 @@ fn a_link_too_long_to_read_goes_with_everything_after_it() {
         "Room"
     );
 }
+
+#[test]
+fn a_cut_keeps_no_word_or_link_it_cuts_into() {
+    let filler = "word ".repeat(10);
+    for (text, kept) in [
+        (
+            format!("{filler}https://calendar.example/r?token=Secret2&to={MEET}"),
+            filler.trim_end().to_owned(),
+        ),
+        (
+            format!("{filler}[calendar.example/r?token=Secret2 (weekly)](<{MEET}> \"a long title"),
+            filler.trim_end().to_owned(),
+        ),
+        (
+            format!("{filler}[Q&A]({MEET}) and more words"),
+            format!("{filler}[Q&A]({MEET}) and"),
+        ),
+    ] {
+        let cut = Meeting::cut_whole(&text, kept.len() + 2);
+        assert!(!cut.contains("Secret2"), "{cut}");
+        assert_eq!(cut.trim_end(), kept, "{text}");
+    }
+}
+
+#[test]
+fn a_link_too_long_to_read_inside_a_redirect_goes_with_the_redirect() {
+    let pad = "a".repeat(3000);
+    assert_eq!(
+        Meeting::removed_from(&format!(
+            "Room calendar.example/r?token=Secret2&to=[y]({MEET}?pad={pad}) today"
+        )),
+        "Room"
+    );
+}

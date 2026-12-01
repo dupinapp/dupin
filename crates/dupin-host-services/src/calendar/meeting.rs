@@ -110,6 +110,26 @@ impl Meeting {
         Cow::Owned(out.split_whitespace().collect::<Vec<_>>().join(" "))
     }
 
+    /// The start of `text`, at most `max` bytes, cut where nothing cut off can have changed
+    /// what is kept: before the word the cut falls in, and before any Markdown link that the
+    /// kept text leaves open, since what was cut off may have named a call's site.
+    pub fn cut_whole(text: &str, max: usize) -> &str {
+        if text.len() <= max {
+            return text;
+        }
+        let kept = &text[..text[..text.floor_char_boundary(max)]
+            .rfind(char::is_whitespace)
+            .unwrap_or(0)];
+        let closes = closing_brackets(kept);
+        let open = kept.match_indices('[').map(|(at, _)| at).find(|&at| {
+            !matches!(MarkdownLink::at(kept, at, &closes), Read::Link(_))
+                && closes
+                    .get(&at)
+                    .is_none_or(|&close| kept.as_bytes().get(close + 1).is_none_or(|&b| b == b'('))
+        });
+        &kept[..open.unwrap_or(kept.len())]
+    }
+
     /// Whether `text` holds a link to a site that hosts calls anywhere, even inside another
     /// link, as a redirect holds its destination, percent-encoded or not. A field a guest reads
     /// that does is left out whole: the link inside may be a meeting's, passcode and all, in a
@@ -379,16 +399,6 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     while let Some(found) = text[from..].find('[') {
         let open = from + found;
         from = open + 1;
-        let link = match MarkdownLink::at(text, open, &closes) {
-            Read::Link(link) => link,
-            Read::NoLink => continue,
-            // A link too long to read whole may hide anything: it goes, with all after it.
-            Read::TooLong => {
-                out.push_str(&text[kept..open]);
-                kept = text.len();
-                break;
-            }
-        };
         // What the word holds before the `[` must be no address, as a redirect's query is;
         // otherwise the link is part of that address, starts no word, and is left for the word
         // pass to take out whole with it.
@@ -397,9 +407,19 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8))
             .max(after_link);
         let lead = &text[word_start..open];
-        if is_address(lead) || Meeting::named_in(lead) {
-            continue;
-        }
+        let in_address = is_address(lead) || Meeting::named_in(lead);
+        let link = match MarkdownLink::at(text, open, &closes) {
+            // A link too long to read whole may hide anything: it goes, with all after it, and
+            // with the address it sits in, if it does.
+            Read::TooLong => {
+                out.push_str(&text[kept..if in_address { word_start } else { open }]);
+                kept = text.len();
+                break;
+            }
+            _ if in_address => continue,
+            Read::Link(link) => link,
+            Read::NoLink => continue,
+        };
         let destination = &text[link.destination.clone()];
         if !Meeting::named_in(destination) {
             after_link = link.end;

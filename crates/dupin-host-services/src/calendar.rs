@@ -299,15 +299,7 @@ impl Event {
         // it on every keystroke would hold the search up.
         let removed = |mut text: String| {
             if text.len() > MAX_REDACTED_BYTES {
-                // The word the cut falls in, and any Markdown link it leaves open, go whole:
-                // what was cut off may have named a call's site.
-                let cut = text.floor_char_boundary(MAX_REDACTED_BYTES);
-                let mut keep = text[..cut].rfind(char::is_whitespace).unwrap_or(0);
-                if let Some(open) = text[..keep].rfind('[')
-                    && !text[open..keep].contains(')')
-                {
-                    keep = open;
-                }
+                let keep = Meeting::cut_whole(&text, MAX_REDACTED_BYTES).len();
                 text.truncate(keep);
             }
             match Meeting::removed_from(&text) {
