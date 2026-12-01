@@ -128,7 +128,7 @@ export function items() {
 				id: 'dupin',
 				title: 'Dupin',
 				keywords: ['launcher'],
-				url: 'https://github.com/x-ryoppippi/dupin',
+				url: 'https://github.com/dupinapp/dupin',
 			},
 		],
 	};
@@ -223,7 +223,7 @@ export function items() {
 						id: 'dupin',
 						title: 'Dupin',
 						keywords: ['launcher'],
-						url: 'https://github.com/x-ryoppippi/dupin',
+						url: 'https://github.com/dupinapp/dupin',
 					},
 				],
 			},
@@ -368,7 +368,7 @@ In a row the image takes the icon's square, keeping its shape; in a detail it is
 
 Dupin reads the image from the package's own storage namespace when it draws the row, never from another package's: a handle that isn't the package's own, or a file handle that doesn't match its path, draws nothing. Reading needs the `storage` grant, but a refusal asks nothing and shows no question; the row is drawn without its image.
 
-Dupin decodes the image with macOS's ImageIO only when its bytes and the type ImageIO finds are PNG, TIFF, HEIC, HEIF or JPEG, so no other codec parses what a package stored; any other image, or one that doesn't decode, is left out like a refused one, and a detail then keeps no space for it. It reads images up to 64 MiB and 64 megapixels, and scales each down to the size it shows at on a worker thread. It does so only for the rows on screen and a screenful either side, and for the selected row's detail, and keeps a screenful of thumbnails and the last three previews in memory, so scrolling a long history reads only what comes into view.
+Dupin decodes PNG, TIFF, HEIC, HEIF, JPEG, GIF and WebP with macOS's ImageIO, and renders SVG with a local renderer. GIF images show their first frame. SVG rendering does not load external files or embedded images. System fonts are loaded once, on demand, for SVGs containing text; shape-only SVGs skip the font scan. Other formats, or images that don't decode, are left out like a refused one, and a detail then keeps no space for it. Raster images are limited to 64 MiB and 64 megapixels; SVG files are limited to 1 MiB and 20,000 `<` delimiters, then rendered directly at display size. The byte and delimiter limits bound parser work; unusually complex paths can still take longer to render. Dupin scales raster images down on a worker thread. It does so only for the rows on screen and a screenful either side, and for the selected row's detail, and keeps a screenful of thumbnails and the last three previews in memory, so scrolling a long history reads only what comes into view.
 
 </details>
 
@@ -794,7 +794,7 @@ A query, `items` load or compile gets 2 seconds and a `run` action 30; an answer
 <details>
 <summary>Failures</summary>
 
-Typing again cancels the running query. A thrown error, a rejected or never-settling promise, an exhausted limit or an invalid answer becomes a "_Name_ failed" row with the file, line or field at fault; it never affects Dupin or other extensions. When Dupin loads or reloads the folder, the extension host compiles every module, so a syntax error, TypeScript that needs a build or a broken import is reported in Settings, with its file and line, before the first query.
+Typing again cancels the running query. A thrown error, a rejected or never-settling promise, an exhausted limit or an invalid answer becomes a "_Name_ failed" row with the file, line or field at fault, and <kbd>↩</kbd> on it opens Settings → Extensions; it never affects Dupin or other extensions. While the extension's keyword shows a question for it, such as **Turn on _Name_?**, the question shows instead. When Dupin loads or reloads the folder, the extension host compiles every module, so a syntax error, TypeScript that needs a build or a broken import is reported in Settings, with its file and line, before the first query.
 
 </details>
 

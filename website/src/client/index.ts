@@ -2,6 +2,7 @@ import '../styles/site.css';
 import '../styles/docs.css';
 import { hydrate, mount } from 'svelte';
 import DocsSearch from '../components/DocsSearch.svelte';
+import { startLauncherDemo } from './launcher-demo.ts';
 import { pages, type PageName } from '../pages/index.ts';
 
 const app = document.getElementById('app');
@@ -18,3 +19,8 @@ const searchPages = document.getElementById('docs-pages')?.textContent;
 if (search && searchPages) {
 	mount(DocsSearch, { target: search, props: { pages: JSON.parse(searchPages) } });
 }
+
+const launcherDemo = document.querySelector<HTMLElement>(
+	'[data-launcher-demo]:not([data-deferred])',
+);
+if (launcherDemo) startLauncherDemo(launcherDemo);
