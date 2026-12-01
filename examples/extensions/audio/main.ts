@@ -137,6 +137,20 @@ export async function items(): Promise<ItemsResult> {
 		{ title: 'Output', items: outputs.map((device) => row(device, 'output')) },
 		{ title: 'Input', items: inputs.map((device) => row(device, 'input')) },
 	].filter((section) => section.items.length > 0);
+	// A Mac with nothing to play through, such as a virtual machine, would otherwise show an
+	// empty list that looks broken; the ttl still finds a device plugged in.
+	if (sections.length === 0)
+		return {
+			items: [
+				{
+					id: 'none',
+					title: 'No sound devices',
+					subtitle: 'macOS lists no output or input',
+					actions: [],
+				},
+			],
+			ttl: TTL_SECONDS,
+		};
 	return { sections, ttl: TTL_SECONDS };
 }
 

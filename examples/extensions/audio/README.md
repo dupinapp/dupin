@@ -10,7 +10,7 @@ Lists your Mac's sound outputs and inputs, makes one the default, and changes an
 
 ## Using it
 
-`audio` and <kbd>Space</kbd> lists every output, then every input, that macOS lets be the default, as Sound settings does. The default of each is tagged **Default**, and an output shows its volume, or **Muted**. Typing a name or a transport, such as `bluetooth` or `airplay`, finds a device.
+`audio` and <kbd>Space</kbd> lists every output, then every input, that macOS lets be the default, as Sound settings does. The default of each is tagged **Default**, and an output shows its volume, or **Muted**. Typing a name or a transport, such as `bluetooth` or `airplay`, finds a device. A Mac that lists no sound devices, such as a virtual machine, shows one row saying so.
 
 | Key           | Does                                                                                                                                                                                                                   |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,11 +36,11 @@ The example of the `audio` capability.
 
 ## Files
 
-| Path              | What                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `package.json`    | The manifest.                                                                                                            |
-| `main.ts`         | `items`, the volume steps and the actions.                                                                               |
-| `fixtures/*.json` | The list, choosing a default, volume and mute, a device that rounds its volume, waiting for consent, and a denied scope. |
+| Path              | What                                                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`    | The manifest.                                                                                                                                   |
+| `main.ts`         | `items`, the volume steps and the actions.                                                                                                      |
+| `fixtures/*.json` | The list, choosing a default, volume and mute, a device that rounds its volume, a Mac with no devices, waiting for consent, and a denied scope. |
 
 ## Test it
 
