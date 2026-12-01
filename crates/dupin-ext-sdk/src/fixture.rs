@@ -251,6 +251,11 @@ pub struct Replies {
     /// changing them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio: Option<Value>,
+    /// The contacts a read sees, in the order Contacts lists them, as the contacts service
+    /// reads cards: `[{ id, name?, organization?, emails?, phones? }]`, each address and number
+    /// `{ label?, value }`. Left out, reading them fails as `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<Value>,
     /// The paired Bluetooth devices, in the bluetooth service's shape, and which of them refuse
     /// to connect or disconnect. Left out, listing or connecting them fails as `unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]

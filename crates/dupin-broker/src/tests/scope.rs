@@ -50,6 +50,7 @@ fn scope_keys_round_trip_through_their_written_form() {
         "apps:control",
         "audio:read",
         "audio:control",
+        "contacts:read",
         "bluetooth:read",
         "bluetooth:connect",
     ] {
@@ -68,6 +69,8 @@ fn scope_keys_round_trip_through_their_written_form() {
         "apps:quit",
         "audio",
         "audio:volume",
+        "contacts",
+        "contacts:write",
         "bluetooth",
         "bluetooth:pair",
         "bluetooth:Read",
@@ -288,6 +291,36 @@ fn audio_scopes_need_no_macos_access_and_only_control_needs_an_activation() {
     );
     assert!(!Request::Audio(AudioAccess::Read).needs_activation(&scope(AudioAccess::Read)));
     assert!(Request::Audio(AudioAccess::Control).needs_activation(&scope(AudioAccess::Control)));
+}
+
+#[test]
+fn contacts_scopes_need_contacts_access_but_no_activation() {
+    let contacts = caps(json!({ "contacts": ["read"] }));
+    let described: Vec<_> = contacts
+        .scopes()
+        .map(|scope| (scope.key().to_string(), scope.to_string(), scope.os_permission()))
+        .collect();
+    assert_eq!(
+        described,
+        [(
+            "contacts:read".to_string(),
+            "read your contacts' names, companies, emails and phone numbers".to_string(),
+            Some(OsPermission::Contacts)
+        )]
+    );
+    let read = Scope::Contacts {
+        access: ContactsAccess::Read,
+    };
+    assert!(read.covers(&read));
+    assert!(!read.covers(&Scope::Calendar {
+        past_days: 0,
+        future_days: 0
+    }));
+    assert!(
+        !Request::Contacts(ContactsAccess::Read).needs_activation(&read),
+        "a search may read contacts as the user types"
+    );
+    assert_eq!(OsPermission::Contacts.name(), "Contacts");
 }
 
 #[test]

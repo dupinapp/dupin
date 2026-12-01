@@ -68,6 +68,7 @@ let
             "context"
             "apps"
             "audio"
+            "contacts"
             "bluetooth"
           ]
         then

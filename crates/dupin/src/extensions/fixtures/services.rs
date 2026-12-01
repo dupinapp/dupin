@@ -1,8 +1,8 @@
 //! A broker bridge for one fixture: the package installed at its revision with the fixture's
 //! consent, behind host services that answer from the fixture's `replies` alone. Requests go
 //! through the same decoding and broker checks as the launcher's; only the services differ, and
-//! none of them reaches the network, a program, the clipboard, calendars, windows or Dupin's
-//! storage.
+//! none of them reaches the network, a program, the clipboard, calendars, contacts, windows or
+//! Dupin's storage.
 //! A `files` scope is bound to a scratch folder holding the fixture's files, and `storage` to
 //! a scratch store sealed with a throwaway key, seeded with the fixture's records.
 //!
@@ -23,7 +23,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{Authority, apps, audio, bluetooth, calendar, context, exec, windows};
+use dupin_host_services::{Authority, apps, audio, bluetooth, calendar, contacts, context, exec, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -84,6 +84,7 @@ struct State {
     context: Option<context::Service<context::Fixture>>,
     apps: Option<apps::Service<apps::Fixture>>,
     audio: Option<audio::Service<audio::Fixture>>,
+    contacts: Option<contacts::Service<contacts::Fixture>>,
     bluetooth: Option<bluetooth::Service<bluetooth::Fixture>>,
     /// The snippets the fixture hands the package, which its `snippets` calls change.
     snippets: Mutex<Snippets>,
@@ -200,6 +201,7 @@ impl Replier {
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
         let audio = replies.audio.as_ref().map(audio_fixture).transpose()?;
+        let contacts = replies.contacts.as_ref().map(contacts_fixture).transpose()?;
         let bluetooth = replies.bluetooth.as_ref().map(bluetooth_fixture).transpose()?;
         let state = Arc::new(State {
             replies: replies.clone(),
@@ -212,6 +214,7 @@ impl Replier {
             context,
             apps,
             audio,
+            contacts,
             bluetooth,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
@@ -235,6 +238,7 @@ impl Replier {
             context: shared(),
             apps: shared(),
             audio: shared(),
+            contacts: shared(),
             bluetooth: shared(),
         }
     }
@@ -606,6 +610,17 @@ fn audio_fixture(reply: &Value) -> Result<audio::Service<audio::Fixture>, Diagno
     }))
 }
 
+/// The contacts service a fixture's `replies.contacts` describes, read as the service reads
+/// cards, with macOS allowing access as it does for every fixture.
+fn contacts_fixture(reply: &Value) -> Result<contacts::Service<contacts::Fixture>, Diagnostic> {
+    let cards = serde_json::from_value(reply.clone())
+        .map_err(|error| Diagnostic::new("invalid-fixture", error.to_string()).field("replies.contacts"))?;
+    Ok(contacts::Service::new(contacts::Fixture {
+        access: OsAccess::Allowed,
+        cards,
+    }))
+}
+
 /// The bluetooth service a fixture's `replies.bluetooth` describes, read as the service's own
 /// shapes.
 fn bluetooth_fixture(
@@ -900,6 +915,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or changing sound devices".into()))
     }
 
+    fn contacts(&self) -> Result<&contacts::Service<contacts::Fixture>, Failure> {
+        self.0
+            .contacts
+            .as_ref()
+            .ok_or_else(|| missing("reading contacts".into()))
+    }
+
     fn bluetooth(&self) -> Result<&bluetooth::Service<bluetooth::Fixture>, Failure> {
         self.0
             .bluetooth
@@ -967,6 +989,21 @@ impl services::Audio for Shared {
 
     fn set_muted(&self, id: &str, muted: bool, authority: Authority<'_>) -> Result<Value, Failure> {
         services::Audio::set_muted(self.audio()?, id, muted, authority)
+    }
+}
+
+impl services::Contacts for Shared {
+    fn list(
+        &self,
+        start: &contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
+        encoded(self.contacts()?.list(start, limit, stop)?)
+    }
+
+    fn get(&self, id: &str) -> Result<Value, Failure> {
+        encoded(self.contacts()?.get(id)?)
     }
 }
 
