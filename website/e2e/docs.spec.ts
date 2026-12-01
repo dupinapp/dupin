@@ -228,6 +228,35 @@ test('the contents list remains available without JavaScript', async ({ browser,
 	}
 });
 
+test('the Appearance page shows the Settings screenshot without JavaScript', async ({
+	browser,
+	baseURL,
+}) => {
+	const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+	try {
+		const page = await context.newPage();
+		await page.goto('/docs/features/appearance/');
+		const demo = page.locator('[data-appearance-demo]');
+		await expect(demo.locator('img')).toBeVisible();
+		await expect(demo.locator('[data-caption="still"]')).toBeVisible();
+		await expect(demo.locator('[data-caption="live"]')).toBeHidden();
+		await expect(demo.locator('canvas')).toHaveCSS('opacity', '0');
+	} finally {
+		await context.close();
+	}
+});
+
+test('narrower than Settings, the Appearance demo scrolls inside its stage', async ({ page }) => {
+	await page.goto('/docs/features/appearance/');
+	const stage = page.locator('[data-appearance-demo] .stage');
+	for (const width of [320, 1440]) {
+		await resize(page, width);
+		await expectContained(page);
+	}
+	await resize(page, 320);
+	expect(await stage.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});
+
 test('print uses the page width and wraps code and tables', async ({ page }) => {
 	await page.goto('/docs/features/extensions/');
 	await page.emulateMedia({ media: 'print' });
