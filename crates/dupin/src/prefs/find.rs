@@ -6,6 +6,7 @@ use rune_kit::Kit;
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::controls::row_anchor;
 use super::{Page, Prefs, permissions};
 use crate::icons;
 
@@ -38,11 +39,6 @@ enum Destination {
     Page,
     Row(String),
     Extension(dupin_extension_bridge::PackageId),
-}
-
-// Use the same row key for rendering and navigation, without changing control keys.
-pub(super) fn anchor(label: &str) -> String {
-    format!("setting-row-{label}")
 }
 
 const SETTINGS: &[(Page, &str, &str)] = &[
@@ -311,7 +307,7 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
     });
     for (&(page, title, words), index) in SETTINGS.iter().chain(GENERAL_ADVANCED).zip(index) {
         if page != Page::Updates || has_updates {
-            consider(page, title, words, index, Destination::Row(anchor(title)));
+            consider(page, title, words, index, Destination::Row(row_anchor(title)));
         }
     }
     for &(title, words) in super::sync::searchable_rows(s) {
@@ -320,7 +316,7 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
             title,
             words,
             &Normalized::new(Page::Sync, title, words),
-            Destination::Row(anchor(title)),
+            Destination::Row(row_anchor(title)),
         );
     }
     for permission in permissions::used_permissions() {
@@ -338,7 +334,7 @@ pub(super) fn results(s: &Prefs) -> Vec<ResultRow> {
             title,
             words,
             &Normalized::new(Page::Permissions, title, words),
-            Destination::Row(anchor(title)),
+            Destination::Row(row_anchor(title)),
         );
     }
     if s.access.is_some() {
@@ -685,7 +681,7 @@ mod tests {
         press(&mut runtime, Key::Enter);
         runtime.frame(1.0);
         assert!(runtime.find("revealed-setting").is_some());
-        assert!(runtime.find(&anchor("Font")).is_some());
+        assert!(runtime.find(&row_anchor("Font")).is_some());
         assert!(runtime.find("page-appearance-matches").is_none());
     }
 
@@ -706,7 +702,7 @@ mod tests {
                 .next()
                 .expect("Extensions folder result");
             assert!(hit.page == Page::Extensions);
-            assert!(matches!(hit.target, Destination::Row(key) if key == anchor("Extensions folder")));
+            assert!(matches!(hit.target, Destination::Row(key) if key == row_anchor("Extensions folder")));
         });
         runtime.frame(0.0);
     }
@@ -723,7 +719,7 @@ mod tests {
                     .collect();
             });
             runtime.frame(0.0);
-            let key = anchor(title);
+            let key = row_anchor(title);
             let count = runtime
                 .elements()
                 .iter()
@@ -798,7 +794,7 @@ mod tests {
             }
             for title in titles {
                 assert!(
-                    runtime.find(&anchor(title)).is_some(),
+                    runtime.find(&row_anchor(title)).is_some(),
                     "missing Sync anchor for {title}"
                 );
             }
@@ -962,7 +958,7 @@ mod tests {
         runtime.frame(0.0);
         press(&mut runtime, Key::Enter);
         runtime.frame(1.0);
-        assert!(runtime.find(&anchor("Rows")).is_some());
+        assert!(runtime.find(&row_anchor("Rows")).is_some());
         runtime.update(|state, _| assert!(state.page == Page::General));
     }
 
@@ -1030,7 +1026,7 @@ mod tests {
         runtime.frame(0.0);
         press(&mut runtime, Key::Enter);
         runtime.frame(1.0);
-        assert!(runtime.find(&anchor("Font")).is_some());
+        assert!(runtime.find(&row_anchor("Font")).is_some());
         runtime.update(|state, _| assert!(state.welcome.is_none()));
         runtime.frame(0.0);
     }
@@ -1045,17 +1041,17 @@ mod tests {
         ] {
             let mut runtime = app_at(super::super::MIN_SIZE);
             runtime.frame(0.0);
-            assert!(runtime.find(&anchor(title)).is_none());
+            assert!(runtime.find(&row_anchor(title)).is_none());
             click(&mut runtime, FIELD);
             runtime.paste(query);
             runtime.frame(0.0);
             press(&mut runtime, Key::Enter);
             runtime.frame(1.0);
             let (_, y) = runtime
-                .find(&anchor(title))
+                .find(&row_anchor(title))
                 .expect("Advanced control was not revealed");
             assert!(
-                (super::super::TITLE_HEIGHT..(super::super::MIN_SIZE.1 - 8.0)).contains(&y),
+                (dupin_settings::TITLE_HEIGHT..(super::super::MIN_SIZE.1 - 8.0)).contains(&y),
                 "{title} at y={y}"
             );
             runtime.update(|s, _| {
@@ -1077,9 +1073,9 @@ mod tests {
         press(&mut runtime, Key::Enter);
         runtime.frame(1.0);
         assert!(runtime.find("search-body").is_none());
-        let (_, y) = runtime.find(&anchor("Corners")).unwrap();
+        let (_, y) = runtime.find(&row_anchor("Corners")).unwrap();
         assert!(
-            (super::super::TITLE_HEIGHT..(super::super::MIN_SIZE.1 - 8.0)).contains(&y),
+            (dupin_settings::TITLE_HEIGHT..(super::super::MIN_SIZE.1 - 8.0)).contains(&y),
             "Corners was not scrolled into view, y={y}"
         );
     }
@@ -1094,7 +1090,7 @@ mod tests {
         press(&mut runtime, Key::Down);
         press(&mut runtime, Key::Enter);
         runtime.frame(1.0);
-        assert!(runtime.find(&anchor("Clipboard images")).is_some());
+        assert!(runtime.find(&row_anchor("Clipboard images")).is_some());
         click(&mut runtime, FIELD);
         runtime.paste("nothing matches this");
         runtime.frame(0.0);
@@ -1117,6 +1113,6 @@ mod tests {
         runtime.frame(0.0);
         click(&mut runtime, "settings-result-0");
         assert!(runtime.find("search-body").is_none());
-        assert!(runtime.find(&anchor("Font")).is_some());
+        assert!(runtime.find(&row_anchor("Font")).is_some());
     }
 }

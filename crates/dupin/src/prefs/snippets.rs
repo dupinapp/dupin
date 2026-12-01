@@ -193,7 +193,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
                 .key("add-snippet"),
         ),
     };
-    body.push(editor.key(super::find::anchor("Manage snippets")));
+    body.push(editor.key(super::controls::row_anchor("Manage snippets")));
     if s.snippets.listed.is_empty() {
         body.push(note(
             k,

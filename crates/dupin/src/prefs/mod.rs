@@ -5,7 +5,6 @@
 
 mod appearance;
 mod clipboard_apps;
-mod controls;
 mod extensions;
 mod find;
 mod general;
@@ -25,6 +24,7 @@ use std::sync::Arc;
 
 use dupin_core::Config;
 use dupin_mac::privacy::{PermissionStatus, Prompts};
+use dupin_settings::{GUTTER, controls, page_content, page_panel};
 use rune::{AppHandle, Cx, El, Icon, ScrollSpec, Shortcut, ShortcutError, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 
@@ -53,11 +53,6 @@ const SPLIT_PANE_MIN_WIDTH: f32 = 680.0;
 fn is_narrow([_, _, width, _]: [f32; 4]) -> bool {
     width < SPLIT_PANE_MIN_WIDTH
 }
-
-/// The page title's band, level with the traffic lights.
-const TITLE_HEIGHT: f32 = 52.0;
-/// Text on a page lines up this far in; cards reach `ROW_PX` past it.
-const GUTTER: f32 = 32.0;
 
 /// Settings' pages; Updates is reached through the sidebar footer.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -522,7 +517,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
             (None, Page::Keywords) => keywords::page(s, k),
             (None, Page::Snippets) => snippets::page(s, k),
             (None, Page::Snapshots) => Vec::new(),
-            (None, Page::Appearance) => appearance::page(s, k, cx.system_dark()),
+            (None, Page::Appearance) => dupin_settings::appearance::page(s, k, cx.system_dark()),
             (None, Page::Extensions) => extensions::problem(s, k)
                 .into_iter()
                 .chain(extensions::page(s, k, narrow))
@@ -545,13 +540,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
             .map_or(0, |since| since.as_secs());
         crate::snapshots::page(&s.snapshots, k, now, narrow)
     });
-    let content = col()
-        .key("page-content")
-        .w_full()
-        .min_h(0.0)
-        .px(GUTTER - ROW_PX)
-        .py(12.0)
-        .gap(12.0)
+    let content = page_content()
         .children(
             [
                 ("config-problem", s.config_problem.as_deref()),
@@ -607,52 +596,23 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         None if fills => body.child(content.grow(1.0)),
         None => body.child(content).scroll(ScrollSpec { stick_bottom: false }),
     };
-    let panel = col()
-        .key("panel")
-        .role("main")
-        .grow(1.0)
-        .min_w(0.0)
-        .mt(8.0)
-        .mr(8.0)
-        .mb(8.0)
-        .radius(k.radius.lg)
-        .fill(k.c.bg_base)
-        .border(hair, k.c.border_weak)
-        .padding(hair)
-        .child(
-            row()
-                .key("page-title")
-                .w_full()
-                .h(TITLE_HEIGHT)
-                .px(GUTTER)
-                .center_y()
-                .window_drag()
-                .child(
-                    text(title)
-                        .role("heading")
-                        .font(k.ty.body_medium)
-                        .color(k.c.text_base),
-                )
-                .children(s.find.revealed.as_ref().map(|name| {
-                    row()
-                        .key("revealed-setting")
-                        .ml(12.0)
-                        .px(8.0)
-                        .h(23.0)
-                        .center_y()
-                        .min_w(0.0)
-                        .radius(k.radius.sm)
-                        .fill(k.alpha(k.c.text_accent, 0.13))
-                        .child(text(name).font(k.ty.small).color(k.c.text_accent).truncate())
-                }))
-                .children(accessory.map(|count| row().grow(1.0).child(el().grow(1.0)).child(count))),
-        )
-        .child(body)
-        .children(
-            s.welcome
-                .filter(|_| !finding)
-                .map(|step| welcome::footer(k, step)),
-        );
+    let revealed = s.find.revealed.as_ref().map(|name| {
+        row()
+            .key("revealed-setting")
+            .ml(12.0)
+            .px(8.0)
+            .h(23.0)
+            .center_y()
+            .min_w(0.0)
+            .radius(k.radius.sm)
+            .fill(k.alpha(k.c.text_accent, 0.13))
+            .child(text(name).font(k.ty.small).color(k.c.text_accent).truncate())
+    });
+    let panel = page_panel(k, hair, title, revealed, accessory, body).children(
+        s.welcome
+            .filter(|_| !finding)
+            .map(|step| welcome::footer(k, step)),
+    );
     row()
         .key("prefs")
         .w_full()
