@@ -423,6 +423,12 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "Room 9",
         "a redirect without a scheme goes whole too"
     );
+    for word in [
+        "SECRET@zoom.us/j/81234567890",
+        "token=SECRET;https://zoom.us/j/81234567890",
+    ] {
+        assert_eq!(Meeting::removed_from(&format!("Room {word}")), "Room", "{word}");
+    }
     assert_eq!(
         Meeting::removed_from(
             "Room 9 https://calendar.example/r?token=Secret2&label=週次&to=https://meet.google.com/abc-defg-hij"
@@ -496,6 +502,11 @@ fn government_clouds_and_web_clients_join_too() {
             Provider::Teams,
         ),
         ("https://meet.google.com/abc-defg-hij/", Provider::GoogleMeet),
+        (
+            "https://gov.teams.microsoft.us/l/meetup-join/19%3ameeting/0",
+            Provider::Teams,
+        ),
+        ("https://app.zoom.us/wc/81234567890/join?pwd=x", Provider::Zoom),
     ] {
         assert_eq!(
             Meeting::parse(link).map(|meeting| meeting.provider),

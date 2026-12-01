@@ -89,7 +89,7 @@ impl Meeting {
                 // as a redirect without a scheme is: `example.com/r?to=` holds a path or query.
                 let before = link_start(word)
                     .map(|start| &word[..start])
-                    .filter(|before| !before.contains(['/', '?', '=', '&', '%', '#']))
+                    .filter(|before| !before.contains(['.', '/', '?', '=', '&', '%', '#', '@']))
                     .filter(|before| !Self::named_in(before))
                     .unwrap_or("");
                 out.push_str(&text[kept..at]);
@@ -277,14 +277,14 @@ fn provider(host: &str, path: &[&str], query: Option<&str>, fragment: Option<&st
         (Provider::GoogleMeet, matches!(path, [code] if is_meet_code(code)))
     } else if within(host, "zoom.us") || within(host, "zoomgov.com") {
         let joins = match path {
-            ["j" | "w", id] | ["wc", "join", id] => {
+            ["j" | "w", id] | ["wc", "join", id] | ["wc", id, "join"] => {
                 (9..=11).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
             }
             ["my", name] => nonempty(name),
             _ => false,
         };
         (Provider::Zoom, joins)
-    } else if host == "teams.microsoft.com" || host == "teams.microsoft.us" {
+    } else if host == "teams.microsoft.com" || within(host, "teams.microsoft.us") {
         let joins = match path {
             ["l", "meetup-join", thread, ..] => nonempty(thread),
             ["meet", id] => !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()),
