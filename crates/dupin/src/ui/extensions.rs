@@ -12,20 +12,6 @@ use crate::extensions::packages::{Listed, Packages};
 use crate::extensions::{ACTION_DEADLINE, Catalog, Extension, Origin, Role, Watch};
 use crate::features::extensions::Port;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ActionDisposition {
-    KeepOpen,
-    Hide { paste: bool },
-}
-
-fn action_disposition(effect: Option<&ActionEffect>) -> ActionDisposition {
-    match effect {
-        Some(ActionEffect::Hide) => ActionDisposition::Hide { paste: false },
-        Some(ActionEffect::Paste) => ActionDisposition::Hide { paste: true },
-        _ => ActionDisposition::KeepOpen,
-    }
-}
-
 /// The bundled extensions, always, and the extensions folder while `extensions = true`; which
 /// of them run; and which own a command and searcher now.
 pub(crate) struct Extensions {
@@ -701,16 +687,15 @@ impl Ui {
                 effect,
                 Some(ActionEffect::Push { .. } | ActionEffect::Enter { .. })
             );
-        if let ActionDisposition::Hide { paste } = action_disposition(effect.as_ref()) {
-            self.close_after_copy(extension, paste, tx);
-            return;
-        }
         let navigated = match effect {
             None | Some(ActionEffect::Toast { .. }) => {
                 // A refused request may have left a consent row to show.
                 Navigated::Done(self.session.refresh())
             }
-            Some(ActionEffect::Hide | ActionEffect::Paste) => unreachable!("handled above"),
+            Some(effect @ (ActionEffect::Hide | ActionEffect::Paste)) => {
+                self.close_after_copy(extension, effect == ActionEffect::Paste, tx);
+                return;
+            }
             Some(ActionEffect::Push {
                 view, title, state, ..
             }) => self.session.open_page(
@@ -947,30 +932,4 @@ fn only_a_search_that_lists_the_catalogue_runs_again_for_it() {
     ];
     assert!(lists_catalogue_of(in_main_search, &apps, &clips));
     assert!(!lists_catalogue_of(in_main_search, &apps, &web));
-}
-
-#[cfg(test)]
-#[test]
-fn extension_action_dispositions_preserve_navigation_and_close_only_for_hide_and_paste() {
-    assert_eq!(
-        action_disposition(Some(&ActionEffect::Hide)),
-        ActionDisposition::Hide { paste: false }
-    );
-    assert_eq!(
-        action_disposition(Some(&ActionEffect::Paste)),
-        ActionDisposition::Hide { paste: true }
-    );
-    assert_eq!(
-        action_disposition(Some(&ActionEffect::Toast { text: "done".into() })),
-        ActionDisposition::KeepOpen
-    );
-    assert_eq!(
-        action_disposition(Some(&ActionEffect::Push {
-            view: "detail".into(),
-            title: None,
-            state: None,
-            toast: None,
-        })),
-        ActionDisposition::KeepOpen
-    );
 }
