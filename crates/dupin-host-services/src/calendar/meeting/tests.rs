@@ -638,3 +638,14 @@ fn a_field_full_of_markdown_openers_is_read_in_time_linear_in_its_length() {
         assert!(!removed.contains("meet.google.com"), "{unit}");
     }
 }
+
+#[test]
+fn a_link_too_long_to_read_goes_with_everything_after_it() {
+    let title = "a".repeat(3000);
+    assert_eq!(
+        Meeting::removed_from(&format!(
+            "Room [calendar.example/r?token=Secret2]({MEET} \"{title}\") today"
+        )),
+        "Room"
+    );
+}

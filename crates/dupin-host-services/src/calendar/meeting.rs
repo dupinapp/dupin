@@ -379,8 +379,15 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     while let Some(found) = text[from..].find('[') {
         let open = from + found;
         from = open + 1;
-        let Some(link) = MarkdownLink::at(text, open, &closes) else {
-            continue;
+        let link = match MarkdownLink::at(text, open, &closes) {
+            Read::Link(link) => link,
+            Read::NoLink => continue,
+            // A link too long to read whole may hide anything: it goes, with all after it.
+            Read::TooLong => {
+                out.push_str(&text[kept..open]);
+                kept = text.len();
+                break;
+            }
         };
         // What the word holds before the `[` must be no address, as a redirect's query is;
         // otherwise the link is part of that address, starts no word, and is left for the word
@@ -412,8 +419,9 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             if c.is_whitespace() || "<>\"".contains(c) {
                 break;
             }
-            match (c == '[').then(|| MarkdownLink::at(text, end, &closes)).flatten() {
-                Some(glued) => {
+            match (c == '[').then(|| MarkdownLink::at(text, end, &closes)) {
+                Some(Read::TooLong) => end = text.len(),
+                Some(Read::Link(glued)) => {
                     let label = &text[glued.label.clone()];
                     if !Meeting::named_in(&text[glued.destination.clone()]) {
                         out.push_str(&text[end..glued.end]);
@@ -422,7 +430,7 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
                     }
                     end = glued.end;
                 }
-                None => end += c.len_utf8(),
+                Some(Read::NoLink) | None => end += c.len_utf8(),
             }
         }
         kept = end;
@@ -470,11 +478,13 @@ impl MarkdownLink {
     /// The link whose `[` is at `open`, when the text there is one, written whole: a label
     /// without brackets, then a destination between `<` and `>`, or one whose parentheses
     /// balance, an optional title and the closing `)`. Anything else is no link.
-    fn at(text: &str, open: usize, closes: &std::collections::HashMap<usize, usize>) -> Option<Self> {
+    fn at(text: &str, open: usize, closes: &std::collections::HashMap<usize, usize>) -> Read {
         let bytes = text.as_bytes();
-        let close = *closes.get(&open)?;
+        let Some(&close) = closes.get(&open) else {
+            return Read::NoLink;
+        };
         if bytes.get(close + 1) != Some(&b'(') {
-            return None;
+            return Read::NoLink;
         }
         let blank = |at: usize| {
             at + text[at..]
@@ -482,14 +492,21 @@ impl MarkdownLink {
                 .unwrap_or(text.len() - at)
         };
         // A destination or title is read for no longer than a link may be, so a field holding
-        // many `[](` can't take time growing with the square of its length; one longer is no
-        // link, and the word pass takes out its word whole.
+        // many `[](` can't take time growing with the square of its length; one longer can't be
+        // told from a link, and is read as too long.
         let window = |from: usize| &text[from..text.floor_char_boundary(from + MAX_URL_BYTES)];
+        let unfound = |from: usize| match from + MAX_URL_BYTES < text.len() {
+            true => Read::TooLong,
+            false => Read::NoLink,
+        };
         let mut at = blank(close + 2);
         let destination = if bytes.get(at) == Some(&b'<') {
-            let end = at + 1 + window(at + 1).find(['<', '>', '\n'])?;
+            let Some(found) = window(at + 1).find(['<', '>', '\n']) else {
+                return unfound(at + 1);
+            };
+            let end = at + 1 + found;
             if bytes[end] != b'>' {
-                return None;
+                return Read::NoLink;
             }
             let destination = at + 1..end;
             at = end + 1;
@@ -499,7 +516,7 @@ impl MarkdownLink {
             let mut depth = 0usize;
             while let Some(c) = text[at..].chars().next() {
                 if at - start > MAX_URL_BYTES {
-                    return None;
+                    return Read::TooLong;
                 }
                 match c {
                     '\\' => at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8),
@@ -519,20 +536,33 @@ impl MarkdownLink {
         if let Some(quote) = bytes.get(at).copied().filter(|b| b"\"'(".contains(b)) {
             let closer = if quote == b'(' { b')' } else { quote };
             let mut escaped = false;
-            let title = window(at + 1).bytes().position(|b| {
+            let Some(title) = window(at + 1).bytes().position(|b| {
                 let ends = b == closer && !escaped;
                 escaped = b == b'\\' && !escaped;
                 ends
-            })?;
+            }) else {
+                return unfound(at + 1);
+            };
             at += 1 + title + 1;
             at = blank(at);
         }
-        (bytes.get(at) == Some(&b')')).then(|| Self {
-            label: open + 1..close,
-            destination,
-            end: at + 1,
-        })
+        match bytes.get(at) == Some(&b')') {
+            true => Read::Link(Self {
+                label: open + 1..close,
+                destination,
+                end: at + 1,
+            }),
+            false => Read::NoLink,
+        }
     }
+}
+
+/// What reading a Markdown link at a `[` found.
+enum Read {
+    Link(MarkdownLink),
+    NoLink,
+    /// Something longer than a link may be, which can't be told from one.
+    TooLong,
 }
 
 /// Whether `word` reads as an address, which may carry a token: a link with a scheme, a
