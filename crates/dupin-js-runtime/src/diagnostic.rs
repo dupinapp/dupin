@@ -26,6 +26,8 @@ pub struct Details {
     pub column: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
 }
 
 impl Deref for Diagnostic {
@@ -46,6 +48,7 @@ impl Diagnostic {
             line: None,
             column: None,
             hint: None,
+            cause: None,
         }))
     }
 
@@ -62,6 +65,11 @@ impl Diagnostic {
     pub fn at(mut self, line: u32, column: u32) -> Self {
         self.0.line = Some(line);
         self.0.column = Some(column);
+        self
+    }
+
+    pub(crate) fn cause(mut self, cause: impl Into<String>) -> Self {
+        self.0.cause = Some(one_line(cause.into(), MAX_LABEL_BYTES));
         self
     }
 
@@ -90,6 +98,9 @@ impl Details {
         diagnostic.0.column = details.column;
         if let Some(hint) = details.hint {
             diagnostic = diagnostic.hint(hint);
+        }
+        if let Some(cause) = details.cause.filter(|cause| is_code(cause)) {
+            diagnostic = diagnostic.cause(cause);
         }
         Ok(diagnostic.0)
     }

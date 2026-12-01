@@ -200,6 +200,8 @@ pub struct Replies {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsReply>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub contacts: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bluetooth: Option<BluetoothReply>,
@@ -699,7 +701,11 @@ pub fn chosen(action: &RowAction) -> Map<String, Value> {
 }
 
 pub fn error(diagnostic: &Diagnostic) -> Value {
-    serde_json::to_value(diagnostic).expect("a diagnostic always serializes")
+    let mut error = serde_json::to_value(diagnostic).expect("a diagnostic always serializes");
+    if let Some(error) = error.as_object_mut() {
+        error.remove("cause");
+    }
+    error
 }
 
 pub fn compare(expected: &Map<String, Value>, actual: &Map<String, Value>) -> Vec<Difference> {

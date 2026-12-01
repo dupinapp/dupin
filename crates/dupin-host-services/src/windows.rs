@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use dupin_broker::{OsAccess, OsPermission};
 use serde::{Deserialize, Serialize};
 
-use crate::service::{ServiceError, bounded};
+use crate::service::{Authority, ServiceError, bounded};
 
 pub const PERMISSION: OsPermission = OsPermission::Accessibility;
 pub const MAX_DISPLAYS: usize = 32;
@@ -71,7 +71,7 @@ pub trait Windows: Send + Sync {
     fn access(&self) -> OsAccess;
     fn displays(&self) -> Result<Vec<Display>, ServiceError>;
     fn focused(&self) -> Result<Option<Window>, ServiceError>;
-    fn set_frame(&self, frame: Frame) -> Result<Frame, ServiceError>;
+    fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError>;
 }
 
 pub struct Service<W> {
@@ -118,7 +118,7 @@ impl<W: Windows> Service<W> {
             }))
     }
 
-    pub fn set_frame(&self, frame: Frame) -> Result<Frame, ServiceError> {
+    pub fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError> {
         if !frame.is_valid() {
             return Err(ServiceError::Invalid(format!(
                 "a frame is finite, within {MAX_COORDINATE} points of the primary display and \
@@ -132,7 +132,7 @@ impl<W: Windows> Service<W> {
             ));
         }
         self.allowed()?;
-        self.backend.set_frame(frame)
+        self.backend.set_frame(frame, authority)
     }
 
     fn allowed(&self) -> Result<(), ServiceError> {
@@ -179,7 +179,7 @@ impl Windows for Fixture {
             .clone())
     }
 
-    fn set_frame(&self, frame: Frame) -> Result<Frame, ServiceError> {
+    fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError> {
         let mut focused = self
             .focused
             .lock()
@@ -187,6 +187,7 @@ impl Windows for Fixture {
         let window = focused
             .as_mut()
             .ok_or_else(|| ServiceError::Failed("There is no focused window to arrange.".into()))?;
+        authority.check()?;
         window.frame = frame;
         self.moves
             .lock()

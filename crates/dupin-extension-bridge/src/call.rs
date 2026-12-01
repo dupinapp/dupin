@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,11 +7,13 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{
-    AppsAccess, BluetoothAccess, ClipboardAccess, ConsentState, ContactsAccess, ContextAccess, FilesAccess,
-    FilesKind, Method, Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ConsentState, ContactsAccess, ContextAccess,
+    FilesAccess, FilesKind, Method, Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, bluetooth, calendar, contacts, exec, files, windows};
+use dupin_host_services::{
+    Authority, ServiceError, apps, audio, bluetooth, calendar, contacts, exec, files, windows,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -248,6 +251,33 @@ impl AppArgs {
 }
 
 const MAX_APP_PATH_BYTES: usize = 4096;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DefaultArgs {
+    direction: audio::Direction,
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeArgs {
+    id: String,
+    volume: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MutedArgs {
+    id: String,
+    muted: bool,
+}
+
+enum AudioChange {
+    Default(audio::Direction),
+    Volume(f64),
+    Muted(bool),
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -526,12 +556,12 @@ impl Session {
             "windows.setFrame" => {
                 let FrameArgs { x, y, width, height } = decode(args)?;
                 let permit = self.permit(&Request::Windows(WindowsAccess::Arrange), asker)?;
-                self.release(&permit, asker)?;
-                let frame = self
-                    .bridge
-                    .services
-                    .windows
-                    .set_frame(windows::Frame::new(x, y, width, height))?;
+                let frame = self.effect(&permit, asker, |authority| {
+                    self.bridge
+                        .services
+                        .windows
+                        .set_frame(windows::Frame::new(x, y, width, height), authority)
+                })?;
                 Ok(json!({ "frame": frame }))
             }
             "apps.running" => {
@@ -544,13 +574,44 @@ impl Session {
             "apps.hide" | "apps.quit" | "apps.forceQuit" => {
                 let target = decode::<AppArgs>(args)?.target()?;
                 let permit = self.permit(&Request::Apps(AppsAccess::Control), asker)?;
-                self.release(&permit, asker)?;
                 let services = &self.bridge.services.apps;
-                let outcome = match op {
-                    "apps.hide" => services.hide(&target)?,
-                    _ => services.quit(&target, op == "apps.forceQuit")?,
-                };
+                let outcome = self.effect(&permit, asker, |authority| match op {
+                    "apps.hide" => services.hide(&target, authority),
+                    _ => services.quit(&target, op == "apps.forceQuit", authority),
+                })?;
                 Ok(json!({ "outcome": outcome }))
+            }
+            "audio.devices" => {
+                let Nothing {} = decode(args)?;
+                let permit = self.permit(&Request::Audio(AudioAccess::Read), asker)?;
+                let devices = self.bridge.services.audio.devices()?;
+                self.release(&permit, asker)?;
+                Ok(devices)
+            }
+            "audio.setDefault" | "audio.setVolume" | "audio.setMuted" => {
+                let (id, change) = match op {
+                    "audio.setDefault" => {
+                        let DefaultArgs { direction, id } = decode(args)?;
+                        (id, AudioChange::Default(direction))
+                    }
+                    "audio.setVolume" => {
+                        let VolumeArgs { id, volume } = decode(args)?;
+                        (id, AudioChange::Volume(volume))
+                    }
+                    _ => {
+                        let MutedArgs { id, muted } = decode(args)?;
+                        (id, AudioChange::Muted(muted))
+                    }
+                };
+                bounded(&id, "id", audio::MAX_ID_BYTES)?;
+                let permit = self.permit(&Request::Audio(AudioAccess::Control), asker)?;
+                let services = &self.bridge.services.audio;
+                let device = self.effect(&permit, asker, |authority| match change {
+                    AudioChange::Default(direction) => services.set_default(direction, &id, authority),
+                    AudioChange::Volume(volume) => services.set_volume(&id, volume, authority),
+                    AudioChange::Muted(muted) => services.set_muted(&id, muted, authority),
+                })?;
+                Ok(json!({ "device": device }))
             }
             "bluetooth.devices" => {
                 let Nothing {} = decode(args)?;
@@ -1094,6 +1155,10 @@ impl Session {
                     && asker.request.is_some()
                 {
                     state.os_refused.insert((self.package.clone(), permission));
+                    self.refused
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .insert(permission);
                 }
                 if denial == dupin_broker::Denial::Disabled {
                     let up = !state.asked_while_off.insert(self.package.clone());
@@ -1116,6 +1181,29 @@ impl Session {
                 Err(failure)
             }
         }
+    }
+
+    fn effect<T>(
+        &self,
+        permit: &Permit,
+        asker: Asker<'_>,
+        change: impl FnOnce(Authority<'_>) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let withdrawn = RefCell::new(None);
+        let result = {
+            let check = || {
+                self.release(permit, asker).map_err(|failure| {
+                    *withdrawn.borrow_mut() = Some(failure);
+                    ServiceError::Withdrawn
+                })
+            };
+            change(Authority::new(&check))
+        };
+        if let Some(failure) = withdrawn.into_inner() {
+            return Err(failure);
+        }
+        self.release(permit, asker)?;
+        result
     }
 
     fn release(&self, permit: &Permit, asker: Asker<'_>) -> Result<(), Failure> {

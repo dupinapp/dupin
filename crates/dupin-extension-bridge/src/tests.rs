@@ -56,6 +56,7 @@ struct World {
     clock: FakeClock,
     clipboard: Arc<fixture::Clipboard>,
     windows: Arc<fixture::Windows>,
+    audio: Arc<fixture::Audio>,
     bluetooth: Arc<fixture::Bluetooth>,
     snippets: fixture::Snippets,
     grants: MemoryLocal,
@@ -98,6 +99,7 @@ fn world_with(
     ));
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
+    let audio = Arc::new(fixture::Audio::default());
     let bluetooth = Arc::new(fixture::Bluetooth::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
@@ -112,6 +114,7 @@ fn world_with(
         windows: Box::new(windows.clone()),
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
+        audio: Box::new(audio.clone()),
         contacts: Box::new(fixture::Contacts::default()),
         bluetooth: Box::new(bluetooth.clone()),
     };
@@ -135,6 +138,7 @@ fn world_with(
         clock,
         clipboard,
         windows,
+        audio,
         bluetooth,
         snippets,
         grants,
@@ -239,7 +243,7 @@ const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
     format!(
-        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, bluetooth, contacts }} from 'dupin';\n{REPORT}\n{body}"
+        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts }} from 'dupin';\n{REPORT}\n{body}"
     )
 }
 
@@ -964,6 +968,35 @@ fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
         .bridge
         .set_os_access(OsPermission::Contacts, OsAccess::Denied);
     assert_eq!(world.first(""), "os-denied os-denied os-denied os-denied");
+
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    world.bridge.set_listener({
+        let notices = notices.clone();
+        move |notice| notices.lock().unwrap().push(notice)
+    });
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::NotDetermined);
+    assert!(
+        notices
+            .lock()
+            .unwrap()
+            .contains(&Notice::Changed(world.id.clone())),
+        "macOS forgetting its answer, as `tccutil reset` does, reads again what was read under it"
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    world.first("");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Contacts]);
+    let capabilities = Capabilities::parse(&serde_json::json!({ "contacts": ["read"] })).unwrap();
+    world
+        .bridge
+        .install(&world.id, Revision::new("sha256:other").unwrap(), capabilities);
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "a new revision hasn't met the refusal the old one did"
+    );
 }
 
 #[test]
@@ -1795,6 +1828,131 @@ fn a_search_may_list_running_apps_but_only_a_chosen_action_quits_one() {
     ] {
         assert_eq!(toast("hide", invalid.clone()), "invalid", "{invalid}");
     }
+}
+
+#[test]
+fn a_search_may_list_sound_devices_but_only_a_chosen_action_changes_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "audio": ["read", "control"] }),
+        &guest(
+            "const defaults = async () => {
+               const { outputs, inputs } = await audio.devices();
+               return [...outputs, ...inputs].filter((device) => device.default).map((device) => device.name).join(',');
+             };
+             export async function search() {
+               return [{ title: `${await report(defaults)} ${await report(() => audio.setMuted({ id: 'speakers', muted: true }))}` }];
+             }
+             export const actions = {
+               async use(data) { return { type: 'toast', text: `${await report(() => audio.setDefault(data))} ${await report(defaults)}` }; },
+               async volume(data) { return { type: 'toast', text: await report(() => audio.setVolume(data)) }; },
+               async mute(data) { return { type: 'toast', text: await report(() => audio.setMuted(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("audio:read");
+    world.grant("audio:control");
+    assert_eq!(
+        world.first(""),
+        r#"ok "Speakers,Microphone" needs-activation"#,
+        "with no macOS access of its own, and nothing changes while the user types"
+    );
+    let toast = |name: &str, data: serde_json::Value| {
+        let acted = world.act(name, data).unwrap();
+        match acted.effect {
+            Some(ActionEffect::Toast { text }) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        toast(
+            "use",
+            serde_json::json!({ "direction": "output", "id": "headphones" })
+        ),
+        r#"ok {"default":true,"id":"headphones","muted":false,"name":"Headphones","transport":"bluetooth","volume":0.25} ok "Headphones,Microphone""#
+    );
+    assert!(
+        toast("volume", serde_json::json!({ "id": "headphones", "volume": 0.5 })).contains(r#""volume":0.5"#)
+    );
+    assert!(
+        toast("mute", serde_json::json!({ "id": "speakers", "muted": true })).contains(r#""muted":true"#)
+    );
+    assert_eq!(
+        toast(
+            "use",
+            serde_json::json!({ "direction": "input", "id": "headphones" })
+        ),
+        r#"not-found ok "Headphones,Microphone""#,
+        "an output isn't an input"
+    );
+    for invalid in [
+        serde_json::json!({ "id": "speakers" }),
+        serde_json::json!({ "direction": "sideways", "id": "speakers" }),
+        serde_json::json!({ "direction": "output", "id": "speakers", "extra": 1 }),
+        serde_json::json!({ "direction": "output", "id": "x".repeat(300) }),
+    ] {
+        assert_eq!(
+            toast("use", invalid.clone()),
+            r#"invalid ok "Headphones,Microphone""#,
+            "{invalid}"
+        );
+    }
+    assert_eq!(
+        toast("volume", serde_json::json!({ "id": "speakers", "volume": 2 })),
+        "invalid"
+    );
+}
+
+#[test]
+fn revoking_while_a_change_looks_its_device_up_stops_the_change() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "audio": ["read", "control"] }),
+        &guest(
+            "export const actions = {
+               async use(data) { return { type: 'toast', text: await report(() => audio.setDefault(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("audio:read");
+    world.grant("audio:control");
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.audio.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world.act(
+                "use",
+                serde_json::json!({ "direction": "output", "id": "headphones" }),
+            )
+        })
+    };
+    wait_for(|| world.audio.looking.load(Ordering::Relaxed));
+    world
+        .bridge
+        .revoke(&world.id, &"audio:control".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    let acted = acting.join().unwrap().unwrap();
+    assert!(
+        matches!(&acted.effect, Some(ActionEffect::Toast { text }) if text == "revoked"),
+        "{:?}",
+        acted.effect
+    );
+    let defaults: Vec<_> = world
+        .audio
+        .service
+        .devices()
+        .unwrap()
+        .outputs
+        .into_iter()
+        .filter(|device| device.default)
+        .map(|device| device.id)
+        .collect();
+    assert_eq!(defaults, ["speakers"], "the default never moved");
 }
 
 #[test]

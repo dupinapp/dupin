@@ -1,8 +1,8 @@
 use std::path::{Component, Path};
 
 use crate::scope::{
-    AppsAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, FilesAccess, Method, Origin,
-    RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, FilesAccess,
+    Method, Origin, RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +38,7 @@ pub enum Request {
     Windows(WindowsAccess),
     Context(ContextAccess),
     Apps(AppsAccess),
+    Audio(AudioAccess),
     Contacts(ContactsAccess),
     Bluetooth(BluetoothAccess),
     Rows {
@@ -77,6 +78,7 @@ impl Request {
             Self::Windows(access) => ScopeKey::Windows(*access),
             Self::Context(access) => ScopeKey::Context(*access),
             Self::Apps(access) => ScopeKey::Apps(*access),
+            Self::Audio(access) => ScopeKey::Audio(*access),
             Self::Contacts(access) => ScopeKey::Contacts(*access),
             Self::Bluetooth(access) => ScopeKey::Bluetooth(*access),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
@@ -92,6 +94,7 @@ impl Request {
             Self::Clipboard(access) => *access != ClipboardAccess::Watch,
             Self::Windows(access) => *access == WindowsAccess::Arrange,
             Self::Apps(access) => *access == AppsAccess::Control,
+            Self::Audio(access) => *access == AudioAccess::Control,
             Self::Bluetooth(access) => *access == BluetoothAccess::Connect,
             Self::Files { .. }
             | Self::Storage { .. }

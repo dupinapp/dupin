@@ -309,6 +309,22 @@ impl AppsAccess {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+pub enum AudioAccess {
+    Read,
+    Control,
+}
+
+impl AudioAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Control => "control",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ContactsAccess {
     Read,
 }
@@ -522,6 +538,9 @@ pub enum Scope {
     Apps {
         access: AppsAccess,
     },
+    Audio {
+        access: AudioAccess,
+    },
     Contacts {
         access: ContactsAccess,
     },
@@ -552,6 +571,7 @@ impl Scope {
             Self::Windows { access } => ScopeKey::Windows(*access),
             Self::Context { access } => ScopeKey::Context(*access),
             Self::Apps { access } => ScopeKey::Apps(*access),
+            Self::Audio { access } => ScopeKey::Audio(*access),
             Self::Contacts { access } => ScopeKey::Contacts(*access),
             Self::Bluetooth { access } => ScopeKey::Bluetooth(*access),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
@@ -648,6 +668,7 @@ impl Scope {
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
+            (Self::Audio { access }, Self::Audio { access: a }) => access == a,
             (Self::Contacts { access }, Self::Contacts { access: a }) => access == a,
             (Self::Bluetooth { access }, Self::Bluetooth { access: a }) => access == a,
             (Self::Rows { kind, fields }, Self::Rows { kind: k, fields: f }) => {
@@ -810,6 +831,12 @@ impl fmt::Display for Scope {
                 AppsAccess::Read => f.write_str("see which apps are running"),
                 AppsAccess::Control => f.write_str("hide, quit and force quit running apps"),
             },
+            Self::Audio { access } => match access {
+                AudioAccess::Read => f.write_str("see your sound devices and their volume"),
+                AudioAccess::Control => {
+                    f.write_str("choose your sound output and input, and change the volume")
+                }
+            },
             Self::Contacts { access } => match access {
                 ContactsAccess::Read => {
                     f.write_str("read your contacts' names, companies, emails and phone numbers")
@@ -851,6 +878,7 @@ pub enum ScopeKey {
     Windows(WindowsAccess),
     Context(ContextAccess),
     Apps(AppsAccess),
+    Audio(AudioAccess),
     Contacts(ContactsAccess),
     Bluetooth(BluetoothAccess),
     Rows(RowKind),
@@ -874,6 +902,7 @@ impl fmt::Display for ScopeKey {
             Self::Windows(access) => write!(f, "windows:{}", access.as_str()),
             Self::Context(access) => write!(f, "context:{}", access.as_str()),
             Self::Apps(access) => write!(f, "apps:{}", access.as_str()),
+            Self::Audio(access) => write!(f, "audio:{}", access.as_str()),
             Self::Contacts(access) => write!(f, "contacts:{}", access.as_str()),
             Self::Bluetooth(access) => write!(f, "bluetooth:{}", access.as_str()),
             Self::Rows(kind) => write!(f, "rows:{}", kind.as_str()),
@@ -912,6 +941,8 @@ impl FromStr for ScopeKey {
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),
             Some(("apps", "control")) => Self::Apps(AppsAccess::Control),
+            Some(("audio", "read")) => Self::Audio(AudioAccess::Read),
+            Some(("audio", "control")) => Self::Audio(AudioAccess::Control),
             Some(("contacts", "read")) => Self::Contacts(ContactsAccess::Read),
             Some(("bluetooth", "read")) => Self::Bluetooth(BluetoothAccess::Read),
             Some(("bluetooth", "connect")) => Self::Bluetooth(BluetoothAccess::Connect),

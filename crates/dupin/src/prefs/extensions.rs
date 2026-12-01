@@ -752,7 +752,9 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Snippets => &icons::QUOTE,
         Scope::Calendar { .. } => &icons::CALENDAR,
         Scope::Contacts { .. } => &icons::CONTACTS,
-        Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } => &icons::PANEL,
+        Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } | Scope::Audio { .. } => {
+            &icons::PANEL
+        }
         Scope::Bluetooth { .. } => &icons::BLUETOOTH,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
     }
@@ -815,13 +817,9 @@ impl Prefs {
     }
 
     pub(super) fn extension_consumers(&self, permission: dupin_mac::privacy::Permission) -> Vec<String> {
-        let Some(bridge) = &self.access else {
-            return Vec::new();
-        };
-        let mut names: Vec<String> = bridge
-            .os_consumers()
+        let mut names: Vec<String> = self
+            .consumers(permission)
             .into_iter()
-            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
             .map(|consumer| {
                 let name = name_of(self, &consumer.package);
                 if consumer.granted && consumer.enabled {
@@ -834,6 +832,40 @@ impl Prefs {
         names.sort();
         names.dedup();
         names
+    }
+
+    pub(super) fn extension_use(&self, permission: dupin_mac::privacy::Permission) -> ExtensionUse {
+        let consumers = self.consumers(permission);
+        if consumers
+            .iter()
+            .any(|consumer| consumer.enabled && consumer.granted)
+        {
+            ExtensionUse::InUse
+        } else if consumers.iter().any(|consumer| consumer.enabled) {
+            ExtensionUse::NotAllowed
+        } else {
+            ExtensionUse::Off
+        }
+    }
+
+    fn consumers(
+        &self,
+        permission: dupin_mac::privacy::Permission,
+    ) -> Vec<dupin_extension_bridge::OsConsumer> {
+        let Some(bridge) = &self.access else {
+            return Vec::new();
+        };
+        bridge
+            .os_consumers()
+            .into_iter()
+            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
+            .filter(|consumer| {
+                self.extensions
+                    .0
+                    .iter()
+                    .any(|listed| listed.package == consumer.package)
+            })
+            .collect()
     }
 
     pub fn show_extensions(&mut self, id: PackageId, tx: &mut Tx) {
@@ -945,6 +977,13 @@ impl Prefs {
         }
         self.refresh_permissions();
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExtensionUse {
+    InUse,
+    NotAllowed,
+    Off,
 }
 
 fn os_access_to_request(bridge: &Bridge, id: &PackageId) -> Vec<OsPermission> {

@@ -316,6 +316,7 @@ impl Host {
     #[allow(clippy::too_many_arguments)]
     pub fn items_alone(
         &self,
+        solo: &mut Solo,
         package: &Compiled,
         cursor: Option<&str>,
         reason: Reason,
@@ -331,7 +332,14 @@ impl Host {
         };
         let request = Request::run(package, call, Work::Items);
         catalogue_page(
-            self.alone(request, Some(deadline), |_| deadline, is_cancelled, services)?,
+            self.solo(
+                solo,
+                request,
+                Some(deadline),
+                |_| deadline,
+                is_cancelled,
+                services,
+            )?,
             package,
         )
     }
@@ -563,17 +571,53 @@ impl Host {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<(Answer, Vec<u8>), RunError> {
-        let mut helper = Helper::start(&self.shared.launch)?;
-        let mut meter = Meter::start(&self.shared.clock, &helper, greet_by);
+        self.solo(
+            &mut Solo::default(),
+            request,
+            greet_by,
+            deadline,
+            is_cancelled,
+            services,
+        )
+    }
+
+    fn solo(
+        &self,
+        solo: &mut Solo,
+        request: Request<'_>,
+        greet_by: Option<Instant>,
+        deadline: impl FnOnce(Instant) -> Instant,
+        is_cancelled: &dyn Fn() -> bool,
+        services: &Arc<dyn Services>,
+    ) -> Result<(Answer, Vec<u8>), RunError> {
+        if solo
+            .helper
+            .as_mut()
+            .is_some_and(|helper| solo.package != request.package || !helper.is_idle())
+        {
+            solo.helper = None;
+        }
+        solo.package = request.package;
+        let helper = match solo.helper.as_mut() {
+            Some(helper) => helper,
+            None => solo.helper.insert(Helper::start(&self.shared.launch)?),
+        };
+        let mut meter = Meter::start(&self.shared.clock, helper, greet_by);
         match helper.greet(&request, &meter, self.shared.tick, is_cancelled) {
             Greeting::Ready => {}
-            Greeting::Waiting(error) | Greeting::Failed(error) => return Err(error),
+            Greeting::Waiting(error) | Greeting::Failed(error) => {
+                drop(meter);
+                solo.helper = None;
+                return Err(error);
+            }
         }
         let id = self.shared.next_call.fetch_add(1, Ordering::Relaxed);
         meter.deadline = Some(deadline(meter.now()));
         let answer = helper.run(id, request, &self.shared, &meter, is_cancelled, services);
         drop(meter);
-        settle(answer)
+        let answer = settle(answer);
+        solo.helper = solo.helper.take().filter(|_| answer.is_ok()).map(Helper::rest);
+        answer
     }
 
     fn lease(
@@ -709,6 +753,19 @@ fn spawn_reaper(shared: Weak<Shared>) -> bool {
             }
         })
         .is_ok()
+}
+
+#[derive(Default)]
+pub struct Solo {
+    package: Option<u64>,
+    helper: Option<Helper>,
+}
+
+#[cfg(test)]
+impl Solo {
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.helper.as_ref().map(|helper| helper.child.id())
+    }
 }
 
 struct Helper {

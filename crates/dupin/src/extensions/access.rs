@@ -9,7 +9,7 @@ use dupin_extension_bridge::{
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
 use dupin_host_services::{
-    apps, bluetooth, calendar, clipboard, contacts, context, dictionary, exec, windows,
+    Authority, apps, audio, bluetooth, calendar, clipboard, contacts, context, dictionary, exec, windows,
 };
 use dupin_mac::privacy::Prompts;
 use serde_json::Value;
@@ -152,6 +152,10 @@ pub fn open(platform: Platform) -> Bridge {
             false => Box::new(RunningApps(apps::Service::new(
                 dupin_mac::running_apps::RunningApps,
             ))),
+        },
+        audio: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording lists no sound devices")),
+            false => Box::new(audio::Service::new(dupin_mac::audio::SoundDevices)),
         },
         contacts: match crate::recording::active() {
             true => Box::new(services::Unavailable("a recording reads no contacts")),
@@ -346,8 +350,8 @@ impl services::Windows for Windows {
         encoded(self.0.focused().map_err(Failure::from)?)
     }
 
-    fn set_frame(&self, frame: windows::Frame) -> Result<Value, Failure> {
-        encoded(self.0.set_frame(frame).map_err(Failure::from)?)
+    fn set_frame(&self, frame: windows::Frame, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.0.set_frame(frame, authority).map_err(Failure::from)?)
     }
 }
 
@@ -358,12 +362,12 @@ impl services::Apps for RunningApps {
         encoded(self.0.running())
     }
 
-    fn hide(&self, target: &apps::Target) -> Result<Value, Failure> {
-        encoded(self.0.hide(target))
+    fn hide(&self, target: &apps::Target, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.0.hide(target, authority)?)
     }
 
-    fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
-        encoded(self.0.quit(target, force))
+    fn quit(&self, target: &apps::Target, force: bool, authority: Authority<'_>) -> Result<Value, Failure> {
+        encoded(self.0.quit(target, force, authority)?)
     }
 }
 

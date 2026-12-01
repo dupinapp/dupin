@@ -44,7 +44,7 @@ export def fingerprint [scenario: record, settings: record]: nothing -> string {
         harness: (
             open --raw $HARNESS
             | lines
-            | where {|line| not ($line | str trim | str starts-with "#") }
+            | where {|line| ($line | str trim) != "" }
             | str join "\n"
             | hash sha256
         )

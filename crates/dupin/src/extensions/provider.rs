@@ -719,7 +719,7 @@ impl Provider for ExtensionProvider {
             Role::Keyword => self.bridge.as_ref().map(|bridge| (bridge, id)),
             Role::DefaultSearch | Role::MainSearch => None,
         };
-        let mut asked = false;
+        let (mut asked, mut refusal_row) = (false, false);
         if let Some((bridge, id)) = access {
             let mut asking: Vec<_> = bridge
                 .pending(Some(id))
@@ -729,9 +729,11 @@ impl Provider for ExtensionProvider {
             if bridge.asked_while_off(id) {
                 asking.insert(0, turn_on_row(&self.extension));
             }
-            asking.extend(os_refused_rows(&self.extension, bridge, id));
+            asked = !asking.is_empty();
+            let refused = os_refused_rows(&self.extension, bridge, id);
+            refusal_row = !refused.is_empty();
+            asking.extend(refused);
             if !asking.is_empty() {
-                asked = true;
                 emit(Batch::from(asking));
             }
         }
@@ -747,7 +749,9 @@ impl Provider for ExtensionProvider {
                     self.extension.id,
                     diagnostic.for_log()
                 ));
-                if role == Role::Keyword && !asked {
+                let refusal =
+                    refusal_row && call.met_refusal() && diagnostic.cause.as_deref() == Some("os-denied");
+                if role == Role::Keyword && !asked && !refusal {
                     let subtitle = if diagnostic.file.is_some() {
                         diagnostic.to_string()
                     } else {

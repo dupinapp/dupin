@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::service::bounded;
+use crate::service::{Authority, ServiceError, bounded};
 
 const MAX_NAME_BYTES: usize = 256;
 const MAX_PATH_BYTES: usize = 4096;
@@ -39,8 +39,8 @@ pub struct Outcome {
 pub trait Apps: Send + Sync {
     fn running(&self) -> Vec<RunningApp>;
     fn resolve(&self, path: &str) -> Option<String>;
-    fn hide(&self, pid: u32) -> bool;
-    fn quit(&self, pid: u32, force: bool) -> bool;
+    fn hide(&self, pid: u32, authority: Authority<'_>) -> Result<bool, ServiceError>;
+    fn quit(&self, pid: u32, force: bool, authority: Authority<'_>) -> Result<bool, ServiceError>;
     fn alive(&self, pid: u32) -> bool;
 }
 
@@ -85,16 +85,25 @@ impl<A: Apps> Service<A> {
         }
     }
 
-    pub fn hide(&self, target: &Target) -> Option<Outcome> {
-        let app = self.find(target)?;
-        let done = self.backend.hide(app.pid);
-        Some(Outcome { app, done })
+    pub fn hide(&self, target: &Target, authority: Authority<'_>) -> Result<Option<Outcome>, ServiceError> {
+        let Some(app) = self.find(target) else {
+            return Ok(None);
+        };
+        let done = self.backend.hide(app.pid, authority)?;
+        Ok(Some(Outcome { app, done }))
     }
 
-    pub fn quit(&self, target: &Target, force: bool) -> Option<Outcome> {
-        let app = self.find(target)?;
-        let done = self.backend.quit(app.pid, force) && self.ended(app.pid);
-        Some(Outcome { app, done })
+    pub fn quit(
+        &self,
+        target: &Target,
+        force: bool,
+        authority: Authority<'_>,
+    ) -> Result<Option<Outcome>, ServiceError> {
+        let Some(app) = self.find(target) else {
+            return Ok(None);
+        };
+        let done = self.backend.quit(app.pid, force, authority)? && self.ended(app.pid);
+        Ok(Some(Outcome { app, done }))
     }
 
     fn ended(&self, pid: u32) -> bool {
@@ -141,21 +150,23 @@ impl Apps for Fixture {
         None
     }
 
-    fn hide(&self, pid: u32) -> bool {
+    fn hide(&self, pid: u32, authority: Authority<'_>) -> Result<bool, ServiceError> {
         let mut apps = self.apps();
         let Some(app) = apps.iter_mut().find(|app| app.pid == pid) else {
-            return false;
+            return Ok(false);
         };
+        authority.check()?;
         app.hidden = true;
         app.active = false;
-        true
+        Ok(true)
     }
 
-    fn quit(&self, pid: u32, force: bool) -> bool {
+    fn quit(&self, pid: u32, force: bool, authority: Authority<'_>) -> Result<bool, ServiceError> {
+        authority.check()?;
         if force || !self.refuse.contains(&pid) {
             self.apps().retain(|app| app.pid != pid);
         }
-        true
+        Ok(true)
     }
 
     fn alive(&self, pid: u32) -> bool {
@@ -191,17 +202,34 @@ mod tests {
     #[test]
     fn a_request_reaches_only_a_listed_app_by_its_process_or_its_path() {
         let service = service(Vec::new());
-        assert_eq!(service.hide(&Target::Pid(99)), None, "an unlisted process");
         assert_eq!(
-            service.quit(&Target::Path("/Applications/Other.app".into()), true),
+            service.hide(&Target::Pid(99), Authority::granted()).unwrap(),
+            None,
+            "an unlisted process"
+        );
+        assert_eq!(
+            service
+                .quit(
+                    &Target::Path("/Applications/Other.app".into()),
+                    true,
+                    Authority::granted()
+                )
+                .unwrap(),
             None
         );
         let hidden = service
-            .hide(&Target::Path("/Applications/Notes.app".into()))
+            .hide(
+                &Target::Path("/Applications/Notes.app".into()),
+                Authority::granted(),
+            )
+            .unwrap()
             .unwrap();
         assert_eq!((hidden.app.pid, hidden.done), (10, true));
         assert!(service.running()[0].hidden);
-        let quit = service.quit(&Target::Pid(11), false).unwrap();
+        let quit = service
+            .quit(&Target::Pid(11), false, Authority::granted())
+            .unwrap()
+            .unwrap();
         assert_eq!((quit.app.name.as_str(), quit.done), ("Editor", true));
         assert_eq!(service.running().len(), 1);
     }
@@ -210,11 +238,26 @@ mod tests {
     fn an_app_that_refuses_to_quit_is_reported_after_the_wait_and_force_ends_it() {
         let service = service(vec![10]);
         let started = Instant::now();
-        let refused = service.quit(&Target::Pid(10), false).unwrap();
+        let refused = service
+            .quit(&Target::Pid(10), false, Authority::granted())
+            .unwrap()
+            .unwrap();
         assert!(!refused.done);
         assert!(started.elapsed() >= QUIT_WAIT && started.elapsed() < QUIT_WAIT * 2);
-        assert!(service.quit(&Target::Pid(10), true).unwrap().done);
-        assert_eq!(service.quit(&Target::Pid(10), true), None, "it no longer runs");
+        assert!(
+            service
+                .quit(&Target::Pid(10), true, Authority::granted())
+                .unwrap()
+                .unwrap()
+                .done
+        );
+        assert_eq!(
+            service
+                .quit(&Target::Pid(10), true, Authority::granted())
+                .unwrap(),
+            None,
+            "it no longer runs"
+        );
     }
 
     #[test]

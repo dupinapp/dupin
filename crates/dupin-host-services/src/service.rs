@@ -11,6 +11,8 @@ pub enum ServiceError {
     NeedsActivation,
     Invalid(String),
     OutOfScope(String),
+    NotFound(String),
+    Withdrawn,
     Unsupported(String),
     Failed(String),
 }
@@ -33,6 +35,8 @@ impl ServiceError {
             Self::NeedsActivation => "needs-activation",
             Self::Invalid(_) => "invalid",
             Self::OutOfScope(_) => "out-of-scope",
+            Self::NotFound(_) => "not-found",
+            Self::Withdrawn => "revoked",
             Self::Unsupported(_) => "unsupported",
             Self::Failed(_) => "failed",
         }
@@ -45,6 +49,28 @@ impl ServiceError {
             | Self::PermissionRestricted(permission) => Some(*permission),
             _ => None,
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Authority<'a>(&'a (dyn Fn() -> Result<(), ServiceError> + 'a));
+
+impl<'a> Authority<'a> {
+    pub fn new(check: &'a (dyn Fn() -> Result<(), ServiceError> + 'a)) -> Self {
+        Self(check)
+    }
+
+    pub fn check(self) -> Result<(), ServiceError> {
+        (self.0)()
+    }
+}
+
+impl Authority<'static> {
+    pub fn granted() -> Self {
+        fn granted() -> Result<(), ServiceError> {
+            Ok(())
+        }
+        Self(&granted)
     }
 }
 
@@ -77,6 +103,8 @@ impl fmt::Display for ServiceError {
             Self::NeedsActivation => f.write_str("This needs you to choose the action."),
             Self::Invalid(reason) => write!(f, "The request is invalid: {reason}."),
             Self::OutOfScope(reason) => write!(f, "Not allowed: {reason}."),
+            Self::NotFound(reason) => write!(f, "Not found: {reason}."),
+            Self::Withdrawn => f.write_str("Dupin no longer allows this."),
             Self::Unsupported(reason) => write!(f, "Not supported: {reason}."),
             Self::Failed(reason) => f.write_str(reason),
         }
