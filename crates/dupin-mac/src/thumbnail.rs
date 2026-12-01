@@ -19,8 +19,8 @@ use crate::clipboard::image::{dimension, encode};
 const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 /// SVG parsing is more CPU-intensive than reading a raster header. Bound its input separately.
 const MAX_SVG_BYTES: usize = 1024 * 1024;
-/// A simple upper bound on SVG markup nodes before invoking the renderer.
-const MAX_SVG_MARKUP_NODES: usize = 20_000;
+/// A conservative upper bound on SVG `<` delimiters before invoking the renderer.
+const MAX_SVG_MARKUP_DELIMITERS: usize = 20_000;
 /// The most pixels an image may have: ImageIO may decode a PNG whole before scaling it down, so
 /// this bounds what one thumbnail holds in memory while it is made.
 const MAX_SOURCE_PIXELS: u64 = 64 * 1024 * 1024;
@@ -35,7 +35,7 @@ pub fn from_bytes(data: &[u8], fit: (u32, u32)) -> Option<Vec<u8>> {
     }
     if ImageFormat::detect(data) == Some(ImageFormat::Svg) {
         if data.len() > MAX_SVG_BYTES
-            || data.iter().filter(|byte| **byte == b'<').count() > MAX_SVG_MARKUP_NODES
+            || data.iter().filter(|byte| **byte == b'<').count() > MAX_SVG_MARKUP_DELIMITERS
         {
             return None;
         }
@@ -283,7 +283,7 @@ mod tests {
         let too_large = format!("<svg>{}</svg>", " ".repeat(MAX_SVG_BYTES));
         assert!(from_bytes(too_large.as_bytes(), (60, 60)).is_none());
 
-        let too_many_nodes = format!("<svg>{}</svg>", "<g/>".repeat(MAX_SVG_MARKUP_NODES));
+        let too_many_nodes = format!("<svg>{}</svg>", "<g/>".repeat(MAX_SVG_MARKUP_DELIMITERS));
         assert!(from_bytes(too_many_nodes.as_bytes(), (60, 60)).is_none());
     }
 
