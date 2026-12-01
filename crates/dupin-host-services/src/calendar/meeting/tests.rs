@@ -422,6 +422,11 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         (format!("[Q&A]({MEET})"), "Q&A"),
         (format!("[Release v1.2]({MEET}) today"), "Release v1.2 today"),
         (format!("[Notes](calendar.example/r?to={MEET})"), ""),
+        (
+            format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
+            "",
+        ),
+        (format!("calendar.example/r?token=demo&to[]({MEET})"), ""),
     ] {
         assert_eq!(Meeting::removed_from(&title), kept, "{title}");
     }

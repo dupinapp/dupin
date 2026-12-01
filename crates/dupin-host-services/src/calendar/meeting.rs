@@ -87,9 +87,13 @@ impl Meeting {
             if Self::named_in(word) {
                 let before = link_start(word).map_or("", |start| &word[..start]);
                 out.push_str(&text[kept..at]);
-                match before.strip_suffix("](").filter(|label| !Self::named_in(label)) {
-                    // A Markdown link keeps its label, whatever it holds, and the label's `[` may
-                    // open an earlier word.
+                let label = before
+                    .strip_suffix("](")
+                    .filter(|label| !label.contains(['/', '?', '=', '%', '#', '@']))
+                    .filter(|label| !Self::named_in(label));
+                match label {
+                    // A Markdown link keeps its label, punctuation and all, unless it reads as an
+                    // address, which may carry a token; the label's `[` may open an earlier word.
                     Some(label) => match label.strip_prefix('[') {
                         Some(label) => out.push_str(label),
                         None => {
