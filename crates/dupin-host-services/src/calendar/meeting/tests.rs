@@ -493,6 +493,22 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
             "Room 4",
         ),
         (
+            "Room\\zoom.us/j/81234567890?pwd=SECRET today".to_owned(),
+            "Room\\ today",
+        ),
+        (
+            "Room 4 https://zoom%EF%BC%8Eus/j/81234567890?pwd=SECRET".to_owned(),
+            "Room 4",
+        ),
+        (
+            "Room 4 https://\u{ff5a}\u{ff4f}\u{ff4f}\u{ff4d}.us/j/81234567890?pwd=SECRET".to_owned(),
+            "Room 4",
+        ),
+        (
+            "Room 4 https://zo\u{ad}om.us/j/81234567890?pwd=SECRET".to_owned(),
+            "Room 4",
+        ),
+        (
             "[Join](https://zoom.us/j/81234567890?pwd=SEC)[RET)".to_owned(),
             "Join",
         ),

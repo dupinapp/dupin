@@ -118,8 +118,7 @@ impl Meeting {
         if !text.contains(DOTS) && !text.contains(['%', '&']) {
             return false;
         }
-        // A browser reads a full stop of another script as `.`, and Markdown `\.` as one too.
-        let mut text = decoded(text).replace(&DOTS[1..], ".").replace('\\', "");
+        let mut text = decoded(text).into_owned();
         // A redirect may wrap another, each escaping the link inside once more; past a few
         // layers the field is left out rather than decoded further.
         for _ in 0..MAX_ESCAPES {
@@ -322,7 +321,21 @@ const MAX_ESCAPES: usize = 4;
 /// Whether `text` names a site that hosts calls, as the host of a link with any scheme or
 /// none, inside another link or not.
 fn names_call_site(text: &str) -> bool {
-    !call_sites(text).is_empty()
+    // A browser reads a host as IDNA maps it: full-width letters and full stops of other
+    // scripts as ASCII, with invisible characters left out. A `\` is a `/` to a browser, and
+    // escapes the next character in Markdown, so both readings are looked through.
+    let mapped: String = text
+        .chars()
+        .filter_map(|c| match c {
+            '\u{ad}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}' => None,
+            '\u{3002}' | '\u{ff61}' => Some('.'),
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0),
+            c => Some(c),
+        })
+        .collect();
+    [mapped.replace('\\', "/"), mapped.replace('\\', "")]
+        .iter()
+        .any(|text| !call_sites(text).is_empty())
 }
 
 /// Where in `text` each site that hosts calls it names starts, by byte.
@@ -419,6 +432,9 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// The longest Markdown label read; a longer one is no link.
+const MAX_LABEL_BYTES: usize = 512;
+
 /// An inline Markdown link, `[label](destination "title")`, by where its parts are.
 struct MarkdownLink {
     label: std::ops::Range<usize>,
@@ -435,20 +451,26 @@ impl MarkdownLink {
         // A label may hold brackets that balance, and escaped ones.
         let mut depth = 0usize;
         let mut escaped = false;
+        // A label is short; looking no further keeps a run of unmatched `[` from taking time
+        // that grows with the square of its length.
+        let label_end = text.len().min(open + 1 + MAX_LABEL_BYTES);
         let close = open
             + 1
-            + text[open + 1..].bytes().position(|b| {
-                let ends = b == b']' && !escaped && depth == 0;
-                if !escaped {
-                    match b {
-                        b'[' => depth += 1,
-                        b']' => depth = depth.saturating_sub(1),
-                        _ => {}
+            + text.as_bytes()[open + 1..label_end]
+                .iter()
+                .copied()
+                .position(|b| {
+                    let ends = b == b']' && !escaped && depth == 0;
+                    if !escaped {
+                        match b {
+                            b'[' => depth += 1,
+                            b']' => depth = depth.saturating_sub(1),
+                            _ => {}
+                        }
                     }
-                }
-                escaped = b == b'\\' && !escaped;
-                ends
-            })?;
+                    escaped = b == b'\\' && !escaped;
+                    ends
+                })?;
         if bytes.get(close + 1) != Some(&b'(') {
             return None;
         }
