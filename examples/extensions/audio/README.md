@@ -36,11 +36,11 @@ The example of the `audio` capability.
 
 ## Files
 
-| Path              | What                                                                                                                                            |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `package.json`    | The manifest.                                                                                                                                   |
-| `main.ts`         | `items`, the volume steps and the actions.                                                                                                      |
-| `fixtures/*.json` | The list, choosing a default, volume and mute, a device that rounds its volume, a Mac with no devices, waiting for consent, and a denied scope. |
+| Path              | What                                                                                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`    | The manifest.                                                                                                                                                           |
+| `main.ts`         | `items`, the volume steps and the actions.                                                                                                                              |
+| `fixtures/*.json` | The list, choosing a default, volume and mute, a device that rounds its volume, one too coarse to move, a Mac with no devices, waiting for consent, and a denied scope. |
 
 ## Test it
 
