@@ -986,7 +986,7 @@ fn os_refused_rows(extension: &Extension, bridge: &Bridge, id: &PackageId) -> Ve
                 format!("macOS doesn't allow Dupin {} access", permission.name()),
                 if restricted {
                     format!(
-                        "A profile or Screen Time decides, so {} can't use it.",
+                        "It can't be allowed here, so {} can't use it. Settings → Permissions says why.",
                         extension.name
                     )
                 } else {
