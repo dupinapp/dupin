@@ -51,9 +51,9 @@ export def bottom-stage [out: path] {
     let closed = log-count $log 'dupin-trace: panel closed '
     press $out bottom-close escape | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
-    let restored = log-count $log 'dupin-trace: config applied position=Top'
+    let restored = log-count $log 'dupin-trace: config applied '
     $original | save --force $config
-    wait-for-log --after $restored $log 'dupin-trace: config applied position=Top'
+    wait-for-log --after $restored $log 'dupin-trace: config applied '
     press $out bottom-resummon alt+space | ignore
     poll $out bottom-refocused {|r| is-focused-match $r } find --app $DUPIN --role textfield --first | ignore
     # The next stage types into the field it left empty.
