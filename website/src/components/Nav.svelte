@@ -16,6 +16,7 @@
 		<nav class="nav-links">
 			<a href="/docs/">Docs</a>
 			<a href="/download/">Download</a>
+			<a href="/sponsors/">Sponsors</a>
 			<a href={repo} class="nav-gh">
 				<span class="gh icon-[simple-icons--github]" aria-hidden="true"></span>
 				<span>GitHub</span>
@@ -46,6 +47,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 12px 24px;
 	}
 
 	.brand {
@@ -60,10 +63,13 @@
 	.nav-links {
 		display: flex;
 		align-items: center;
-		gap: 24px;
+		gap: 12px 24px;
 		font-size: 13px;
 		color: var(--fg-muted);
 		letter-spacing: -0.01em;
+		flex-wrap: wrap;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.nav-links a {
@@ -89,6 +95,17 @@
 		.nav-inner {
 			padding-left: 16px;
 			padding-right: 16px;
+		}
+	}
+
+	@media (max-width: 480px) {
+		.brand span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 	}
 </style>

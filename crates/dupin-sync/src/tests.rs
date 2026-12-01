@@ -1,6 +1,7 @@
 //! Several devices, each with its own data directory and store, syncing through one folder on
 //! this machine.
 
+use std::assert_matches;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +16,7 @@ use crate::{
     Passphrase, Report,
 };
 
-const DAY: Duration = Duration::from_secs(24 * 3600);
+const DAY: Duration = Duration::from_hours(24);
 const NAMESPACE: &str = "notes";
 
 #[derive(Clone)]
@@ -544,7 +545,7 @@ fn a_wrong_passphrase_or_a_downgraded_kdf_is_refused_without_changes() {
     let header = std::fs::read(world.folder.join("vault.dupin")).unwrap();
     let folder = world.open_folder("b");
     let keys = MemoryKeys::default();
-    assert!(matches!(
+    assert_matches!(
         crate::join(
             &folder,
             Some(&Passphrase::entered("not the passphrase")),
@@ -552,11 +553,11 @@ fn a_wrong_passphrase_or_a_downgraded_kdf_is_refused_without_changes() {
             None
         ),
         Err(Error::WrongPassphrase)
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         crate::join(&folder, None, &keys, None),
         Err(Error::KeyUnavailable)
-    ));
+    );
     assert_eq!(std::fs::read(world.folder.join("vault.dupin")).unwrap(), header);
 
     let text = String::from_utf8(header[5..].to_vec()).unwrap();
@@ -566,10 +567,10 @@ fn a_wrong_passphrase_or_a_downgraded_kdf_is_refused_without_changes() {
             .as_bytes(),
     );
     std::fs::write(world.folder.join("vault.dupin"), &downgraded).unwrap();
-    assert!(matches!(
+    assert_matches!(
         crate::join(&folder, Some(&passphrase()), &keys, None),
         Err(Error::UnacceptableKdf(_))
-    ));
+    );
     assert!(crate::join(&folder, Some(&passphrase()), &keys, None).is_err());
 }
 
@@ -595,7 +596,7 @@ fn creating_a_second_vault_in_a_claimed_folder_is_refused() {
     let _a = world.first("a");
     let storage = world.storage("b", MemoryKey::random());
     let folder = world.open_folder("b");
-    assert!(matches!(
+    assert_matches!(
         crate::create(
             &folder,
             storage.device_id().unwrap(),
@@ -605,8 +606,8 @@ fn creating_a_second_vault_in_a_claimed_folder_is_refused() {
             None
         ),
         Err(Error::Refused(crate::Refusal::HoldsAVault))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         crate::create(
             &folder,
             storage.device_id().unwrap(),
@@ -616,7 +617,7 @@ fn creating_a_second_vault_in_a_claimed_folder_is_refused() {
             None
         ),
         Err(Error::KeyUnavailable)
-    ));
+    );
 }
 
 #[test]
@@ -674,7 +675,7 @@ fn a_clock_far_ahead_is_named_and_held() {
     let mut a = world.first("a");
     // B runs an hour fast.
     let fast = FakeClock::new();
-    fast.advance(Duration::from_secs(3600));
+    fast.advance(Duration::from_hours(1));
     let b_storage = Arc::new(
         Storage::new(world.data_dir("b").join("storage"), MemoryKey::random()).with_clock(fast.clone()),
     );
@@ -716,7 +717,7 @@ fn a_clock_far_ahead_is_named_and_held() {
     let report = a.sync();
     assert!(report.clock_ahead.contains(&b_storage.device_id().unwrap()));
     assert_eq!(a.get("k"), None);
-    world.clock.advance(Duration::from_secs(3600));
+    world.clock.advance(Duration::from_hours(1));
     a.sync();
     assert_eq!(a.get("k").as_deref(), Some("from the future"));
 }
@@ -872,10 +873,10 @@ fn the_folder_cannot_be_the_data_directory() {
     let world = World::new();
     let data = world.data_dir("a");
     std::fs::create_dir_all(data.join("storage")).unwrap();
-    assert!(matches!(
+    assert_matches!(
         Folder::open(&data.join("storage/sync"), &data, FolderOptions::default()),
         Err(Error::Refused(crate::Refusal::InsideDataDirectory))
-    ));
+    );
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -944,14 +945,12 @@ fn random_interleavings_converge_on_the_last_write() {
                 6 => {
                     let dirs = files_under(&world.folder.join("ns"));
                     if let Some(file) = dirs.first() {
-                        let copy = file
-                            .with_file_name(format!("{} 2.rec", file.file_stem().unwrap().to_string_lossy()));
+                        let copy =
+                            file.with_file_name(format!("{} 2.rec", file.file_stem().unwrap().display()));
                         let _ = std::fs::copy(file, copy);
                     }
                 }
-                7 => world
-                    .clock
-                    .advance(Duration::from_secs(rng.next(4) * 12 * 24 * 3600)),
+                7 => world.clock.advance(Duration::from_hours(rng.next(4) * 12 * 24)),
                 _ => {
                     devices[device].sync();
                 }

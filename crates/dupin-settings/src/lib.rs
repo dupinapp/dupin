@@ -18,13 +18,13 @@ const TITLE_HEIGHT: f32 = 52.0;
 pub const GUTTER: f32 = 32.0;
 
 /// The column a page's cards go in, under its title.
-pub fn page_body() -> El {
+pub fn page_content() -> El {
     col()
-        .key("page-body")
+        .key("page-content")
         .w_full()
-        .grow(1.0)
         .min_h(0.0)
         .px(GUTTER - ROW_PX)
+        .py(12.0)
         .gap(12.0)
 }
 

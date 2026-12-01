@@ -19,7 +19,7 @@ Type an extension's keyword and Space in the panel; `?` lists every keyword. Man
 - The extension's title on a keyword chip, then its rows, and a selected row's detail when it has one.
 - Pages and forms the extension opens above the list.
 - **Turn on _Name_?** or **Allow _Name_ to …?** above the rows when it needs your answer.
-- In Settings → Extensions: every extension with its keyword, switch, source and scopes, and every skipped folder with the reason.
+- In Settings → Extensions: every extension listed with its keyword and whether it is on, searchable by name, keyword or package (<kbd>⌘F</kbd>, <kbd>↑</kbd> and <kbd>↓</kbd>); beside the list, the selected one's switch, source, scopes and any requests waiting for you; and every skipped folder with the reason.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/extensions/keyword-dark.png" />
@@ -33,19 +33,20 @@ Type an extension's keyword and Space in the panel; `?` lists every keyword. Man
 
 ## What you can do
 
-| Key / action                                                         | What it does                                                               |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| <kbd>↩</kbd>                                                         | Runs the row's first action.                                               |
-| <kbd>⌘↩</kbd>                                                        | Runs the row's alternate action.                                           |
-| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists all of the row's actions.                                            |
-| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes a page the extension opened.                                        |
-| **Turn on _Name_?**                                                  | Turns the extension on. It grants nothing.                                 |
-| **Allow** / **Deny**                                                 | Answers the request above the rows.                                        |
-| **Request Access**                                                   | Asks macOS, once, for the access a request needs.                          |
-| Settings → Extensions → **Allow**, **Revoke**, **Delete Data**       | Allows or revokes one scope, or deletes what it stored.                    |
-| `dupin ext install`, `update`, `remove`                              | Manage packages; see [Installing and updating](#installing-and-updating).  |
-| `dupin ext eject NAME`                                               | Copies a bundled extension to change it.                                   |
-| `dupin ext new`, `dev`, `test`                                       | Write and test one; see [A JavaScript extension](#a-javascript-extension). |
+| Key / action                                                         | What it does                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>↩</kbd>                                                         | Runs the row's first action.                                                                                                                                                                                                  |
+| <kbd>⌘↩</kbd>                                                        | Runs the row's alternate action.                                                                                                                                                                                              |
+| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists all of the row's actions.                                                                                                                                                                                               |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes a page the extension opened.                                                                                                                                                                                           |
+| **Turn on _Name_?**                                                  | <kbd>↩</kbd> turns the extension on and searches again; <kbd>⌘↩</kbd> opens Settings. It grants nothing.                                                                                                                      |
+| **Allow** / **Deny**                                                 | Answers the request above the rows; <kbd>↩</kbd> allows and searches again, or opens Settings for a files or exec scope you pick a path for. See [Asking for more](./extension-permissions.md#asking-for-more) for every key. |
+| **Request Access**                                                   | <kbd>↩</kbd> asks macOS, once, for the access a request needs; <kbd>⌘↩</kbd> opens Settings.                                                                                                                                  |
+| **_Name_ failed**                                                    | <kbd>↩</kbd> opens Settings, unless its access changed while it ran; then type again.                                                                                                                                         |
+| Settings → Extensions → **Allow**, **Revoke**, **Delete Data**       | Allows or revokes one scope, or deletes what it stored.                                                                                                                                                                       |
+| `dupin ext install`, `update`, `remove`                              | Manage packages; see [Installing and updating](#installing-and-updating).                                                                                                                                                     |
+| `dupin ext eject NAME`                                               | Copies a bundled extension to change it.                                                                                                                                                                                      |
+| `dupin ext new`, `dev`, `test`                                       | Write and test one; see [A JavaScript extension](#a-javascript-extension).                                                                                                                                                    |
 
 Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
@@ -374,7 +375,7 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 
 ```sh
-git clone https://github.com/x-ryoppippi/dupin
+git clone https://github.com/dupinapp/dupin
 dupin ext install ./dupin/examples/extensions/proc
 ```
 

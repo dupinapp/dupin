@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{
-    AppsAccess, ClipboardAccess, ConsentState, ContextAccess, FilesAccess, FilesKind, Method, Permit,
-    Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, BluetoothAccess, ClipboardAccess, ConsentState, ContextAccess, FilesAccess, FilesKind,
+    Method, Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, exec, files, windows};
+use dupin_host_services::{apps, bluetooth, calendar, exec, files, windows};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -236,6 +236,13 @@ impl AppArgs {
 }
 
 const MAX_APP_PATH_BYTES: usize = 4096;
+
+/// The paired device a guest names by its address.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceArgs {
+    address: String,
+}
 
 /// A frame as the guest sends it; the windows service checks its bounds.
 #[derive(Deserialize)]
@@ -504,6 +511,38 @@ impl Session {
                 };
                 Ok(json!({ "outcome": outcome }))
             }
+            "bluetooth.devices" => {
+                let Nothing {} = decode(args)?;
+                let permit = self.permit(&Request::Bluetooth(BluetoothAccess::Read), asker)?;
+                let devices = self.bridge.services.bluetooth.devices()?;
+                self.release(&permit, asker)?;
+                Ok(json!({ "devices": devices }))
+            }
+            "bluetooth.connect" | "bluetooth.disconnect" => {
+                let DeviceArgs { address } = decode(args)?;
+                let address = bluetooth::Address::parse(&address)?;
+                let permit = self.permit(&Request::Bluetooth(BluetoothAccess::Connect), asker)?;
+                // Connecting is the effect, so the permit is checked again just before it, once
+                // any connect queued ahead of this one has finished.
+                let mut proceed = || {
+                    // `release` can wait on the broker, so the deadline is read after it.
+                    self.release(&permit, asker)?;
+                    if Instant::now() >= deadline {
+                        return Err(Failure::new(
+                            "timeout",
+                            "the call has no time left to connect or disconnect",
+                        ));
+                    }
+                    Ok(())
+                };
+                let outcome = self.bridge.services.bluetooth.set_connected(
+                    &address,
+                    op == "bluetooth.connect",
+                    &mut proceed,
+                )?;
+                self.release(&permit, asker)?;
+                Ok(json!({ "outcome": outcome }))
+            }
             "context.frontmost" => {
                 let Nothing {} = decode(args)?;
                 let permit = self.permit(&Request::Context(ContextAccess::Frontmost), asker)?;
@@ -551,15 +590,15 @@ impl Session {
                     .parse()
                     .map_err(|_| Failure::invalid("`blob` is a stored blob's handle"))?;
                 let (read, namespace) = self.storage(StorageOp::Read, asker)?;
-                let png = namespace.with(|store| store.read_blob(&handle))?;
-                let png =
-                    dupin_host_services::clipboard::Write::image(png.to_vec()).map_err(Failure::from)?;
+                let data = namespace.with(|store| store.read_blob(&handle))?;
+                let image =
+                    dupin_host_services::clipboard::Write::image(data.to_vec()).map_err(Failure::from)?;
                 self.release(&read, asker)?;
                 self.release(&permit, asker)?;
-                let dupin_host_services::clipboard::Write::Image(png) = png else {
+                let dupin_host_services::clipboard::Write::Image(image) = image else {
                     unreachable!("`Write::image` makes an image");
                 };
-                clipboard.write_image(&png)
+                clipboard.write_image(image)
             }
             (Some("files"), None, None, Some(files)) => {
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
@@ -748,7 +787,7 @@ impl Session {
         let truncated = response.body.len() > MAX_RESPONSE_BYTES;
         let mut body = response.body;
         body.truncate(MAX_RESPONSE_BYTES);
-        let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&body);
+        let body = body.trim_prefix(b"\xef\xbb\xbf");
         let headers: BTreeMap<_, _> = response.headers.into_iter().collect();
         Ok(json!({
             "status": response.status,

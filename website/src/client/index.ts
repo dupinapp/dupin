@@ -3,7 +3,7 @@ import '../styles/docs.css';
 import { hydrate, mount } from 'svelte';
 import DocsSearch from '../components/DocsSearch.svelte';
 import { startAppearanceDemo } from './appearance-demo.ts';
-import { startBackdropDemo } from './backdrop-demo.ts';
+import { startLauncherDemo } from './launcher-demo.ts';
 import { pages, type PageName } from '../pages/index.ts';
 
 const app = document.getElementById('app');
@@ -21,8 +21,10 @@ if (search && searchPages) {
 	mount(DocsSearch, { target: search, props: { pages: JSON.parse(searchPages) } });
 }
 
-const backdropDemo = document.querySelector<HTMLElement>('[data-backdrop-demo]');
-if (backdropDemo) startBackdropDemo(backdropDemo);
+const launcherDemo = document.querySelector<HTMLElement>(
+	'[data-launcher-demo]:not([data-deferred])',
+);
+if (launcherDemo) startLauncherDemo(launcherDemo);
 
 const appearanceDemo = document.querySelector<HTMLElement>('[data-appearance-demo]');
 if (appearanceDemo) startAppearanceDemo(appearanceDemo);

@@ -10,8 +10,8 @@ use dupin_backdrop::{Inputs, MARK, NO_KEYSTROKE, Scene};
 use dupin_core::Backdrop;
 use dupin_core::config::Theme;
 use dupin_settings::appearance::{self, BACKDROP, Host, PREVIEW_W};
-use dupin_settings::controls::{ROW_PX, anchor};
-use dupin_settings::{GUTTER, page_body, page_panel};
+use dupin_settings::controls::anchor;
+use dupin_settings::{page_content, page_panel};
 use rune::runtime::Runtime;
 use rune::{AppSpec, Color, Cx, El, Key, KeyEvent, PopupItem, PopupMenu, Tx, row};
 
@@ -186,9 +186,7 @@ fn page(s: &Demo, cx: &mut Cx<Demo>) -> El {
     let dark = true;
     let k = rune_theme_opencode::kit(dark);
     let hair = 1.0 / cx.env().scale;
-    let body = page_body()
-        .children(appearance::page(s, k, dark))
-        .pb(GUTTER - ROW_PX);
+    let body = page_content().children(appearance::page(s, k, dark));
     row()
         .key("prefs")
         .w_full()

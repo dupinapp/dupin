@@ -346,7 +346,7 @@ fn roots<'a>(files: impl IntoIterator<Item = &'a Path>) -> WatchRoots {
     let mut problem = None;
     let mut paths = Vec::new();
     for path in files {
-        let configured = match absolute(path) {
+        let configured = match std::path::absolute(path) {
             Ok(path) => path,
             Err(error) => {
                 problem = Some(format!(
@@ -367,14 +367,6 @@ fn roots<'a>(files: impl IntoIterator<Item = &'a Path>) -> WatchRoots {
     paths.sort();
     paths.dedup();
     WatchRoots { paths, problem }
-}
-
-fn absolute(path: &Path) -> io::Result<PathBuf> {
-    if path.is_absolute() {
-        Ok(path.to_owned())
-    } else {
-        Ok(std::env::current_dir()?.join(path))
-    }
 }
 
 fn add_parent(path: &Path, roots: &mut Vec<PathBuf>) {
@@ -629,7 +621,7 @@ mod tests {
         overlay.write(&shadowed).unwrap();
         let attempt = Config {
             hotkey: "ctrl+alt+k".into(),
-            show_recent: false,
+            show_recent: true,
             ..edit.clone()
         };
         let rejected = receive_revision(&receiver, service.save(&edit, &attempt).unwrap());
@@ -643,7 +635,7 @@ mod tests {
         assert_eq!(stored(&overlay), Some(shadowed));
 
         let next = Config {
-            show_recent: false,
+            show_recent: true,
             ..edit.clone()
         };
         let saved = receive_revision(&receiver, service.save(&edit, &next).unwrap());
@@ -691,7 +683,7 @@ mod tests {
         assert_eq!(stored(&overlay), Some(elsewhere));
 
         let desired = Config {
-            show_recent: false,
+            show_recent: true,
             ..base.clone()
         };
         let saved = receive_revision(&receiver, service.save(&base, &desired).unwrap());
@@ -749,7 +741,7 @@ mod tests {
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(locked, move |update| updates.send(update).unwrap());
         let desired = Config {
-            show_recent: false,
+            show_recent: true,
             ..Config::default()
         };
         let refused = receive_revision(&receiver, service.save(&Config::default(), &desired).unwrap());
@@ -833,13 +825,13 @@ script = "missing.sh"
         let mut desired = base.clone();
         desired.file_limit = 58;
         desired.bindings.clear();
-        desired.show_recent = false;
+        desired.show_recent = true;
         let saved = receive_revision(&receiver, service.save(&base, &desired).unwrap());
         assert!(saved.save_problem.is_none(), "{:?}", saved.save_problem);
         assert_eq!(saved.result.unwrap(), desired);
         assert_eq!(
             fs::read_to_string(path).unwrap(),
-            "# Mine.\nfile_limit = 58   # few\nshow_recent = false\n\n[theme]\n# Wide.\npanel_width = 900\n"
+            "# Mine.\nfile_limit = 58   # few\nshow_recent = true\n\n[theme]\n# Wide.\npanel_width = 900\n"
         );
     }
 

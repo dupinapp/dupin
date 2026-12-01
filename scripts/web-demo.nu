@@ -1,10 +1,11 @@
-# Builds the website's wasm demos as static folders: each one's wasm, its JavaScript bindings,
-# and the Inter faces Rune fetches from beside them. The backdrop demo (crates/dupin-web) goes in
-# `out` and the Appearance settings demo (crates/dupin-web-appearance) in `out`/appearance, since
-# each is its own Rune app with its own app.js.
+# Builds the website's wasm demos as static folders, one per demo under `out`: each one's wasm,
+# its JavaScript bindings, and the Inter faces Rune fetches from beside them. The launcher and
+# backdrop demo (crates/dupin-web) goes in `out`/launcher and the Appearance settings demo
+# (crates/dupin-web-appearance) in `out`/appearance, since each is its own Rune app with its own
+# app.js.
 
 def main [out: string = "website/public/demo"] {
-    demo dupin-web $out
+    demo dupin-web ($out | path join launcher)
     demo dupin-web-appearance ($out | path join appearance)
 }
 

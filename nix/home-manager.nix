@@ -45,7 +45,7 @@
           name = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
         in
         lib.types.strMatching (
-          "storage|dictionary|calculator|snippets|calendar|query|clipboard:(read|write|watch|paste)|windows:(read|arrange)|context:(frontmost|document)|apps:(read|control)|rows:(text|url|file|app)"
+          "storage|dictionary|calculator|snippets|calendar|query|clipboard:(read|write|watch|paste)|windows:(read|arrange)|context:(frontmost|document)|apps:(read|control)|bluetooth:(read|connect)|rows:(text|url|file|app)"
           + "|(files|exec|script):${name}|http:https://${host}(\\.${host})*(:[0-9]{1,5})?"
         );
       # The capability broker's declarative base. Dupin knows a package by `name` in its
@@ -224,12 +224,12 @@
             file out of Nix, so Dupin's Settings window can change it. When set, the keys it
             contains are locked in Settings and other edits are saved, encrypted, in
             Dupin's data directory. `aliases` maps shorthands to commands, apps, web searches and
-            files; see <https://github.com/x-ryoppippi/dupin/blob/main/docs/features/keywords.md>.
+            files; see <https://github.com/dupinapp/dupin/blob/main/docs/features/keywords.md>.
             `bindings` maps global shortcuts to Dupin's commands, apps, shell commands and
-            scripts; see <https://github.com/x-ryoppippi/dupin/blob/main/docs/features/hotkeys.md>.
+            scripts; see <https://github.com/dupinapp/dupin/blob/main/docs/features/hotkeys.md>.
             `advanced` recomposes the built-in sources, filters and kinds; see
-            <https://github.com/x-ryoppippi/dupin/blob/main/docs/features/advanced.md>.
-            See <https://github.com/x-ryoppippi/dupin/blob/main/docs/configuration.md>.
+            <https://github.com/dupinapp/dupin/blob/main/docs/features/advanced.md>.
+            See <https://github.com/dupinapp/dupin/blob/main/docs/configuration.md>.
           '';
         };
 
@@ -240,7 +240,7 @@
             Extension packages linked read-only into {file}`$XDG_CONFIG_HOME/dupin/extensions/`,
             with their grants written to {file}`$XDG_CONFIG_HOME/dupin/extension-grants.toml`.
             Extensions still run only once `extensions = true`. See
-            <https://github.com/x-ryoppippi/dupin/blob/main/docs/features/extensions.md>.
+            <https://github.com/dupinapp/dupin/blob/main/docs/features/extensions.md>.
           '';
         };
 
@@ -259,7 +259,7 @@
             `package.json` name, written with the grants of {option}`programs.dupin.extensions`
             to {file}`$XDG_CONFIG_HOME/dupin/extension-grants.toml`. Bundled extensions run
             without `extensions = true`. See
-            <https://github.com/x-ryoppippi/dupin/blob/main/docs/features/extensions.md>.
+            <https://github.com/dupinapp/dupin/blob/main/docs/features/extensions.md>.
           '';
         };
 
