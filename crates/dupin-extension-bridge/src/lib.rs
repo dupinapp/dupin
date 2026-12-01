@@ -434,6 +434,8 @@ impl Bridge {
         let changed = before != state.broker.generation(id);
         if changed {
             state.pending.retain(|request| request.package != *id);
+            // A refusal was met by the code it replaces, which the new revision may not repeat.
+            state.os_refused.retain(|(package, _)| package != id);
         }
         if !report.dropped.is_empty() || !report.changed.is_empty() || !report.kept.is_empty() {
             save(
@@ -653,7 +655,7 @@ impl Bridge {
             }
             let mut changed: Vec<_> = before
                 .into_iter()
-                .filter(|(id, generation)| answered || state.broker.generation(id) != *generation)
+                .filter(|(id, generation)| access != previous || state.broker.generation(id) != *generation)
                 .map(|(id, _)| id)
                 .collect();
             changed.dedup();

@@ -972,3 +972,43 @@ fn a_refusal_from_macos_shows_where_to_change_it_instead_of_a_request() {
     );
     assert!(shown(OsAccess::Allowed).is_empty());
 }
+
+#[test]
+fn a_refusal_left_on_the_panel_hides_no_later_failure() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "capabilities": { "contacts": ["read"] }"#,
+        &[(
+            "main.js",
+            r#"import { contacts } from 'dupin';
+               export async function search(query) {
+                 if (query === 'boom') throw new Error('boom');
+                 return [];
+               }
+               export async function items() {
+                 return (await contacts.list().catch(() => ({ contacts: [] }))).contacts
+                   .map((contact) => ({ id: contact.id, title: contact.name }));
+               }"#,
+        )],
+    );
+    let (keyword, bridge) = bridged(&extension, Role::Keyword);
+    let id = &extension.package;
+    bridge.set_enabled(id, true).unwrap();
+    titles_of(&keyword, "");
+    let request = &bridge.pending(Some(id))[0];
+    bridge.allow(id, &request.revision, &request.scope, None).unwrap();
+    bridge.set_os_access(
+        dupin_extension_bridge::OsPermission::Contacts,
+        dupin_extension_bridge::OsAccess::Denied,
+    );
+    extension.forget_catalogue();
+    assert_eq!(
+        titles_of(&keyword, ""),
+        ["macOS doesn't allow Dupin Contacts access"]
+    );
+    assert_eq!(
+        titles_of(&keyword, "boom"),
+        ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
+        "the refusal explains the read it met, not a failure of a later query"
+    );
+}
