@@ -8,6 +8,7 @@
 				alt="Settings → Appearance: a theme preview with light, dark and system appearance, palette, font, width, rows and corners, then the backdrop and shaders folder."
 				src="/docs/images/settings/appearance-dark.png"
 				width="760"
+				height="664"
 			/>
 			<canvas id="dupin-appearance" aria-label="Dupin's Appearance settings"></canvas>
 		</div>
