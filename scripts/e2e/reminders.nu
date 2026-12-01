@@ -8,7 +8,7 @@ use driver.nu [
     type-text
     wait-for-log
 ]
-use ../e2e-state.nu is-focused-query
+use ../e2e-state.nu [has-match is-focused-query]
 
 # The Reminders example, turned on with its keyword, asks to read reminders. The stage stops at
 # that request and never allows it: on a runner whose Dupin macOS already lets read reminders,
@@ -38,7 +38,7 @@ export def reminders-stage [out: path] {
     (poll
 		$out
 		reminders-read-consent
-		$found
+		{|r| has-match $r }
 		find --app $DUPIN --name "Allow Reminders to read your reminders that aren't completed?" --exact --first
 	) | ignore
     sleep 500ms
