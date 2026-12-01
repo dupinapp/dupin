@@ -69,7 +69,7 @@ impl Meeting {
     /// stays on the host.
     pub fn removed_from(text: &str) -> Cow<'_, str> {
         // Every link to a call's site holds a dot, or an escape or a reference that hides one.
-        if !text.contains(['.', '%', '&']) {
+        if !text.contains(DOTS) && !text.contains(['%', '&']) {
             return Cow::Borrowed(text);
         }
         let original = text;
@@ -115,10 +115,11 @@ impl Meeting {
     /// that does is left out whole: the link inside may be a meeting's, passcode and all, in a
     /// form [`Meeting::parse`] would not take.
     pub fn named_in(text: &str) -> bool {
-        if !text.contains(['.', '%', '&']) {
+        if !text.contains(DOTS) && !text.contains(['%', '&']) {
             return false;
         }
-        let mut text = decoded(text).into_owned();
+        // A browser reads a full stop of another script as `.`, and Markdown `\.` as one too.
+        let mut text = decoded(text).replace(&DOTS[1..], ".").replace('\\', "");
         // A redirect may wrap another, each escaping the link inside once more; past a few
         // layers the field is left out rather than decoded further.
         for _ in 0..MAX_ESCAPES {
@@ -312,6 +313,9 @@ fn provider(host: &str, path: &[&str], query: Option<&str>, fragment: Option<&st
     joins.then_some(provider)
 }
 
+/// The full stops a host may be written with, which IDNA maps to `.`.
+const DOTS: [char; 4] = ['.', '\u{3002}', '\u{ff0e}', '\u{ff61}'];
+
 /// How many times a link is unescaped looking for a call site inside it.
 const MAX_ESCAPES: usize = 4;
 
@@ -428,8 +432,24 @@ impl MarkdownLink {
     /// balance, an optional title and the closing `)`. Anything else is no link.
     fn at(text: &str, open: usize) -> Option<Self> {
         let bytes = text.as_bytes();
-        let close = open + 1 + text[open + 1..].find(['[', ']'])?;
-        if bytes[close] != b']' || bytes.get(close + 1) != Some(&b'(') {
+        // A label may hold brackets that balance, and escaped ones.
+        let mut depth = 0usize;
+        let mut escaped = false;
+        let close = open
+            + 1
+            + text[open + 1..].bytes().position(|b| {
+                let ends = b == b']' && !escaped && depth == 0;
+                if !escaped {
+                    match b {
+                        b'[' => depth += 1,
+                        b']' => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+                escaped = b == b'\\' && !escaped;
+                ends
+            })?;
+        if bytes.get(close + 1) != Some(&b'(') {
             return None;
         }
         let blank = |at: usize| {

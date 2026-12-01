@@ -479,6 +479,19 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
             "[Join](https://zoom.us/j/81234567890?x=)[&pwd=SECRET)".to_owned(),
             "Join",
         ),
+        (format!("[Plan [Q1]]({MEET}) today"), "Plan [Q1] today"),
+        (
+            "[Join](https://zoom\\.us/j/81234567890?pwd=SECRET) today".to_owned(),
+            "Join today",
+        ),
+        (
+            "Room 4 https://zoom\u{3002}us/j/81234567890?pwd=SECRET".to_owned(),
+            "Room 4",
+        ),
+        (
+            "Room 4 us02web.zoom\u{ff0e}us/j/81234567890?pwd=SECRET".to_owned(),
+            "Room 4",
+        ),
         (
             "[Join](https://zoom.us/j/81234567890?pwd=SEC)[RET)".to_owned(),
             "Join",
