@@ -1,6 +1,17 @@
 import { expect, test, type Page } from 'playwright/test';
 import { docPaths, docRoute } from '../src/docs/pages.ts';
 
+async function resize(page: Page, width: number) {
+	await page.setViewportSize({ width, height: 900 });
+	// Let media-query events and ResizeObserver settle before the next breakpoint change.
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+			}),
+	);
+}
+
 async function expectContained(page: Page) {
 	const overflow = await page.evaluate(() => {
 		const article = document.querySelector<HTMLElement>('.docs-content')!;
@@ -107,7 +118,7 @@ for (const route of [
 				expect(new Set(sizes).size, 'Translation wrappers must inherit the paragraph size').toBe(1);
 			}
 			for (const width of [320, 768, 821, 1440]) {
-				await page.setViewportSize({ width, height: 900 });
+				await resize(page, width);
 				await expectContained(page);
 				if (width > 820) {
 					await page.evaluate(() => window.scrollTo({ top: 1000, behavior: 'instant' }));
@@ -163,8 +174,11 @@ test('long inline paths wrap while code blocks and tables remain scrollable', as
 	}
 });
 
-test('the contents list works from the keyboard across breakpoints', async ({ page }) => {
-	await page.setViewportSize({ width: 820, height: 900 });
+test('the contents list works from the keyboard across breakpoints', async ({
+	page,
+	browserName,
+}) => {
+	await resize(page, 820);
 	await page.goto('/docs/');
 	const toc = page.locator('.docs-toc');
 	const summary = toc.locator('summary');
@@ -173,13 +187,24 @@ test('the contents list works from the keyboard across breakpoints', async ({ pa
 	await page.keyboard.press('Enter');
 	await expect(toc).toHaveAttribute('open');
 	await page.keyboard.press('Tab');
+	// Safari's default macOS setting skips links with Tab; Option-Tab reaches every item.
+	if (
+		browserName === 'webkit' &&
+		!(await toc
+			.locator('a')
+			.first()
+			.evaluate((el) => el === document.activeElement))
+	) {
+		await summary.focus();
+		await page.keyboard.press('Alt+Tab');
+	}
 	await expect(toc.locator('a').first()).toBeFocused();
-	await page.setViewportSize({ width: 821, height: 900 });
+	await resize(page, 821);
 	await expect(toc).toHaveAttribute('open');
-	await page.setViewportSize({ width: 820, height: 900 });
+	await resize(page, 820);
 	await expect(toc).not.toHaveAttribute('open');
 	await expect(summary).toBeFocused();
-	await page.setViewportSize({ width: 1440, height: 900 });
+	await resize(page, 1440);
 	await expect(toc).toHaveAttribute('open');
 	await expect(toc.locator('[aria-current="page"]')).toBeVisible();
 });
@@ -208,7 +233,8 @@ test('print uses the page width and wraps code and tables', async ({ page }) => 
 	await page.emulateMedia({ media: 'print' });
 	await expect(page.locator('.docs-sidebar')).toBeHidden();
 	await expect(page.locator('.nav')).toBeHidden();
-	await expect(page.locator('.footer')).toBeHidden();
+	await expect(page.locator('footer.footer')).toBeHidden();
+	await expect(page.locator('.doc-pipeline .footer')).toBeVisible();
 	await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 	await expect(page.locator('.docs-main')).toHaveCSS('max-width', 'none');
 	await expect(page.locator('.docs-content pre').first()).toHaveCSS('white-space', 'pre-wrap');
