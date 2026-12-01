@@ -360,26 +360,26 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             continue;
         };
         let label = &text[open + 1..middle];
-        // A `[` inside a word, as in a redirect's query, opens no label.
-        let starts_word = text[..open]
-            .chars()
-            .next_back()
-            .is_none_or(|c| c.is_whitespace() || !c.is_ascii() || "([{\"'".contains(c));
-        if label.contains(']') || !starts_word {
+        // What the word holds before the `[` must be no address, as a redirect's query is.
+        let word_start = text[..open]
+            .rfind(|c: char| c.is_whitespace() || "<>\"".contains(c))
+            .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8));
+        let lead = &text[word_start..open];
+        if label.contains(']') || is_address(lead) || Meeting::named_in(lead) {
             continue;
         }
+        // A destination runs as a link does, to whitespace or a character it can't hold
+        // unescaped, so a `)` in its query can't end it early; one `)` closing it is dropped.
         let rest = &text[middle + 2..];
         let destination = &rest[..rest
-            .find(|c: char| c == ')' || c.is_whitespace())
+            .find(|c: char| c.is_whitespace() || "<>\"".contains(c))
             .unwrap_or(rest.len())];
         if !Meeting::named_in(destination) {
             continue;
         }
-        let end = middle + 2 + destination.len() + usize::from(rest[destination.len()..].starts_with(')'));
-        let address =
-            label.contains("://") || (label.contains('.') && label.contains(['/', '?', '=', '%', '#', '@']));
+        let end = middle + 2 + destination.len();
         out.push_str(&text[kept..open]);
-        if !address && !Meeting::named_in(label) {
+        if !label.split_whitespace().any(is_address) && !Meeting::named_in(label) {
             out.push_str(label);
         }
         kept = end;
@@ -390,6 +390,15 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     }
     out.push_str(&text[kept..]);
     Cow::Owned(out)
+}
+
+/// Whether `word` reads as an address, which may carry a token: a link with a scheme, a
+/// domain with a path, query or fragment, a path with a query, or anything with `=` or `@`.
+fn is_address(word: &str) -> bool {
+    word.contains("://")
+        || word.contains(['=', '@'])
+        || (word.contains('/') && word.contains(['?', '.', '%', '#']))
+        || (word.contains('.') && word.contains(['?', '%', '#']))
 }
 
 /// Where the link in `word` that names a site hosting calls starts: the scheme of the first

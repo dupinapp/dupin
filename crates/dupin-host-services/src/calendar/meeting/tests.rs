@@ -429,6 +429,29 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         (format!("[Retro #12]({MEET})"), "Retro #12"),
         (format!("[See https://calendar.example/r?token=demo]({MEET})"), ""),
         (
+            "[Join](https://us02web.zoom.us/j/81234567890?label=(weekly)&pwd=Secret1)".to_owned(),
+            "Join",
+        ),
+        (
+            "[Join](us02web.zoom.us/j/81234567890?label=(weekly)&pwd=Secret1) now".to_owned(),
+            "Join now",
+        ),
+        (
+            "[Join](https://zoom.us/j/81234567890?pwd=SEC)RET)".to_owned(),
+            "Join",
+        ),
+        (format!("[Standup]({MEET}?label=(weekly))"), "Standup"),
+        (
+            format!("[Join](https://calendar.example/r?to=({MEET})&token=Secret2)"),
+            "Join",
+        ),
+        (format!("calendar.example/r?token=Secret2&x=([y]({MEET})"), ""),
+        (format!("[r?token=demo](/r?token=demo&to={MEET})"), ""),
+        (
+            format!("[Release v1.2 ready?]({MEET}) today"),
+            "Release v1.2 ready? today",
+        ),
+        (
             format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
             "",
         ),
