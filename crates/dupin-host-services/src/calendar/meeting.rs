@@ -72,6 +72,9 @@ impl Meeting {
         if !text.contains(['.', '%', '&']) {
             return Cow::Borrowed(text);
         }
+        let original = text;
+        let labelled = markdown_links_removed(original);
+        let text = &*labelled;
         let mut out = String::new();
         let mut kept = 0;
         // Words are cut from the text as written, so a character reference can't split a
@@ -79,45 +82,29 @@ impl Meeting {
         // whitespace or a character it can't hold unescaped; any other punctuation, and any
         // script, may be part of its query. Each word that names a site hosting calls loses
         // everything from where the first link in it starts, so a redirect goes whole, token
-        // and all, while a title such as `朝会：https://…` keeps its name and a Markdown link
-        // `[Standup](https://…)` its label. If what comes before still names one, or no link
-        // start is found, the whole word goes.
+        // and all, while a title such as `朝会：https://…` keeps its name. Text before the link
+        // stays only when it can't be part of another link, as a redirect without a scheme
+        // is: `example.com/r?to=` holds a path. Otherwise, or with no link start found, the
+        // whole word goes.
         let mut at = 0;
         for word in text.split(|c: char| c.is_whitespace() || "<>\"".contains(c)) {
             if Self::named_in(word) {
-                let before = link_start(word).map_or("", |start| &word[..start]);
+                let before = link_start(word)
+                    .map(|start| &word[..start])
+                    .filter(|before| !before.contains(['.', '/', '?', '=', '&', '%', '#', '@']))
+                    .filter(|before| !Self::named_in(before))
+                    .unwrap_or("");
                 out.push_str(&text[kept..at]);
-                let label = before
-                    .strip_suffix("](")
-                    .filter(|label| !label.contains(['/', '?', '=', '%', '#', '@']))
-                    .filter(|label| !Self::named_in(label));
-                match label {
-                    // A Markdown link keeps its label, punctuation and all, unless it reads as an
-                    // address, which may carry a token; the label's `[` may open an earlier word.
-                    Some(label) => match label.strip_prefix('[') {
-                        Some(label) => out.push_str(label),
-                        None => {
-                            if let Some(open) = out.rfind('[').filter(|&open| !out[open..].contains(']')) {
-                                out.remove(open);
-                            }
-                            out.push_str(label);
-                        }
-                    },
-                    // Other text before the link stays only when it can't be part of another
-                    // link, as a redirect without a scheme is: `example.com/r?to=` holds a path.
-                    None if !before.contains(['.', '/', '?', '=', '&', '%', '#', '@'])
-                        && !Self::named_in(before) =>
-                    {
-                        out.push_str(before)
-                    }
-                    None => {}
-                }
+                out.push_str(before);
                 kept = at + word.len();
             }
             at += word.len() + text[at + word.len()..].chars().next().map_or(0, char::len_utf8);
         }
         if kept == 0 {
-            return Cow::Borrowed(text);
+            return match labelled {
+                Cow::Borrowed(_) => Cow::Borrowed(original),
+                Cow::Owned(labelled) => Cow::Owned(labelled.split_whitespace().collect::<Vec<_>>().join(" ")),
+            };
         }
         out.push_str(&text[kept..]);
         Cow::Owned(out.split_whitespace().collect::<Vec<_>>().join(" "))
@@ -357,6 +344,52 @@ fn call_sites(text: &str) -> Vec<usize> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// `text` with each Markdown link `[label](destination)` whose destination names a site hosting
+/// calls replaced by its label, or taken out whole when the label reads as an address, which
+/// may carry a redirect's token, or names such a site itself.
+fn markdown_links_removed(text: &str) -> Cow<'_, str> {
+    let mut out = String::new();
+    let mut kept = 0;
+    let mut from = 0;
+    while let Some(found) = text[from..].find("](") {
+        let middle = from + found;
+        from = middle + 2;
+        let Some(open) = text[kept..middle].rfind('[').map(|open| kept + open) else {
+            continue;
+        };
+        let label = &text[open + 1..middle];
+        // A `[` inside a word, as in a redirect's query, opens no label.
+        let starts_word = text[..open]
+            .chars()
+            .next_back()
+            .is_none_or(|c| c.is_whitespace() || !c.is_ascii() || "([{\"'".contains(c));
+        if label.contains(']') || !starts_word {
+            continue;
+        }
+        let rest = &text[middle + 2..];
+        let destination = &rest[..rest
+            .find(|c: char| c == ')' || c.is_whitespace())
+            .unwrap_or(rest.len())];
+        if !Meeting::named_in(destination) {
+            continue;
+        }
+        let end = middle + 2 + destination.len() + usize::from(rest[destination.len()..].starts_with(')'));
+        let address =
+            label.contains("://") || (label.contains('.') && label.contains(['/', '?', '=', '%', '#', '@']));
+        out.push_str(&text[kept..open]);
+        if !address && !Meeting::named_in(label) {
+            out.push_str(label);
+        }
+        kept = end;
+        from = end;
+    }
+    if kept == 0 {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[kept..]);
+    Cow::Owned(out)
 }
 
 /// Where the link in `word` that names a site hosting calls starts: the scheme of the first

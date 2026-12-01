@@ -421,7 +421,13 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
     for (title, kept) in [
         (format!("[Q&A]({MEET})"), "Q&A"),
         (format!("[Release v1.2]({MEET}) today"), "Release v1.2 today"),
-        (format!("[Notes](calendar.example/r?to={MEET})"), ""),
+        (format!("[Notes](calendar.example/r?to={MEET})"), "Notes"),
+        (format!("[calendar.example/r ]({MEET})"), ""),
+        (format!("[Any questions?]({MEET}) today"), "Any questions? today"),
+        (format!("[Why?]({MEET})"), "Why?"),
+        (format!("[1:1 Alex/Sam]({MEET})"), "1:1 Alex/Sam"),
+        (format!("[Retro #12]({MEET})"), "Retro #12"),
+        (format!("[See https://calendar.example/r?token=demo]({MEET})"), ""),
         (
             format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
             "",
