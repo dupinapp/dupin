@@ -97,6 +97,7 @@ impl Ui {
                 if *self.configuration.values.borrow() != config {
                     *self.configuration.values.borrow_mut() = config.clone();
                     self.apply_config(&config, tx);
+                    crate::trace::config_applied(config.position);
                 }
                 None
             }

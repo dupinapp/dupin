@@ -38,6 +38,12 @@ pub fn navigation(direction: &str, previous: usize, selected: usize) {
     }
 }
 
+pub fn config_applied(position: dupin_core::config::Position) {
+    if on() {
+        eprintln!("dupin-trace: config applied position={position:?}");
+    }
+}
+
 pub fn snapshot(event: &str) {
     if on() {
         eprintln!("dupin-trace: snapshot {event}");
