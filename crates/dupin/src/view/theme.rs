@@ -18,10 +18,6 @@ fn preview_geometry(theme: &dupin_core::config::Theme, avail_w: f32) -> (f32, f3
 
 /// How far the miniature's glass blurs the desk behind it, in the panel's own points.
 const GLASS_BLUR: f32 = 24.0;
-/// How much of the card colour covers the miniature's glass: the system glass's own frost
-/// plus the panel's `FROST` over it.
-const GLASS_TINT: f32 = 0.6;
-
 /// The miniature panel on a small desk of colour, so its glass has something to show through it.
 /// The desk spans the width it is given; the caller sizes its height, rounds and clips it.
 pub fn theme_preview(theme: &dupin_core::config::Theme, dark: bool, avail_w: f32) -> El {
@@ -36,7 +32,7 @@ pub fn theme_preview(theme: &dupin_core::config::Theme, dark: bool, avail_w: f32
         .continuous_corners()
         .clip_rounded(radius)
         .backdrop_blur(GLASS_BLUR)
-        .fill(t.card.alpha(GLASS_TINT))
+        .fill(t.card.alpha(f32::from(theme.background_opacity) / 100.0))
         .border_gradient(
             1.0,
             Color::WHITE.alpha(if dark { 0.22 } else { 0.7 }),

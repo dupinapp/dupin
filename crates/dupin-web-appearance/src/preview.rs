@@ -18,9 +18,6 @@ const SUBTITLE: &str = "Repository · → Actions";
 const HEADER_H: f32 = 64.0;
 const LIST_PAD: f32 = 6.0;
 const ICON_SIZE: f32 = 32.0;
-/// How much of the card colour covers the desk behind the miniature, as its glass does in the app.
-const GLASS_TINT: f32 = 0.6;
-
 /// The theme's colours for one appearance: `[theme.light]` or `[theme.dark]` over Rune's own.
 pub(crate) struct Palette {
     pub(crate) card: Color,
@@ -112,7 +109,7 @@ pub(crate) fn panel(theme: &Theme, dark: bool, avail_w: f32, backdrop: bool) -> 
         .radius(radius)
         .continuous_corners()
         .clip_rounded(radius)
-        .fill(t.card.alpha(GLASS_TINT))
+        .fill(t.card.alpha(f32::from(theme.background_opacity) / 100.0))
         .border_gradient(
             1.0,
             Color::WHITE.alpha(if dark { 0.22 } else { 0.7 }),

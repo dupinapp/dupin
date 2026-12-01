@@ -29,6 +29,7 @@ const FALLBACK_SEARCH_GLYPH: &str = "⌕";
 
 pub struct ResolvedTheme {
     palette: tok::Theme,
+    pub background_opacity: f32,
     pub accent: Color,
     pub selected_text: Color,
     pub destructive: Color,
@@ -60,6 +61,7 @@ impl ResolvedTheme {
         palette.separator = color(&c.separator, palette.separator);
         Self {
             palette,
+            background_opacity: f32::from(theme.background_opacity) / 100.0,
             accent: color(&c.accent, tok::accent(0, dark)),
             selected_text: color(&c.selected_text, Color::WHITE),
             destructive: rune::color::hex(if dark { "#FF453A" } else { "#FF3B30" }).unwrap(),
