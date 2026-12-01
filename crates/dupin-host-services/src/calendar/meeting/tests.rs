@@ -681,3 +681,18 @@ fn a_link_too_long_to_read_inside_a_redirect_goes_with_the_redirect() {
         "Room"
     );
 }
+
+#[test]
+fn a_call_link_glued_to_an_address_goes_with_it_cut_or_not() {
+    let glued = format!("calendar.example/r?token=Secret2&to=[y](<{MEET}> \"a long title of words\")");
+    assert_eq!(
+        Meeting::removed_from(&format!("Room {glued} today")),
+        "Room today"
+    );
+    let touching = format!(
+        "word [calendar.example/r?token=Secret2 (weekly)]({MEET})[y](<{MEET}> \"a long title of words\")"
+    );
+    let cut = Meeting::cut_whole(&touching, touching.len() - 8);
+    let shown = Meeting::removed_from(cut);
+    assert!(!shown.contains("Secret2"), "{shown}");
+}

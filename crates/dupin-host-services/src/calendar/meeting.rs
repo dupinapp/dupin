@@ -124,10 +124,15 @@ impl Meeting {
         // Links read whole are stepped over, so a `[` in one's title can't be taken for one
         // left open.
         let mut from = 0;
+        // Where the last link read whole ended: an open link's address starts no earlier.
+        let mut after_link = 0;
         while let Some(found) = kept[from..].find('[') {
             let at = from + found;
             match MarkdownLink::at(kept, at, &closes) {
-                Read::Link(link) => from = link.end,
+                Read::Link(link) => {
+                    from = link.end;
+                    after_link = link.end;
+                }
                 _ if closes
                     .get(&at)
                     .is_some_and(|&close| kept.as_bytes().get(close + 1).is_some_and(|&b| b != b'(')) =>
@@ -136,7 +141,7 @@ impl Meeting {
                 }
                 // A link left open goes, with the address it sits in, if it does.
                 _ => {
-                    let start = word_start(kept, at, 0);
+                    let start = word_start(kept, at, after_link);
                     let lead = &kept[start..at];
                     let cut = if is_address(lead) || Meeting::named_in(lead) {
                         start
@@ -436,6 +441,19 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
                 out.push_str(&text[kept..if in_address { word_start } else { open }]);
                 kept = text.len();
                 break;
+            }
+            // A link to a call inside an address goes with the address, and with all glued on.
+            Read::Link(link) if in_address && Meeting::named_in(&text[link.destination.clone()]) => {
+                out.push_str(&text[kept..word_start]);
+                let rest = &text[link.end..];
+                let end = link.end
+                    + rest
+                        .find(|c: char| c.is_whitespace() || "<>\"".contains(c))
+                        .unwrap_or(rest.len());
+                kept = end;
+                after_link = end;
+                from = end;
+                continue;
             }
             _ if in_address => continue,
             Read::Link(link) => link,
