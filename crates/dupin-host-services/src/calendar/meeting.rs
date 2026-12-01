@@ -365,15 +365,37 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             .rfind(|c: char| c.is_whitespace() || "<>\"".contains(c))
             .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8));
         let lead = &text[word_start..open];
+        // A complete Markdown link right before this one is its own, not this link's lead.
+        let lead = match lead.strip_suffix(')') {
+            Some(previous) if previous.contains("](") && !Meeting::named_in(previous) => "",
+            _ => lead,
+        };
         if label.contains(']') || is_address(lead) || Meeting::named_in(lead) {
             continue;
         }
         // A destination runs as a link does, to whitespace or a character it can't hold
         // unescaped, so a `)` in its query can't end it early; one `)` closing it is dropped.
         let rest = &text[middle + 2..];
-        let destination = &rest[..rest
-            .find(|c: char| c.is_whitespace() || "<>\"".contains(c))
-            .unwrap_or(rest.len())];
+        let destination = match rest.strip_prefix('<') {
+            // `[label](<destination>)` writes the destination between angle brackets.
+            Some(inner) => {
+                let close = inner.find('>').map_or(inner.len(), |close| close + 1);
+                let after = &inner[close..];
+                &rest[..1 + close + usize::from(after.starts_with(')'))]
+            }
+            None => {
+                let destination = &rest[..rest
+                    .find(|c: char| c.is_whitespace() || "<>\"".contains(c))
+                    .unwrap_or(rest.len())];
+                // Another Markdown link right after this one starts at `)[`: when what comes
+                // before it names no call site, this link is someone else's, and the next
+                // turn of the loop reads the one after.
+                match destination.find(")[") {
+                    Some(boundary) if !Meeting::named_in(&destination[..boundary]) => continue,
+                    _ => destination,
+                }
+            }
+        };
         if !Meeting::named_in(destination) {
             continue;
         }
@@ -396,7 +418,8 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
 /// domain with a path, query or fragment, a path with a query, or anything with `=` or `@`.
 fn is_address(word: &str) -> bool {
     word.contains("://")
-        || word.contains(['=', '@'])
+        || word.contains('=')
+        || (word.contains('@') && word != "@")
         || (word.contains('/') && word.contains(['?', '.', '%', '#']))
         || (word.contains('.') && word.contains(['?', '%', '#']))
 }

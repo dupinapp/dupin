@@ -451,6 +451,13 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
             format!("[Release v1.2 ready?]({MEET}) today"),
             "Release v1.2 ready? today",
         ),
+        (format!("[Join](<{MEET}>)"), "Join"),
+        (format!("[calendar.example/r?token=demo](<{MEET}>)"), ""),
+        (
+            format!("[Agenda](https://example.org/doc)[Standup]({MEET}) today"),
+            "[Agenda](https://example.org/doc)Standup today",
+        ),
+        (format!("[Lunch @ noon]({MEET}) today"), "Lunch @ noon today"),
         (
             format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
             "",
