@@ -85,16 +85,11 @@ impl Meeting {
         let mut at = 0;
         for word in text.split(|c: char| c.is_whitespace() || "<>\"".contains(c)) {
             if Self::named_in(word) {
-                // What comes before the link stays only when it can't be part of another link,
-                // as a redirect without a scheme is: `example.com/r?to=` holds a path or query.
-                let before = link_start(word)
-                    .map(|start| &word[..start])
-                    .filter(|before| !before.contains(['.', '/', '?', '=', '&', '%', '#', '@']))
-                    .filter(|before| !Self::named_in(before))
-                    .unwrap_or("");
+                let before = link_start(word).map_or("", |start| &word[..start]);
                 out.push_str(&text[kept..at]);
-                match before.strip_suffix("](") {
-                    // A Markdown link keeps its label, whose `[` may open an earlier word.
+                match before.strip_suffix("](").filter(|label| !Self::named_in(label)) {
+                    // A Markdown link keeps its label, whatever it holds, and the label's `[` may
+                    // open an earlier word.
                     Some(label) => match label.strip_prefix('[') {
                         Some(label) => out.push_str(label),
                         None => {
@@ -104,7 +99,14 @@ impl Meeting {
                             out.push_str(label);
                         }
                     },
-                    None => out.push_str(before),
+                    // Other text before the link stays only when it can't be part of another
+                    // link, as a redirect without a scheme is: `example.com/r?to=` holds a path.
+                    None if !before.contains(['.', '/', '?', '=', '&', '%', '#', '@'])
+                        && !Self::named_in(before) =>
+                    {
+                        out.push_str(before)
+                    }
+                    None => {}
                 }
                 kept = at + word.len();
             }

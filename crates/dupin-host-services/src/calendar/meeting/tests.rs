@@ -418,6 +418,13 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "Daily standup today",
         "a label of several words keeps its words"
     );
+    for (title, kept) in [
+        (format!("[Q&A]({MEET})"), "Q&A"),
+        (format!("[Release v1.2]({MEET}) today"), "Release v1.2 today"),
+        (format!("[Notes](calendar.example/r?to={MEET})"), ""),
+    ] {
+        assert_eq!(Meeting::removed_from(&title), kept, "{title}");
+    }
     assert_eq!(
         Meeting::removed_from("Room 9 calendar.example/r?token=demo&to=https://meet.google.com/abc-defg-hij"),
         "Room 9",
