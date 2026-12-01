@@ -56,7 +56,7 @@ export function startAppearanceDemo(stage: HTMLElement) {
 	canvas.addEventListener('runegpufallback', (event) => {
 		fail(stage, (event as CustomEvent<{ reason?: string }>).detail?.reason ?? 'no GPU');
 	});
-	import(/* @vite-ignore */ demo)
+	import(demo)
 		.then(async (module: Demo) => {
 			canvas.addEventListener(
 				'runepresent',

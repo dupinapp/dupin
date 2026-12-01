@@ -33,6 +33,20 @@ pub fn navigation(direction: &str, previous: usize, selected: usize) {
     }
 }
 
+pub fn held_link_opened(url: &str) {
+    if on() && crate::recording::active() {
+        eprintln!("dupin-trace: held link opened host={}", link_host(url));
+    }
+}
+
+fn link_host(url: &str) -> &str {
+    let authority = url.split_once("://").map_or("", |(_, rest)| {
+        rest.split(['/', '?', '#', '\\']).next().unwrap_or_default()
+    });
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    host.split(':').next().unwrap_or_default()
+}
+
 pub fn snapshot(event: &str) {
     if on() {
         eprintln!("dupin-trace: snapshot {event}");
@@ -140,7 +154,26 @@ pub fn edited(text: &str) {
 mod tests {
     use rune::{Key, KeyEvent, Mods};
 
-    use super::key_label;
+    use super::{key_label, link_host};
+
+    #[test]
+    fn a_held_links_host_comes_without_anything_else() {
+        for (url, host) in [
+            ("https://meet.google.com/abc-defg-hij", "meet.google.com"),
+            (
+                "https://us02web.zoom.us/j/81234567890?pwd=Secret1",
+                "us02web.zoom.us",
+            ),
+            (
+                "https://user:secret@acme.webex.com:443/meet/ryo",
+                "acme.webex.com",
+            ),
+            ("https://zoom.us\\j\\1?pwd=x", "zoom.us"),
+            ("meet.google.com/abc-defg-hij", ""),
+        ] {
+            assert_eq!(link_host(url), host, "{url}");
+        }
+    }
 
     #[test]
     fn typed_text_is_traced_without_its_characters() {

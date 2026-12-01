@@ -207,12 +207,16 @@ pub fn refresh_os_access(bridge: &Bridge, prompts: &Prompts) {
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
+    let recording = crate::recording::active();
     for permission in OsPermission::ALL {
-        bridge.set_os_access(permission, os_access(permission, prompts));
+        let access =
+            recording_access(permission, recording).unwrap_or_else(|| os_access(permission, prompts));
+        bridge.set_os_access(permission, access);
     }
-    if crate::recording::active() {
-        bridge.set_os_access(OsPermission::Calendars, OsAccess::Allowed);
-    }
+}
+
+fn recording_access(permission: OsPermission, recording: bool) -> Option<OsAccess> {
+    (recording && permission == OsPermission::Calendars).then_some(OsAccess::Allowed)
 }
 
 pub fn os_access(permission: OsPermission, prompts: &Prompts) -> OsAccess {
@@ -532,5 +536,19 @@ mod tests {
             ),
             format!("sleep ({pid}) has already ended")
         );
+    }
+
+    #[test]
+    fn a_recording_reports_calendar_access_of_its_own_and_nothing_else() {
+        assert_eq!(
+            recording_access(OsPermission::Calendars, true),
+            Some(OsAccess::Allowed)
+        );
+        assert_eq!(recording_access(OsPermission::Calendars, false), None);
+        for permission in OsPermission::ALL {
+            if permission != OsPermission::Calendars {
+                assert_eq!(recording_access(permission, true), None, "{permission:?}");
+            }
+        }
     }
 }
