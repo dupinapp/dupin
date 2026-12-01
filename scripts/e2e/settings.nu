@@ -144,6 +144,50 @@ export def settings-stage [out: path] {
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
 
+    press $out settings-find cmd+f | ignore
+    (poll
+        $out
+        settings-find-focused
+        $focused
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --name
+        'Search settings'
+        --exact
+        --first
+    )
+    type-text $out settings-find-query 'launch at login' | ignore
+    (poll
+        $out
+        settings-find-result
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        'Launch at login, General'
+        --exact
+        --first
+    )
+    evidence $out settings-find-results
+    press $out settings-find-open return | ignore
+    (poll
+        $out
+        settings-find-general
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        Hotkey
+        --exact
+        --first
+    )
+    evidence $out settings-find-revealed
+
     press $out close-settings cmd+w | ignore
     press $out settings-search-hotkey alt+space | ignore
     (poll
