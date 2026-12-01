@@ -1,7 +1,3 @@
-//! End to end through the sandboxed helper: guest JavaScript calls the `dupin` module, the
-//! request crosses to this process, the broker decides and a fixture service answers. Storage
-//! is the real encrypted store in a temporary folder, under an in-memory key.
-
 use std::assert_matches;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,7 +12,6 @@ use super::*;
 
 const HELPER_ENV: &str = "DUPIN_EXTENSION_BRIDGE_TEST";
 
-/// Not a test: the helper these tests start is this test binary running only this function.
 #[test]
 fn helper_entry() {
     if std::env::var_os(HELPER_ENV).is_some() {
@@ -191,7 +186,6 @@ impl World {
         self.bridge.set_enabled(&self.id, true).unwrap();
     }
 
-    /// The package's namespace on disk, as a user's copy.
     fn namespace_dir(&self) -> std::path::PathBuf {
         self.folder
             .path()
@@ -199,8 +193,6 @@ impl World {
             .join(storage::namespace(&self.id, Origin::User))
     }
 
-    /// The data of each record the package stored as a user's copy, newest first, read with the
-    /// limits it declares.
     fn stored(&self) -> Vec<serde_json::Value> {
         let Some(Scope::Storage {
             quota_bytes,
@@ -239,12 +231,10 @@ impl World {
     }
 }
 
-/// Each guest reports the outcome of its request as `ok …` or `code: message`.
 const REPORT: &str = r#"
 const report = async (run) => { try { return `ok ${JSON.stringify(await run())}`; } catch (error) { return `${error.code}`; } };
 "#;
 
-/// A request made straight at a session, whose run never ends.
 const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
@@ -275,7 +265,6 @@ fn an_allowed_request_reaches_its_service_and_returns_the_result() {
         requests[0].headers,
         [("accept".to_owned(), "application/json".to_owned())]
     );
-    // The grant was saved for the next launch.
     let saved = world.grants.records()[&world.id].to_string();
     assert!(saved.contains(r#""decision":"granted""#), "{saved}");
 }
@@ -339,7 +328,6 @@ fn a_request_without_consent_fails_and_waits_for_the_user_who_runs_nothing_by_gr
     assert_eq!(world.first("hello"), "ok \"hello\"");
     assert_eq!(world.stored(), [serde_json::json!({ "last": "hello" })]);
 
-    // A consent for another revision than the installed one is refused.
     assert_matches!(
         world.bridge.allow(
             &world.id,
@@ -366,7 +354,6 @@ fn the_guest_reads_what_consent_needs_from_its_error() {
     );
     world.enable();
     world.grant("clipboard:read");
-    // Granted, but macOS hasn't decided whether Dupin may read the pasteboard.
     assert_eq!(
         world.toast("paste"),
         "needs-consent clipboard:read Paste from Other Apps read the clipboard"
@@ -459,7 +446,6 @@ fn concurrent_writes_never_pass_the_quota_together() {
     );
     world.enable();
     world.grant("storage");
-    // Each record is 100 bytes of JSON, so ten fit.
     let args = serde_json::json!({ "data": "x".repeat(98) }).to_string();
     let barrier = Arc::new(std::sync::Barrier::new(24));
     let world = Arc::new(world);
@@ -674,7 +660,6 @@ fn revoking_while_a_request_runs_drops_its_result_and_the_call_is_stale() {
     );
     assert!(!world.bridge.is_current(&world.id, call.generation));
 
-    // Granting again doesn't revive the old call.
     world.grant("http:https://api.example.com");
     assert!(!world.bridge.is_current(&world.id, call.generation));
 }
@@ -726,7 +711,6 @@ fn hostile_requests_are_refused_before_any_service_runs() {
     );
     assert!(world.http.requests.lock().unwrap().is_empty());
 
-    // Straight at the session, as a subverted helper might send them.
     let call = world.bridge.call(&world.id, Trigger::Query);
     let ask = |op: &str, args: &[u8]| -> serde_json::Value {
         serde_json::from_slice(&call.services.call(
@@ -1061,7 +1045,6 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
              export const events = { async clipboard(change) { await storage.put(change.text); } };",
         ),
     ));
-    // Noted once the handler has returned, so a delivery still under way is never counted.
     let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
     {
         let (world_for_watch, delivered) = (Arc::downgrade(&world), delivered.clone());
@@ -1406,8 +1389,6 @@ fn unreadable_grants_grant_nothing_are_never_overwritten_and_are_read_once_they_
     );
 }
 
-/// A bridge over a base file in `folder` and the grants in `local`, with `weather` declaring
-/// the dictionary and `notes` declaring nothing, both on and `weather`'s dictionary allowed.
 fn granted(folder: &Path, local: &MemoryLocal) -> (Bridge, PackageId, PackageId, Arc<Mutex<Vec<Notice>>>) {
     let bridge = Bridge::open(
         &folder.join("base.toml"),
@@ -1445,12 +1426,10 @@ fn forgotten_grants_stay_forgotten() {
     let (bridge, weather, notes, notices) = granted(folder.path(), &local);
     let call = bridge.call(&weather, Trigger::Activation);
 
-    // What `dupin ext remove weather` asks the running app to do.
     bridge.forget_grants(&weather).unwrap();
     assert!(!local.records().contains_key(&weather));
     assert!(!bridge.is_current(&weather, call.generation));
 
-    // Any save of the app's own must not write the removed grants back.
     bridge.set_enabled(&notes, false).unwrap();
     let saved = local.records();
     assert!(!saved.contains_key(&weather), "{saved:?}");
@@ -1464,7 +1443,6 @@ fn forgotten_grants_stay_forgotten() {
             .contains(&Notice::Changed(weather.clone()))
     );
 
-    // A package that later takes the name inherits nothing.
     let other_weather = Capabilities::parse(&serde_json::json!({ "dictionary": ["lookup"] })).unwrap();
     bridge.install(&weather, Revision::new("sha256:other").unwrap(), other_weather);
     assert!(!bridge.is_enabled(&weather));
@@ -2092,19 +2070,12 @@ fn only_a_background_profile_runs_while_typing_and_never_outlives_its_call() {
     );
 }
 
-/// When a request is held back from the bridge or from its guest, relative to its run's end.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Hold {
-    /// The consent request reaches the bridge only once its run has ended.
     UntilEnded,
-    /// The consent request is decided while its run lives, and the fast failure that ends the
-    /// run is released only then; its refusal reaches the guest only once the run has ended.
     UntilDecided,
 }
 
-/// A call's services with `storage.usage`, which needs consent, and `clipboard.read`, which
-/// fails at once, put in the order `hold` names, so a guest that awaits both at once ends its
-/// call in a known order. No timing decides it.
 struct Ordered {
     inner: Arc<dyn HostServices>,
     hold: Hold,
@@ -2116,7 +2087,6 @@ struct Ordered {
 struct Order {
     decided: bool,
     ended: bool,
-    /// Whether the consent request has finished.
     finished: bool,
 }
 
@@ -2230,13 +2200,11 @@ fn a_request_still_running_when_its_call_ends_never_leaves_a_consent_prompt() {
         let notified = notices.lock().unwrap().drain(..).collect::<Vec<_>>();
         let expected = match hold {
             Hold::UntilEnded => Vec::new(),
-            // Asked while the call ran, then withdrawn when it ended.
             Hold::UntilDecided => vec![Notice::ConsentNeeded(world.id.clone()); 2],
         };
         assert_eq!(notified, expected);
     }
 
-    // A refusal the guest took while its call ran still asks, after the call ends.
     assert_eq!(world.first("apart"), "done");
     let pending = world.bridge.pending(Some(&world.id));
     assert_eq!(pending.len(), 1);
@@ -2267,18 +2235,14 @@ fn a_question_stands_once_something_that_finished_asking_asked_it() {
     let first = HostRequest { run: 1, call: 1 };
     let second = HostRequest { run: 2, call: 1 };
 
-    // Off: the request asks to turn the package on, until its run ends unseen.
     let call = bridge.call(&id, Trigger::Query);
     assert_eq!(usage(&call, first, false), "disabled");
     assert!(bridge.asked_while_off(&id));
     call.services.ended(first.run, &[]);
     assert!(!bridge.asked_while_off(&id));
-    // Once its run has ended a request asks nothing and reaches no service.
     assert_eq!(usage(&call, first, true), "cancelled");
     assert!(!bridge.asked_while_off(&id));
 
-    // Asked by two runs: one whose guest took the refusal keeps it up after the other ends
-    // unseen, whichever ends first.
     bridge.set_enabled(&id, true).unwrap();
     for ends in [[(first, true), (second, false)], [(second, false), (first, true)]] {
         let call = bridge.call(&id, Trigger::Query);
@@ -2293,8 +2257,6 @@ fn a_question_stands_once_something_that_finished_asking_asked_it() {
         bridge.set_enabled(&id, true).unwrap();
     }
 
-    // Dupin's own refusal keeps up what a run then asks unseen, and a run's unseen refusal
-    // gives way to Dupin's own.
     let read = Request::Storage { op: StorageOp::Read };
     for dupin_first in [true, false] {
         let call = bridge.call(&id, Trigger::Query);

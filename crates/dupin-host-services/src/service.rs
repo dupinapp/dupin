@@ -1,18 +1,10 @@
-//! What the OS-backed services share: the OS access they read without prompting, and the
-//! structured error a guest receives.
-
 use std::fmt;
 
 use dupin_broker::{OsAccess, OsPermission};
 use serde::{Serialize, Serializer};
 
-/// Why an OS-backed operation didn't run. It serializes as `{ "code": "needs-permission",
-/// "permission": "calendars", "message": "…" }`, so a guest can branch on `code` and the host
-/// can turn `needs-permission` into a Request Access row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServiceError {
-    /// macOS hasn't been asked yet. Only the app asks, from a deliberate action such as Request
-    /// Access, never on a guest call.
     NeedsPermission(OsPermission),
     PermissionDenied(OsPermission),
     PermissionRestricted(OsPermission),
@@ -24,7 +16,6 @@ pub enum ServiceError {
 }
 
 impl ServiceError {
-    /// The error for OS access that isn't [`OsAccess::Allowed`].
     pub fn from_access(permission: OsPermission, access: OsAccess) -> Option<Self> {
         match access {
             OsAccess::Allowed => None,
@@ -57,7 +48,6 @@ impl ServiceError {
     }
 }
 
-/// The identifier a guest sees for an OS permission.
 pub fn permission_id(permission: OsPermission) -> &'static str {
     match permission {
         OsPermission::Calendars => "calendars",
@@ -109,14 +99,11 @@ impl Serialize for ServiceError {
     }
 }
 
-/// `text` cut to at most `max` bytes on a character boundary.
 pub(crate) fn bounded(mut text: String, max: usize) -> String {
     text.truncate(text.floor_char_boundary(max));
     text
 }
 
-/// `text` with each run of spaces, line breaks and other control characters as one space,
-/// since a title pasted from an invitation, or a name from a shared card, may carry them.
 pub(crate) fn one_line(text: &str) -> String {
     text.split(|ch: char| ch.is_whitespace() || ch.is_control())
         .filter(|word| !word.is_empty())

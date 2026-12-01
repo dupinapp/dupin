@@ -5,17 +5,13 @@ use super::Prefs;
 
 pub(super) const ROW_PX: f32 = 16.0;
 
-/// The widest a row's value grows before it truncates, leaving its name and description room.
 const VALUE_MAX_W: f32 = 200.0;
 pub(super) const DESCRIPTION: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
 
-/// Where a row's menu opens: its value's trigger, which rune-kit keys after the Select.
 pub(super) fn anchor(key: &str) -> String {
     format!("{key}-trigger")
 }
 
-/// Open a menu of `options` (id, title) over the row's value, the current one checked, and
-/// apply the pick.
 pub(super) fn choose(
     tx: &mut Tx,
     key: &str,
@@ -34,7 +30,6 @@ pub(super) fn choose(
     );
 }
 
-/// A row's current value and a chevron, which `open` turns into a menu of the others.
 pub(super) fn menu_value(
     locked: bool,
     k: &Kit,
@@ -58,7 +53,6 @@ pub(super) fn menu_value(
     }
 }
 
-/// A row's action: a label and an icon, quiet until hovered.
 pub(super) fn value_button(k: &Kit, key: &str, label: &str, glyph: &'static Icon) -> El {
     let c = &k.c;
     row()
@@ -80,7 +74,6 @@ pub(super) fn value_button(k: &Kit, key: &str, label: &str, glyph: &'static Icon
         .child(icon(glyph, 16.0).color(c.icon_muted))
 }
 
-/// Rows on one raised card, a device-pixel hairline between each, inset to the rows' content.
 pub(super) fn card(k: &Kit, rows: Vec<El>) -> El {
     let mut card = col().key("card").w_full().radius(k.radius.lg).fill(k.c.bg_base);
     for shadow in &k.elevation.raised {
@@ -100,7 +93,6 @@ pub(super) fn card(k: &Kit, rows: Vec<El>) -> El {
     card
 }
 
-/// A muted remark under a page's cards.
 pub(super) fn note(k: &Kit, words: &str) -> El {
     text(words.to_owned())
         .font(DESCRIPTION)
@@ -109,7 +101,6 @@ pub(super) fn note(k: &Kit, words: &str) -> El {
         .wrap()
 }
 
-/// `$HOME/x` as `~/x`.
 pub(super) fn tilde(path: &str) -> String {
     match std::env::var("HOME") {
         Ok(home) if !home.is_empty() => path
@@ -119,7 +110,6 @@ pub(super) fn tilde(path: &str) -> String {
     }
 }
 
-/// A row: an icon, the setting's name and what it does, and its control at the trailing edge.
 pub(super) fn setting(k: &Kit, glyph: &'static Icon, label: &str, detail: Option<&str>, control: El) -> El {
     setting_with_lock(k, glyph, label, detail, control, None)
 }

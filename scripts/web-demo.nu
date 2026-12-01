@@ -5,8 +5,6 @@ def main [out: string = "website/public/demo/launcher"] {
     cargo build -p dupin-web --target wasm32-unknown-unknown --profile web
     (wasm-bindgen --target web --no-typescript --remove-name-section --out-dir $out --out-name app
         target/wasm32-unknown-unknown/web/dupin_web.wasm)
-    # Rune embeds Inter cut to Latin, Greek and Cyrillic and, once the first frame is up, fetches
-    # the full faces from the folder app.js is in.
     let rune = (cargo metadata --format-version 1 --filter-platform wasm32-unknown-unknown
         | from json
         | get packages

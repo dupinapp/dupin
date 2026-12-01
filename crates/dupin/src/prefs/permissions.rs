@@ -1,6 +1,3 @@
-//! Settings → Permissions: each macOS permission a Dupin feature can use, what uses it, and
-//! whether macOS grants it, with controls to request or manage access.
-
 use dupin_core::Config;
 use dupin_mac::privacy::{Access, Permission, PermissionStatus, Prompts};
 use rune::{El, Icon, row};
@@ -38,8 +35,6 @@ pub(super) fn available() -> bool {
     used_permissions().next().is_some()
 }
 
-/// Status reads are cheap and never prompt, so the page rereads them whenever Settings gains
-/// focus, such as on returning from System Settings.
 pub(super) fn read(prompts: &Prompts) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
@@ -102,7 +97,6 @@ fn request_access(prompts: &Prompts, capability: Capability) {
         }
         Capability::Permission(permission @ Permission::Pasteboard) => {
             if permission.status() == Access::NotDetermined {
-                // The read that raises the prompt blocks until it is answered.
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
         }

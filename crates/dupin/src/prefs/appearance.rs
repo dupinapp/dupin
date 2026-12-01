@@ -20,8 +20,6 @@ const MONO: &str = "monospace";
 const FAMILY: &str = "family:";
 
 pub(super) fn page(s: &Prefs, k: &Kit, dark: bool) -> Vec<El> {
-    // The menu lists the shaders folder as it stands when it opens, so the trigger shows only
-    // the current choice.
     let locked = s.locked("backdrop");
     let backdrop = menu_value(
         locked,
@@ -65,10 +63,6 @@ pub(super) fn page(s: &Prefs, k: &Kit, dark: bool) -> Vec<El> {
     ]
 }
 
-/// The backdrop menu: the built-in shader, none, an example (copied beside config.toml to
-/// be edited), a file in the shaders folder or a shader an installed package contributes. A
-/// file elsewhere, or a package's shader no longer installed, that config.toml names shows
-/// checked with them.
 fn pick_backdrop(s: &mut Prefs, tx: &mut Tx) {
     let current = &s.config.backdrop;
     let id = |b: &Backdrop| match b {
@@ -158,7 +152,6 @@ fn open_shaders_folder() {
     });
 }
 
-/// The example a `backdrop` path is Settings' copy of.
 fn example_of(path: &str) -> Option<&'static str> {
     EXAMPLES
         .iter()
@@ -195,8 +188,6 @@ fn family_title(family: &FontFamily) -> String {
     }
 }
 
-/// The font menu: the two built-ins, then every installed family, Font Book's order. A
-/// configured name the system no longer has — or a CSS list — stays, checked.
 fn pick_family(s: &mut Prefs, tx: &mut Tx) {
     let current = &s.config.theme.font_family;
     let id = |f: &FontFamily| match f {

@@ -1,7 +1,3 @@
-//! Settings → Sync: turn sync on in iCloud Drive or a chosen folder, join another Mac's, see
-//! the other Macs and how sync is going, and turn it off. Every action goes to the sync worker
-//! in the panel's process; nothing here touches the folder or the Keychain.
-
 use std::path::PathBuf;
 
 use rune::{El, col, text};
@@ -16,13 +12,10 @@ use crate::icons;
 
 #[derive(Default)]
 pub(super) struct SyncPane {
-    /// The worker's last status, `dupin sync status --json`'s shape.
     status: Option<Value>,
     busy: bool,
     problem: Option<String>,
-    /// The folder chosen for Turn On Sync or Join, before sync is on.
     folder: Option<PathBuf>,
-    /// The generated passphrase, shown until the user says it is written down.
     passphrase: Option<Zeroizing<String>>,
 }
 
@@ -33,7 +26,6 @@ impl Prefs {
         self.panel.update(move |ui, _| ui.sync_request(action));
     }
 
-    /// The worker's answer to an action from this page.
     pub(crate) fn sync_answered(&mut self, result: Result<Value, String>) {
         self.sync.busy = false;
         match result {
@@ -339,7 +331,6 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
     body
 }
 
-/// What this Mac syncs: a switch per kind of data, which `[sync]` keeps on this Mac only.
 fn switches(s: &Prefs, k: &Kit) -> Vec<El> {
     let locked = s.locked("sync");
     let row = |label: &'static str,
@@ -384,7 +375,6 @@ fn switches(s: &Prefs, k: &Kit) -> Vec<El> {
     ]
 }
 
-/// What the last pass found wrong, in words.
 fn problems(status: &Value) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(problem) = str_of(status, "problem") {

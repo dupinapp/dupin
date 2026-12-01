@@ -11,7 +11,6 @@ use objc2_foundation::{
 
 use crate::privacy::{Permission, Prompts, calendar_authorization};
 
-/// When the fixture events are laid out around, in milliseconds: 23 November 2026, 08:00 UTC.
 pub const FIXTURE_CLOCK: i64 = 1_795_420_800_000;
 const FIXTURE_NOW: f64 = FIXTURE_CLOCK as f64 / 1000.0;
 
@@ -24,8 +23,6 @@ enum Source {
     Fixtures,
 }
 
-/// Calendar events for the extension `calendar` service: EventKit's, or fixed ones for tests and
-/// headless runs.
 pub struct EventStore(Source);
 
 impl EventStore {
@@ -94,7 +91,6 @@ fn read_events(
         .collect()
 }
 
-/// The calendar's color in sRGB.
 fn color(calendar: &EKCalendar) -> Option<String> {
     // SAFETY: `color` and the NSColor methods below take no arguments but the color space and
     // return an object or a CGFloat, as declared.
@@ -110,8 +106,6 @@ fn color(calendar: &EKCalendar) -> Option<String> {
     }
 }
 
-/// The extension `calendar` capability. It only reads Calendars access, never requests it:
-/// the app asks on enable or a deliberate action routed from it.
 impl Calendars for EventStore {
     fn access(&self) -> OsAccess {
         match &self.0 {
@@ -133,7 +127,6 @@ impl Calendars for EventStore {
             let events = match &self.0 {
                 Source::EventKit(_) => {
                     let events = STORE.with(|store| read_events(store, &date(start), &date(end), &|| false));
-                    // EventKit answers with no events when access was taken away meanwhile.
                     if calendar_authorization() != EKAuthorizationStatus::FullAccess {
                         return Err(ServiceError::PermissionDenied(service::PERMISSION));
                     }
@@ -178,8 +171,6 @@ impl Calendars for EventStore {
     }
 }
 
-/// What `describe` writes dates and links with, kept for as long as the time zone, locale and
-/// calendar stay the same: building a date formatter takes far longer than using it.
 struct Writers {
     key: String,
     days: Days,
@@ -206,7 +197,6 @@ fn describe(events: &mut [service::Event], days: &Days, times: &Times, links: &L
 }
 
 impl EventStore {
-    /// Now and the user's calendar, or the fixtures' fixed time in UTC.
     fn clock(&self) -> (Retained<NSDate>, Retained<NSCalendar>) {
         let calendar = NSCalendar::currentCalendar();
         match self.0 {
@@ -228,7 +218,6 @@ fn millis(date: &NSDate) -> Millis {
 }
 
 impl Event {
-    /// Its `id` names the EventKit event and, after the last `:`, the occurrence.
     fn into_service(self) -> service::Event {
         let occurrence = self.occurrence.as_ref().unwrap_or(&self.start);
         service::Event {
@@ -248,7 +237,6 @@ impl Event {
         }
     }
 
-    /// What dates and links are written from.
     fn from_service(event: &service::Event) -> Self {
         let (id, occurrence) = event
             .id
@@ -270,7 +258,6 @@ impl Event {
     }
 }
 
-/// The day an event starts, as a section heading names it.
 struct Days {
     calendar: Retained<NSCalendar>,
     year: isize,
@@ -279,7 +266,6 @@ struct Days {
 }
 
 impl Days {
-    /// Writes dates in `calendar`'s time zone.
     fn new(now: &NSDate, calendar: &NSCalendar) -> Self {
         let zone = calendar.timeZone();
         let formatter = |template: &str| {
@@ -300,7 +286,6 @@ impl Days {
         self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
     }
 
-    /// The weekday and date, with the year when it isn't this year.
     fn date(&self, date: &NSDate) -> String {
         if self.calendar.component_fromDate(NSCalendarUnit::Year, date) == self.year {
             self.same_year.stringFromDate(date).to_string()
@@ -314,14 +299,11 @@ fn day_number(calendar: &NSCalendar, date: &NSDate) -> usize {
     calendar.ordinalityOfUnit_inUnit_forDate(NSCalendarUnit::Day, NSCalendarUnit::Era, date)
 }
 
-/// Formats when an event happens, leaving out what its section heading already says.
 struct Times {
     calendar: Retained<NSCalendar>,
     zone: Retained<NSTimeZone>,
     year: isize,
-    /// The locale's, unless set.
     locale: Option<Retained<NSLocale>>,
-    /// One formatter for each template, since setting a template works the pattern out again.
     formatters: std::cell::RefCell<Vec<(&'static str, Retained<NSDateIntervalFormatter>)>>,
 }
 
@@ -356,14 +338,10 @@ impl Times {
         self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
     }
 
-    /// Whether the event starts and ends on one day, counting one that ends at midnight as
-    /// the day before's.
     fn within_one_day(&self, event: &Event) -> bool {
         day_number(&self.calendar, &event.start) == day_number(&self.calendar, &last_moment(event))
     }
 
-    /// Only the time when the event falls within `heading_day`, the day its section names;
-    /// otherwise the dates too, with the year when it is not the current one.
     fn text(&self, event: &Event, heading_day: Option<usize>) -> String {
         let start = event.start.timeIntervalSince1970();
         let end = NSDate::dateWithTimeIntervalSince1970(event.end.timeIntervalSince1970().max(start));
@@ -378,7 +356,6 @@ impl Times {
             } else if day_number(&self.calendar, &end) == first_day {
                 range("jmm", &end)
             } else {
-                // The formatter spells out both dates whenever the range crosses midnight.
                 let time = |date: &NSDate| between("jmm", date, date);
                 format!("{}\u{2009}–\u{2009}{}", time(&event.start), time(&end))
             };
@@ -397,16 +374,12 @@ impl Times {
     }
 }
 
-/// All-day events end at the start of the next day, and a timed event that ends at midnight
-/// belongs to the day before.
 fn last_moment(event: &Event) -> Retained<NSDate> {
     let start = event.start.timeIntervalSince1970();
     let end = event.end.timeIntervalSince1970().max(start);
     NSDate::dateWithTimeIntervalSince1970((end - 1.0).max(start))
 }
 
-/// Calendar links, which name an occurrence by a date stamp: a local one for floating all-day
-/// occurrences, otherwise UTC.
 struct Links {
     local: Retained<NSDateFormatter>,
     utc: Retained<NSDateFormatter>,
@@ -468,7 +441,6 @@ mod tests {
 
     use super::*;
 
-    /// Runs `check` with fixture events and an en_GB `Times` whose zone is `offset` from GMT.
     fn with_times(offset: isize, check: impl FnOnce(&Times, &NSDate, Vec<Event>)) {
         let now = NSDate::dateWithTimeIntervalSince1970(FIXTURE_NOW);
         let zone = NSTimeZone::timeZoneForSecondsFromGMT(offset);
@@ -600,7 +572,6 @@ mod tests {
         );
     }
 
-    /// `event` as the extension service hands it over, written in en_GB and UTC.
     fn service_event(event: Event) -> service::Event {
         let now = NSDate::dateWithTimeIntervalSince1970(FIXTURE_NOW);
         let zone = NSTimeZone::timeZoneForSecondsFromGMT(0);

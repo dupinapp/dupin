@@ -1,5 +1,3 @@
-//! The apps that run now, as NSWorkspace knows them, and hiding or quitting one.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -7,7 +5,6 @@ use dupin_host_services::apps::{Apps, RunningApp};
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
 
-/// The bundle paths of every app that runs now, as their processes report them.
 pub fn paths() -> HashSet<PathBuf> {
     autoreleasepool(|_| {
         NSWorkspace::sharedWorkspace()
@@ -18,18 +15,12 @@ pub fn paths() -> HashSet<PathBuf> {
     })
 }
 
-/// Whether the app bundle at `path` is among `running`, which [`paths`] read. A row's path can
-/// be a link to where the bundle really is, as `/Applications/Safari.app` is.
 pub fn is_running(running: &HashSet<PathBuf>, path: &Path) -> bool {
     running.contains(path) || std::fs::canonicalize(path).is_ok_and(|real| running.contains(&real))
 }
 
-/// The apps service's backend: NSWorkspace's regular apps, Dupin left out. Quitting goes
-/// through `NSRunningApplication`, as the Dock's Quit and the Force Quit window do, so it needs
-/// no Automation access.
 pub struct RunningApps;
 
-/// The regular app with this process, never Dupin itself.
 fn regular(pid: u32) -> Option<objc2::rc::Retained<NSRunningApplication>> {
     if pid == std::process::id() {
         return None;
@@ -105,7 +96,6 @@ impl Apps for RunningApps {
     }
 }
 
-/// `Name` for a bundle at `/…/Name.app`.
 fn bundle_name(path: &str) -> Option<String> {
     Path::new(path)
         .file_stem()

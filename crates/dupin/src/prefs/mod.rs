@@ -1,8 +1,3 @@
-//! The settings window (⌘, in the panel): a sidebar of pages, each a card of settings, drawn
-//! in OpenCode's theme as Hex's settings are. A release build adds a page for its updates.
-//! Changes apply to the panel at once and are written back to config.toml. A read-only
-//! config.toml (one Nix manages) shows its values, locked.
-
 mod appearance;
 mod clipboard_apps;
 mod controls;
@@ -36,29 +31,21 @@ use crate::list_keys::ListKey;
 use crate::ui::Ui;
 use crate::update::Updater;
 
-/// The window's first size, before AppKit restores the one the user left it at.
 pub const SIZE: (f32, f32) = (960.0, 640.0);
-/// The smallest window the sidebar's pages and footer links, and a page's rows, fit in.
 pub const MIN_SIZE: (f32, f32) = (760.0, 480.0);
 
-/// Room above the sidebar's rows for the traffic lights, which sit over a full-size content view.
 const SIDEBAR_TOP: f32 = 38.0;
 const SIDEBAR_WIDTH: f32 = 220.0;
 const SIDEBAR_ROW_INSET: f32 = 6.0;
-/// Minimum content width for a Settings list and its detail to stay side by side.
 const SPLIT_PANE_MIN_WIDTH: f32 = 680.0;
 
-/// Whether a page body laid out at `rect` is too narrow for a list beside its detail.
 fn is_narrow([_, _, width, _]: [f32; 4]) -> bool {
     width < SPLIT_PANE_MIN_WIDTH
 }
 
-/// The page title's band, level with the traffic lights.
 const TITLE_HEIGHT: f32 = 52.0;
-/// Text on a page lines up this far in; cards reach `ROW_PX` past it.
 const GUTTER: f32 = 32.0;
 
-/// Settings' pages; Updates is reached through the sidebar footer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     General,
@@ -89,7 +76,6 @@ impl Page {
         }
     }
 
-    /// The sidebar row's key, for scripts to press.
     fn key(self) -> &'static str {
         match self {
             Page::General => "page-general",
@@ -125,7 +111,6 @@ pub struct Prefs {
     config: Config,
     current: Rc<RefCell<Config>>,
     page: Page,
-    /// The page ⌘, returns to: the last one shown other than Snapshots, which has its own way in.
     settings_page: Page,
     recorders: [ShortcutState; 2],
     list_key_recorders: [ShortcutState; 2],
@@ -139,34 +124,24 @@ pub struct Prefs {
     settings: Arc<crate::settings::Service>,
     config_problem: Option<String>,
     login: Option<LoginPreference>,
-    /// Each visible permission's status in row order, read while the page shows.
     permissions: Vec<PermissionStatus>,
     prompts: Prompts,
-    /// Whether General shows its Advanced cards, kept while Dupin runs.
     advanced: bool,
-    /// The first-run welcome's step while it covers the pages.
     welcome: Option<welcome::Step>,
     pub(crate) hotkey_problem: Option<String>,
     pub(crate) scripts_notice: Option<String>,
     preview_dark: Option<bool>,
     active_radius: u16,
-    /// Loaded extensions, and why others were skipped.
     extensions: (Vec<crate::extensions::packages::Listed>, Vec<String>),
-    /// The broker bridge the panel's extensions go through, once the panel has one.
     access: Option<dupin_extension_bridge::Bridge>,
-    /// Why the last Allow, Revoke or switch on Extensions didn't apply.
     extension_problem: Option<String>,
-    /// [`is_narrow`] of the page body's last layout, for the window's keys, which can't read
-    /// layout. The view reads layout itself, so its first frame is already right.
     narrow_layout: bool,
     extension_browser: extensions::Browser,
     keywords: keywords::Keywords,
     snippets: snippets::Snippets,
     app_names: clipboard_apps::AppNames,
-    /// Settings itself, which a change written on a worker thread reports back to.
     me: AppHandle<Prefs>,
     sync: sync::SyncPane,
-    /// The display the panel opens on, which the row count's recommendation is for.
     panel_screen: Option<crate::ui::PanelScreen>,
     pub(crate) snapshots: crate::snapshots::Snapshots,
 }
@@ -259,13 +234,10 @@ impl Prefs {
         }
     }
 
-    /// The panel opened on another display.
     pub fn reflect_panel_screen(&mut self, screen: Option<crate::ui::PanelScreen>) {
         self.panel_screen = screen;
     }
 
-    /// Opens Settings as ⌘, does: on the page last shown, unless that was Snapshots, which
-    /// ⇧⌘O opens instead, so Settings comes back to the settings page left before it.
     pub fn open_settings(&mut self) {
         if self.welcome.is_none() && self.page == Page::Snapshots {
             self.show(self.settings_page);
@@ -273,13 +245,11 @@ impl Prefs {
         self.me.open();
     }
 
-    /// Shows the Snapshots page, opening Settings if it isn't.
     pub fn open_snapshots(&mut self) {
         self.show(Page::Snapshots);
         self.me.open();
     }
 
-    /// Keep a launched app at the top of the empty-query app list, or remove its pin.
     pub(crate) fn set_app_pinned(&mut self, path: std::path::PathBuf, pinned: bool) {
         self.set(move |config| {
             let is_path = |app: &String| std::path::Path::new(app) == path;
@@ -293,7 +263,6 @@ impl Prefs {
         });
     }
 
-    /// Closes Settings if it shows the Snapshots page, as `dupin snapshots close` asks.
     pub fn close_snapshots(&mut self, call: crate::control::Call) {
         self.snapshots.cancel_delete();
         if self.welcome.is_none() && self.page == Page::Snapshots {
@@ -302,8 +271,6 @@ impl Prefs {
         call.finish(Ok(serde_json::Value::Null));
     }
 
-    /// Keys no focused element took, which the Snapshots and Extensions pages use while they
-    /// show.
     pub fn key(&mut self, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
         self.welcome.is_none()
             && match self.page {
@@ -370,7 +337,6 @@ impl Prefs {
         self.config = config;
     }
 
-    /// The panel registers hotkeys after Settings constructs its recorders.
     pub fn reflect_launch_hotkey(&mut self) {
         for kind in LauncherShortcut::ALL {
             let recorder = &mut self.recorders[kind as usize];
@@ -408,9 +374,7 @@ impl Prefs {
     }
 
     pub fn closed(&mut self, _: &mut Tx) {
-        // Closing the window ends the welcome, so ⌘, next opens Settings itself.
         self.welcome = None;
-        // Queue the decision so Rune publishes Settings' hidden state before it runs.
         self.panel.update(Ui::resume_restart);
     }
 
@@ -463,11 +427,9 @@ impl Prefs {
         self.save(&base);
     }
 
-    /// Persist the settings and hand them to the panel.
     fn save(&mut self, base: &Config) {
         self.refresh_keywords(base);
         *self.current.borrow_mut() = self.config.clone();
-        // The panel must see this edit before the worker can echo its saved file back.
         self.publish();
         if let Err(error) = self.settings.save(base, &self.config) {
             self.set_problem(Some(error));
@@ -514,7 +476,6 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Updates) => updates::page(s, k),
     };
     let title = s.welcome.map_or(s.page.title(), welcome::Step::title);
-    // The Snapshots page scrolls its list and its detail apart, so it fills the body instead.
     let snapshots = (s.welcome.is_none() && s.page == Page::Snapshots).then(|| {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -563,8 +524,6 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Extensions) => extensions::count(s, k),
         _ => None,
     };
-    // Wide Extensions and Snapshots scroll their lists and details apart. Narrow Extensions
-    // stacks every extension's card in one column, which only the body's scroll can reach.
     let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some() && !narrow;
     let body = col().key("page-body").w_full().grow(1.0).min_h(0.0).on_layout_tx(
         |s: &mut Prefs, rect, tx: &mut Tx| {
@@ -690,7 +649,6 @@ fn sidebar(s: &Prefs, k: &Kit) -> El {
         .children(s.updater.available().then(|| updates::footer(s, k)))
 }
 
-/// Open config.toml in its default editor, when there is one.
 fn open_config_file() {
     if let Some(path) = crate::settings::path()
         && path.exists()
@@ -699,8 +657,6 @@ fn open_config_file() {
     }
 }
 
-/// Open the folder holding config.toml, `extensions/` and `shaders/` in Finder, making it
-/// first so a fresh install has somewhere to put them.
 fn open_config_folder() {
     let Some(dir) = crate::settings::path().and_then(|path| path.parent().map(Path::to_path_buf)) else {
         return;
@@ -714,7 +670,6 @@ fn open_config_folder() {
     });
 }
 
-/// A quiet link at the foot of the sidebar.
 fn footer_link(k: &Kit, key: &str, label: &str) -> El {
     let c = &k.c;
     row()
@@ -974,7 +929,6 @@ mod tests {
                 );
                 assert_eq!(s.keywords.shortcut_problems["dictionary"], problem);
             }
-            // Recording another chord replaces the first.
             let other: Shortcut = "ctrl+alt+cmd+e".parse().unwrap();
             assert_eq!(s.change_command_shortcut("dictionary", Some(&other)), Ok(()));
             assert_eq!(dictionary(s).len(), 1);
@@ -1123,7 +1077,6 @@ mod tests {
             key: rune::Key::Escape,
             mods: Default::default(),
         };
-        // Elsewhere in Settings the page's keys are left to the window.
         assert!(!state.key(&escape, &mut Tx::default()));
         state.show(Page::Snapshots);
         let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
@@ -1188,7 +1141,6 @@ mod tests {
         let mut state = state(current, settings, false);
         state.show(Page::Keywords);
         state.show(Page::Snapshots);
-        // ⌘, opens Settings itself; ⇧⌘O is the way to Snapshots.
         state.open_settings();
         assert!(state.page == Page::Keywords);
         state.show(Page::General);
@@ -1441,7 +1393,6 @@ mod tests {
             vec!["fixture: invalid manifest".into()],
         );
         prefs_state.reflect_extension_access(bridge);
-        // Not `show`, which reads macOS access.
         prefs_state.page = Page::Extensions;
         let mut runtime = rune::Runtime::new(prefs_state, view, SIZE, rune::Env::default());
         runtime.on_key = Some(Prefs::key);
@@ -1470,7 +1421,6 @@ mod tests {
                 .find(|(_, node)| node.role() == Role::Switch && node.label() == Some(label))
                 .map(|(_, switch)| switch.toggled() == Some(rune::accesskit::Toggled::True))
         };
-        // Only the selected extension's switch shows, beside the folder's.
         assert_eq!(switch(&runtime, "Extensions folder"), Some(false));
         assert_eq!(switch(&runtime, "Dupin"), Some(true));
         assert_eq!(switch(&runtime, "Words"), None);
@@ -1483,15 +1433,12 @@ mod tests {
         assert_eq!(switch(&runtime, "Words"), Some(false));
         assert_eq!(switch(&runtime, "Dupin"), None);
 
-        // A search that leaves the selected one out shows the first it finds.
         runtime.update(|s, _| s.extension_browser.query = rune::TextEdit::new("DUP"));
         runtime.frame(0.0);
-        // A row the search left out lingers for its exit transition.
         runtime.frame(1.0);
         assert!(!keys(&runtime).iter().any(|k| k == "extension-1"));
         assert_eq!(switch(&runtime, "Dupin"), Some(true));
 
-        // What a search finds stays selected once ⎋ clears it.
         runtime.update(|s, _| s.extension_browser.query = rune::TextEdit::new(""));
         runtime.frame(0.0);
         let key = |key| rune::KeyEvent {
@@ -1570,7 +1517,6 @@ mod tests {
         assert!(String::from_utf8(reply).unwrap().contains("needs-consent"));
         narrow_state.reflect_extensions(narrow_listed, Vec::new());
         narrow_state.reflect_extension_access(bridge);
-        // Not `show_extensions`, whose `show` reads macOS access.
         narrow_state.page = Page::Extensions;
         narrow_state.extension_browser.selected = last_id;
         let mut narrow =
@@ -1617,9 +1563,6 @@ mod tests {
             key,
             mods: Default::default(),
         };
-        // How far the page body is scrolled, read from its first row rather than from the search
-        // field: a store problem another test reports process-wide adds or drops rows above the
-        // field between frames.
         let scrolled = |narrow: &rune::Runtime<Prefs>| {
             let elements = narrow.elements();
             let body = elements
@@ -1633,9 +1576,6 @@ mod tests {
             elements[body].rect[1] - first.rect[1]
         };
         assert_eq!(scrolled(&narrow), 0.0);
-        // The cards show no selection, so ↑ and ↓ don't move one and scroll the page to it,
-        // whether the window or the search field has them. The window's keys hear the first
-        // layout's width a frame after it.
         narrow.frame(0.0);
         narrow.key(key(rune::Key::Up));
         narrow.frame(0.0);
@@ -1680,7 +1620,6 @@ mod tests {
         bridge.set_enabled(&id, true).unwrap();
         let http = bridge.scopes(&id)[0].scope.clone();
         bridge.allow(&id, &revision, &http, None).unwrap();
-        // A request that needs consent leaves one waiting, as a guest's would.
         let call = bridge.call(&id, Trigger::Query);
         let asked = dupin_extension_bridge::HostRequest { run: 1, call: 1 };
         let reply = call.services.call(
@@ -1706,8 +1645,6 @@ mod tests {
             Vec::new(),
         );
         state.reflect_extension_access(bridge.clone());
-        // Not `show`, which reads macOS access, and the pasteboard is out of reach in the Nix
-        // build sandbox.
         state.page = Page::Extensions;
         let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
         runtime.frame(0.0);
@@ -1740,7 +1677,6 @@ mod tests {
             "{labels:?}"
         );
 
-        // Revoking from Settings takes the grant away at once.
         let (x, y) = runtime.find("extension-0-scope-0-revoke").unwrap();
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);

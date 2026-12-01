@@ -1,7 +1,5 @@
 #!/usr/bin/env nix
 #! nix shell --inputs-from .. nixpkgs#nushell --command nu
-# Drive a built Dupin.app through its accessibility tree with agent-desktop.
-# Snapshots hold whatever the panel lists, so run this only on a disposable machine.
 
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage

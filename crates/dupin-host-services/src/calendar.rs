@@ -1,10 +1,3 @@
-//! The `calendar` capability: reading events within the window the package declares.
-//!
-//! Reading needs macOS Calendars access. The service only reads its status, which never
-//! prompts: while macOS hasn't been asked, a read fails with
-//! [`ServiceError::NeedsPermission`], and only the app asks, from a deliberate action such as
-//! Request Access, following the shared Calendar access policy.
-
 use dupin_broker::{OsAccess, OsPermission, Scope};
 use serde::{Deserialize, Serialize};
 
@@ -15,23 +8,18 @@ pub const MAX_EVENTS: usize = 500;
 pub const MAX_QUERY_CHARS: usize = 200;
 pub const MAX_CALENDARS: usize = 32;
 pub const MAX_CALENDAR_NAME_BYTES: usize = 256;
-/// Each location and calendar name.
 pub const MAX_TEXT_BYTES: usize = 1024;
-/// What an extension's row title holds, so an event's title fits its row as it comes.
 pub const MAX_TITLE_BYTES: usize = 512;
 pub const MAX_URL_BYTES: usize = 2048;
 
 pub const PERMISSION: OsPermission = OsPermission::Calendars;
 
-/// Milliseconds since the Unix epoch, as JavaScript's `Date` counts.
 pub type Millis = i64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Event {
-    /// Stable for one occurrence of a recurring event.
     pub id: String,
-    /// One line, up to [`MAX_TITLE_BYTES`].
     pub title: String,
     pub start: Millis,
     pub end: Millis,
@@ -39,22 +27,15 @@ pub struct Event {
     pub calendar: CalendarInfo,
     pub location: Option<String>,
     pub url: Option<String>,
-    /// Opens this occurrence in the Mac's Calendar.
     pub link: Option<String>,
     pub labels: Labels,
 }
 
-/// The event's dates as this Mac's locale writes them, in its time zone, which a guest
-/// without `Intl` can't do itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Labels {
-    /// The day it starts, such as “Wednesday 25 November”, with the year when that isn't
-    /// this year.
     pub day: String,
-    /// Only its time, such as “10:00–11:00”, or “All day”, when it falls within one day.
     pub time: Option<String>,
-    /// Its dates as well, with the year when either isn't this year.
     pub dates: String,
 }
 
@@ -62,22 +43,17 @@ pub struct Labels {
 #[serde(rename_all = "camelCase")]
 pub struct CalendarInfo {
     pub name: String,
-    /// `#rrggbb` in sRGB.
     pub color: Option<String>,
 }
 
-/// Which end of the range a read's limit keeps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Order {
-    /// Earliest start first.
     #[default]
     Earliest,
-    /// Latest start first, for the events nearest the end of a range in the past.
     Latest,
 }
 
-/// A validated read: events overlapping `start..end`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     start: Millis,
@@ -139,7 +115,6 @@ impl Query {
     }
 }
 
-/// The window a package declares, in whole days around today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounds {
     pub past_days: u32,
@@ -147,7 +122,6 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    /// The bounds of a permit's calendar scope.
     pub fn of(scope: &Scope) -> Option<Self> {
         match *scope {
             Scope::Calendar {
@@ -162,17 +136,10 @@ impl Bounds {
     }
 }
 
-/// Where events come from: EventKit on macOS, [`Fixture`] in tests.
 pub trait Calendars: Send + Sync {
-    /// macOS's answer for Calendars access, read without prompting. Write-only access counts
-    /// as denied.
     fn access(&self) -> OsAccess;
-    /// Whole days from today to the day `at` falls on, in the user's calendar and time zone.
     fn day_offset(&self, at: Millis) -> Result<i64, ServiceError>;
-    /// Events overlapping `start..end`, in any order.
     fn events(&self, start: Millis, end: Millis) -> Result<Vec<Event>, ServiceError>;
-    /// Fills in the `link` and `labels` of the events a read returns, once the rest are left
-    /// out, since writing dates takes far longer than matching them.
     fn describe(&self, events: &mut [Event]) {
         let _ = events;
     }
@@ -187,8 +154,6 @@ impl<C: Calendars> Calendar<C> {
         Self { backend }
     }
 
-    /// The days before and after today the query reaches, for the broker's
-    /// `Request::CalendarRead`.
     pub fn days(&self, query: &Query) -> Result<Bounds, ServiceError> {
         let first = self.backend.day_offset(query.start)?;
         let last = self.backend.day_offset(query.end - 1)?;
@@ -202,7 +167,6 @@ impl<C: Calendars> Calendar<C> {
         })
     }
 
-    /// The events the query matches, in its order, within the declared `bounds`.
     pub fn events(&self, query: &Query, bounds: Bounds) -> Result<Vec<Event>, ServiceError> {
         if let Some(error) = ServiceError::from_access(PERMISSION, self.backend.access()) {
             return Err(error);
@@ -270,7 +234,6 @@ fn is_hex_color(color: &str) -> bool {
     color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// `#rrggbb` for sRGB components in 0–1.
 pub fn hex_color(red: f64, green: f64, blue: f64) -> String {
     let byte = |component: f64| (component.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}", byte(red), byte(green), byte(blue))
@@ -278,7 +241,6 @@ pub fn hex_color(red: f64, green: f64, blue: f64) -> String {
 
 const DAY: Millis = 86_400_000;
 
-/// Fixed events in UTC, with `today` the start of the current day.
 #[derive(Clone, Debug)]
 pub struct Fixture {
     pub access: OsAccess,

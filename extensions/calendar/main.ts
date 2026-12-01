@@ -6,18 +6,15 @@ const UPCOMING_DAYS = 7;
 const PAST_DAYS = 30;
 const FUTURE_DAYS = 90;
 const MAX_ID_BYTES = 128;
-/** The longest query the calendar service matches. */
 const MAX_QUERY_CHARS = 200;
 const EARLIER = 'Earlier';
 
-/** The same wall-clock time `days` later, across daylight saving changes. */
 function daysAfter(date: Date, days: number): Date {
 	const moved = new Date(date.getTime());
 	moved.setDate(moved.getDate() + days);
 	return moved;
 }
 
-/** The local day `time` falls on, counted from the epoch. */
 function dayOf(time: number): number {
 	const date = new Date(time);
 	return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5;
@@ -37,7 +34,6 @@ async function read(range: Parameters<typeof calendar.events>[0]): Promise<Place
 			end: Date.parse(event.end),
 		}));
 	} catch (error) {
-		// Dupin lists the request to allow above the results.
 		if (error instanceof DupinError && error.code === 'needs-consent') return [];
 		throw error;
 	}
@@ -70,9 +66,6 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 			query: words,
 			limit,
 		}),
-		// The events still under way are in both reads. Ended ones are shown only while fewer
-		// than `limit` are upcoming, so fewer than `limit` are under way, and this read's
-		// `limit` holds them and every ended one that is shown.
 		typed
 			? read({ from: daysAfter(now, -PAST_DAYS), to: now, query: words, limit, order: 'latest' })
 			: [],
@@ -92,7 +85,6 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 		else sections.push({ title, items: [item] });
 	};
 	for (const each of upcoming) {
-		// An event already under way is listed under today.
 		const heading = dayOf(Math.max(each.start, now.getTime()));
 		const title =
 			heading === today ? 'Today' : heading === today + 1 ? 'Tomorrow' : each.event.labels.day;
