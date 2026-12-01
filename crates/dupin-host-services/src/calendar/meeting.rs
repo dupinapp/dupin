@@ -68,42 +68,42 @@ impl Meeting {
     /// such as an event's title or location: the link carries the meeting's passcode, which
     /// stays on the host.
     pub fn removed_from(text: &str) -> Cow<'_, str> {
-        let decoded = decoded(text);
+        // Every link to a call's site holds a dot, or an escape or a reference that hides one.
+        if !text.contains(['.', '%', '&']) {
+            return Cow::Borrowed(text);
+        }
         let mut out = String::new();
         let mut kept = 0;
-        // A link runs until whitespace or a character it can't hold unescaped; any other
-        // punctuation may be part of its query. Each word that names a site hosting calls loses
-        // the link at its end, the run of ASCII a link is written in, so a title such as
-        // `朝会：https://…` keeps its name; if what is left still names one, or the link doesn't,
-        // the whole word goes.
+        // Words are cut from the text as written, so a character reference can't split a
+        // link in two, and the text is kept as written around what goes. A link runs until
+        // whitespace or a character it can't hold unescaped; any other punctuation, and any
+        // script, may be part of its query. Each word that names a site hosting calls loses
+        // everything from where the first link in it starts, so a redirect goes whole, token
+        // and all, while a title such as `朝会：https://…` keeps its name and a Markdown link
+        // `[Standup](https://…)` its label. If what comes before still names one, or no link
+        // start is found, the whole word goes.
         let mut at = 0;
-        for word in decoded.split(|c: char| c.is_whitespace() || "<>\"".contains(c)) {
+        for word in text.split(|c: char| c.is_whitespace() || "<>\"".contains(c)) {
             if Self::named_in(word) {
-                let link = word
-                    .char_indices()
-                    .rev()
-                    .take_while(|(_, c)| c.is_ascii_graphic())
-                    .last()
-                    .map_or(word.len(), |(start, _)| start);
-                let (before, link) = word.split_at(link);
-                let start = if Self::named_in(link) && !Self::named_in(before) {
-                    at + before.len()
-                } else {
-                    at
-                };
-                out.push_str(&decoded[kept..start]);
+                let before = link_start(word)
+                    .map(|start| &word[..start])
+                    .filter(|before| !Self::named_in(before))
+                    .map_or("", |before| {
+                        before
+                            .strip_suffix("](")
+                            .and_then(|label| label.strip_prefix('['))
+                            .unwrap_or(before)
+                    });
+                out.push_str(&text[kept..at]);
+                out.push_str(before);
                 kept = at + word.len();
             }
-            at += word.len()
-                + decoded[at + word.len()..]
-                    .chars()
-                    .next()
-                    .map_or(0, char::len_utf8);
+            at += word.len() + text[at + word.len()..].chars().next().map_or(0, char::len_utf8);
         }
         if kept == 0 {
             return Cow::Borrowed(text);
         }
-        out.push_str(&decoded[kept..]);
+        out.push_str(&text[kept..]);
         Cow::Owned(out.split_whitespace().collect::<Vec<_>>().join(" "))
     }
 
@@ -112,6 +112,9 @@ impl Meeting {
     /// that does is left out whole: the link inside may be a meeting's, passcode and all, in a
     /// form [`Meeting::parse`] would not take.
     pub fn named_in(text: &str) -> bool {
+        if !text.contains(['.', '%', '&']) {
+            return false;
+        }
         let mut text = decoded(text).into_owned();
         // A redirect may wrap another, each escaping the link inside once more; past a few
         // layers the field is left out rather than decoded further.
@@ -152,7 +155,11 @@ impl Meeting {
         }
         let path_end = tail.find(['?', '#']).unwrap_or(tail.len());
         let (path, after) = tail.split_at(path_end);
-        let segments: Vec<&str> = path.split('/').skip(1).collect();
+        let mut segments: Vec<&str> = path.split('/').skip(1).collect();
+        // A trailing slash names the same page.
+        if segments.len() > 1 && segments.last() == Some(&"") {
+            segments.pop();
+        }
         if segments.iter().any(|segment| is_dot_segment(segment)) {
             return None;
         }
@@ -258,14 +265,16 @@ fn provider(host: &str, path: &[&str], query: Option<&str>, fragment: Option<&st
     let nonempty = |segment: &&str| !segment.is_empty();
     let (provider, joins) = if host == "meet.google.com" {
         (Provider::GoogleMeet, matches!(path, [code] if is_meet_code(code)))
-    } else if within(host, "zoom.us") {
+    } else if within(host, "zoom.us") || within(host, "zoomgov.com") {
         let joins = match path {
-            ["j" | "w", id] => (9..=11).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()),
+            ["j" | "w", id] | ["wc", "join", id] => {
+                (9..=11).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+            }
             ["my", name] => nonempty(name),
             _ => false,
         };
         (Provider::Zoom, joins)
-    } else if host == "teams.microsoft.com" {
+    } else if host == "teams.microsoft.com" || host == "teams.microsoft.us" {
         let joins = match path {
             ["l", "meetup-join", thread, ..] => nonempty(thread),
             ["meet", id] => !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()),
@@ -306,29 +315,65 @@ const MAX_ESCAPES: usize = 4;
 /// Whether `text` names a site that hosts calls, as the host of a link with any scheme or
 /// none, inside another link or not.
 fn names_call_site(text: &str) -> bool {
+    !call_sites(text).is_empty()
+}
+
+/// Where in `text` each site that hosts calls it names starts, by byte.
+fn call_sites(text: &str) -> Vec<usize> {
+    // Lowercasing ASCII keeps every byte where it was.
     let text = text.to_ascii_lowercase();
-    let bytes = text.as_bytes();
     let label = |b: u8| b.is_ascii_alphanumeric() || b == b'-';
-    CALL_SITES.iter().any(|site| {
-        text.match_indices(site).any(|(at, _)| {
-            let before = at.checked_sub(1).map(|at| bytes[at]);
-            let after = &bytes[at + site.len()..];
-            // A subdomain may come before, as `us02web.` does before `zoom.us`, but not more
-            // of a label, as in `notzoom.us`; nor may more of the name follow.
-            !before.is_some_and(label)
-                && !after.first().copied().is_some_and(label)
-                && !(after.first() == Some(&b'.') && after.get(1).copied().is_some_and(label))
+    CALL_SITES
+        .iter()
+        .flat_map(|site| {
+            let bytes = text.as_bytes();
+            text.match_indices(site)
+                .filter(|&(at, _)| {
+                    let before = at.checked_sub(1).map(|at| bytes[at]);
+                    let after = &bytes[at + site.len()..];
+                    // A subdomain may come before, as `us02web.` does before `zoom.us`, but not
+                    // more of a label, as in `notzoom.us`; nor may more of the name follow.
+                    !before.is_some_and(label)
+                        && !after.first().copied().is_some_and(label)
+                        && !(after.first() == Some(&b'.') && after.get(1).copied().is_some_and(label))
+                })
+                .map(|(at, _)| at)
+                .collect::<Vec<_>>()
         })
-    })
+        .collect()
+}
+
+/// Where the link in `word` that names a site hosting calls starts: the scheme of the first
+/// link in it, or the domain of the first such site it names without one, whichever is first.
+fn link_start(word: &str) -> Option<usize> {
+    let bytes = word.as_bytes();
+    let back = |mut at: usize, part: fn(u8) -> bool| {
+        while at > 0 && part(bytes[at - 1]) {
+            at -= 1;
+        }
+        at
+    };
+    let scheme = word
+        .match_indices("://")
+        .map(|(at, _)| (back(at, |b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)), at))
+        .find(|(start, at)| start < at)
+        .map(|(start, _)| start);
+    let site = call_sites(word)
+        .into_iter()
+        .min()
+        .map(|at| back(at, |b| b.is_ascii_alphanumeric() || b".-".contains(&b)));
+    scheme.into_iter().chain(site).min()
 }
 
 /// The hosts of the providers' calls, and the domains whose every subdomain may serve one.
-const CALL_SITES: [&str; 6] = [
+const CALL_SITES: [&str; 8] = [
     "meet.google.com",
     "teams.microsoft.com",
+    "teams.microsoft.us",
     "teams.live.com",
     "facetime.apple.com",
     "zoom.us",
+    "zoomgov.com",
     "webex.com",
 ];
 

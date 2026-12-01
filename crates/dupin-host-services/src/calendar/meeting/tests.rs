@@ -409,6 +409,18 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "the event's name before the link stays"
     );
     assert_eq!(
+        Meeting::removed_from("[Standup](https://meet.google.com/abc-defg-hij)"),
+        "Standup",
+        "a Markdown link keeps its label"
+    );
+    assert_eq!(
+        Meeting::removed_from(
+            "Room 9 https://calendar.example/r?token=Secret2&label=週次&to=https://meet.google.com/abc-defg-hij"
+        ),
+        "Room 9",
+        "a redirect to a call goes whole, its token and any script in its query too"
+    );
+    assert_eq!(
         Meeting::removed_from("Sync zoom.us/j/81234567890?pwd=Secret1&label=週次"),
         "Sync",
         "a link with non-ASCII in it goes whole"
@@ -418,7 +430,11 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         "Agenda: https://example.com/doc &amp; more",
         "text without a call stays as written"
     );
-    assert_eq!(Meeting::removed_from(&format!("{MEET}&nbsp;or {MEET}")), "or");
+    assert_eq!(
+        Meeting::removed_from(&format!("{MEET}&nbsp;or {MEET} too")),
+        "too",
+        "what a reference joins to a link goes with it"
+    );
 }
 
 #[test]
@@ -439,4 +455,43 @@ fn a_call_site_is_named_however_deep_a_redirect_escapes_it_up_to_a_bound() {
         Meeting::named_in(&format!("https://example.com/r?u={deep}")),
         "past the bound a link is taken to name one"
     );
+}
+
+#[test]
+fn text_around_a_removed_link_stays_as_written() {
+    assert_eq!(
+        Meeting::removed_from("R&amp;D sync https://zoom.us/j/81234567890"),
+        "R&amp;D sync"
+    );
+    assert_eq!(Meeting::removed_from("R&amp;D sync"), "R&amp;D sync");
+    for split in [
+        "https://zoom.us/j/81234567890?pwd=SEC&quot;RET",
+        "https://zoom.us/j/81234567890?pwd=SEC&#32;RET",
+    ] {
+        assert_eq!(
+            Meeting::removed_from(&format!("{split} tail")),
+            "tail",
+            "a reference decoding to a separator doesn't split the link: {split}"
+        );
+    }
+}
+
+#[test]
+fn government_clouds_and_web_clients_join_too() {
+    for (link, provider) in [
+        ("https://acme.zoomgov.com/j/1612345678?pwd=x", Provider::Zoom),
+        ("https://app.zoom.us/wc/join/81234567890?pwd=x", Provider::Zoom),
+        (
+            "https://teams.microsoft.us/l/meetup-join/19%3ameeting/0",
+            Provider::Teams,
+        ),
+        ("https://meet.google.com/abc-defg-hij/", Provider::GoogleMeet),
+    ] {
+        assert_eq!(
+            Meeting::parse(link).map(|meeting| meeting.provider),
+            Some(provider),
+            "{link}"
+        );
+        assert_eq!(Meeting::removed_from(link), "", "{link}");
+    }
 }
