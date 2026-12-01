@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-use crate::service::{Authority, ServiceError, bounded};
+use crate::service::{Authority, ServiceError, bounded, one_line};
 
 /// The most devices listed in each direction.
 pub const MAX_DEVICES: usize = 64;
@@ -197,15 +197,6 @@ impl<A: Audio> Service<A> {
             error => error,
         })
     }
-}
-
-/// `name` on one line, as a row's title must be: line breaks, tabs and runs of spaces become one
-/// space, and other control characters go.
-fn one_line(name: &str) -> String {
-    name.split(|char: char| char.is_whitespace() || char.is_control())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn valid_id(id: &str) -> bool {
