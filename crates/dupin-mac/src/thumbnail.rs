@@ -268,15 +268,18 @@ mod tests {
         assert_eq!(size(&rendered), (60, 40));
         assert!(
             decoded_pixels(&rendered)
-                .chunks_exact(4)
-                .any(|pixel| pixel == [20, 125, 100, 255])
+                .as_chunks::<4>()
+                .0
+                .contains(&[20, 125, 100, 255])
         );
 
         let text_svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><text x="4" y="24">A</text></svg>"#;
         let text_rendered = from_bytes(text_svg, (60, 60)).expect("text SVG renders");
         assert!(
             decoded_pixels(&text_rendered)
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .any(|pixel| pixel[3] > 0)
         );
 
@@ -285,6 +288,16 @@ mod tests {
 
         let too_many_nodes = format!("<svg>{}</svg>", "<g/>".repeat(MAX_SVG_MARKUP_DELIMITERS));
         assert!(from_bytes(too_many_nodes.as_bytes(), (60, 60)).is_none());
+    }
+
+    #[test]
+    fn svg_with_many_shapes_renders_at_the_display_size() {
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\">{}</svg>",
+            "<circle cx=\"64\" cy=\"64\" r=\"32\" fill=\"#147d64\"/>".repeat(10_000)
+        );
+        let rendered = from_bytes(svg.as_bytes(), (32, 32)).expect("bounded complex SVG renders");
+        assert_eq!(size(&rendered), (32, 32));
     }
 
     #[test]

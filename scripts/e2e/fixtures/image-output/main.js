@@ -15,13 +15,13 @@ export async function search(query) {
 			subtitle: 'Vector image stored by this extension',
 			image: handle,
 			detail: { image: handle, markdown: 'SVG image rendered in the row and detail.' },
-			actions: [{ title: 'Copy SVG to clipboard', run: 'copy-svg', data: handle }],
+			actions: [{ title: 'Copy SVG to clipboard', run: 'copySvg', data: handle }],
 		},
 	];
 }
 
 export const actions = {
-	'copy-svg': async (handle) => {
+	copySvg: async (handle) => {
 		await clipboard.write({ type: 'image', blob: handle });
 		return { type: 'toast', text: 'Copied SVG to clipboard' };
 	},
