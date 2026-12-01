@@ -21,9 +21,6 @@ pub use results::{list_fit, row_key, wanted_rows};
 pub use theme::{ResolvedTheme, theme_preview};
 
 pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
-    if s.grows_up() {
-        cx.reduced_motion(true);
-    }
     let dark = cx.system_dark();
     let t = ResolvedTheme::new(&s.theme, dark);
     let content = if let Some(picker) = &s.picker {

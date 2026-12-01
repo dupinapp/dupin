@@ -3,6 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::service::{ServiceError, bounded, one_line};
 
+mod meeting;
+
+pub use meeting::{Meeting, NOTES_END_BYTES, Provider};
+
 pub const DEFAULT_EVENTS: usize = 100;
 pub const MAX_EVENTS: usize = 500;
 pub const MAX_QUERY_CHARS: usize = 200;
@@ -28,6 +32,7 @@ pub struct Event {
     pub location: Option<String>,
     pub url: Option<String>,
     pub link: Option<String>,
+    pub meeting: Option<Meeting>,
     pub labels: Labels,
 }
 
@@ -62,6 +67,7 @@ pub struct Query {
     terms: Vec<String>,
     limit: usize,
     order: Order,
+    joinable: bool,
 }
 
 impl Query {
@@ -107,11 +113,16 @@ impl Query {
                 .collect(),
             limit,
             order: Order::Earliest,
+            joinable: false,
         })
     }
 
     pub fn ordered(self, order: Order) -> Self {
         Self { order, ..self }
+    }
+
+    pub fn joinable(self, joinable: bool) -> Self {
+        Self { joinable, ..self }
     }
 }
 
@@ -140,6 +151,9 @@ pub trait Calendars: Send + Sync {
     fn access(&self) -> OsAccess;
     fn day_offset(&self, at: Millis) -> Result<i64, ServiceError>;
     fn events(&self, start: Millis, end: Millis) -> Result<Vec<Event>, ServiceError>;
+    fn meetings(&self, events: &mut [Event]) {
+        let _ = events;
+    }
     fn describe(&self, events: &mut [Event]) {
         let _ = events;
     }
@@ -182,6 +196,7 @@ impl<C: Calendars> Calendar<C> {
             .backend
             .events(query.start, query.end)?
             .into_iter()
+            .map(Event::without_meeting_links)
             .filter(|event| {
                 event.start < query.end && event.end.max(event.start.saturating_add(1)) > query.start
             })
@@ -200,17 +215,46 @@ impl<C: Calendars> Calendar<C> {
                     .all(|term| title.contains(term) || location.contains(term))
             })
             .collect();
-        events.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
-        if query.order == Order::Latest {
-            events.reverse();
+        if query.joinable {
+            events.retain(|event| !event.all_day);
+            self.backend.meetings(&mut events);
+            events.retain(|event| event.meeting.is_some());
+            events.sort_by(|a, b| {
+                let distance = |event: &Event| event.start.abs_diff(query.start);
+                distance(a)
+                    .cmp(&distance(b))
+                    .then_with(|| a.start.cmp(&b.start))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
+        } else {
+            events.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
+            if query.order == Order::Latest {
+                events.reverse();
+            }
         }
         events.truncate(query.limit);
+        if !query.joinable {
+            self.backend.meetings(&mut events);
+        }
         self.backend.describe(&mut events);
         Ok(events.into_iter().map(Event::bounded).collect())
     }
 }
 
 impl Event {
+    pub fn without_meeting_links(self) -> Self {
+        let removed = |text: String| match Meeting::removed_from(&text) {
+            std::borrow::Cow::Borrowed(_) => text,
+            std::borrow::Cow::Owned(text) => text,
+        };
+        Self {
+            title: removed(self.title),
+            url: self.url.filter(|url| !Meeting::named_in(url)),
+            location: self.location.map(removed),
+            ..self
+        }
+    }
+
     fn bounded(self) -> Self {
         Self {
             id: bounded(self.id, MAX_TEXT_BYTES),
@@ -225,6 +269,9 @@ impl Event {
                 .map(|location| bounded(location, MAX_TEXT_BYTES)),
             url: self.url.filter(|url| url.len() <= MAX_URL_BYTES),
             link: self.link.filter(|link| link.len() <= MAX_URL_BYTES),
+            meeting: self
+                .meeting
+                .and_then(|meeting| Meeting::parse(&meeting.url).filter(|parsed| *parsed == meeting)),
             ..self
         }
     }

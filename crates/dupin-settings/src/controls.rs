@@ -1,28 +1,26 @@
 use rune::{El, Icon, PopupMenu, TextStyle, Tx, col, icon, row, rule, text};
 use rune_kit::{Kit, Select, SelectAppearance};
 
-use super::Prefs;
-
-pub(super) const ROW_PX: f32 = 16.0;
+pub const ROW_PX: f32 = 16.0;
 
 const VALUE_MAX_W: f32 = 200.0;
-pub(super) const DESCRIPTION: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
+pub const DESCRIPTION: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
 
-pub(super) fn anchor(key: &str) -> String {
+pub fn anchor(key: &str) -> String {
     format!("{key}-trigger")
 }
 
-pub(super) fn choose(
+pub fn choose<S: 'static>(
     tx: &mut Tx,
     key: &str,
     options: Vec<(String, String)>,
     selected: &str,
-    apply: impl FnOnce(&mut Prefs, &str) + 'static,
+    apply: impl FnOnce(&mut S, &str) + 'static,
 ) {
     tx.popup_menu(
         PopupMenu::picker(options, selected),
         anchor(key),
-        move |s: &mut Prefs, picked, _| {
+        move |s: &mut S, picked, _| {
             if let Some(id) = picked {
                 apply(s, id);
             }
@@ -30,13 +28,13 @@ pub(super) fn choose(
     );
 }
 
-pub(super) fn menu_value(
+pub fn menu_value<S: 'static>(
     locked: bool,
     k: &Kit,
     key: &str,
     name: &str,
     value: &str,
-    open: fn(&mut Prefs, &mut Tx),
+    open: fn(&mut S, &mut Tx),
 ) -> El {
     let trigger = Select::new(key, &[value])
         .appearance(SelectAppearance::Inline)
@@ -53,7 +51,7 @@ pub(super) fn menu_value(
     }
 }
 
-pub(super) fn value_button(k: &Kit, key: &str, label: &str, glyph: &'static Icon) -> El {
+pub fn value_button(k: &Kit, key: &str, label: &str, glyph: &'static Icon) -> El {
     let c = &k.c;
     row()
         .key(key)
@@ -74,7 +72,7 @@ pub(super) fn value_button(k: &Kit, key: &str, label: &str, glyph: &'static Icon
         .child(icon(glyph, 16.0).color(c.icon_muted))
 }
 
-pub(super) fn card(k: &Kit, rows: Vec<El>) -> El {
+pub fn card(k: &Kit, rows: Vec<El>) -> El {
     let mut card = col().key("card").w_full().radius(k.radius.lg).fill(k.c.bg_base);
     for shadow in &k.elevation.raised {
         card = card.box_shadow(*shadow);
@@ -93,7 +91,7 @@ pub(super) fn card(k: &Kit, rows: Vec<El>) -> El {
     card
 }
 
-pub(super) fn note(k: &Kit, words: &str) -> El {
+pub fn note(k: &Kit, words: &str) -> El {
     text(words.to_owned())
         .font(DESCRIPTION)
         .color(k.c.text_muted)
@@ -101,7 +99,7 @@ pub(super) fn note(k: &Kit, words: &str) -> El {
         .wrap()
 }
 
-pub(super) fn tilde(path: &str) -> String {
+pub fn tilde(path: &str) -> String {
     match std::env::var("HOME") {
         Ok(home) if !home.is_empty() => path
             .strip_prefix(&home)
@@ -110,15 +108,15 @@ pub(super) fn tilde(path: &str) -> String {
     }
 }
 
-pub(super) fn setting(k: &Kit, glyph: &'static Icon, label: &str, detail: Option<&str>, control: El) -> El {
+pub fn setting(k: &Kit, glyph: &'static Icon, label: &str, detail: Option<&str>, control: El) -> El {
     setting_with_lock(k, glyph, label, detail, control, None)
 }
 
-pub(super) fn lock_note(k: &Kit, note: &'static str) -> El {
+pub(crate) fn lock_note(k: &Kit, note: &'static str) -> El {
     text(note).font(DESCRIPTION).color(k.c.text_muted)
 }
 
-pub(super) fn setting_with_lock(
+pub fn setting_with_lock(
     k: &Kit,
     glyph: &'static Icon,
     label: &str,

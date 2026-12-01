@@ -12,8 +12,10 @@ on:
       - crates/dupin-core/**
       - crates/dupin-panel/**
       - crates/dupin-plugin-protocol/**
+      - crates/dupin-settings/**
       - crates/dupin-shader/**
       - crates/dupin-web/**
+      - crates/dupin-web-appearance/**
       - examples/shaders/**
       - Cargo.toml
       - Cargo.lock
@@ -35,8 +37,10 @@ on:
       - crates/dupin-core/**
       - crates/dupin-panel/**
       - crates/dupin-plugin-protocol/**
+      - crates/dupin-settings/**
       - crates/dupin-shader/**
       - crates/dupin-web/**
+      - crates/dupin-web-appearance/**
       - examples/shaders/**
       - Cargo.toml
       - Cargo.lock

@@ -47,6 +47,7 @@ toml_edit = { workspace = true }
 naga = { workspace = true, features = ["msl-out"] }
 dupin-shader = { workspace = true }
 dupin-backdrop = { workspace = true }
+dupin-settings = { workspace = true }
 objc2 = { workspace = true }
 objc2-foundation = { workspace = true, features = ["std", "NSError", "NSProcessInfo", "NSString"] }
 objc2-metal = { workspace = true, features = [

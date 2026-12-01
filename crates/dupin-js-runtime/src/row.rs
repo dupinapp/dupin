@@ -512,10 +512,9 @@ pub(crate) fn validate_actions(actions: &[RowAction], source: Source) -> Result<
         if action.template && !matches!(action.effect, RowEffect::Copy { .. } | RowEffect::Paste { .. }) {
             return Err("only a copy or paste action can be a template".into());
         }
-        if (action.alternate || action.confirm.is_some() || action.needs_file)
-            && !matches!(action.effect, RowEffect::Run { .. })
+        if (action.confirm.is_some() || action.needs_file) && !matches!(action.effect, RowEffect::Run { .. })
         {
-            return Err("only a `run` action is `alternate`, asks to `confirm` or `needsFile`".into());
+            return Err("only a `run` action asks to `confirm` or `needsFile`".into());
         }
         if let Some(confirm) = &action.confirm {
             line("actions.confirm", confirm, MAX_ACTION_TITLE_BYTES)?;
@@ -636,8 +635,22 @@ pub(crate) fn is_openable(url: &str, source: Source) -> bool {
     }
     is_web_url(url)
         || is_dictionary_url(url)
-        || (source == Source::Search && (is_calendar_link(url) || is_contact_link(url)))
+        || (source == Source::Search && (is_calendar_link(url) || is_contact_link(url) || is_held_link(url)))
 }
+
+pub fn held_link(number: u64) -> String {
+    format!("{HELD_LINK}{number}")
+}
+
+pub fn is_held_link(url: &str) -> bool {
+    url.strip_prefix(HELD_LINK).is_some_and(|number| {
+        (1..=20).contains(&number.len())
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+            && !number.starts_with('0')
+    })
+}
+
+const HELD_LINK: &str = "held://";
 
 pub fn is_dictionary_url(url: &str) -> bool {
     url.len() <= MAX_URL_BYTES

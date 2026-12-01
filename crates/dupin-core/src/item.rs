@@ -73,6 +73,9 @@ pub enum ExtensionRequest {
         text: String,
         template: bool,
     },
+    OpenHeld {
+        link: String,
+    },
     Allow {
         scope: String,
         revision: String,

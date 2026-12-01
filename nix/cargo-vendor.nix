@@ -1,8 +1,8 @@
 { craneLib }:
 let
   outputHashes = {
-    "git+https://github.com/anomalyco/rune?rev=c8486cef90fde9a1e06bd3c13e1e76b31e0ec701#c8486cef90fde9a1e06bd3c13e1e76b31e0ec701" =
-      "sha256-V9pHrRxPGnryWlxJ/QgyDdHrOAsVbzvJEIFKN01Z6hI=";
+    "git+https://github.com/anomalyco/rune?rev=9d01cca8194c3d052bb04d4c7ef629382870223d#9d01cca8194c3d052bb04d4c7ef629382870223d" =
+      "sha256-293I40fUTkSUe/ct+ntw3JyuDWuY17OOF3OSv7mYzR0=";
   };
   lockedGitSources = builtins.filter (source: builtins.substring 0 4 source == "git+") (
     map (package: package.source or "") (builtins.fromTOML (builtins.readFile ../Cargo.lock)).package

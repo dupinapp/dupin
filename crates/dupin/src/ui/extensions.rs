@@ -444,6 +444,12 @@ impl Ui {
             ExtensionRequest::Kind { action, subject } => {
                 return self.run_kind_action(&extension, action, &subject, tx);
             }
+            ExtensionRequest::OpenHeld { link } => {
+                let Some(extension) = self.registered_extension(&extension) else {
+                    return;
+                };
+                return self.open_held(&extension, &link);
+            }
             request => {
                 let Some(extension) = self.registered_extension(&extension) else {
                     return;
@@ -452,6 +458,15 @@ impl Ui {
             }
         };
         self.run_extension_action(extension, action, data.unwrap_or_default());
+    }
+
+    fn open_held(&mut self, extension: &Extension, link: &str) {
+        match self.extensions.bridge.open_held(&extension.package, link) {
+            Ok(url) => self.run_workspace_action(dupin_mac::workspace::Action::OpenUrl(url)),
+            Err(refused) => {
+                self.notice_after_close = Some(format!("{} couldn't open it: {refused}", extension.name));
+            }
+        }
     }
 
     fn run_kind_action(
@@ -715,7 +730,10 @@ impl Ui {
         }
         let search_again = searches_again(&request);
         let outcome = match request {
-            ExtensionRequest::Run { .. } | ExtensionRequest::Paste { .. } | ExtensionRequest::Kind { .. } => {
+            ExtensionRequest::Run { .. }
+            | ExtensionRequest::Paste { .. }
+            | ExtensionRequest::Kind { .. }
+            | ExtensionRequest::OpenHeld { .. } => {
                 return;
             }
             ExtensionRequest::Allow { scope, revision } => match pending(&scope) {

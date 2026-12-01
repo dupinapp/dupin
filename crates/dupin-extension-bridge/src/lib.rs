@@ -1,4 +1,5 @@
 mod call;
+mod held;
 pub mod services;
 pub mod storage;
 mod watch;
@@ -83,6 +84,20 @@ pub struct Session {
 }
 
 impl Session {
+    fn hold(&self, url: String) -> String {
+        let link = self
+            .bridge
+            .held
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .hold(&self.package, self.generation, url);
+        self.links
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(link.clone());
+        link
+    }
+
     fn issue_links<'a>(&self, links: impl IntoIterator<Item = &'a str>) {
         self.links
             .lock()
@@ -189,6 +204,7 @@ struct Inner {
     home: Mutex<Option<PathBuf>>,
     watches: watch::Watches,
     clips: Mutex<HashMap<PackageId, watch::Staged>>,
+    held: Mutex<held::Held>,
     listener: Mutex<Option<Listener>>,
 }
 
@@ -260,6 +276,7 @@ impl Bridge {
                 home: Mutex::new(std::env::home_dir()),
                 watches: watch::Watches::default(),
                 clips: Mutex::default(),
+                held: Mutex::default(),
                 listener: Mutex::default(),
             }),
         }
@@ -390,6 +407,27 @@ impl Bridge {
         self.session(id, Trigger::Query)
             .ok_or_else(|| failure_for(&Denial::NotInstalled))?
             .read_image(image, read)
+    }
+
+    pub fn open_held(&self, id: &PackageId, link: &str) -> Result<String, Failure> {
+        self.inner.sync();
+        let generation = {
+            let state = self.inner.lock();
+            state
+                .broker
+                .is_enabled(id)
+                .then(|| state.broker.generation(id))
+                .flatten()
+        };
+        let held = self
+            .inner
+            .held
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        generation
+            .and_then(|generation| held.resolve(id, generation, link))
+            .map(str::to_owned)
+            .ok_or_else(|| Failure::new("revoked", "that link is no longer available; search again"))
     }
 
     pub fn validate(&self, permit: &Permit) -> bool {

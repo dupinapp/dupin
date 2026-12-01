@@ -9,7 +9,6 @@ use dupin_extension_bridge::{
     AppsAccess, Bridge, ClipboardAccess, ConsentState, ContactsAccess, Failure, OsAccess, OsPermission,
     PackageId, Request, Scope, Trigger,
 };
-use dupin_host_services::calendar;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Storage};
 use serde_json::{Value, json};
 
@@ -537,15 +536,7 @@ impl services::Calendar for Counted {
         Ok((0, 0))
     }
 
-    fn events(
-        &self,
-        _from: i64,
-        _to: i64,
-        _query: Option<&str>,
-        _limit: usize,
-        _order: calendar::Order,
-        _scope: &Scope,
-    ) -> Result<Value, Failure> {
+    fn events(&self, _read: &services::EventsRead<'_>, _scope: &Scope) -> Result<Value, Failure> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(Value::Array(Vec::new()))
     }

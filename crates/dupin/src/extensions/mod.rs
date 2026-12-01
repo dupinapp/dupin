@@ -408,6 +408,9 @@ fn host() -> &'static Host {
     launcher_wide!(
         Host,
         match headless_environment() {
+            Some(environment) if crate::recording::active() => {
+                Host::fixed(Box::new(helper_command), Some(environment))
+            }
             Some(environment) => Host::replaying(Box::new(helper_command), Some(environment)),
             None if cfg!(test) => Host::replaying(Box::new(helper_command), None),
             None => Host::new(Box::new(helper_command)),
@@ -465,6 +468,12 @@ fn headless_environment() -> Option<dupin_js_runtime::Environment> {
 }
 
 fn read_headless_environment() -> Option<dupin_js_runtime::Environment> {
+    if crate::recording::active() {
+        return Some(dupin_js_runtime::Environment {
+            now: dupin_mac::FIXTURE_CLOCK,
+            seed: 1,
+        });
+    }
     if !rune::tooling::is_headless() {
         return None;
     }
@@ -486,7 +495,7 @@ fn helper_command() -> std::io::Result<dupin_spawn::Command> {
         Some(zone) => {
             command.env("TZ", zone);
         }
-        None if rune::tooling::is_headless() => {
+        None if rune::tooling::is_headless() || crate::recording::active() => {
             command.env("TZ", "UTC");
         }
         None => {}

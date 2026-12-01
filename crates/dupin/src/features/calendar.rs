@@ -58,7 +58,7 @@ fn configure(config: &Config, commands: &mut Configure) -> Result<(), CommandErr
 
 fn start(providers: &mut Providers) {
     let port = providers.port(CALENDAR);
-    let access = providers.prompts.clone();
+    let access = providers.prompts.clone().filter(|_| !crate::recording::active());
     providers.add(CALENDAR, Arc::new(CalendarSearch { access, port }));
 }
 

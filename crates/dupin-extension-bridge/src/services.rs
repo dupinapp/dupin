@@ -148,15 +148,17 @@ pub trait Snippets: Send + Sync {
 
 pub trait Calendar: Send + Sync {
     fn window(&self, from: i64, to: i64) -> Result<(u32, u32), Failure>;
-    fn events(
-        &self,
-        from: i64,
-        to: i64,
-        query: Option<&str>,
-        limit: usize,
-        order: calendar::Order,
-        scope: &dupin_broker::Scope,
-    ) -> Result<Value, Failure>;
+    fn events(&self, read: &EventsRead<'_>, scope: &dupin_broker::Scope) -> Result<Value, Failure>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EventsRead<'a> {
+    pub from: i64,
+    pub to: i64,
+    pub query: Option<&'a str>,
+    pub limit: usize,
+    pub order: calendar::Order,
+    pub joinable: bool,
 }
 
 pub trait Windows: Send + Sync {
@@ -277,15 +279,7 @@ impl Calendar for Unavailable {
     fn window(&self, _from: i64, _to: i64) -> Result<(u32, u32), Failure> {
         Err(self.failure())
     }
-    fn events(
-        &self,
-        _from: i64,
-        _to: i64,
-        _query: Option<&str>,
-        _limit: usize,
-        _order: calendar::Order,
-        _scope: &dupin_broker::Scope,
-    ) -> Result<Value, Failure> {
+    fn events(&self, _read: &EventsRead<'_>, _scope: &dupin_broker::Scope) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -805,13 +799,16 @@ pub(crate) mod fixture {
         }
         fn events(
             &self,
-            from: i64,
-            to: i64,
-            query: Option<&str>,
-            limit: usize,
-            _order: calendar::Order,
+            read: &super::EventsRead<'_>,
             _scope: &dupin_broker::Scope,
         ) -> Result<Value, Failure> {
+            let super::EventsRead {
+                from,
+                to,
+                query,
+                limit,
+                ..
+            } = *read;
             if query.is_some_and(|query| !"standup".contains(&query.trim().to_lowercase())) {
                 return Ok(Value::Array(Vec::new()));
             }
@@ -822,7 +819,7 @@ pub(crate) mod fixture {
                 .filter(|start| *start >= from)
                 .take(limit)
                 .map(|start| {
-                    serde_json::json!({ "id": format!("standup-{start}"), "title": "Standup", "start": start, "end": start + DAY / 24, "allDay": false, "calendar": { "name": "Work", "color": null }, "location": null, "url": null, "link": format!("ical://ekevent/standup-{start}?method=show&options=more") })
+                    serde_json::json!({ "id": format!("standup-{start}"), "title": "Standup", "start": start, "end": start + DAY / 24, "allDay": false, "calendar": { "name": "Work", "color": null }, "location": "Room 4 https://zoom.us/j/81234567890", "url": "https://zoom.us/j/81234567890", "link": format!("ical://ekevent/standup-{start}?method=show&options=more"), "meeting": { "provider": "Zoom", "url": "https://zoom.us/j/81234567890" } })
                 })
                 .collect();
             Ok(Value::Array(events))

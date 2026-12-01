@@ -1,5 +1,5 @@
 import { calendar, DupinError } from 'dupin';
-import type { CalendarEvent, Item, List, SearchContext, Section } from 'dupin';
+import type { Action, CalendarEvent, Item, List, SearchContext, Section } from 'dupin';
 
 const MAX_ROWS = 30;
 const UPCOMING_DAYS = 7;
@@ -8,6 +8,7 @@ const FUTURE_DAYS = 90;
 const MAX_ID_BYTES = 128;
 const MAX_QUERY_CHARS = 200;
 const EARLIER = 'Earlier';
+const JOIN_AHEAD_MS = 15 * 60_000;
 
 function daysAfter(date: Date, days: number): Date {
 	const moved = new Date(date.getTime());
@@ -50,8 +51,29 @@ function row(placed: Placed, ended: boolean, heading: number): Item {
 		subtitle: `${time} · ${event.calendar.name}`,
 	};
 	if (event.id.length <= MAX_ID_BYTES) item.id = event.id;
-	if (event.link !== null) item.actions = [{ title: 'Open in Calendar', open: event.link }];
+	const meeting = event.meeting ?? null;
+	if (meeting !== null) item.accessories = [{ tag: meeting.provider }];
+	const actions: Action[] = [];
+	if (meeting !== null) actions.push({ title: 'Join Meeting', open: meeting.join });
+	if (event.link !== null) {
+		actions.push({ title: 'Open in Calendar', open: event.link, alternate: actions.length > 0 });
+	}
+	if (actions.length > 0) item.actions = actions;
 	return item;
+}
+
+function joinable(events: Placed[], now: number): Placed | undefined {
+	let best: Placed | undefined;
+	for (const each of events) {
+		if ((each.event.meeting ?? null) === null || each.event.allDay) continue;
+		if (each.start > now + JOIN_AHEAD_MS || each.end <= now) continue;
+		const nearer =
+			best === undefined ||
+			Math.abs(each.start - now) < Math.abs(best.start - now) ||
+			(Math.abs(each.start - now) === Math.abs(best.start - now) && each.start < best.start);
+		if (nearer) best = each;
+	}
+	return best;
 }
 
 export async function search(query: string, ctx: SearchContext): Promise<List> {
@@ -70,7 +92,21 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 			? read({ from: daysAfter(now, -PAST_DAYS), to: now, query: words, limit, order: 'latest' })
 			: [],
 	]);
-	const left = Math.max(0, limit - upcoming.length);
+	const soon =
+		upcoming.length < limit
+			? upcoming
+			: await read({
+					from: now,
+					to: new Date(now.getTime() + JOIN_AHEAD_MS + 1),
+					query: words,
+					limit: 1,
+					joinable: true,
+				});
+	const next = joinable(soon, now.getTime());
+	const listed = upcoming
+		.filter((each) => each.event.id !== next?.event.id)
+		.slice(0, limit - (next === undefined ? 0 : 1));
+	const left = Math.max(0, limit - (next === undefined ? 0 : 1) - listed.length);
 	const ended = past
 		.filter(({ start, end }) => start < now.getTime() && end <= now.getTime())
 		.sort(
@@ -84,7 +120,13 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 		if (last?.title === title) last.items.push(item);
 		else sections.push({ title, items: [item] });
 	};
-	for (const each of upcoming) {
+	if (next !== undefined) {
+		add(
+			next.start <= now.getTime() ? 'Now' : 'Next',
+			row(next, false, dayOf(Math.max(next.start, now.getTime()))),
+		);
+	}
+	for (const each of listed) {
 		const heading = dayOf(Math.max(each.start, now.getTime()));
 		const title =
 			heading === today ? 'Today' : heading === today + 1 ? 'Tomorrow' : each.event.labels.day;

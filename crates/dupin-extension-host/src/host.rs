@@ -195,7 +195,7 @@ impl Host {
         Self::fixed(launch, None)
     }
 
-    pub(crate) fn fixed(launch: Launcher, environment: Option<Environment>) -> Self {
+    pub fn fixed(launch: Launcher, environment: Option<Environment>) -> Self {
         Self::ticking(launch, environment, TICK)
     }
 

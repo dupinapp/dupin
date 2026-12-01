@@ -1,3 +1,5 @@
+import { watchOnScreen } from './on-screen.ts';
+
 const demo = '/demo/launcher/app.js';
 
 function focusField(deadline: number, wanted: () => boolean) {
@@ -7,7 +9,7 @@ function focusField(deadline: number, wanted: () => boolean) {
 	else if (performance.now() < deadline) requestAnimationFrame(() => focusField(deadline, wanted));
 }
 
-function tabStops(): HTMLElement[] {
+export function tabStops(): HTMLElement[] {
 	return [
 		...document.querySelectorAll<HTMLElement>(
 			'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]',
@@ -86,17 +88,7 @@ export function startLauncherDemo(stage: HTMLElement) {
 				await module.default();
 				showDemo(stage, true);
 				module.mount(stage.dataset.launcherDemo === 'backdrops');
-				let inView = true;
-				const update = () => module.set_on_screen(inView && !panel.closest('[inert]'));
-				new IntersectionObserver(([entry]) => {
-					inView = entry?.isIntersecting ?? inView;
-					update();
-				}).observe(panel);
-				new MutationObserver(update).observe(document.body, {
-					subtree: true,
-					attributes: true,
-					attributeFilter: ['inert'],
-				});
+				watchOnScreen(panel, module.set_on_screen);
 			},
 		)
 		.catch((error: unknown) => fail(stage, String(error)));
