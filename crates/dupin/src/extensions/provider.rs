@@ -818,7 +818,9 @@ impl Provider for ExtensionProvider {
                 ));
                 // The main search shows everyone's results; a failing extension only logs. A
                 // failure beside a question is most likely the refusal the question answers.
-                let refusal = refusal_row && call.failed_for_refusal(&diagnostic.message);
+                // The refusal this query met, which the package let through as it came.
+                let refusal =
+                    refusal_row && call.met_refusal() && diagnostic.cause.as_deref() == Some("os-denied");
                 if role == Role::Keyword && !asked && !refusal {
                     // A located problem starts with its file name, which keeps its case.
                     let subtitle = if diagnostic.file.is_some() {

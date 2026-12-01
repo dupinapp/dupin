@@ -119,9 +119,8 @@ pub struct Session {
     /// The links this call's replies gave the guest, such as a calendar event's or a contact's
     /// address, the only ones not on the web its rows may open.
     links: Mutex<HashSet<String>>,
-    /// What the guest was told when this call's requests met macOS's refusal, which its
-    /// [`Call`] reads.
-    refused: Arc<Mutex<HashSet<String>>>,
+    /// The macOS permissions whose refusal this call's requests met, which its [`Call`] reads.
+    refused: Arc<Mutex<HashSet<OsPermission>>>,
 }
 
 impl Session {
@@ -211,8 +210,8 @@ struct Askers {
 pub struct Call {
     pub services: Arc<dyn HostServices>,
     pub generation: Option<Generation>,
-    /// What the guest was told when a request of this call met macOS's refusal.
-    refused: Arc<Mutex<HashSet<String>>>,
+    /// The macOS permissions whose refusal a request of this call met.
+    refused: Arc<Mutex<HashSet<OsPermission>>>,
 }
 
 impl Call {
@@ -225,14 +224,13 @@ impl Call {
         }
     }
 
-    /// Whether `failure`, what the call failed with, is macOS's refusal of a request of the
-    /// call's own, which the guest let through rather than caught.
-    pub fn failed_for_refusal(&self, failure: &str) -> bool {
-        self.refused
+    /// Whether a request of this call met macOS's refusal of a permission.
+    pub fn met_refusal(&self) -> bool {
+        !self
+            .refused
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .iter()
-            .any(|refusal| failure.contains(refusal.as_str()))
+            .is_empty()
     }
 }
 

@@ -1149,7 +1149,7 @@ impl Session {
                     self.refused
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .insert(failure_for(&denial).message);
+                        .insert(permission);
                 }
                 if denial == dupin_broker::Denial::Disabled {
                     let up = !state.asked_while_off.insert(self.package.clone());

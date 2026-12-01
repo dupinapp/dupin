@@ -997,6 +997,11 @@ fn a_refusal_explains_only_the_failure_of_a_query_that_met_it() {
                    await contacts.list().catch(() => null);
                    throw new Error('boom');
                  }
+                 if (query === 'fallback') {
+                   await contacts.list().catch((error) => {
+                     throw new Error(`cache unavailable after ${error.message}`);
+                   });
+                 }
                  return [];
                }
                export async function items() {
@@ -1034,5 +1039,10 @@ fn a_refusal_explains_only_the_failure_of_a_query_that_met_it() {
         titles_of(&keyword, "caught"),
         ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
         "a refusal the package caught didn't end the query"
+    );
+    assert_eq!(
+        titles_of(&keyword, "fallback"),
+        ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
+        "nor did one it turned into a failure of its own"
     );
 }
