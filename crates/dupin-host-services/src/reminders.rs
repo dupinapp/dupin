@@ -257,7 +257,7 @@ impl Reminder {
         Self {
             title: bounded(one_line(&self.title), MAX_TITLE_BYTES),
             list: List {
-                name: bounded(self.list.name, MAX_TEXT_BYTES),
+                name: bounded(one_line(&self.list.name), MAX_TEXT_BYTES),
                 color: self
                     .list
                     .color

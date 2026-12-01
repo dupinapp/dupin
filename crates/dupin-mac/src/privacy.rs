@@ -179,7 +179,7 @@ struct PromptsInner {
     changed: Box<dyn Fn(Permission) + Send + Sync>,
 }
 
-/// Coordinates the prompts macOS shows for Calendars and Contacts across the launcher and
+/// Coordinates the prompts macOS shows for Calendars, Reminders and Contacts across the launcher and
 /// Settings, so one request is in flight per permission and only a deliberate press asks again
 /// after an unfinished one. The other permissions have no prompt to coordinate, so their status
 /// is what macOS reports.

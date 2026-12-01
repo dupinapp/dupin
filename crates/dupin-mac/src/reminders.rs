@@ -14,7 +14,7 @@ use objc2_foundation::{
     NSDateComponentUndefined, NSDateComponents, NSDateFormatter, NSLocale, NSPredicate, NSString,
 };
 
-use crate::calendar::{Days, STORE, color, date, millis};
+use crate::calendar::{Days, color, date, millis};
 use crate::privacy::{Permission, Prompts, reminders_authorization};
 
 /// How long a read waits for EventKit, which answers a fetch of reminders on a queue of its own.
@@ -22,6 +22,13 @@ const FETCH_WAIT: Duration = Duration::from_secs(5);
 /// How often a read waiting for EventKit checks whether its caller has gone.
 const POLL: Duration = Duration::from_millis(10);
 const LINK: &str = "x-apple-reminderkit://REMCDReminder/";
+
+thread_local! {
+    /// Each thread's own store for reminders, apart from the one calendar reads events with: a
+    /// store made before macOS allowed what it reads keeps answering with nothing, and the
+    /// service makes this one only once Reminders access is allowed.
+    static STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
+}
 
 /// Reminders for the extension `reminders` service, as EventKit keeps them. It only reads
 /// Reminders access, never requests it: the app asks on a deliberate action.

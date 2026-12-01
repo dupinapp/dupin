@@ -4,9 +4,9 @@ use rune::Tx;
 use super::Ui;
 
 impl Ui {
-    /// macOS answered a request for `permission`, Calendars or Contacts.
+    /// macOS answered a request for `permission`, Calendars, Reminders or Contacts.
     pub(crate) fn os_access_changed(&mut self, permission: Permission, tx: &mut Tx) {
-        // The bundled extensions read calendars and contacts through the broker, which must
+        // Extensions read calendars, reminders and contacts through the broker, which must
         // know first.
         crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
         // What a package read before macOS answered, such as an empty contacts list, is read

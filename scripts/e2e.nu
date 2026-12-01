@@ -30,9 +30,11 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         reminders-stage $out
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
     }
-    print 'e2e: Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, CLI picker, Snapshot controls and Script Commands passed'
+    print 'e2e: Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, the Reminders example's consent, CLI picker, Snapshot controls and Script Commands passed'
 }
 
 def main [] {
     print 'usage: scripts/e2e.nu run <Dupin.app> [--out <dir>] [--record]'
+}
+
 }

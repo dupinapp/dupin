@@ -16,8 +16,7 @@ pub const FIXTURE_CLOCK: i64 = 1_795_420_800_000;
 const FIXTURE_NOW: f64 = FIXTURE_CLOCK as f64 / 1000.0;
 
 thread_local! {
-    /// Each thread's own store, since EventKit's objects stay with the store that made them.
-    pub(crate) static STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
+    static STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
 }
 
 enum Source {
