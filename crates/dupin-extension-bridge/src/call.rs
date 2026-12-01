@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{
-    AppsAccess, BluetoothAccess, ClipboardAccess, ConsentState, ContextAccess, FilesAccess, FilesKind,
-    Method, Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, BluetoothAccess, ClipboardAccess, ConsentState, ContactsAccess, ContextAccess, FilesAccess,
+    FilesKind, Method, Permit, Request, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, bluetooth, calendar, exec, files, windows};
+use dupin_host_services::{apps, bluetooth, calendar, contacts, exec, files, windows};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -61,6 +61,27 @@ fn bounded(text: &str, name: &str, max: usize) -> Result<(), Failure> {
         return Err(Failure::invalid(format!("`{name}` is longer than {max} bytes")));
     }
     Ok(())
+}
+
+/// The `link` of each event a calendar read returned.
+fn event_links(events: &Value) -> impl Iterator<Item = &str> {
+    events
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|event| event.get("link")?.as_str())
+}
+
+/// What a contact the contacts service returned links to: the contact in Contacts, and a
+/// message, a call and a FaceTime call to each of its addresses and numbers.
+fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
+    let entries = |field: &'static str| contact.get(field).and_then(Value::as_array).into_iter().flatten();
+    contact
+        .get("link")
+        .into_iter()
+        .chain(entries("emails").filter_map(|email| email.get("url")))
+        .chain(entries("phones").flat_map(|phone| phone.get("url").into_iter().chain(phone.get("facetime"))))
+        .filter_map(Value::as_str)
 }
 
 fn scope_name(name: &str) -> Result<ScopeName, Failure> {
@@ -207,6 +228,21 @@ struct Range {
     query: Option<String>,
     limit: Option<u64>,
     order: Option<calendar::Order>,
+    joinable: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContactsPage {
+    after: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContactId {
+    id: String,
 }
 
 /// The app a guest names, by its process or by its bundle's absolute path.
@@ -429,6 +465,7 @@ impl Session {
                     query,
                     limit,
                     order,
+                    joinable,
                 } = decode(args)?;
                 if let Some(query) = &query {
                     bounded(query, "query", MAX_QUERY_BYTES)?;
@@ -454,17 +491,51 @@ impl Session {
                     asker,
                 )?;
                 let limit = limit.map_or(MAX_EVENTS, |limit| (limit as usize).min(MAX_EVENTS));
-                let events = calendar.events(
+                let read = crate::services::EventsRead {
                     from,
                     to,
-                    query.as_deref(),
+                    query: query.as_deref(),
                     limit,
-                    order.unwrap_or_default(),
-                    permit.scope(),
-                )?;
+                    order: order.unwrap_or_default(),
+                    joinable: joinable.unwrap_or(false),
+                };
+                let mut events = calendar.events(&read, permit.scope())?;
                 self.release(&permit, asker)?;
-                self.issue_links(&events);
+                self.hold_meetings(&mut events);
+                self.issue_links(event_links(&events));
                 Ok(json!({ "events": events }))
+            }
+            "contacts.list" => {
+                let ContactsPage { after, offset, limit } = decode(args)?;
+                if let Some(after) = &after {
+                    bounded(after, "after", contacts::MAX_ID_BYTES)?;
+                }
+                let start = contacts::Start {
+                    after,
+                    offset: offset.unwrap_or_default() as usize,
+                };
+                let ended = asker.ended;
+                let stop = || ended.load(Ordering::Relaxed) || Instant::now() >= deadline;
+                let permit = self.permit(&Request::Contacts(ContactsAccess::Read), asker)?;
+                let page =
+                    self.bridge
+                        .services
+                        .contacts
+                        .list(&start, limit.map(|limit| limit as usize), &stop)?;
+                self.release(&permit, asker)?;
+                if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
+                    self.issue_links(listed.iter().flat_map(contact_links));
+                }
+                Ok(page)
+            }
+            "contacts.get" => {
+                let ContactId { id } = decode(args)?;
+                bounded(&id, "id", contacts::MAX_ID_BYTES)?;
+                let permit = self.permit(&Request::Contacts(ContactsAccess::Read), asker)?;
+                let contact = self.bridge.services.contacts.get(&id)?;
+                self.release(&permit, asker)?;
+                self.issue_links(contact_links(&contact));
+                Ok(json!({ "contact": contact }))
             }
             "windows.displays" => {
                 let Nothing {} = decode(args)?;
@@ -590,15 +661,15 @@ impl Session {
                     .parse()
                     .map_err(|_| Failure::invalid("`blob` is a stored blob's handle"))?;
                 let (read, namespace) = self.storage(StorageOp::Read, asker)?;
-                let png = namespace.with(|store| store.read_blob(&handle))?;
-                let png =
-                    dupin_host_services::clipboard::Write::image(png.to_vec()).map_err(Failure::from)?;
+                let data = namespace.with(|store| store.read_blob(&handle))?;
+                let image =
+                    dupin_host_services::clipboard::Write::image(data.to_vec()).map_err(Failure::from)?;
                 self.release(&read, asker)?;
                 self.release(&permit, asker)?;
-                let dupin_host_services::clipboard::Write::Image(png) = png else {
+                let dupin_host_services::clipboard::Write::Image(image) = image else {
                     unreachable!("`Write::image` makes an image");
                 };
-                clipboard.write_image(&png)
+                clipboard.write_image(image)
             }
             (Some("files"), None, None, Some(files)) => {
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
@@ -1074,6 +1145,12 @@ impl Session {
         {
             dupin_broker::Decision::Allow(permit) => Ok(permit),
             dupin_broker::Decision::Deny(denial) => {
+                if let dupin_broker::Denial::OsDenied(permission)
+                | dupin_broker::Denial::OsRestricted(permission) = denial
+                    && asker.request.is_some()
+                {
+                    state.os_refused.insert((self.package.clone(), permission));
+                }
                 if denial == dupin_broker::Denial::Disabled {
                     let up = !state.asked_while_off.insert(self.package.clone());
                     state.asked(&self.package, Ask::TurnOn, up, asker.request);
@@ -1361,4 +1438,46 @@ fn with_cancel<T>(
         done.store(true, Ordering::Relaxed);
         result
     })
+}
+
+impl Session {
+    /// Puts a held link in place of the link that joins each event's call, so the guest learns
+    /// whose call it is and can offer to join it, but never reads the link or its passcode.
+    /// The calendar service has taken such links out of the other fields already; they are
+    /// taken out again here, for a service, such as a fixture's, that hasn't.
+    fn hold_meetings(&self, events: &mut Value) {
+        for event in events.as_array_mut().into_iter().flatten() {
+            for field in ["title", "location"] {
+                if let Some(text) = event.get_mut(field)
+                    && let Some(removed) =
+                        text.as_str()
+                            .and_then(|text| match calendar::Meeting::removed_from(text) {
+                                std::borrow::Cow::Owned(removed) => Some(removed),
+                                std::borrow::Cow::Borrowed(_) => None,
+                            })
+                {
+                    *text = Value::String(removed);
+                }
+            }
+            if let Some(url) = event.get_mut("url")
+                && url.as_str().is_some_and(calendar::Meeting::named_in)
+            {
+                *url = Value::Null;
+            }
+            let Some(meeting) = event.get_mut("meeting") else {
+                continue;
+            };
+            let parsed = meeting
+                .get("url")
+                .and_then(Value::as_str)
+                .and_then(|url| calendar::Meeting::parse(url).filter(|parsed| parsed.url == url));
+            *meeting = match parsed {
+                Some(parsed) => json!({
+                    "provider": parsed.provider,
+                    "join": self.hold(parsed.url),
+                }),
+                None => Value::Null,
+            };
+        }
+    }
 }

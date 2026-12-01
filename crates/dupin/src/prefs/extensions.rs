@@ -369,7 +369,14 @@ fn detail(
         .h_full()
         .gap(12.0)
         .scroll(ScrollSpec { stick_bottom: false })
-        .children(notices);
+        .child(
+            col()
+                .key("extension-detail-notices")
+                .w_full()
+                .py(8.0)
+                .gap(12.0)
+                .children(notices),
+        );
     let Some((index, extension)) = current else {
         return detail.child(
             col()
@@ -767,6 +774,7 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Calculator => &icons::CALCULATOR,
         Scope::Snippets => &icons::QUOTE,
         Scope::Calendar { .. } => &icons::CALENDAR,
+        Scope::Contacts { .. } => &icons::CONTACTS,
         Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } => &icons::PANEL,
         Scope::Bluetooth { .. } => &icons::BLUETOOTH,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
@@ -965,7 +973,10 @@ impl Prefs {
             return;
         }
         match permission {
-            OsPermission::Calendars => self.calendar_access.request(),
+            OsPermission::Calendars | OsPermission::Contacts => {
+                self.prompts
+                    .request(dupin_mac::privacy::Permission::of(permission));
+            }
             OsPermission::Pasteboard => {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }

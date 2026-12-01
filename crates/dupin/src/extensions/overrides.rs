@@ -14,10 +14,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use dupin_core::{CommandId, Config, Provider};
 use dupin_extension_bridge::services::{self, Services};
 use dupin_extension_bridge::{
-    AppsAccess, Bridge, ClipboardAccess, ConsentState, Failure, OsAccess, OsPermission, PackageId, Request,
-    Scope, Trigger,
+    AppsAccess, Bridge, ClipboardAccess, ConsentState, ContactsAccess, Failure, OsAccess, OsPermission,
+    PackageId, Request, Scope, Trigger,
 };
-use dupin_host_services::calendar;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Storage};
 use serde_json::{Value, json};
 
@@ -75,6 +74,11 @@ fn case(name: &str) -> Option<Override> {
             Some(Use::Effect(Request::Apps(AppsAccess::Control))),
         )
         .ships_off(),
+        "contacts" => Override::extension(
+            "contacts",
+            Some(Use::Catalogue(Request::Contacts(ContactsAccess::Read))),
+        )
+        .ships_off(),
         _ => return None,
     })
 }
@@ -101,6 +105,10 @@ enum Use {
     Search,
     /// Dupin performs the request for it when its row's action is chosen, as pasting does.
     Effect(Request),
+    /// Its `items()` catalogue reads through a host service. Dupin holds the rows it read, so a
+    /// search may never reach the service again; whether it may is the broker's answer to a
+    /// read while the user types.
+    Catalogue(Request),
 }
 
 struct Override {
@@ -208,6 +216,7 @@ impl Override {
                 reached.load(Ordering::SeqCst) > 0
             }
             Some(Use::Effect(request)) => bridge.authorize(package, request, Trigger::Activation).is_ok(),
+            Some(Use::Catalogue(request)) => bridge.authorize(package, request, Trigger::Query).is_ok(),
         };
 
         launcher.install(&self.on);
@@ -216,7 +225,7 @@ impl Override {
             assert!(!off.registered, "it doesn't answer until turned on");
             assert!(launcher.answering(&self.command).is_none());
             assert!(!bridge.is_enabled(&off.package));
-            if let Some(Use::Effect(request)) = &self.uses {
+            if let Some(Use::Effect(request) | Use::Catalogue(request)) = &self.uses {
                 assert!(
                     bridge
                         .authorize(&off.package, request, Trigger::Activation)
@@ -568,15 +577,7 @@ impl services::Calendar for Counted {
         Ok((0, 0))
     }
 
-    fn events(
-        &self,
-        _from: i64,
-        _to: i64,
-        _query: Option<&str>,
-        _limit: usize,
-        _order: calendar::Order,
-        _scope: &Scope,
-    ) -> Result<Value, Failure> {
+    fn events(&self, _read: &services::EventsRead<'_>, _scope: &Scope) -> Result<Value, Failure> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(Value::Array(Vec::new()))
     }

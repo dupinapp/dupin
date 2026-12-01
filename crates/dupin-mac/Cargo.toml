@@ -16,6 +16,7 @@ dupin-host-services = { path = "../dupin-host-services" }
 dupin-spawn = { workspace = true }
 libc = { workspace = true }
 rune = { workspace = true }
+resvg = { version = "0.45.1", default-features = false, features = ["text", "system-fonts"] }
 objc2 = { workspace = true }
 block2 = "0.6"
 objc2-foundation = { workspace = true, features = [
@@ -65,6 +66,7 @@ objc2-app-kit = { workspace = true, features = [
 	"NSImageRep",
 	"NSApplication",
 	"NSOpenPanel",
+	"objc2-uniform-type-identifiers",
 	"NSPanel",
 	"NSSavePanel",
 	"NSPasteboard",
@@ -91,6 +93,17 @@ objc2-event-kit = { version = "0.3", default-features = false, features = [
 	"EKEventStore",
 	"EKObject",
 	"EKTypes",
+] }
+objc2-contacts = { version = "0.3", default-features = false, features = [
+	"std",
+	"block2",
+	"CNContact",
+	"CNContactFetchRequest",
+	"CNContactFormatter",
+	"CNContactStore",
+	"CNFetchRequest",
+	"CNLabeledValue",
+	"CNPhoneNumber",
 ] }
 objc2-core-bluetooth = { version = "0.3", default-features = false, features = [
 	"std",

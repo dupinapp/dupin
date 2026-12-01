@@ -72,6 +72,30 @@ impl Extensions {
         }
     }
 
+    /// Build the catalogue rows of each package that needs `permission` again on next use, as
+    /// after macOS answered a request for it: whether `current` lists one of them.
+    pub(super) fn forget_os_consumers_catalogues(
+        &self,
+        permission: dupin_mac::privacy::Permission,
+        current: &CommandId,
+    ) -> bool {
+        let consumers: Vec<_> = self
+            .bridge
+            .os_consumers()
+            .into_iter()
+            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
+            .map(|consumer| consumer.package)
+            .collect();
+        for (extension, _) in self.registered.values() {
+            if consumers.contains(&extension.package) {
+                extension.forget_catalogue();
+            }
+        }
+        consumers
+            .iter()
+            .any(|package| self.lists_catalogue_of(current, package))
+    }
+
     /// The package that answers `command`, if an extension does.
     pub(super) fn package(&self, command: &CommandId) -> Option<&str> {
         self.registered
@@ -482,6 +506,12 @@ impl Ui {
             ExtensionRequest::Kind { action, subject } => {
                 return self.run_kind_action(&extension, action, &subject, tx);
             }
+            ExtensionRequest::OpenHeld { link } => {
+                let Some(extension) = self.registered_extension(&extension) else {
+                    return;
+                };
+                return self.open_held(&extension, &link);
+            }
             request => {
                 let Some(extension) = self.registered_extension(&extension) else {
                     return;
@@ -490,6 +520,17 @@ impl Ui {
             }
         };
         self.run_extension_action(extension, action, data.unwrap_or_default());
+    }
+
+    /// Opens what the held link a row of `extension` offered stands for, which only the bridge
+    /// knows, now the user chose it.
+    fn open_held(&mut self, extension: &Extension, link: &str) {
+        match self.extensions.bridge.open_held(&extension.package, link) {
+            Ok(url) => self.run_workspace_action(dupin_mac::workspace::Action::OpenUrl(url)),
+            Err(refused) => {
+                self.notice_after_close = Some(format!("{} couldn't open it: {refused}", extension.name));
+            }
+        }
     }
 
     /// Runs the kind action `action` that `package` provides on a row Dupin's own sources
@@ -666,7 +707,11 @@ impl Ui {
             Err(RunError::Cancelled) => None,
             Err(RunError::Failed(diagnostic)) => {
                 crate::log::warn(&format!("extension {name}: {}", diagnostic.for_log()));
-                self.show_notice(format!("{name} failed: {}", diagnostic.message), tx);
+                self.show_extension_failure(
+                    format!("{name} failed: {}", diagnostic.message),
+                    &extension.id,
+                    tx,
+                );
                 None
             }
         };
@@ -674,7 +719,7 @@ impl Ui {
             if bound && !self.shown {
                 self.show_notice(text.to_owned(), tx);
             } else {
-                self.timed_notice(text.to_owned(), tx);
+                self.show_extension_timed_notice(text.to_owned(), &extension.id, tx);
             }
         }
         // What the action opens needs the panel, which a shortcut's action ran without.
@@ -771,7 +816,10 @@ impl Ui {
         }
         let search_again = searches_again(&request);
         let outcome = match request {
-            ExtensionRequest::Run { .. } | ExtensionRequest::Paste { .. } | ExtensionRequest::Kind { .. } => {
+            ExtensionRequest::Run { .. }
+            | ExtensionRequest::Paste { .. }
+            | ExtensionRequest::Kind { .. }
+            | ExtensionRequest::OpenHeld { .. } => {
                 return;
             }
             ExtensionRequest::Allow { scope, revision } => match pending(&scope) {
@@ -790,8 +838,12 @@ impl Ui {
             },
             ExtensionRequest::RequestAccess { scope } => {
                 match pending(&scope).and_then(|request| request.permission) {
-                    Some(dupin_extension_bridge::OsPermission::Calendars) => {
-                        self.calendar_access.request();
+                    Some(
+                        permission @ (dupin_extension_bridge::OsPermission::Calendars
+                        | dupin_extension_bridge::OsPermission::Contacts),
+                    ) => {
+                        self.prompts
+                            .request(dupin_mac::privacy::Permission::of(permission));
                         Ok(String::new())
                     }
                     Some(dupin_extension_bridge::OsPermission::Pasteboard) => {
@@ -828,8 +880,8 @@ impl Ui {
         }
         match outcome {
             Ok(text) if text.is_empty() => {}
-            Ok(text) => self.timed_notice(text, tx),
-            Err(error) => self.show_notice(error, tx),
+            Ok(text) => self.show_extension_timed_notice(text, &extension.id, tx),
+            Err(error) => self.show_extension_failure(error, &extension.id, tx),
         }
     }
 

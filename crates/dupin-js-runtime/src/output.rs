@@ -1187,10 +1187,11 @@ impl<'a> Reader<'a> {
             return Ok(());
         }
         let allowed = match self.source {
-            // A catalogue reaches no host service, so no calendar link reached it.
+            // Dupin keeps a catalogue beyond the call that made it, so it holds no link a host
+            // service gave.
             Source::Items => "must be an http or https URL with a host, or a dict:// URL",
             Source::Search => {
-                "must be an http or https URL with a host, a dict:// URL, or a calendar event's `link`"
+                "must be an http or https URL with a host, a dict:// URL, or a link a calendar event or contact came with"
             }
         };
         Err(self
@@ -1679,7 +1680,7 @@ impl<'a> Reader<'a> {
                     _ => {
                         return Err(self
                             .invalid("unknown-field", format!("{at}.{key}"), "is not an action field")
-                            .hint("An action takes `title` and one of `copy`, `paste`, `open`, `reveal`, `run` or `push`, with `data`, `alternate` and `confirm` for `run` and `template` for `copy` or `paste`.")
+                            .hint("An action takes `title` and one of `copy`, `paste`, `open`, `reveal`, `run` or `push`, with `alternate` for any, `data`, `confirm` and `needsFile` for `run` and `template` for `copy` or `paste`.")
                             .into());
                     }
                 }
@@ -1697,7 +1698,7 @@ impl<'a> Reader<'a> {
                     .into());
             };
             let data: Value = action.get("data")?;
-            for key in ["data", "alternate", "confirm", "needsFile"] {
+            for key in ["data", "confirm", "needsFile"] {
                 let value: Value = action.get(key)?;
                 if *kind != "run" && !value.is_undefined() {
                     return Err(self

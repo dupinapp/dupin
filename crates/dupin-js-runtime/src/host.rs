@@ -265,6 +265,7 @@ export const calendar = Object.freeze({
 			query: range.query,
 			limit: range.limit,
 			order: range.order,
+			joinable: range.joinable,
 		});
 		return events.map((event) => Object.freeze({ ...event, start: iso(event.start), end: iso(event.end) }));
 	},
@@ -295,6 +296,15 @@ export const apps = Object.freeze({
 	},
 	async forceQuit(app) {
 		return (await call('apps.forceQuit', app)).outcome;
+	},
+});
+
+export const contacts = Object.freeze({
+	async list(page = {}) {
+		return call('contacts.list', { after: page.after, offset: page.offset, limit: page.limit });
+	},
+	async get(id) {
+		return (await call('contacts.get', { id })).contact;
 	},
 });
 

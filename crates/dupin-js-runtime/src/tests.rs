@@ -548,6 +548,26 @@ fn package_and_result_problems_carry_codes_fields_and_hints() {
             Some("items[0].actions[0].open"),
         ),
         (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: 'held://0' }] }]; }",
+            "invalid-url",
+            Some("items[0].actions[0].open"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: 'held://one' }] }]; }",
+            "invalid-url",
+            Some("items[0].actions[0].open"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: 'https://a.example', confirm: 'Sure?' }] }]; }",
+            "unknown-field",
+            Some("items[0].actions[0].confirm"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', copy: 'a', alternate: true }, { title: 'y', open: 'https://a.example', alternate: true }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[1].alternate"),
+        ),
+        (
             "export function search() { return [{ title: 'a', url: 'https://a.example', actions: Array.from({ length: 8 }, () => ({ title: 'x', copy: 'y' })) }]; }",
             "invalid-field",
             Some("items[0].actions"),
@@ -850,7 +870,7 @@ fn an_environment_fixes_the_clock_and_random_numbers_from_module_load_on() {
 }
 
 #[test]
-fn rows_open_web_urls_dictionary_words_and_calendar_event_links_only() {
+fn rows_open_web_urls_dictionary_words_and_calendar_and_contact_links_only() {
     use crate::row::{Source, is_openable};
     for url in [
         "https://example.com/",
@@ -863,9 +883,15 @@ fn rows_open_web_urls_dictionary_words_and_calendar_event_links_only() {
     for url in [
         "ical://ekevent/20261123T100000Z/7F3C%3A1?method=show&options=more",
         "ical://ekevent/shared%2Fmeeting%3F?method=show&options=more",
+        "addressbook://410FE041-5C4E-48DA-B4DE-04C15EA3DBAC:ABPerson",
+        "mailto:ada@example.com",
+        "mailto:o%27brien+tag@example.co.uk",
+        "tel:+442079460000",
+        "tel:112",
+        "facetime:+442079460000",
     ] {
         assert!(is_openable(url, Source::Search), "{url}");
-        // A catalogue reaches no host service, so no calendar link reached it.
+        // Dupin keeps a catalogue beyond the call whose replies gave the link.
         assert!(!is_openable(url, Source::Items), "{url}");
     }
     for url in [
@@ -877,6 +903,18 @@ fn rows_open_web_urls_dictionary_words_and_calendar_event_links_only() {
         "ical://ekevent/a?method=edit",
         "ical://calendar/a?method=show&options=more",
         "webcal://example.com/feed.ics",
+        "addressbook://",
+        "addressbook://a/b",
+        "mailto:",
+        "mailto:nobody",
+        "mailto:a@example.com?body=hi",
+        "mailto:a@example.com,b@example.com",
+        "tel:",
+        "tel:+",
+        "tel:555 0100",
+        "tel:555;ext=1",
+        "facetime-audio:+15550100",
+        "sms:+15550100",
         "x-apple.systempreferences:com.apple.preference.security",
         "file:///etc/passwd",
     ] {

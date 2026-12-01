@@ -8,7 +8,9 @@ use dupin_core::{
     Accessory, Action, Batch, Detail, ExtensionRequest, HostImage, HostImageSource, Icon, Item, ItemAction,
     Page, Payload, Provider, ProviderError, Request, RowState, View, snippets,
 };
-use dupin_extension_bridge::{Bridge, Call, ConsentReason, ConsentRequest, PackageId, Trigger};
+use dupin_extension_bridge::{
+    Bridge, Call, ConsentReason, ConsentRequest, ConsentState, OsAccess, PackageId, Trigger,
+};
 use dupin_js_runtime::row::{self, Row, RowEffect, RowImage};
 use dupin_js_runtime::view::{self, ViewAnswer};
 use dupin_js_runtime::{PageContext, RunError};
@@ -549,7 +551,7 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                 }
             };
             let template = templates && action.template;
-            match action.effect {
+            let made = match action.effect {
                 RowEffect::Copy { text } if template => ItemAction::new(
                     &name(&mut copy, "copy"),
                     &action.title,
@@ -572,6 +574,15 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                         request: ExtensionRequest::Paste { text, template },
                     },
                 ),
+                // Only Dupin knows what a held link opens, so no kind action may take it.
+                RowEffect::OpenUrl { url } if dupin_js_runtime::row::is_held_link(&url) => ItemAction::new(
+                    &format!("action-{index}"),
+                    &action.title,
+                    Action::Extension {
+                        extension: extension.id.clone(),
+                        request: ExtensionRequest::OpenHeld { link: url },
+                    },
+                ),
                 RowEffect::OpenUrl { url } => {
                     configure(Subject::Url(url.clone()), &mut urls);
                     kind_action(kinds, &Subject::Url(url), name(&mut open, "open"), &action.title)
@@ -582,12 +593,8 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                     Action::Reveal(path.into()),
                 ),
                 RowEffect::Run { handler, data } => {
-                    let id = format!("action-{index}");
-                    if action.alternate {
-                        alternate = Some(id.clone());
-                    }
                     let run = ItemAction::new(
-                        &id,
+                        &format!("action-{index}"),
                         &action.title,
                         Action::Extension {
                             extension: extension.id.clone(),
@@ -612,7 +619,11 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                         context: state,
                     }),
                 ),
+            };
+            if action.alternate {
+                alternate = Some(made.id.clone());
             }
+            made
         })
         .collect();
     actions.extend(configured);
@@ -792,6 +803,7 @@ impl Provider for ExtensionProvider {
             if bridge.asked_while_off(id) {
                 asking.insert(0, turn_on_row(&self.extension));
             }
+            asking.extend(os_refused_rows(&self.extension, bridge, id));
             if !asking.is_empty() {
                 asked = true;
                 emit(Batch::from(asking));
@@ -954,6 +966,56 @@ pub(crate) fn is_answered_consent_row(row: &Item, bridge: &Bridge, id: &PackageI
         .pending(Some(id))
         .iter()
         .any(|request| request.key().to_string() == asked)
+}
+
+/// What the panel shows once macOS refused Dupin access a granted scope needs to one of the
+/// package's own requests: no question to answer, only where it is changed, so nothing waits on
+/// a request macOS already answered. Holding such a scope isn't enough: a package that never
+/// asked, or whose need Dupin meets another way, as pasting falls back to copying, works.
+fn os_refused_rows(extension: &Extension, bridge: &Bridge, id: &PackageId) -> Vec<Item> {
+    let granted: Vec<_> = bridge
+        .scopes(id)
+        .into_iter()
+        .filter(|entry| matches!(entry.state, ConsentState::Granted(_)))
+        .filter_map(|entry| entry.permission)
+        .collect();
+    bridge
+        .os_refused(id)
+        .into_iter()
+        .filter(|permission| granted.contains(permission))
+        .filter_map(|permission| {
+            let restricted = match bridge.os_access(permission) {
+                OsAccess::Denied => false,
+                OsAccess::Restricted => true,
+                OsAccess::Allowed | OsAccess::NotDetermined => return None,
+            };
+            let row = dupin_mac::privacy::Permission::of(permission);
+            Some(notice_row(
+                format!("os-refused-{}", permission.name()),
+                format!("macOS doesn't allow Dupin {} access", permission.name()),
+                if restricted {
+                    format!(
+                        "It can't be allowed here, so {} can't use it. Settings → Permissions says why.",
+                        extension.name
+                    )
+                } else {
+                    format!(
+                        "{} can use it once you allow Dupin in System Settings → Privacy & Security.",
+                        extension.name
+                    )
+                },
+                if restricted {
+                    Vec::new()
+                } else {
+                    vec![ItemAction::new(
+                        "open-settings",
+                        "Open System Settings",
+                        Action::OpenUrl(row.settings_url().into()),
+                    )]
+                },
+            ))
+        })
+        .collect()
 }
 
 fn turn_on_row(extension: &Extension) -> Item {
@@ -1234,6 +1296,51 @@ script = "app"
     }
 
     #[test]
+    fn a_held_link_opens_through_the_host_and_reaches_no_configured_action() {
+        use dupin_js_runtime::row::RowAction;
+
+        let kinds = dupin_mac::kinds::native();
+        kinds.configure(
+            &dupin_core::Config::parse(
+                r#"
+[[advanced.kinds.url.actions]]
+title = "Archive"
+script = "archive"
+"#,
+            )
+            .unwrap()
+            .advanced
+            .kinds,
+        );
+        let extension = super::super::tests::extension("Guest", "g");
+        let mut row: Row =
+            serde_json::from_value(serde_json::json!({"id": "call", "title": "Standup"})).unwrap();
+        row.actions = vec![RowAction::new(
+            "Join Meeting",
+            RowEffect::OpenUrl {
+                url: "held://7".into(),
+            },
+        )];
+        let item = row_item_with(&kinds, &extension, row, false).item;
+        assert_eq!(
+            item.actions
+                .iter()
+                .map(|action| action.id.as_str())
+                .collect::<Vec<_>>(),
+            ["action-0"]
+        );
+        assert_eq!(
+            item.action("action-0"),
+            Some(&Action::Extension {
+                extension: extension.id.clone(),
+                request: ExtensionRequest::OpenHeld {
+                    link: "held://7".into()
+                },
+            })
+        );
+    }
+
+    #[test]
     fn javascript_urls_open_first_and_text_copies() {
         dupin_extension_host::skip_inside_a_sandbox!();
         let (_folder, provider) = javascript(
@@ -1248,6 +1355,27 @@ script = "app"
         );
         assert_eq!(rows[0].action("copy"), Some(&Action::Copy("2".into())));
         assert_eq!(rows[0].payload, Payload::text("2"));
+    }
+
+    #[test]
+    fn any_kind_of_action_can_be_the_one_command_enter_runs() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider) = javascript(
+            "export function search() { return [
+                { id: 'call', title: 'Call', actions: [{ title: 'Join', open: 'https://example.com/join' }, { title: 'Agenda', open: 'https://example.com/agenda', alternate: true }] },
+                { id: 'note', title: 'Note', actions: [{ title: 'Copy', copy: 'note' }, { title: 'Save', run: 'save', alternate: true }] },
+                { id: 'plain', title: 'Plain', actions: [{ title: 'Join', open: 'https://example.com/join' }, { title: 'Agenda', open: 'https://example.com/agenda' }] },
+            ]; }",
+        );
+        let rows = search(&provider, "x");
+        let ids = |row: &Item| (row.primary.clone(), row.alternate.clone());
+        assert_eq!(ids(&rows[0]), (Some("open".into()), Some("action-1".into())));
+        assert_eq!(
+            rows[0].action("action-1"),
+            Some(&Action::OpenUrl("https://example.com/agenda".into()))
+        );
+        assert_eq!(ids(&rows[1]), (Some("copy".into()), Some("action-1".into())));
+        assert_eq!(ids(&rows[2]), (Some("open".into()), None));
     }
 
     #[test]
@@ -1327,7 +1455,7 @@ script = "app"
             ),
             (
                 "export function search() { return [{ title: 'x', url: 'file:///' }]; }",
-                "main.js: `items[0].url` must be an http or https URL with a host, a dict:// URL, or a calendar event's `link`",
+                "main.js: `items[0].url` must be an http or https URL with a host, a dict:// URL, or a link a calendar event or contact came with",
             ),
         ] {
             let (_folder, provider) = javascript(source);

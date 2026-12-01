@@ -86,7 +86,7 @@ E2E is the evidence that counts. Extend it first, and add a unit test only for w
 
 ## Remote development with Testbox
 
-The development shell includes Blacksmith CLI 0.5.3. The manually dispatched
+The development shell includes Blacksmith CLI 0.7.54. The manually dispatched
 `testbox-dev.yml` workflow compiles native test dependencies on a disposable Apple
 silicon runner, then keeps it available for commands. It follows ccusage's
 Testbox setup and uses the same macOS runner and Nix setup as CI.
@@ -187,7 +187,9 @@ should stay leaves that depend on `serde` and `libc`, as the extension crates
 do, rather than on `dupin-core`, `dupin-mac` or Rune. The exception is code a
 second target needs. The website's [launcher and backdrop demos](#backdrop-demo)
 reuse `dupin-shader` and `dupin-backdrop`, which depend on Rune, and
-`dupin-panel`, which depends on Rune and `dupin-core`. These crates build for
+`dupin-panel`, which depends on Rune and `dupin-core`. The website's
+[Appearance demo](#appearance-demo) reuses `dupin-settings`, which depends on
+Rune and `dupin-core`, to draw Settings' own page. These crates build for
 the browser without `dupin-mac`. The browser supplies its own session clock and
 answers searches synchronously, since wasm has neither the desktop wall clock
 nor the searcher's threads.
@@ -251,7 +253,15 @@ dupin.app/docs is this folder, rendered when the website builds (`just website::
 
 The home page's Try it live tab runs the launcher's query field and results over the app names in `scripts/search-quality/corpus.toml`. The [Shaders page](./features/shaders.md) starts the same panel in a search over the built-in and example backdrops. `dupin-web` hosts both with Rune's web target, using the same Rust views and session as the Mac app. The browser uses a plain card and illustrates what Return would open with a message in the page. Desktop services, detail cards, forms and the action screen belong to the Mac app.
 
-`just web-demo` builds the demos for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo/launcher`; `website/public/demo` holds one folder per demo, which the site serves and git ignores. The Website workflow runs it before `website::check`. Without the build, the page still works and reports that the demo couldn't start.
+`just web-demo` builds the demos for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo/launcher`, and the [Appearance demo](#appearance-demo) into `website/public/demo/appearance`; `website/public/demo` holds one folder per demo, which the site serves and git ignores. The Website workflow runs it before `website::check`. Without the build, the page still works and reports that the demo couldn't start.
+
+## Appearance demo
+
+The [Appearance](./features/appearance.md) page on dupin.app runs Settings → Appearance in the browser. The page is not a copy: `crates/dupin-settings` holds Settings' page frame, the rows its cards are made of and the Appearance page, written against `appearance::Host`, and the app's Settings (`crates/dupin/src/prefs`) and the demo (`crates/dupin-web-appearance`) each implement it. The app answers from config.toml and the Mac; the demo keeps a theme and a backdrop in memory, offers the two font families Rune's web build embeds, and lists Flow, Off and the example shaders. So a change to the Appearance page reaches both, and a change that needs something new from its host is a new `Host` method both implement.
+
+Two things in the demo are not the app's. Its preview is a stand-in (`crates/dupin-web-appearance/src/preview.rs`) for the app's miniature panel (`theme_preview` in `crates/dupin/src/view/theme.rs`), which is still in the app's crate; it runs the picked backdrop inside the miniature, where the app's preview is still. And Settings' sidebar stays in the app, since the demo has one page.
+
+One Rune app runs per page, so each demo is its own wasm with its own `app.js`, on its own docs page. The site shows the Settings screenshot until the demo's first frame is drawn, and keeps it where there is no JavaScript or no GPU. Rune wraps <kbd>Tab</kbd> inside its app, so the demo hands it to the page past its first and last controls (`leave_on_tab`), and the page tells it which end focus came in at (`website/src/client/appearance-demo.ts`); a test holds the two stops it names to the ends of the real Tab order. Like the launcher demo's, its backdrop animates only while the page shows it: `website/src/client/on-screen.ts` tells either demo's `set_on_screen` when it leaves the view or lands in an inert tab.
 
 ## Documentation images
 
@@ -291,7 +301,7 @@ The website's home page plays clips of its own, on page `home`: one per tab of i
 
 ### Liquid Glass clips
 
-A headless render draws Liquid Glass as an opaque fallback, since there is no desktop behind it to refract, so the clips marked `glass = true` are recorded from the real app instead. `just docs-glass` (`nu scripts/docs-glass.nu --app result/Applications/Dupin.app` after `nix build .#dupin`) needs macOS 26 or later in Dark mode, and a terminal already allowed Screen Recording and Accessibility; it never asks for either. For each clip it starts the bundle's `dupin` as an instance of its own, with the scratch home and configuration the headless clips use, `DUPIN_RECORDING=1`, no hotkey (so a Dupin already running keeps its own), its own `XDG_RUNTIME_DIR` and telemetry off, and nothing else of the shell's environment; covers the screens with a borderless window showing the wallpaper, so the desktop picture is never changed; records the screen with ffmpeg; opens the panel with `dupin open`; presses the clip's steps at their times through System Events; and cuts the recording to the panel and the wallpaper around it, with the same captions below, to the files `just docs-clips` would render. Its log, scratch home and raw recording stay in `target/docs-glass` until the next run. `DUPIN_RECORDING=1` makes the real app draw on fixtures as a headless run does: it scans only the folders `DUPIN_HEADLESS_APPS` names, and opens its storage, where the scratch home's usage history is migrated to, under a throwaway key instead of the Keychain, which a scratch home has no item in. It takes effect only when the launch's `HOME` is not the account's own, so a normal launch, whose `HOME` is, ignores a stray variable and never hides the user's apps or history. Its clipboard history is the fixture's, seeded into the scratch storage, and it never watches the real pasteboard, which a recording must not be allowed to read.
+A headless render draws Liquid Glass as an opaque fallback, since there is no desktop behind it to refract, so the clips marked `glass = true` are recorded from the real app instead. `just docs-glass` (`nu scripts/docs-glass.nu --app result/Applications/Dupin.app` after `nix build .#dupin`) needs macOS 26 or later in Dark mode, and a terminal already allowed Screen Recording and Accessibility; it never asks for either. For each clip it starts the bundle's `dupin` as an instance of its own, with the scratch home and configuration the headless clips use, `DUPIN_RECORDING=1`, no hotkey (so a Dupin already running keeps its own), its own `XDG_RUNTIME_DIR` and telemetry off, and nothing else of the shell's environment; covers the screens with a borderless window showing the wallpaper, so the desktop picture is never changed; records the screen with ffmpeg; opens the panel with `dupin open`; presses the clip's steps at their times through System Events; and cuts the recording to the panel and the wallpaper around it, with the same captions below, to the files `just docs-clips` would render. Its log, scratch home and raw recording stay in `target/docs-glass` until the next run. `DUPIN_RECORDING=1` makes the real app draw on fixtures as a headless run does: it scans only the folders `DUPIN_HEADLESS_APPS` names, and opens its storage, where the scratch home's usage history is migrated to, under a throwaway key instead of the Keychain, which a scratch home has no item in. It takes effect only when the launch's `HOME` is not the account's own, so a normal launch, whose `HOME` is, ignores a stray variable and never hides the user's apps or history. Its clipboard history is the fixture's, seeded into the scratch storage, and it never watches the real pasteboard, which a recording must not be allowed to read. Calendar search shows the headless calendar fixtures, on the day they are laid out around, and it never reads the Mac's calendars or asks for access to them.
 
 The wallpaper is the manifest's `wallpaper`, a clip's own `wallpaper`, or `--wallpaper` for every clip: a preset drawn by ImageMagick, each a landscape of a sky, a sun or moon, layered mountain ridges, a treeline and a lake (`dusk`, the default, `lagoon` for a day and `night`), whose edges and contrasts the glass visibly blurs and bends or the path to an image. Only wallpapers made here are published; macOS's own are Apple's.
 
@@ -300,6 +310,8 @@ The wallpaper is the manifest's `wallpaper`, a clip's own `wallpaper`, or `--wal
 The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on a `blacksmith-6vcpu-macos-latest` runner, which runs macOS 26 with a GUI session and grants its runner Screen Recording and Accessibility, as the E2E job relies on. Dispatch it (optionally with `only` or `wallpaper`), then `gh run download <run> --name docs-glass --dir docs/images`, run `just docs-composites` and commit the result. A pull request that changes the recorder runs it too. The runner's own display is a 1920×1200 framebuffer at 1× with no 2× mode, so on CI the recorder adds a 1440×1000 virtual display, tall enough for every clip to be cut to the demo frame's shape, at 2× (the private `CGVirtualDisplay`, which needs no permission), makes it the main display and mirrors the runner's to it, so the clips are as sharp as a Retina Mac's. It does this only when `CI` is `true`, never on a Mac in use. The runner also has Reduce Transparency on (`defaults read com.apple.universalaccess reduceTransparency` prints `1`), which makes Liquid Glass a solid panel, so on CI the recorder turns it and Increase Contrast off for the job; on a Mac in use it only reports them.
 
 ## Native E2E evidence
+
+The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K, which opens Safari. Its screenshots and video sit beside the first launch's under `calendar-` names.
 
 CI collects screenshots and any MP4, MOV or WebM recordings in `e2e-media`, with
 logs and detailed replies in `e2e`. The reporting workflow uses the same body
@@ -521,6 +533,9 @@ workspace's callers cannot establish their complete public API requirements.
 `dupin-telemetry` is excluded for the same reason: its `Ping` is the wire contract
 with the collector in `telemetry/`, which reads every field through the generated
 schema rather than through Rust.
+`dupin-web-appearance` is excluded because its one public function is the entry
+point the browser calls when the page loads the wasm, which no Rust in the
+workspace can reach.
 
 ## Third-party code and data
 
@@ -550,8 +565,16 @@ just website::install # dependencies from the lockfile
 just website::dev     # local server, rendering the real pages
 just website::preview # build, then serve the result with the redirects
 just website::lint    # oxlint, type-aware and type-checked through tsrs
+just website::test-browser # install browsers, then test the built site's layout with Playwright
 just website::deploy  # build and deploy the static site
 ```
+
+`just website::check` also runs the browser tests after building. They exercise every published
+document in Chromium, Firefox and WebKit, including Android and iPhone emulation, and check
+translation DOM changes, narrow layouts, keyboard navigation, JavaScript-disabled navigation,
+print, color schemes and reduced motion. Translation tests change the document language and
+insert nested inline wrappers; they do not depend on an online translation service. Failed
+runs keep screenshots and traces in `target/website-e2e/`.
 
 Building and deploying go through `cf`, with the Cloudflare Vite plugin producing the Build Output. The `Website` workflow builds and lints the site on every pull request that changes what it serves (`website/`, `docs/`, `assets/logo/`, `VERSION`, and the crates, fixtures and toolchain the wasm demos are built from; `.github/workflows/website.yml` lists them), uploads it as that pull request's Preview, and deploys it with `just website::deploy` (the `dupin` Worker on `dupin.app`) when such a change reaches `main`; see [Deployment](#deployment). The site is static assets only, with no Worker code: HTTP reaches HTTPS through the `dupin.app` zone's Always Use HTTPS setting, and `dupin.app/gh` redirects to the repository through `_redirects`, declared in `website/vite.config.ts`.
 

@@ -141,8 +141,8 @@ pub trait Clipboard: Send + Sync {
     /// none when it is empty or withheld.
     fn read(&self) -> Result<Option<Value>, Failure>;
     fn write_text(&self, text: &str) -> Result<(), Failure>;
-    /// Puts a PNG on the clipboard.
-    fn write_image(&self, _png: &[u8]) -> Result<(), Failure> {
+    /// Puts a validated image on the clipboard.
+    fn write_image(&self, _image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
         Err(Failure::new("unavailable", "images can't be copied here"))
     }
     /// Puts files on the clipboard as Finder's Copy does. The bridge has checked that a watch
@@ -188,18 +188,25 @@ pub trait Calendar: Send + Sync {
     /// The whole local days before and after today that `[from, to)` (milliseconds since the
     /// epoch) reaches, which the broker checks against the declared window.
     fn window(&self, from: i64, to: i64) -> Result<(u32, u32), Failure>;
-    /// Events overlapping `[from, to)` whose title or location holds every word of `query`, at
-    /// most `limit` from the end `order` names, inside `scope`'s window, as a JSON array whose
-    /// `start` and `end` are milliseconds since the epoch.
-    fn events(
-        &self,
-        from: i64,
-        to: i64,
-        query: Option<&str>,
-        limit: usize,
-        order: calendar::Order,
-        scope: &dupin_broker::Scope,
-    ) -> Result<Value, Failure>;
+    /// The events `read` asks for, inside `scope`'s window, as a JSON array whose `start` and
+    /// `end` are milliseconds since the epoch. An event's `meeting`, when it has one, carries
+    /// the link that joins its call as `url`, which the bridge holds rather than hand over.
+    fn events(&self, read: &EventsRead<'_>, scope: &dupin_broker::Scope) -> Result<Value, Failure>;
+}
+
+/// A read of calendar events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EventsRead<'a> {
+    /// Milliseconds since the epoch; the events overlap `[from, to)`.
+    pub from: i64,
+    pub to: i64,
+    /// Words that each event's title or location holds.
+    pub query: Option<&'a str>,
+    /// The most events, from the end `order` names.
+    pub limit: usize,
+    pub order: calendar::Order,
+    /// Only events with a call to join, picked before `limit` applies.
+    pub joinable: bool,
 }
 
 pub trait Windows: Send + Sync {
@@ -216,6 +223,19 @@ pub trait Context: Send + Sync {
     fn frontmost(&self) -> Result<Value, Failure>;
     /// The file the front app's focused window showed then, or `null`.
     fn document(&self) -> Result<Value, Failure>;
+}
+
+pub trait Contacts: Send + Sync {
+    /// Up to `limit` contacts from `start`, in the contacts service's shape, as
+    /// `{ contacts, next }`, reading no further once `stop` says so.
+    fn list(
+        &self,
+        start: &dupin_host_services::contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure>;
+    /// The contact with `id`, or `null` when no contact has it.
+    fn get(&self, id: &str) -> Result<Value, Failure>;
 }
 
 pub trait Apps: Send + Sync {
@@ -323,15 +343,7 @@ impl Calendar for Unavailable {
     fn window(&self, _from: i64, _to: i64) -> Result<(u32, u32), Failure> {
         Err(self.failure())
     }
-    fn events(
-        &self,
-        _from: i64,
-        _to: i64,
-        _query: Option<&str>,
-        _limit: usize,
-        _order: calendar::Order,
-        _scope: &dupin_broker::Scope,
-    ) -> Result<Value, Failure> {
+    fn events(&self, _read: &EventsRead<'_>, _scope: &dupin_broker::Scope) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -353,6 +365,20 @@ impl Context for Unavailable {
         Err(self.failure())
     }
     fn document(&self) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+}
+
+impl Contacts for Unavailable {
+    fn list(
+        &self,
+        _start: &dupin_host_services::contacts::Start,
+        _limit: Option<usize>,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
+        Err(self.failure())
+    }
+    fn get(&self, _id: &str) -> Result<Value, Failure> {
         Err(self.failure())
     }
 }
@@ -405,6 +431,7 @@ pub struct Services {
     pub windows: Box<dyn Windows>,
     pub context: Box<dyn Context>,
     pub apps: Box<dyn Apps>,
+    pub contacts: Box<dyn Contacts>,
     pub bluetooth: Box<dyn Bluetooth>,
 }
 
@@ -423,6 +450,7 @@ impl Services {
             windows: Box::new(Unavailable("windows aren't available")),
             context: Box::new(Unavailable("what you were using isn't available")),
             apps: Box::new(Unavailable("the running apps aren't available")),
+            contacts: Box::new(Unavailable("contacts aren't available")),
             bluetooth: Box::new(Unavailable("Bluetooth devices aren't available")),
         }
     }
@@ -576,8 +604,8 @@ pub(crate) mod fixture {
             *self.text.lock().unwrap() = Some(text.into());
             Ok(())
         }
-        fn write_image(&self, png: &[u8]) -> Result<(), Failure> {
-            *self.text.lock().unwrap() = Some(format!("image of {} bytes", png.len()));
+        fn write_image(&self, image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
+            *self.text.lock().unwrap() = Some(format!("image of {} bytes", image.bytes.len()));
             Ok(())
         }
         fn write_files(&self, paths: &[std::path::PathBuf]) -> Result<(), Failure> {
@@ -645,6 +673,53 @@ pub(crate) mod fixture {
         fn set_frame(&self, frame: super::windows::Frame) -> Result<Value, Failure> {
             self.moves.lock().unwrap().push(frame);
             Ok(serde_json::to_value(frame).unwrap())
+        }
+    }
+
+    /// Ada, with an address and a number, and Grace, with neither.
+    pub(crate) struct Contacts(
+        dupin_host_services::contacts::Service<dupin_host_services::contacts::Fixture>,
+    );
+
+    impl Default for Contacts {
+        fn default() -> Self {
+            let entry = |value: &str| dupin_host_services::contacts::Entry {
+                label: None,
+                value: value.into(),
+            };
+            Self(dupin_host_services::contacts::Service::new(
+                dupin_host_services::contacts::Fixture {
+                    access: dupin_broker::OsAccess::Allowed,
+                    cards: vec![
+                        dupin_host_services::contacts::Card {
+                            id: "ada".into(),
+                            name: "Ada Lovelace".into(),
+                            organization: None,
+                            emails: vec![entry("ada@example.com")],
+                            phones: vec![entry("+44 20 7946 0000")],
+                        },
+                        dupin_host_services::contacts::Card {
+                            id: "grace".into(),
+                            name: "Grace Hopper".into(),
+                            ..dupin_host_services::contacts::Card::default()
+                        },
+                    ],
+                },
+            ))
+        }
+    }
+
+    impl super::Contacts for Contacts {
+        fn list(
+            &self,
+            start: &dupin_host_services::contacts::Start,
+            limit: Option<usize>,
+            stop: &dyn Fn() -> bool,
+        ) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.list(start, limit, stop)?).unwrap())
+        }
+        fn get(&self, id: &str) -> Result<Value, Failure> {
+            Ok(serde_json::to_value(self.0.get(id)?).unwrap())
         }
     }
 
@@ -810,13 +885,16 @@ pub(crate) mod fixture {
         }
         fn events(
             &self,
-            from: i64,
-            to: i64,
-            query: Option<&str>,
-            limit: usize,
-            _order: calendar::Order,
+            read: &super::EventsRead<'_>,
             _scope: &dupin_broker::Scope,
         ) -> Result<Value, Failure> {
+            let super::EventsRead {
+                from,
+                to,
+                query,
+                limit,
+                ..
+            } = *read;
             if query.is_some_and(|query| !"standup".contains(&query.trim().to_lowercase())) {
                 return Ok(Value::Array(Vec::new()));
             }
@@ -827,7 +905,7 @@ pub(crate) mod fixture {
                 .filter(|start| *start >= from)
                 .take(limit)
                 .map(|start| {
-                    serde_json::json!({ "id": format!("standup-{start}"), "title": "Standup", "start": start, "end": start + DAY / 24, "allDay": false, "calendar": { "name": "Work", "color": null }, "location": null, "url": null, "link": format!("ical://ekevent/standup-{start}?method=show&options=more") })
+                    serde_json::json!({ "id": format!("standup-{start}"), "title": "Standup", "start": start, "end": start + DAY / 24, "allDay": false, "calendar": { "name": "Work", "color": null }, "location": "Room 4 https://zoom.us/j/81234567890", "url": "https://zoom.us/j/81234567890", "link": format!("ical://ekevent/standup-{start}?method=show&options=more"), "meeting": { "provider": "Zoom", "url": "https://zoom.us/j/81234567890" } })
                 })
                 .collect();
             Ok(Value::Array(events))

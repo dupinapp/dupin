@@ -1,8 +1,8 @@
 //! A broker bridge for one fixture: the package installed at its revision with the fixture's
 //! consent, behind host services that answer from the fixture's `replies` alone. Requests go
 //! through the same decoding and broker checks as the launcher's; only the services differ, and
-//! none of them reaches the network, a program, the clipboard, calendars, windows or Dupin's
-//! storage.
+//! none of them reaches the network, a program, the clipboard, calendars, contacts, windows or
+//! Dupin's storage.
 //! A `files` scope is bound to a scratch folder holding the fixture's files, and `storage` to
 //! a scratch store sealed with a throwaway key, seeded with the fixture's records.
 //!
@@ -23,7 +23,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, bluetooth, calendar, context, exec, windows};
+use dupin_host_services::{apps, bluetooth, calendar, contacts, context, exec, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -83,6 +83,7 @@ struct State {
     windows: Option<windows::Service<windows::Fixture>>,
     context: Option<context::Service<context::Fixture>>,
     apps: Option<apps::Service<apps::Fixture>>,
+    contacts: Option<contacts::Service<contacts::Fixture>>,
     bluetooth: Option<bluetooth::Service<bluetooth::Fixture>>,
     /// The snippets the fixture hands the package, which its `snippets` calls change.
     snippets: Mutex<Snippets>,
@@ -198,6 +199,7 @@ impl Replier {
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
+        let contacts = replies.contacts.as_ref().map(contacts_fixture).transpose()?;
         let bluetooth = replies.bluetooth.as_ref().map(bluetooth_fixture).transpose()?;
         let state = Arc::new(State {
             replies: replies.clone(),
@@ -209,6 +211,7 @@ impl Replier {
             windows,
             context,
             apps,
+            contacts,
             bluetooth,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
@@ -231,6 +234,7 @@ impl Replier {
             windows: shared(),
             context: shared(),
             apps: shared(),
+            contacts: shared(),
             bluetooth: shared(),
         }
     }
@@ -576,6 +580,17 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     )))
 }
 
+/// The contacts service a fixture's `replies.contacts` describes, read as the service reads
+/// cards, with macOS allowing access as it does for every fixture.
+fn contacts_fixture(reply: &Value) -> Result<contacts::Service<contacts::Fixture>, Diagnostic> {
+    let cards = serde_json::from_value(reply.clone())
+        .map_err(|error| Diagnostic::new("invalid-fixture", error.to_string()).field("replies.contacts"))?;
+    Ok(contacts::Service::new(contacts::Fixture {
+        access: OsAccess::Allowed,
+        cards,
+    }))
+}
+
 /// The bluetooth service a fixture's `replies.bluetooth` describes, read as the service's own
 /// shapes.
 fn bluetooth_fixture(
@@ -863,6 +878,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or quitting running apps".into()))
     }
 
+    fn contacts(&self) -> Result<&contacts::Service<contacts::Fixture>, Failure> {
+        self.0
+            .contacts
+            .as_ref()
+            .ok_or_else(|| missing("reading contacts".into()))
+    }
+
     fn bluetooth(&self) -> Result<&bluetooth::Service<bluetooth::Fixture>, Failure> {
         self.0
             .bluetooth
@@ -910,6 +932,21 @@ impl services::Apps for Shared {
     }
 }
 
+impl services::Contacts for Shared {
+    fn list(
+        &self,
+        start: &contacts::Start,
+        limit: Option<usize>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Value, Failure> {
+        encoded(self.contacts()?.list(start, limit, stop)?)
+    }
+
+    fn get(&self, id: &str) -> Result<Value, Failure> {
+        encoded(self.contacts()?.get(id)?)
+    }
+}
+
 impl services::Bluetooth for Shared {
     fn devices(&self) -> Result<Value, Failure> {
         encoded(self.bluetooth()?.devices()?)
@@ -949,23 +986,23 @@ impl services::Calendar for Shared {
     }
 
     /// The fixture's events overlapping the range whose title or location holds every word of
-    /// `query`, in `order`, as the calendar service matches them.
-    fn events(
-        &self,
-        from: i64,
-        to: i64,
-        query: Option<&str>,
-        limit: usize,
-        order: calendar::Order,
-        _scope: &Scope,
-    ) -> Result<Value, Failure> {
+    /// the query, in its order, as the calendar service matches them.
+    fn events(&self, read: &services::EventsRead<'_>, _scope: &Scope) -> Result<Value, Failure> {
+        let services::EventsRead {
+            from,
+            to,
+            query,
+            limit,
+            order,
+            joinable,
+        } = *read;
         let at = |event: &Value, key: &str| event.get(key).and_then(Value::as_i64);
         let text = |event: &Value, key: &str| {
             event
                 .get(key)
                 .and_then(Value::as_str)
+                .map(|text| calendar::Meeting::removed_from(text).to_lowercase())
                 .unwrap_or_default()
-                .to_lowercase()
         };
         let query = query.unwrap_or_default().to_lowercase();
         let terms: Vec<&str> = query.split_whitespace().collect();
@@ -984,9 +1021,27 @@ impl services::Calendar for Shared {
                     .iter()
                     .all(|term| title.contains(term) || location.contains(term))
             })
+            .filter(|event| {
+                !joinable
+                    || (event.get("meeting").is_some_and(|meeting| !meeting.is_null())
+                        && event.get("allDay") != Some(&Value::Bool(true)))
+            })
             .collect();
-        events.sort_by_key(|event| at(event, "start"));
-        if order == calendar::Order::Latest {
+        let id = |event: &Value| {
+            event
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        events.sort_by_key(|event| (at(event, "start"), id(event)));
+        if joinable {
+            // The timed call nearest the range's start first, as the calendar service picks.
+            events.sort_by_key(|event| {
+                let start = at(event, "start");
+                (start.map(|start| start.abs_diff(from)), start, id(event))
+            });
+        } else if order == calendar::Order::Latest {
             events.reverse();
         }
         Ok(Value::from(

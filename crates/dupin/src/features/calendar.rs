@@ -4,7 +4,7 @@ use dupin_core::{
     Action, Batch, CommandError, CommandSpec, Config, Item, ItemAction, Payload, Provider, ProviderError,
     QueryEligibility, Request, View,
 };
-use dupin_mac::privacy::{Access, CalendarAccess, Permission, PermissionStatus};
+use dupin_mac::privacy::{Access, Permission, PermissionStatus, Prompts};
 
 use super::extensions::Port;
 use super::{Bundled, Capability, Feature, PermissionUse};
@@ -59,7 +59,8 @@ fn configure(config: &Config, commands: &mut Configure) -> Result<(), CommandErr
 
 fn start(providers: &mut Providers) {
     let port = providers.port(CALENDAR);
-    let access = providers.calendar_access.clone();
+    // A recording's fixture events need no access, so it never asks macOS for any.
+    let access = providers.prompts.clone().filter(|_| !crate::recording::active());
     providers.add(CALENDAR, Arc::new(CalendarSearch { access, port }));
 }
 
@@ -67,8 +68,8 @@ fn start(providers: &mut Providers) {
 /// The access is Dupin's, not the extension's, so Dupin asks for it on first use and explains
 /// a refusal itself, as it does for every feature.
 struct CalendarSearch {
-    /// `None` in a headless run, whose fixture events need no access.
-    access: Option<CalendarAccess>,
+    /// `None` in a headless run or a recording, whose fixture events need no access.
+    access: Option<Prompts>,
     port: Arc<Port>,
 }
 
@@ -84,7 +85,7 @@ impl Provider for CalendarSearch {
         if let Some(row) = self
             .access
             .as_ref()
-            .and_then(|access| access_problem(access.request_on_use()))
+            .and_then(|access| access_problem(access.request_on_use(Permission::Calendars)))
         {
             emit(vec![row].into());
             return Ok(());

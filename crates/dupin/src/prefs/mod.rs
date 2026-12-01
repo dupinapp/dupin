@@ -4,7 +4,7 @@
 //! config.toml (one Nix manages) shows its values, locked.
 
 mod appearance;
-mod controls;
+mod clipboard_apps;
 mod extensions;
 mod general;
 mod keywords;
@@ -22,7 +22,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dupin_core::Config;
-use dupin_mac::privacy::{CalendarAccess, PermissionStatus};
+use dupin_mac::privacy::{PermissionStatus, Prompts};
+use dupin_settings::{GUTTER, controls, page_content, page_panel};
 use rune::{AppHandle, Cx, El, Icon, ScrollSpec, Shortcut, ShortcutError, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 
@@ -51,11 +52,6 @@ const SPLIT_PANE_MIN_WIDTH: f32 = 680.0;
 fn is_narrow([_, _, width, _]: [f32; 4]) -> bool {
     width < SPLIT_PANE_MIN_WIDTH
 }
-
-/// The page title's band, level with the traffic lights.
-const TITLE_HEIGHT: f32 = 52.0;
-/// Text on a page lines up this far in; cards reach `ROW_PX` past it.
-const GUTTER: f32 = 32.0;
 
 /// Settings' pages; Updates is reached through the sidebar footer.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -140,7 +136,7 @@ pub struct Prefs {
     login: Option<LoginPreference>,
     /// Each visible permission's status in row order, read while the page shows.
     permissions: Vec<PermissionStatus>,
-    calendar_access: CalendarAccess,
+    prompts: Prompts,
     /// Whether General shows its Advanced cards, kept while Dupin runs.
     advanced: bool,
     /// The first-run welcome's step while it covers the pages.
@@ -161,6 +157,7 @@ pub struct Prefs {
     extension_browser: extensions::Browser,
     keywords: keywords::Keywords,
     snippets: snippets::Snippets,
+    app_names: clipboard_apps::AppNames,
     /// Settings itself, which a change written on a worker thread reports back to.
     me: AppHandle<Prefs>,
     sync: sync::SyncPane,
@@ -181,7 +178,7 @@ impl Prefs {
         updater: Updater,
         settings: Arc<crate::settings::Service>,
         welcome: bool,
-        calendar_access: CalendarAccess,
+        prompts: Prompts,
     ) -> Prefs {
         let config = current.borrow().clone();
         let recorders = LauncherShortcut::ALL.map(|kind| {
@@ -194,7 +191,10 @@ impl Prefs {
         });
         let list_key_recorders = ListKey::ALL.map(|key| ShortcutState::new(key.shortcut(&config)));
         let active_radius = config.theme.corner_radius;
+        let mut app_names = clipboard_apps::AppNames::default();
+        app_names.reflect(&config);
         Prefs {
+            app_names,
             preview_dark: None,
             active_radius,
             keywords: keywords::Keywords::new(&config),
@@ -227,7 +227,7 @@ impl Prefs {
             scripts_notice: None,
             login: LoginPreference::current(),
             permissions: Vec::new(),
-            calendar_access,
+            prompts,
             advanced: false,
             welcome: welcome.then_some(welcome::Step::Hotkey),
         }
@@ -235,9 +235,9 @@ impl Prefs {
 
     pub fn refresh_permissions(&mut self) {
         if self.welcome.is_none() && matches!(self.page, Page::Permissions | Page::Extensions) {
-            self.permissions = permissions::read(&self.calendar_access);
+            self.permissions = permissions::read(&self.prompts);
             if let Some(bridge) = &self.access {
-                crate::extensions::access::refresh_os_access(bridge, &self.calendar_access);
+                crate::extensions::access::refresh_os_access(bridge, &self.prompts);
             }
         }
     }
@@ -360,6 +360,7 @@ impl Prefs {
         if config != self.config {
             self.keywords.reflect(&config, Some(&self.config));
             self.snippets.reflect(&config);
+            self.app_names.reflect(&config);
         }
         self.config = config;
     }
@@ -498,7 +499,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
         (None, Page::Keywords) => keywords::page(s, k),
         (None, Page::Snippets) => snippets::page(s, k),
         (None, Page::Snapshots) => Vec::new(),
-        (None, Page::Appearance) => appearance::page(s, k, cx.system_dark()),
+        (None, Page::Appearance) => dupin_settings::appearance::page(s, k, cx.system_dark()),
         (None, Page::Extensions) => extensions::problem(s, k)
             .into_iter()
             .chain(extensions::page(s, k, narrow))
@@ -515,17 +516,7 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
             .map_or(0, |since| since.as_secs());
         crate::snapshots::page(&s.snapshots, k, now, narrow)
     });
-    let body = col()
-        .key("page-body")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .px(GUTTER - ROW_PX)
-        .gap(12.0)
-        .on_layout_tx(|s: &mut Prefs, rect, tx: &mut Tx| {
-            s.narrow_layout = is_narrow(rect);
-            tx.live_only();
-        })
+    let content = page_content()
         .children(
             [
                 ("config-problem", s.config_problem.as_deref()),
@@ -564,41 +555,19 @@ pub fn view(s: &Prefs, cx: &mut Cx<Prefs>) -> El {
     // Wide Extensions and Snapshots scroll their lists and details apart. Narrow Extensions
     // stacks every extension's card in one column, which only the body's scroll can reach.
     let fills = s.welcome.is_none() && s.page == Page::Extensions && s.access.is_some() && !narrow;
+    let body = col().key("page-body").w_full().grow(1.0).min_h(0.0).on_layout_tx(
+        |s: &mut Prefs, rect, tx: &mut Tx| {
+            s.narrow_layout = is_narrow(rect);
+            tx.live_only();
+        },
+    );
     let body = match snapshots {
-        Some(page) => body.child(page.mb(GUTTER - ROW_PX)),
-        None if fills => body.pb(GUTTER - ROW_PX),
-        None => body.scroll(ScrollSpec { stick_bottom: false }),
+        Some(page) => body.child(content.grow(1.0).child(page)),
+        None if fills => body.child(content.grow(1.0)),
+        None => body.child(content).scroll(ScrollSpec { stick_bottom: false }),
     };
-    let panel = col()
-        .key("panel")
-        .role("main")
-        .grow(1.0)
-        .min_w(0.0)
-        .mt(8.0)
-        .mr(8.0)
-        .mb(8.0)
-        .radius(k.radius.lg)
-        .fill(k.c.bg_base)
-        .border(hair, k.c.border_weak)
-        .padding(hair)
-        .child(
-            row()
-                .key("page-title")
-                .w_full()
-                .h(TITLE_HEIGHT)
-                .px(GUTTER)
-                .center_y()
-                .window_drag()
-                .child(
-                    text(title)
-                        .role("heading")
-                        .font(k.ty.body_medium)
-                        .color(k.c.text_base),
-                )
-                .children(accessory.map(|count| row().grow(1.0).child(el().grow(1.0)).child(count))),
-        )
-        .child(body)
-        .children(s.welcome.map(|step| welcome::footer(k, step)));
+    let panel =
+        page_panel(k, hair, title, accessory, body).children(s.welcome.map(|step| welcome::footer(k, step)));
     row()
         .key("prefs")
         .w_full()
@@ -760,7 +729,7 @@ mod tests {
             updater,
             settings,
             welcome,
-            CalendarAccess::new(|| {}),
+            Prompts::new(|_| {}),
         )
     }
 
@@ -1319,6 +1288,77 @@ mod tests {
             .filter_map(|(_, node)| node.label().map(str::to_owned))
             .collect();
         assert!(labels.iter().any(|label| label == "Dictionary"), "{labels:?}");
+    }
+
+    #[test]
+    fn clipboard_exclusions_can_be_edited_before_turning_history_on() {
+        use rune::accesskit::{Action, Role, Toggled};
+        let id = "com.apple.Passwords";
+        let key = "clipboard-exclude-com.apple.Passwords";
+        let mut config = Config::default();
+        config.clipboard.set_app_ignored("org.example.vault", true);
+        let current = Rc::new(RefCell::new(config));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut s = state(current.clone(), settings, false);
+        s.show(Page::Search);
+        let mut runtime = rune::Runtime::new(s, view, MIN_SIZE, rune::Env::default());
+        runtime.frame(0.0);
+        let tree = runtime.accessibility_tree();
+        let (_, passwords) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Switch && n.label() == Some("Exclude Apple Passwords"))
+            .unwrap();
+        assert!(!passwords.is_disabled());
+        assert_eq!(passwords.toggled(), Some(Toggled::True));
+        assert!(runtime.accessibility_action(key, Action::Click, None));
+        runtime.frame(0.0);
+        assert!(!current.borrow().clipboard.enabled);
+        assert!(
+            !current
+                .borrow()
+                .clipboard
+                .ignored_apps()
+                .iter()
+                .any(|app| app == id)
+        );
+        assert!(
+            current
+                .borrow()
+                .clipboard
+                .ignored_apps()
+                .iter()
+                .any(|app| app == "org.example.vault")
+        );
+
+        assert!(runtime.accessibility_action(key, Action::Click, None));
+        runtime.frame(0.0);
+        assert!(
+            current
+                .borrow()
+                .clipboard
+                .ignored_apps()
+                .iter()
+                .any(|app| app == id)
+        );
+
+        assert!(runtime.accessibility_action("clipboard-unexclude-org.example.vault", Action::Click, None));
+        runtime.frame(0.0);
+        assert_eq!(current.borrow().clipboard, Config::default().clipboard);
+
+        runtime.update(|s, _| {
+            s.locked_keys.insert("clipboard".to_owned());
+        });
+        runtime.frame(0.0);
+        let tree = runtime.accessibility_tree();
+        for label in ["Exclude Apple Passwords", "Add App…"] {
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, n)| n.label() == Some(label) && n.is_disabled()),
+                "missing locked {label}"
+            );
+        }
     }
 
     #[test]
