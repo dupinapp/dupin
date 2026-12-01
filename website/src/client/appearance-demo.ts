@@ -2,6 +2,7 @@
 // (components/docs/AppearanceDemo.svelte). `just web-demo` builds it into public/demo/appearance:
 // Settings' own Appearance page (crates/dupin-settings), drawn by Rune over settings kept in memory.
 import { tabStops } from './launcher-demo.ts';
+import { watchOnScreen } from './on-screen.ts';
 
 const demo = '/demo/appearance/app.js';
 
@@ -9,6 +10,7 @@ type Demo = {
 	default: () => Promise<unknown>;
 	/** Focuses the demo's first control, or with `back` its last. */
 	enter: (back: boolean) => void;
+	set_on_screen: (onScreen: boolean) => void;
 };
 
 // Whether `el` is the demo's own: its canvas, or what Rune adds to the page for it (a menu, the
@@ -71,7 +73,7 @@ export function startAppearanceDemo(stage: HTMLElement) {
 		fail(stage, (event as CustomEvent<{ reason?: string }>).detail?.reason ?? 'no GPU');
 	});
 	import(/* @vite-ignore */ demo)
-		.then((module: Demo) => {
+		.then(async (module: Demo) => {
 			// The page is drawn under the screenshot until its first frame is up.
 			canvas.addEventListener(
 				'runepresent',
@@ -81,7 +83,8 @@ export function startAppearanceDemo(stage: HTMLElement) {
 				},
 				{ once: true },
 			);
-			return module.default();
+			await module.default();
+			watchOnScreen(stage, module.set_on_screen);
 		})
 		.catch((error: unknown) => fail(stage, String(error)));
 }

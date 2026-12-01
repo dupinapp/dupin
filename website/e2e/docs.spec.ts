@@ -257,6 +257,36 @@ test('narrower than Settings, the Appearance demo scrolls inside its stage', asy
 	expect(await stage.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 });
 
+test('the Appearance demo animates only while it is in view', async ({ page }) => {
+	// A stand-in for the built demo records what the page tells it, so this needs no GPU.
+	await page.route('**/demo/appearance/app.js', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `
+				window.onScreen = [];
+				export default async function () {}
+				export function enter() {}
+				export function set_on_screen(onScreen) { window.onScreen.push(onScreen); }
+			`,
+		}),
+	);
+	await page.goto('/docs/features/appearance/');
+	const last = () =>
+		page.evaluate(() => (window as unknown as { onScreen?: boolean[] }).onScreen?.at(-1));
+	const demo = page.locator('[data-appearance-demo]');
+	await demo.scrollIntoViewIfNeeded();
+	await expect.poll(last).toBe(true);
+	await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+	await demo.evaluate((el) => {
+		const spacer = document.createElement('div');
+		spacer.style.height = '300vh';
+		el.before(spacer);
+	});
+	await expect.poll(last).toBe(false);
+	await demo.scrollIntoViewIfNeeded();
+	await expect.poll(last).toBe(true);
+});
+
 test('print uses the page width and wraps code and tables', async ({ page }) => {
 	await page.goto('/docs/features/extensions/');
 	await page.emulateMedia({ media: 'print' });

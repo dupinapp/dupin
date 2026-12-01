@@ -166,3 +166,15 @@ fn the_controls_change_the_theme_the_preview_draws() {
     press(&mut runtime, "reset-theme");
     assert_eq!(runtime.state.theme, Theme::default());
 }
+
+#[test]
+fn the_backdrop_animates_only_while_the_page_shows_it() {
+    let mut runtime = runtime(view);
+    assert!(scene(&runtime, false).expect("Flow draws").live);
+    runtime.update(|s, _| s.on_screen = false);
+    runtime.frame(0.0);
+    assert!(!scene(&runtime, false).expect("Flow still draws").live);
+    runtime.update(|s, _| s.on_screen = true);
+    runtime.frame(0.0);
+    assert!(scene(&runtime, false).expect("Flow draws").live);
+}

@@ -41,6 +41,9 @@ struct Demo {
     examples: Vec<Example>,
     /// When the backdrop was picked, which its shader's entrance plays from.
     shown_at: f64,
+    /// Whether the page shows the demo. The backdrop animates only while it does, as the app's
+    /// does only while its panel shows.
+    on_screen: bool,
 }
 
 impl Default for Demo {
@@ -65,6 +68,7 @@ impl Default for Demo {
             flow: dupin_shader::builtin(),
             examples,
             shown_at: 0.0,
+            on_screen: true,
         }
     }
 }
@@ -244,7 +248,7 @@ fn scene(rt: &Runtime<Demo>, still: bool) -> Option<Scene> {
     Some(Scene {
         module,
         inputs,
-        live: true,
+        live: s.on_screen,
     })
 }
 
@@ -296,6 +300,17 @@ mod page {
         APP.with(|slot| {
             if let Some(app) = slot.borrow().as_ref() {
                 app.update(move |s, tx| tx.focus(entry_stop(s, back), true));
+            }
+        });
+    }
+
+    /// Tells the demo whether the page shows it, so its backdrop stops drawing frames while it is
+    /// scrolled away.
+    #[wasm_bindgen]
+    pub fn set_on_screen(on_screen: bool) {
+        APP.with(|slot| {
+            if let Some(app) = slot.borrow().as_ref() {
+                app.update_if(move |s, _| std::mem::replace(&mut s.on_screen, on_screen) != on_screen);
             }
         });
     }

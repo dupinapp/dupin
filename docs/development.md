@@ -261,7 +261,7 @@ The [Appearance](./features/appearance.md) page on dupin.app runs Settings → A
 
 Two things in the demo are not the app's. Its preview is a stand-in (`crates/dupin-web-appearance/src/preview.rs`) for the app's miniature panel (`theme_preview` in `crates/dupin/src/view/theme.rs`), which is still in the app's crate; it runs the picked backdrop inside the miniature, where the app's preview is still. And Settings' sidebar stays in the app, since the demo has one page.
 
-One Rune app runs per page, so each demo is its own wasm with its own `app.js`, on its own docs page. The site shows the Settings screenshot until the demo's first frame is drawn, and keeps it where there is no JavaScript or no GPU. Rune wraps <kbd>Tab</kbd> inside its app, so the demo hands it to the page past its first and last controls (`leave_on_tab`), and the page tells it which end focus came in at (`website/src/client/appearance-demo.ts`); a test holds the two stops it names to the ends of the real Tab order.
+One Rune app runs per page, so each demo is its own wasm with its own `app.js`, on its own docs page. The site shows the Settings screenshot until the demo's first frame is drawn, and keeps it where there is no JavaScript or no GPU. Rune wraps <kbd>Tab</kbd> inside its app, so the demo hands it to the page past its first and last controls (`leave_on_tab`), and the page tells it which end focus came in at (`website/src/client/appearance-demo.ts`); a test holds the two stops it names to the ends of the real Tab order. Like the launcher demo's, its backdrop animates only while the page shows it: `website/src/client/on-screen.ts` tells either demo's `set_on_screen` when it leaves the view or lands in an inert tab.
 
 ## Documentation images
 
