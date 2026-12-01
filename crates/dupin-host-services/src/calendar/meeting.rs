@@ -450,11 +450,7 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             // A link to a call inside an address goes with the address, and with all glued on.
             Read::Link(link) if in_address && Meeting::named_in(&text[link.destination.clone()]) => {
                 out.push_str(&text[kept..word_start]);
-                let rest = &text[link.end..];
-                let end = link.end
-                    + rest
-                        .find(|c: char| c.is_whitespace() || "<>\"".contains(c))
-                        .unwrap_or(rest.len());
+                let end = word_end(text, link.end, &closes);
                 kept = end;
                 after_link = end;
                 from = end;
@@ -517,6 +513,22 @@ fn word_start(text: &str, at: usize, after: usize) -> usize {
             found + text[found..].chars().next().map_or(1, char::len_utf8)
         })
         .max(after)
+}
+
+/// Where the word that goes on at the byte `from` of `text` ends: at whitespace or `<>"`,
+/// past any complete Markdown link in it, whatever its label holds.
+fn word_end(text: &str, mut from: usize, closes: &std::collections::HashMap<usize, usize>) -> usize {
+    while let Some(c) = text[from..].chars().next() {
+        if c.is_whitespace() || "<>\"".contains(c) {
+            break;
+        }
+        match (c == '[').then(|| MarkdownLink::at(text, from, closes)) {
+            Some(Read::Link(link)) => from = link.end,
+            Some(Read::TooLong) => return text.len(),
+            _ => from += c.len_utf8(),
+        }
+    }
+    from
 }
 
 /// Where the `]` that closes each `[` of `text` is, by byte, found in one pass: brackets

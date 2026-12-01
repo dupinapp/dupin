@@ -689,6 +689,12 @@ fn a_call_link_glued_to_an_address_goes_with_it_cut_or_not() {
         Meeting::removed_from(&format!("Room {glued} today")),
         "Room today"
     );
+    assert_eq!(
+        Meeting::removed_from(&format!(
+            "Room calendar.example/r?token=Secret2&to=[y]({MEET})[a calendar.example/r?token=Secret3](<{MEET}>) today"
+        )),
+        "Room today"
+    );
     let touching = format!(
         "word [calendar.example/r?token=Secret2 (weekly)]({MEET})[y](<{MEET}> \"a long title of words\")"
     );
