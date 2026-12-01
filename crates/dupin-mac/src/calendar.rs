@@ -461,8 +461,7 @@ impl Times {
                 formatter.setCalendar(Some(&self.calendar));
                 formatter.setLocale(self.locale.as_deref());
                 formatter.setDateTemplate(Some(&NSString::from_str(template)));
-                formatters.push((template, formatter));
-                &formatters.last().expect("just pushed").1
+                &formatters.push_mut((template, formatter)).1
             }
         };
         formatter.stringFromDate_toDate(from, to).to_string()
@@ -611,6 +610,8 @@ fn fixture_events(now: &NSDate) -> Vec<Event> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     /// Runs `check` with fixture events and an en_GB `Times` whose zone is `offset` from GMT.
@@ -764,7 +765,7 @@ mod tests {
             Some("https://meet.google.com/abc-defg-hij"),
             "the Meet link Google wrote into the notes, without the notes"
         );
-        assert!(matches!(
+        assert_matches!(
             service.events(
                 &query,
                 Bounds {
@@ -773,7 +774,7 @@ mod tests {
                 }
             ),
             Err(ServiceError::OutOfScope(_))
-        ));
+        );
     }
 
     /// `event` as the extension service hands it over, written in en_GB and UTC.

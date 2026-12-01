@@ -1,15 +1,24 @@
 {
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      rustToolchain,
+      ...
+    }:
     {
       devShells.default = pkgs.mkShell {
         inputsFrom = [ config.packages.dupin.baseline ];
         packages =
           with pkgs;
           [
-            clippy
-            rustfmt
-            rust-analyzer
+            # rust-analyzer reads the standard library's source from the same toolchain.
+            (rustToolchain.override (old: {
+              extensions = old.extensions ++ [
+                "rust-src"
+                "rust-analyzer"
+              ];
+            }))
             nushell
             nodejs
             # `dupin ext build` falls back to the Rolldown on PATH for a package without its own.
@@ -34,6 +43,10 @@
             libwebp
             # Encodes the website's clips as MP4.
             ffmpeg-headless
+            # Link and bind the website's wasm backdrop demo (`just web-demo`). wasm-bindgen's CLI
+            # must match the wasm-bindgen in Cargo.lock.
+            lld
+            wasm-bindgen-cli_0_2_130
           ]
           ++ config.pre-commit.settings.enabledPackages;
         # The captions' typeface, the same on every Mac.

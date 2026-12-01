@@ -39,7 +39,7 @@ use rune::{AppHandle, Image, ImageCache, TextEdit, Tx};
 pub use self::lifecycle::PanelScreen;
 use crate::scripts::catalog::Catalog;
 
-pub use action_screen::{ActionStage, ApplicationState, SEND_TO};
+pub use action_screen::{ActionStage, ApplicationState, Found, SEND_TO};
 pub use control::pick_indices;
 pub use lifecycle::Busy;
 pub use search::ICON_SIZE;
@@ -183,6 +183,8 @@ pub struct Ui {
     _apps_watcher: Option<AppsWatcher>,
     pub(crate) clipboard: crate::clipboard::Clipboard,
     apps_provider: Arc<AppsProvider>,
+    /// Whether Recent items, the only place pins show, is on.
+    pins_shown: bool,
     sync: crate::sync::SyncService,
     position: Position,
     display: DisplaySelection,
@@ -395,6 +397,7 @@ impl Ui {
             _apps_watcher: apps_watcher,
             clipboard,
             apps_provider,
+            pins_shown: config.show_recent,
             sync: match rune::tooling::is_headless() {
                 true => crate::sync::SyncService::disabled(),
                 false => crate::sync::SyncService::start(&config.sync, {

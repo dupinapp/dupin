@@ -1,3 +1,4 @@
+use std::assert_matches;
 use std::path::{Path, PathBuf};
 
 use super::search::ProviderPhase;
@@ -389,10 +390,10 @@ fn empty_queries_search_only_eligible_providers_and_keep_pinning() {
 fn explicit_blank_commands_resume_default_providers_only_after_backspace() {
     let (mut s, default, empty) = session_with_empty_provider();
     let routed = s.set_query("lookup term");
-    assert!(matches!(
+    assert_matches!(
         routed.iter().find(|effect| matches!(effect, Effect::Search { .. })),
         Some(Effect::Search { command, query, .. }) if command == &dictionary_command() && query == "term"
-    ));
+    );
 
     let effects = s.set_query("");
     assert_eq!(effects, [Effect::CancelSearch]);
@@ -513,13 +514,10 @@ fn opening_a_result_starts_the_empty_search_with_the_new_pick() {
     );
 
     let effects = s.intent(Intent::Open).unwrap();
-    assert!(
-        matches!(
-            effects.as_slice(),
-            [Effect::Run(_), Effect::SaveHistory, Effect::Hide, Effect::Search { command, query, .. }]
-                if *command == recent && query.is_empty()
-        ),
-        "{effects:?}"
+    assert_matches!(
+        effects.as_slice(),
+        [Effect::Run(_), Effect::SaveHistory, Effect::Hide, Effect::Search { command, query, .. }]
+            if *command == recent && query.is_empty()
     );
     assert_eq!(history.ranked_ids(), ["/x/example"]);
 }
@@ -657,10 +655,10 @@ fn running_an_inline_script_records_the_pick_and_query_before_dismissal() {
         items: vec![row],
     });
     let effects = s.intent(Intent::Open).unwrap();
-    assert!(matches!(
+    assert_matches!(
         &effects[..],
         [Effect::Run(Action::RunScript(_)), Effect::SaveHistory]
-    ));
+    );
     assert_eq!(s.query(), "fixture");
     assert!(s.history().boost(&id, "fixture", 0) > 0);
     assert_eq!(s.queries, [(app_command(), "fixture".into())]);
@@ -856,10 +854,10 @@ fn opening_a_dictionary_result_does_not_change_ranking_history() {
         generation,
         items: vec![result],
     });
-    assert!(matches!(
+    assert_matches!(
         s.intent(Intent::Open).unwrap().as_slice(),
         [Effect::ShowActions { .. }]
-    ));
+    );
     let key = s.result_key(0);
     let effects = s.run_key_action(&key, "dictionary");
     assert!(effects.contains(&Effect::Run(action)));
@@ -1684,7 +1682,46 @@ fn dictionary_words_are_recalled_without_opening_dictionary() {
 }
 
 #[test]
-fn recall_is_separate_for_each_search_mode() {
+fn the_main_search_recalls_every_modes_terms_in_their_modes() {
+    let mut s = session();
+    complete_query(&mut s, "Safari");
+    s.reset();
+    s.intent(Intent::Space);
+    assert_eq!(s.command_id(), &files_command());
+    complete_query(&mut s, "invoice");
+    s.reset();
+
+    let effects = s.intent(Intent::Up).unwrap();
+    assert_eq!(effects[0], Effect::ReplaceQuery("invoice".into()));
+    assert_eq!(searched(&effects[1..]).0, files_command());
+    assert_eq!(s.command_id(), &files_command());
+    s.intent(Intent::Up);
+    assert_eq!((s.command_id(), s.query()), (&app_command(), "Safari"));
+    s.intent(Intent::Down);
+    assert_eq!((s.command_id(), s.query()), (&files_command(), "invoice"));
+    let effects = s.intent(Intent::Down).unwrap();
+    assert_eq!(effects[0], Effect::ReplaceQuery(String::new()));
+    assert_eq!((s.command_id(), s.query()), (&app_command(), ""));
+    assert!(s.search.recalled.is_none());
+}
+
+#[test]
+fn a_term_repeated_after_another_modes_is_recalled_first() {
+    let mut s = session();
+    s.intent(Intent::Space);
+    complete_query(&mut s, "invoice");
+    s.reset();
+    complete_query(&mut s, "Safari");
+    s.reset();
+    s.intent(Intent::Space);
+    complete_query(&mut s, "invoice");
+    s.reset();
+    s.intent(Intent::Up);
+    assert_eq!((s.command_id(), s.query()), (&files_command(), "invoice"));
+}
+
+#[test]
+fn other_modes_recall_only_their_own_terms() {
     let mut s = session();
     complete_query(&mut s, "Safari");
     s.reset();
@@ -1692,12 +1729,33 @@ fn recall_is_separate_for_each_search_mode() {
     assert_eq!(s.intent(Intent::Up), Some(vec![]));
     complete_query(&mut s, "word");
     s.reset();
-    s.intent(Intent::Up);
-    assert_eq!(s.query(), "Safari");
+    complete_query(&mut s, "Notes");
     s.reset();
     s.set_query("d ");
     s.intent(Intent::Up);
     assert_eq!(s.query(), "word");
+    assert_eq!(s.intent(Intent::Up), Some(vec![]));
+    assert_eq!(s.query(), "word");
+}
+
+#[test]
+fn recall_skips_terms_of_modes_no_longer_registered() {
+    let mut s = session();
+    complete_query(&mut s, "Safari");
+    s.reset();
+    s.set_query("d ");
+    complete_query(&mut s, "word");
+    let mut registry = CommandRegistry::new(app_command(), None);
+    registry
+        .register(CommandSpec::new(
+            app_command(),
+            10,
+            QueryPresentation::new("Search"),
+        ))
+        .unwrap();
+    s.set_commands(registry).unwrap();
+    s.intent(Intent::Up);
+    assert_eq!((s.command_id(), s.query()), (&app_command(), "Safari"));
 }
 
 #[test]
@@ -1811,10 +1869,10 @@ fn consuming_a_keyword_does_not_add_it_to_query_history() {
 #[test]
 fn switching_modes_starts_recall_from_that_modes_latest_term() {
     let mut s = session();
-    complete_query(&mut s, "d");
-    s.reset();
     s.set_query("d ");
     complete_query(&mut s, "word");
+    s.reset();
+    complete_query(&mut s, "d");
     s.reset();
     s.intent(Intent::Up);
     assert_eq!(s.query(), "d");
@@ -2367,14 +2425,17 @@ fn enter_transfers_to_the_current_folder_and_resumes_a_pending_search() {
         },
     );
     let effects = s.intent(Intent::Open).unwrap();
-    assert!(matches!(&effects[..], [
-        Effect::CancelSearch,
-        Effect::ReplaceQuery(query),
-        Effect::Search { command, generation, .. },
-        Effect::RevealSelection,
-        Effect::Transfer { transfer: Transfer::Copy, path, folder: destination },
-    ] if query == "report" && *command == contents_command() && *generation > original_generation
-        && path == Path::new("/x/report.pdf") && destination == &folder));
+    assert_matches!(
+        &effects[..],
+        [
+            Effect::CancelSearch,
+            Effect::ReplaceQuery(query),
+            Effect::Search { command, generation, .. },
+            Effect::RevealSelection,
+            Effect::Transfer { transfer: Transfer::Copy, path, folder: destination },
+        ] if query == "report" && *command == contents_command() && *generation > original_generation
+            && path == Path::new("/x/report.pdf") && destination == &folder
+    );
     assert!(s.destination().is_none());
     assert_eq!(s.selected_item().unwrap().id, "/x/report.pdf");
     assert_eq!(s.items().len(), 2);
@@ -2724,7 +2785,7 @@ fn sections_head_their_first_row_and_navigation_moves_between_rows() {
         generation,
         items: vec![item("d")],
     });
-    let headings: Vec<_> = (0..s.items().len()).map(|index| s.section_start(index)).collect();
+    let headings = Vec::from_fn(s.items().len(), |index| s.section_start(index));
     assert_eq!(headings, [Some("Today"), None, Some("Tomorrow"), None]);
     assert_eq!(s.section(1), Some("Today"));
     assert_eq!(s.section(3), None);
@@ -2904,11 +2965,9 @@ fn effects_open_no_more_views_than_the_session_keeps() {
     let (mut s, _) = pushable_session("stats");
     for depth in 1..=MAX_PAGE_DEPTH {
         let anchor = s.anchor();
-        assert!(
-            matches!(
-                s.open_page(&anchor, page(&format!("v{depth}"))),
-                Navigated::Done(_)
-            ),
+        assert_matches!(
+            s.open_page(&anchor, page(&format!("v{depth}"))),
+            Navigated::Done(_),
             "depth {depth}"
         );
         assert_eq!(s.depth(), depth);

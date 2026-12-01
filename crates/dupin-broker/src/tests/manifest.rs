@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use super::*;
 
 #[test]
@@ -130,9 +132,10 @@ fn http_entries_need_known_distinct_methods_and_distinct_origins() {
         problem(json!({ "http": [] })),
         ("empty", "capabilities.http".into())
     );
-    let many: Vec<_> = (0..33)
-        .map(|i| json!({ "origin": format!("https://h{i}.example"), "methods": ["GET"] }))
-        .collect();
+    let many = Vec::from_fn(
+        33,
+        |i| json!({ "origin": format!("https://h{i}.example"), "methods": ["GET"] }),
+    );
     assert_eq!(
         problem(json!({ "http": many })),
         ("too-many", "capabilities.http".into())
@@ -227,13 +230,13 @@ fn an_exec_profile_may_ask_for_the_ssh_agent() {
 fn a_profile_bounds_only_output_it_reads_and_at_most_1_mib() {
     let parsed =
         caps(json!({ "exec": { "ps": { "args": ["-ax"], "output": true, "outputBytes": 1_048_576 } } }));
-    assert!(matches!(
+    assert_matches!(
         parsed.get(&key("exec:ps")),
         Some(Scope::Exec {
             output_bytes: Some(1_048_576),
             ..
         })
-    ));
+    );
     assert_eq!(
         problem(json!({ "exec": { "run": { "args": [], "outputBytes": 10 } } })),
         ("invalid-value", "capabilities.exec.run.outputBytes".into())
@@ -362,6 +365,31 @@ fn apps_declares_read_and_control_only() {
         (
             json!({ "apps": "control" }),
             ("invalid-type", "capabilities.apps"),
+        ),
+    ] {
+        assert_eq!(
+            problem(declared.clone()),
+            (expected.0, expected.1.into()),
+            "{declared}"
+        );
+    }
+}
+
+#[test]
+fn bluetooth_declares_read_and_connect_only() {
+    for (declared, expected) in [
+        (
+            json!({ "bluetooth": ["pair"] }),
+            ("invalid-value", "capabilities.bluetooth[0]"),
+        ),
+        (json!({ "bluetooth": [] }), ("empty", "capabilities.bluetooth")),
+        (
+            json!({ "bluetooth": ["connect", "connect"] }),
+            ("duplicate", "capabilities.bluetooth[1]"),
+        ),
+        (
+            json!({ "bluetooth": "read" }),
+            ("invalid-type", "capabilities.bluetooth"),
         ),
     ] {
         assert_eq!(
@@ -520,7 +548,7 @@ fn a_scope_may_name_its_folder_or_program() {
     );
     assert_eq!(files.to_string(), "list the folder ~/src");
     let exec = parsed.get(&key("exec:status")).unwrap();
-    assert!(matches!(exec, Scope::Exec { background: true, .. }));
+    assert_matches!(exec, Scope::Exec { background: true, .. });
     assert_eq!(
         exec.to_string(),
         "run /usr/bin/git with \"-C\" \"{path}\" \"status\" and read its output, even while you type and without an action you chose"

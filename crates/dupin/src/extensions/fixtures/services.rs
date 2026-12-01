@@ -10,9 +10,10 @@
 //! it renders is the one `dupin ext test` replays.
 
 use std::collections::BTreeMap;
+use std::mem::DropGuard;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use dupin_ext_sdk::fixture::{self, Consent, FilesReply, Replies};
 use dupin_extension_bridge::services::{self, Services, Subscription};
@@ -22,7 +23,7 @@ use dupin_extension_bridge::{
     Revision, Scope,
 };
 use dupin_extension_http as http;
-use dupin_host_services::{apps, calendar, context, exec, windows};
+use dupin_host_services::{apps, bluetooth, calendar, context, exec, windows};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
 use serde_json::Value;
@@ -82,6 +83,7 @@ struct State {
     windows: Option<windows::Service<windows::Fixture>>,
     context: Option<context::Service<context::Fixture>>,
     apps: Option<apps::Service<apps::Fixture>>,
+    bluetooth: Option<bluetooth::Service<bluetooth::Fixture>>,
     /// The snippets the fixture hands the package, which its `snippets` calls change.
     snippets: Mutex<Snippets>,
     /// What watches the clipboard, by subscription, which a headless launcher hands the
@@ -196,6 +198,7 @@ impl Replier {
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
+        let bluetooth = replies.bluetooth.as_ref().map(bluetooth_fixture).transpose()?;
         let state = Arc::new(State {
             replies: replies.clone(),
             now,
@@ -206,6 +209,7 @@ impl Replier {
             windows,
             context,
             apps,
+            bluetooth,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
             subscriptions: AtomicU64::default(),
@@ -227,6 +231,7 @@ impl Replier {
             windows: shared(),
             context: shared(),
             apps: shared(),
+            bluetooth: shared(),
         }
     }
 
@@ -571,6 +576,28 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     )))
 }
 
+/// The bluetooth service a fixture's `replies.bluetooth` describes, read as the service's own
+/// shapes.
+fn bluetooth_fixture(
+    reply: &fixture::BluetoothReply,
+) -> Result<bluetooth::Service<bluetooth::Fixture>, Diagnostic> {
+    let devices = serde_json::from_value(reply.devices.clone()).map_err(|error| {
+        Diagnostic::new("invalid-fixture", error.to_string()).field("replies.bluetooth.devices")
+    })?;
+    let refuse = reply
+        .refuse
+        .iter()
+        .enumerate()
+        .map(|(index, address)| {
+            bluetooth::Address::parse(address).map_err(|error| {
+                Diagnostic::new("invalid-fixture", error.to_string())
+                    .field(format!("replies.bluetooth.refuse[{index}]"))
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(bluetooth::Service::new(bluetooth::Fixture::new(devices, refuse)))
+}
+
 /// Each record's data, oldest first; blobs are left out.
 fn records(store: &Store) -> Result<Vec<Value>, dupin_storage::Error> {
     let mut records = Vec::new();
@@ -759,24 +786,11 @@ impl services::Clipboard for Shared {
     fn watch(&self, changed: Box<dyn Fn(Value) + Send + Sync>) -> Result<Subscription, Failure> {
         let id = self.0.subscriptions.fetch_add(1, Ordering::Relaxed);
         lock(&self.0.watchers).push((id, Arc::from(changed)));
-        Ok(Box::new(Watching {
-            state: Arc::downgrade(&self.0),
-            id,
-        }))
-    }
-}
-
-/// Keeps a clipboard watch while held.
-struct Watching {
-    state: Weak<State>,
-    id: u64,
-}
-
-impl Drop for Watching {
-    fn drop(&mut self) {
-        if let Some(state) = self.state.upgrade() {
-            lock(&state.watchers).retain(|(id, _)| *id != self.id);
-        }
+        Ok(Box::new(DropGuard::new(Arc::downgrade(&self.0), move |state| {
+            if let Some(state) = state.upgrade() {
+                lock(&state.watchers).retain(|(w, _)| *w != id);
+            }
+        })))
     }
 }
 
@@ -849,6 +863,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or quitting running apps".into()))
     }
 
+    fn bluetooth(&self) -> Result<&bluetooth::Service<bluetooth::Fixture>, Failure> {
+        self.0
+            .bluetooth
+            .as_ref()
+            .ok_or_else(|| missing("listing or connecting Bluetooth devices".into()))
+    }
+
     fn context(&self) -> Result<&context::Service<context::Fixture>, Failure> {
         self.0
             .context
@@ -886,6 +907,21 @@ impl services::Apps for Shared {
 
     fn quit(&self, target: &apps::Target, force: bool) -> Result<Value, Failure> {
         encoded(self.apps()?.quit(target, force))
+    }
+}
+
+impl services::Bluetooth for Shared {
+    fn devices(&self) -> Result<Value, Failure> {
+        encoded(self.bluetooth()?.devices()?)
+    }
+
+    fn set_connected(
+        &self,
+        address: &bluetooth::Address,
+        connect: bool,
+        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
+        encoded(self.bluetooth()?.set_connected(address, connect, proceed)?)
     }
 }
 

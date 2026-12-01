@@ -1,6 +1,6 @@
 # Development
 
-Dupin targets Apple silicon macOS only. It builds with Nix; the Rust toolchain is nixpkgs' own, which matches the version Rune's `rust-toolchain.toml` pins.
+Dupin targets Apple silicon macOS only. It builds with Nix, with the Rust toolchain `rust-toolchain.toml` names, from [rust-overlay](https://github.com/oxalica/rust-overlay).
 
 ## Build and run
 
@@ -30,7 +30,7 @@ just footprint   # the peak-footprint budget (see Peak memory)
 ```sh
 cargo run -p dupin
 cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --config 'build.warnings="deny"'
 cargo run -p dupin-mac --example search -- in invoice # a provider from the terminal: apps, files or in
 ```
 
@@ -42,27 +42,28 @@ For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
 Every workflow step that builds, tests, measures or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell install `just` (and Nushell where a recipe needs it) with `nix profile install --inputs-from .`; the jobs that already enter it run `nix develop --command just …`.
 
-| Workflow and job          | Recipes                                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CI `check`                | `just ci-check`: every flake check except the Rust builds                                                                                           |
-| CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
-| CI `extension-host`       | `just extension-host-test`                                                                                                                          |
-| CI `search-quality`       | `just search-quality-build`, `just search-quality-measure`, `just search-quality-report`                                                            |
-| CI `e2e-tests`            | `just e2e <Dupin.app> --record`                                                                                                                     |
-| CI `telemetry`            | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::build`                                                                        |
-| Latency (CI's `latency`)  | `just latency-build`, `just latency-measure`, `just latency-fetch-main`, `just latency-report`, `just latency-parity`                               |
-| Website                   | `just website::check` (build, lint and test), `just website::deploy`                                                                                |
-| Telemetry                 | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::deploy`                                                                       |
-| autofix.ci                | `just formatter`, `just update-rune`, `just fmt`                                                                                                    |
-| Docs glass                | `just build`, `just docs-glass`                                                                                                                     |
-| Package (stable, nightly) | `just package-release <channel>`                                                                                                                    |
-| Testbox dev               | `just warm-tests`                                                                                                                                   |
+| Workflow and job          | Recipes                                                                                                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI `check`                | `just ci-check`: every flake check except the Rust builds                                                                                                                          |
+| CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just cache-push` (on `main`), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
+| CI `extension-host`       | `just extension-host-test`                                                                                                                                                         |
+| CI `search-quality`       | `just search-quality-build`, `just search-quality-measure`, `just search-quality-report`                                                                                           |
+| CI `e2e-tests`            | `just e2e <Dupin.app> --record`                                                                                                                                                    |
+| CI `telemetry`            | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::build`                                                                                                       |
+| Latency (CI's `latency`)  | `just latency-build`, `just latency-measure`, `just latency-fetch-main`, `just latency-report`, `just latency-parity`                                                              |
+| PR title                  | `just pr-title-check <title>`                                                                                                                                                      |
+| Website                   | `just website::check` (build, lint and test), `just website::deploy`                                                                                                               |
+| Telemetry                 | `just telemetry::test`, `just telemetry::typecheck`, `just telemetry::deploy`                                                                                                      |
+| autofix.ci                | `just formatter`, `just update-rune`, `just fmt`                                                                                                                                   |
+| Docs glass                | `just build`, `just docs-glass`                                                                                                                                                    |
+| Package (stable, nightly) | `just package-release <channel>`                                                                                                                                                   |
+| Testbox dev               | `just warm-tests`                                                                                                                                                                  |
 
 `ci-check`, `ci-build` and `formatter` build for the current system, `nix eval --impure --raw --expr builtins.currentSystem`; `just system=<system> ci-check` picks another. The `*-measure`, `*-report`, `*-fetch-main` and `latency-parity` recipes pass their arguments to the script they name, so run without any they take its local defaults. What stays inline in a workflow is GitHub's own plumbing: the `changes` job's path filter, the signing keychain, publishing releases and the comment workflows.
 
 ## Branch rules
 
-`main`'s ruleset lives in `.github/rulesets/main.json`, the body GitHub's [rulesets API](https://docs.github.com/en/rest/repos/rules) takes. It requires the CI `check` and `e2e` jobs and the CLA workflow's `cla` job from GitHub Actions, and nobody can bypass it, so auto-merge waits for all three. Every pull request reports each of them: `check` and `cla` always run, and `e2e` is skipped when only prose changed, which GitHub counts as passing. A required check that never reports blocks the merge, so gate a job behind a path filter the way `e2e` is, not with `paths-ignore`.
+`main`'s ruleset lives in `.github/rulesets/main.json`, the body GitHub's [rulesets API](https://docs.github.com/en/rest/repos/rules) takes. It requires the CI `check` and `e2e` jobs, the CLA workflow's `cla` job and the PR title workflow's `pr-title` job from GitHub Actions, and nobody can bypass it, so auto-merge waits for all four. Every pull request reports each of them: `check`, `cla` and `pr-title` always run, and `e2e` is skipped when only prose changed, which GitHub counts as passing. To run every job anyway, add the `ci:full` label and push or use **Re-run all jobs** on the CI run (re-running only failed jobs keeps the old `changes` result); the `changes` job reads the label when it runs. A required check that never reports blocks the merge, so gate a job behind a path filter the way `e2e` is, not with `paths-ignore`.
 
 Edit the file, then, with a token that can administer the repository:
 
@@ -72,6 +73,16 @@ just ruleset-apply  # create or update each ruleset by name; one that already ma
 ```
 
 Both take `--repo <owner>/<name>`, which defaults to the repository of the git remote. Apply after the change merges, then run `just ruleset-diff` again to confirm it matches.
+
+## Commits and pull requests
+
+Commit subjects and pull request titles are [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <description>` or `<type>: <description>`, with an optional `!` before the colon for a breaking change. The type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` and `test`, and a scope is lowercase letters, digits and hyphens. Pull requests are squash-merged, so the title becomes the commit on `main`. `scripts/commit-title.nu` holds both to this: the `commit-msg` hook checks each commit's subject, skipping the ones Git writes itself for a merge, a revert or an autosquash, and the PR title workflow checks the title whenever a pull request opens, its title changes or it gets new commits.
+
+### Verifying before a pull request
+
+Before opening a pull request that could change the app (see the `changes` job in `.github/workflows/ci.yml`), run the change on a [Testbox](#remote-development-with-testbox) and put a video of it working in the pull request body. Prose-only changes are exempt. Passing unit tests, clippy or CI does not replace this. The [verify-on-testbox skill](../.agents/skills/verify-on-testbox/SKILL.md) has the steps.
+
+E2E is the evidence that counts. Extend it first, and add a unit test only for what E2E can't reach or pin down, never to repeat what it already shows.
 
 ## Remote development with Testbox
 
@@ -95,16 +106,22 @@ from the root of the worktree you want to test:
 
 ```sh
 blacksmith auth status
-blacksmith --org <account> testbox warmup .github/workflows/testbox-dev.yml \
+blacksmith --org dupinapp testbox warmup .github/workflows/testbox-dev.yml \
   --ref <pushed-branch> --job dev --idle-timeout 15
-blacksmith --org <account> testbox run --id <id> \
-  'nix develop --command cargo clippy --workspace --all-targets -- -D warnings'
-blacksmith --org <account> testbox run --id <id> \
-  'nix develop --command cargo test --workspace'
-blacksmith --org <account> testbox stop --id <id>
+tmux='~/.nix-profile/bin/tmux -S /tmp/testbox.sock run-shell -c $PWD'
+blacksmith --org dupinapp testbox run --id <id> \
+  "$tmux 'nix develop --command cargo clippy --workspace --all-targets -- -D warnings'"
+blacksmith --org dupinapp testbox run --id <id> \
+  "$tmux 'nix develop --command cargo test --workspace'"
+blacksmith --org dupinapp testbox stop --id <id>
 ```
 
-Use the Blacksmith account connected to this repository. Each agent or worktree
+Commands arrive over SSH without Nix on `PATH` or the screen recording grant the runner
+image gives the job. `run-shell` runs them in a tmux server the job started, with the job's
+environment and grants, and returns their exit status.
+
+The CLI finds the repository from `origin`, which must name `dupinapp/dupin`; with the old
+`x-ryoppippi/dupin` URL, warmup is refused. Each agent or worktree
 gets its own box and ID. Run commands from the worktree root: the CLI mirrors
 that directory with `rsync --delete`, including tracked and untracked files
 that Git does not ignore. Ignored build directories stay on the runner. Check
@@ -116,13 +133,12 @@ not added to the remote Git index, so a Git flake build can omit them. Cargo
 reads them directly and reuses the box's ignored `target/` between runs. Push
 new Nix inputs before warming a ref that needs them.
 
-The box holds its own configuration and build outputs. Native E2E additionally
-needs agent-desktop and the disposable runner's accessibility, automation and
-screen recording grants; this workflow does not configure or verify those.
+The box holds its own configuration and build outputs. `just e2e` works there through
+`run-shell`: the workflow installs agent-desktop and ffmpeg, and `just e2e` checks the grants
+first and stops if one is missing.
 
 Stop a box when finished; the idle timeout is a fallback and the workflow has a
-four-hour limit. CLI builds and workflow checks do not prove that remote
-authentication, warmup or native E2E succeeded.
+four-hour limit.
 
 ## Dependency builds
 
@@ -147,13 +163,13 @@ builder. The non-flake `default.nix` build uses it too, with crane at the rev
 Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Rune's own workspace patches, at one commit of Rune's default branch, `dev`. An update flows through three steps:
 
 1. Renovate proposes the newest `dev` commit once a week (Mondays, 00:00–06:00 UTC) as one pull request that rewrites every rev. A Git commit has no release timestamp, so the three-day release age can't apply; instead the pull request never automerges, and a person merges it.
-2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
+2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. `.cargo/config.toml` holds `cargo update` and `cargo add` to the same three-day release age Renovate waits for (versions already in `Cargo.lock` are exempt); the script lifts that for its relock, so a rev that needs a crate published since still relocks. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
 3. CI builds and tests the result like any other change.
 
-Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs:
+Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
 
 ```sh
-nix shell --inputs-from . nixpkgs#nushell nixpkgs#cargo --command nu scripts/update-rune.nu
+nix shell --inputs-from . nixpkgs#nushell .#rust-toolchain --command nu scripts/update-rune.nu
 ```
 
 ## Build caching
@@ -166,9 +182,15 @@ times representative edits. On the 12-CPU macOS 27 Testbox, an incremental
 `clippy` rebuilds nothing either, so no feature difference between them
 forces rebuilds. A release build takes 126–129 seconds whichever crate changed,
 because fat LTO recompiles the whole program. These numbers justify no
-crate split: editing the `dupin` crate already costs the least. New crates
+crate split for build time: editing the `dupin` crate already costs the least. New crates
 should stay leaves that depend on `serde` and `libc`, as the extension crates
-do, rather than on `dupin-core`, `dupin-mac` or Rune.
+do, rather than on `dupin-core`, `dupin-mac` or Rune. The exception is code a
+second target needs. The website's [launcher and backdrop demos](#backdrop-demo)
+reuse `dupin-shader` and `dupin-backdrop`, which depend on Rune, and
+`dupin-panel`, which depends on Rune and `dupin-core`. These crates build for
+the browser without `dupin-mac`. The browser supplies its own session clock and
+answers searches synchronously, since wasm has neither the desktop wall clock
+nor the searcher's threads.
 
 CI's `build` job builds Clippy and the tests, Hawk and the release app in one
 `nix build`. Across 59 recent successful runs, that step took 143–191 seconds
@@ -203,7 +225,7 @@ RUSTC_WRAPPER="$PWD/target/sccache/bin/sccache" cargo build
 
 `nix fmt` runs treefmt with nixfmt, deadnix and statix for Nix, rustfmt, oxfmt (configured in `.oxfmtrc.json`) for JSON, YAML, TOML and Markdown, nufmt for Nushell, typos (`typos.toml`; it only reports, since a typo's fix needs a person), and actionlint and zizmor for the workflows. `nix flake check` fails on anything left unformatted.
 
-Entering the development shell installs Git hooks (`nix/git-hooks.nix`, run by prek): treefmt and `gitleaks protect` on each commit, and `treefmt --fail-on-change` and `gitleaks detect` on each push. The hooks and their config live in the repository's common Git directory, so one shell entry from any worktree covers every worktree of the clone, including those created later with `git worktree add`. Never skip them with `PREK_ALLOW_NO_CONFIG` or `--no-verify`; if a commit reports a missing config, enter the development shell once.
+Entering the development shell installs Git hooks (`nix/git-hooks.nix`, run by prek): treefmt and `gitleaks protect` on each commit, the [commit subject check](#commits-and-pull-requests) on each commit message, and `treefmt --fail-on-change` and `gitleaks detect` on each push. The hooks and their config live in the repository's common Git directory, so one shell entry from any worktree covers every worktree of the clone, including those created later with `git worktree add`. Never skip them with `PREK_ALLOW_NO_CONFIG` or `--no-verify`; if a commit reports a missing config, enter the development shell once.
 
 On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune step](#rune-updates), and autofix.ci commits both fixes in one commit, so unformatted files come back formatted instead of failing CI. The flake targets only aarch64-darwin, but it exports the same treefmt configuration as `formatter.x86_64-linux`, so the workflow runs on a cheap Linux runner. The `treefmt` check in CI still fails where autofix.ci can't commit, such as a pull request from a fork that hasn't installed the app, and on what the formatters report but can't fix, such as a typo, an actionlint error or a zizmor finding. The workflow also runs on every push to `main`, without formatting or committing anything, because Blacksmith saves the job's Nix store only from `main`; without it, every pull request would download the formatter, Nushell and cargo again.
 
@@ -225,11 +247,17 @@ Screenshots for a PR: reference local files in the body and pass them with `gh p
 
 dupin.app/docs is this folder, rendered when the website builds (`just website::build`): `website/src/docs/pages.ts` lists the pages it publishes, by section, and ox-content renders each one and indexes `docs/` for the site's search. A link to another published page goes to its page on the site, and a link to anything else, such as this page, a design document or `extensions/`, goes to GitHub. Add a new user-facing page to `pages.ts`; pages for people working on Dupin stay on GitHub only.
 
+## Backdrop demo
+
+The home page's Try it live tab runs the launcher's query field and results over the app names in `scripts/search-quality/corpus.toml`. The [Shaders page](./features/shaders.md) starts the same panel in a search over the built-in and example backdrops. `dupin-web` hosts both with Rune's web target, using the same Rust views and session as the Mac app. The browser uses a plain card and illustrates what Return would open with a message in the page. Desktop services, detail cards, forms and the action screen belong to the Mac app.
+
+`just web-demo` builds the demos for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo/launcher`; `website/public/demo` holds one folder per demo, which the site serves and git ignores. The Website workflow runs it before `website::check`. Without the build, the page still works and reports that the demo couldn't start.
+
 ## Documentation images
 
 The images in `docs/images` are rendered, never taken by hand. `scripts/docs-images/images.toml` lists each one; `just docs-images` (`nu scripts/docs-images.nu` after `cargo build -p dupin`) renders every one in light and dark to `docs/images/<page>/<name>-<theme>.png`, compresses them losslessly with oxipng and deletes the images the list no longer has. `--only <text>` renders just the images whose `<page>/<name>` contains it. Re-run it after a change to anything an image shows, and commit the result.
 
-Every image comes from fixtures, so a render on any Mac shows nothing of that Mac's: a bundled or example extension's own fixture through `dupin ext render`, or a headless scenario run in a scratch home that holds the fixture documents and usage history the list names, with the fixture clipboard history and snapshots, and with `DUPIN_HEADLESS_APPS=/System/Applications`. A headless run takes that `PATH`-style list in place of the app folders, so it lists only the stock apps; `dupin ext render` sets it empty. It treats as running only the app bundles `DUPIN_HEADLESS_RUNNING` lists the same way, none without it, so an action offered only while its app runs shows the same on every Mac. Neither inherits the shell's environment: each run gets only the variables it is given, so one set on the rendering Mac, such as `DO_NOT_TRACK`, changes nothing drawn. Spotlight indexes nothing in a scratch home, and on some Macs not even a fresh disk image, so no image shows a Spotlight search: the file images start from Recent items. Settings pages are drawn from the `prefs` window (`--window prefs`).
+Every image comes from fixtures, so a render on any Mac shows nothing of that Mac's: a bundled or example extension's own fixture through `dupin ext render`, or a headless scenario run in a scratch home that holds the fixture documents and usage history the list names, with the fixture clipboard history and snapshots, and with `DUPIN_HEADLESS_APPS=/System/Applications`. A headless run takes that `PATH`-style list in place of the app folders, so it lists only the stock apps; `dupin ext render` sets it empty. It treats as running only the app bundles `DUPIN_HEADLESS_RUNNING` lists the same way, none without it, so an action offered only while its app runs shows the same on every Mac. Neither inherits the shell's environment: each run gets only the variables it is given, so one set on the rendering Mac, such as `DO_NOT_TRACK`, changes nothing drawn. Spotlight indexes nothing in a scratch home, and on some Macs not even a fresh disk image, so no image shows a Spotlight search: the file images turn on Recent items and start from them. Settings pages are drawn from the `prefs` window (`--window prefs`).
 
 A page embeds an image as a `<picture>` whose `prefers-color-scheme: dark` source is the dark image, so GitHub shows the one matching the reader's theme:
 
@@ -257,7 +285,7 @@ The same list's `[[clips]]` are short recordings: each plays its `steps` (typed 
 </picture>
 ```
 
-Animated WebP, not video, because the same Markdown is read on GitHub, which shows a `<video>` only for files uploaded to an issue or pull request, never one in the repository; GitHub shows an animated WebP as an image, and so does every current browser, without a player or autoplay rules. A clip must never type into a Spotlight search (Space on an empty query, or `in`), since Spotlight answers from the rendering Mac's own index; the files clips start from Recent items and folder browsing instead, which read only the scratch home.
+Animated WebP, not video, because the same Markdown is read on GitHub, which shows a `<video>` only for files uploaded to an issue or pull request, never one in the repository; GitHub shows an animated WebP as an image, and so does every current browser, without a player or autoplay rules. A clip must never type into a Spotlight search (Space on an empty query, or `in`), since Spotlight answers from the rendering Mac's own index; the files clips turn on Recent items and start from them and from folder browsing instead, which read only the scratch home.
 
 The website's home page plays clips of its own, on page `home`: one per tab of its demo (Apps, Files, In files, Dictionary, Keywords and Clipboard) over Liquid Glass. A page outside GitHub can play video, which takes a fraction of an animated WebP's bytes for a backdrop that changes every pixel of every frame, so these set `video = true`: `ffmpeg` encodes the frames over the page's black (`background`) as an H.264 MP4, and the last frame is saved as `<name>-<theme>-poster.webp`, which the page shows before the video plays and in its place under reduced motion. `themes = ["dark"]` renders only the theme the site uses, `scale` sets the scale (2, so their text stays sharp on a Retina screen), `backdrop` names the shader a headless stand-in is drawn over, as `config.toml` would, and `captions = false` leaves the captions off. The website names each file at the path it serves it from (`/docs/images/home/apps-dark.mp4`), and `check` counts those as embeds.
 
@@ -300,8 +328,8 @@ For local inspection, the uploader defaults to a JSON manifest without network
 access. Explicit upload reads `GH_TOKEN` from the caller's environment:
 
 ```sh
-nu scripts/e2e-assets.nu x-ryoppippi/dupin target/e2e
-nu scripts/e2e-assets.nu x-ryoppippi/dupin target/e2e --upload
+nu scripts/e2e-assets.nu dupinapp/dupin target/e2e
+nu scripts/e2e-assets.nu dupinapp/dupin target/e2e --upload
 nu scripts/tests/e2e-assets.nu
 ```
 
@@ -430,7 +458,7 @@ The comparison goes to the job's summary, and the Latency comment workflow (`lat
 Agents working on or reviewing a pull request should read its latency comment and investigate any scenario it flags before calling the work done.
 
 ```sh
-nu scripts/latency.nu fetch-main x-ryoppippi/dupin <commit> --out target/latency/main.json   # needs gh
+nu scripts/latency.nu fetch-main dupinapp/dupin <commit> --out target/latency/main.json   # needs gh
 nu scripts/latency.nu report target/latency/results.json target/latency/main.json
 ```
 
@@ -446,7 +474,7 @@ On a pull request, `scripts/size.nu report` compares them with those of the CI r
 nix build .#dupin
 nu scripts/size.nu measure result/Applications/Dupin.app --out target/size.json
 nu scripts/size.nu report target/size.json                              # the sizes alone
-nu scripts/size.nu report target/size.json --repo x-ryoppippi/dupin    # against main's (needs gh)
+nu scripts/size.nu report target/size.json --repo dupinapp/dupin    # against main's (needs gh)
 ```
 
 There is no per-crate breakdown: the shipped binary is stripped, and `cargo bloat --crates` would need a second fat-LTO build with symbols, which takes several times the minute it could cost.
@@ -459,7 +487,7 @@ Keypress latency measures how fast the results arrive; search quality measures w
 cargo build -p dupin-search-quality                                    # or nix build .#dupin-search-quality
 nu scripts/search-quality.nu run                                       # target/search-quality/results.json
 nu scripts/search-quality.nu compare main.json target/search-quality/results.json
-nu scripts/search-quality.nu report target/search-quality/results.json --repo x-ryoppippi/dupin   # against main's (needs gh)
+nu scripts/search-quality.nu report target/search-quality/results.json --repo dupinapp/dupin   # against main's (needs gh)
 ```
 
 `scripts/search-quality/corpus.toml` holds the fixtures, none of them read from a real Mac: a stock macOS install's apps and a plausible set of third-party ones chosen for names that compete for the same letters (Arc, Ardia and Arto; AppCleaner, Activity Monitor and Alfred 6), the other names Spotlight knows an app by (System Settings as System Preferences, Music as Apple Radio), the commands keywords enter (`cal`, `d`, `clip`, `emoji`, `snap`, …), web search aliases, `[aliases]` for apps, and named histories of picks: `base`, a heavy user's month, and smaller ones for particular scenarios, such as the report of #300. The web search's own row stands in for the bundled web-search extension, which the benchmark leaves out: it only has to take the pinned first place a typed alias gives it.
@@ -522,10 +550,18 @@ just website::install # dependencies from the lockfile
 just website::dev     # local server, rendering the real pages
 just website::preview # build, then serve the result with the redirects
 just website::lint    # oxlint, type-aware and type-checked through tsrs
+just website::test-browser # install browsers, then test the built site's layout with Playwright
 just website::deploy  # build and deploy the static site
 ```
 
-Building and deploying go through `cf`, with the Cloudflare Vite plugin producing the Build Output. The `Website` workflow builds and lints the site on every pull request that changes `website/`, `docs/`, `assets/logo/` or `VERSION`, and deploys it with `just website::deploy` (the `dupin` Worker on `dupin.app`) when such a change reaches `main`; see [Deployment](#deployment). The site is static assets only, with no Worker code: HTTP reaches HTTPS through the `dupin.app` zone's Always Use HTTPS setting, and `dupin.app/gh` redirects to the repository through `_redirects`, declared in `website/vite.config.ts`.
+`just website::check` also runs the browser tests after building. They exercise every published
+document in Chromium, Firefox and WebKit, including Android and iPhone emulation, and check
+translation DOM changes, narrow layouts, keyboard navigation, JavaScript-disabled navigation,
+print, color schemes and reduced motion. Translation tests change the document language and
+insert nested inline wrappers; they do not depend on an online translation service. Failed
+runs keep screenshots and traces in `target/website-e2e/`.
+
+Building and deploying go through `cf`, with the Cloudflare Vite plugin producing the Build Output. The `Website` workflow builds and lints the site on every pull request that changes what it serves (`website/`, `docs/`, `assets/logo/`, `VERSION`, and the crates, fixtures and toolchain the wasm demos are built from; `.github/workflows/website.yml` lists them), uploads it as that pull request's Preview, and deploys it with `just website::deploy` (the `dupin` Worker on `dupin.app`) when such a change reaches `main`; see [Deployment](#deployment). The site is static assets only, with no Worker code: HTTP reaches HTTPS through the `dupin.app` zone's Always Use HTTPS setting, and `dupin.app/gh` redirects to the repository through `_redirects`, declared in `website/vite.config.ts`.
 
 Icons are `icon-[set--name]` classes that ox-content turns into one self-hosted stylesheet from the `@iconify-json/*` collections installed in `website/`; add the collection before using a new set. For agents and crawlers the site also serves `/llms.txt`, a Markdown twin of each page (`/index.md`, `/download.md`), `sitemap.xml` and `robots.txt`; the Markdown is built in `website/src/markdown.ts` from the same data as the pages, and `website/public/_headers` sets their content types.
 
@@ -536,12 +572,14 @@ Every page gets its own 1200 × 630 social image, drawn at build time by Takumi 
 
 GitHub Actions deploys both Cloudflare Workers from `main`, never from a developer's Mac:
 
-| Workflow    | Runs when `main` changes                       | Deploys                                                              |
-| ----------- | ---------------------------------------------- | -------------------------------------------------------------------- |
-| `Website`   | `website/`, `docs/`, `assets/logo/`, `VERSION` | `dupin.app`, with `cf deploy` (`just website::deploy`)               |
-| `Telemetry` | `telemetry/`, `assets/logo/dupin.svg`          | `telemetry.dupin.app`, with `void deploy` (`just telemetry::deploy`) |
+| Workflow    | Runs when `main` changes                                                | Deploys                                                              |
+| ----------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Website`   | `website/`, `docs/`, `assets/logo/`, `VERSION`, the wasm demos' sources | `dupin.app`, with `cf deploy` (`just website::deploy`)               |
+| `Telemetry` | `telemetry/`, `assets/logo/dupin.svg`                                   | `telemetry.dupin.app`, with `void deploy` (`just telemetry::deploy`) |
 
-Both can also be run by hand from **Actions**. One run of each deploys at a time, and a deployment that started finishes. Until the credentials below exist, a run builds and tests as usual, skips the deployment and says so in a notice, so CI stays green.
+Both can also be run by hand from **Actions**. One run of each deploys at a time, and a deployment that started finishes.
+
+A pull request that changes the site also gets a Worker Preview named `pr-<number>` (`just website::deploy-preview`), whose URL the `Website` run shows in a notice and its summary. Each push updates it, and closing the pull request deletes it (`Website Preview Cleanup`, with `just website::delete-preview`). Pull requests from forks get no secrets, so they get no Preview. Until the credentials below exist, a run builds and tests as usual, skips the deployment and says so in a notice, so CI stays green.
 
 They read these from the repository's **Settings → Secrets and variables → Actions**:
 
@@ -549,4 +587,4 @@ They read these from the repository's **Settings → Secrets and variables → A
 - `CLOUDFLARE_ACCOUNT_ID` (secret): the account ID `website/cloudflare.config.ts` and `telemetry/void.config.ts` name.
 - `DUPIN_TELEMETRY_KV_NAMESPACE_ID` (variable, not secret): the ID of a KV namespace named `dupin-telemetry-rollups`, created once under **Storage & Databases → Workers KV**. The collector's daily rollups live there.
 
-The Analytics Engine dataset `dupin_telemetry` is created by the Worker's first write and needs no setup. Workers Builds is no longer needed for `dupin.app`: disconnect it in the `dupin` Worker's **Settings → Build** once the `Website` workflow has deployed, so the two don't both deploy each merge.
+The Analytics Engine dataset `dupin_telemetry` is created by the Worker's first write and needs no setup. Workers Builds is not used for `dupin.app`: it cannot build the wasm demos, so it stays disabled in the `dupin` Worker's **Settings → Build**, and the `Website` workflow deploys production and Previews alike.

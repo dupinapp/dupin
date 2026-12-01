@@ -26,10 +26,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Instant, SystemTime};
 
 pub use dupin_broker::{
-    AppsAccess, Base, Broker, BrokerError, Capabilities, ClipboardAccess, ConsentReason, ConsentState,
-    Denial, FilesKind, Generation, GrantSource, Local, LocalStore, MemoryLocal, OsAccess, OsConsumer,
-    OsPermission, PackageId, Permit, Reconciliation, Request, Revision, SaveError, Scope, ScopeKey,
-    StorageOp, StoreError, Trigger, WindowsAccess,
+    AppsAccess, Base, BluetoothAccess, Broker, BrokerError, Capabilities, ClipboardAccess, ConsentReason,
+    ConsentState, Denial, FilesKind, Generation, GrantSource, Local, LocalStore, MemoryLocal, OsAccess,
+    OsConsumer, OsPermission, PackageId, Permit, Reconciliation, Request, Revision, SaveError, Scope,
+    ScopeKey, StorageOp, StoreError, Trigger, WindowsAccess,
 };
 pub use dupin_extension_host::HostRequest;
 use dupin_extension_host::Services as HostServices;
@@ -986,22 +986,22 @@ impl Inner {
         let mut withdrawn = Vec::new();
         {
             let mut state = self.lock();
-            state.askers.retain(|question, askers| {
-                askers.running.retain(|request| {
-                    if request.run != run {
-                        return true;
-                    }
-                    askers.settled |= answered.contains(&request.call);
-                    false
-                });
-                if !askers.running.is_empty() {
-                    return true;
-                }
-                if !askers.settled {
-                    withdrawn.push(question.clone());
-                }
-                false
-            });
+            withdrawn.extend(
+                state
+                    .askers
+                    .extract_if(|_, askers| {
+                        askers.running.retain(|request| {
+                            if request.run != run {
+                                return true;
+                            }
+                            askers.settled |= answered.contains(&request.call);
+                            false
+                        });
+                        askers.running.is_empty()
+                    })
+                    .filter(|(_, askers)| !askers.settled)
+                    .map(|(question, _)| question),
+            );
             for (id, ask) in &withdrawn {
                 match ask {
                     Ask::Consent(key) => state

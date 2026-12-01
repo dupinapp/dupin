@@ -48,7 +48,7 @@ impl FileTransfers {
         let destination = folder.join(name);
         match rename_across_parents(path, &destination, rename_exclusive) {
             Ok(()) => Ok(destination),
-            Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
                 self.move_across_volumes(path, &folder, destination)
             }
             Err(error) => Err(move_problem(error, &destination)),
@@ -388,7 +388,7 @@ fn rename_without_exclusive_support(source: &Path, destination: &Path) -> io::Re
 
 fn move_problem(error: io::Error, destination: &Path) -> String {
     if error.kind() == io::ErrorKind::AlreadyExists {
-        let name = destination.file_name().unwrap_or_default().to_string_lossy();
+        let name = destination.file_name().unwrap_or_default().display();
         format!("“{name}” already exists in the destination folder.")
     } else {
         error.to_string()
@@ -463,7 +463,7 @@ fn write_archive(path: &Path, destination: &Path, archive: fs::File) -> Result<(
     let problem = match output {
         Ok(output) if output.status.success() && still_ours() => return Ok(()),
         Ok(output) if output.status.success() => {
-            let name = destination.file_name().unwrap_or_default().to_string_lossy();
+            let name = destination.file_name().unwrap_or_default().display();
             return Err(format!("“{name}” was replaced while it was being written."));
         }
         Ok(output) => {
@@ -1129,7 +1129,7 @@ mod tests {
             .arg(&archive)
             .output()
             .unwrap();
-        let entries = String::from_utf8_lossy(&listing.stdout).into_owned();
+        let entries = String::from_utf8_lossy_owned(listing.stdout);
         assert_eq!(entries.lines().next(), Some("report.pdf"));
         let folder = dir.0.join("Docs");
         std::fs::create_dir(&folder).unwrap();
@@ -1141,7 +1141,7 @@ mod tests {
             .arg(&archive)
             .output()
             .unwrap();
-        let entries = String::from_utf8_lossy(&listing.stdout).into_owned();
+        let entries = String::from_utf8_lossy_owned(listing.stdout);
         assert!(
             entries.lines().any(|entry| entry == "Docs/inner.txt"),
             "{entries}"
@@ -1154,11 +1154,7 @@ mod tests {
         let source = dir.file("report.pdf", "r");
         let victim = dir.file("victim", "keep");
         let destination = dir.0.join("report.pdf.zip");
-        let archive = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&destination)
-            .unwrap();
+        let archive = fs::File::create_new(&destination).unwrap();
         fs::remove_file(&destination).unwrap();
         std::os::unix::fs::symlink(&victim, &destination).unwrap();
 
