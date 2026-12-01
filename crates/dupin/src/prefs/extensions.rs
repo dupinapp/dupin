@@ -11,7 +11,7 @@ use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, Kit, Switch};
 
 use super::Prefs;
-use super::controls::{DESCRIPTION, ROW_PX, card, note, setting, setting_with_lock, tilde};
+use super::controls::{DESCRIPTION, ROW_PX, card, note, searchable_setting_with_lock, setting, tilde};
 use crate::extensions::packages::{Kind, Listed};
 use crate::icons;
 
@@ -46,6 +46,10 @@ fn keywords(s: &Prefs, extension: &Listed) -> Vec<String> {
     crate::features::ported_command(name)
         .map(|command| s.keywords.command_keywords(command))
         .unwrap_or_default()
+}
+
+pub(super) fn search_keywords(s: &Prefs, extension: &Listed) -> String {
+    keywords(s, extension).join(" ")
 }
 
 /// Whether `query` finds `extension` by its name, keywords or package.
@@ -505,7 +509,7 @@ fn folder_setting(s: &Prefs, k: &Kit) -> El {
     } else {
         format!("Off. Extensions in {folder} are third-party code; when on, they answer their keywords")
     };
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::FOLDER,
         "Extensions folder",
@@ -775,7 +779,9 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Snippets => &icons::QUOTE,
         Scope::Calendar { .. } => &icons::CALENDAR,
         Scope::Contacts { .. } => &icons::CONTACTS,
-        Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } => &icons::PANEL,
+        Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } | Scope::Audio { .. } => {
+            &icons::PANEL
+        }
         Scope::Bluetooth { .. } => &icons::BLUETOOTH,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
     }
@@ -846,13 +852,9 @@ impl Prefs {
     /// The installed extensions that declare a scope needing `permission`, for its row in
     /// Settings → Permissions: each by name, marked when it holds no grant to use it.
     pub(super) fn extension_consumers(&self, permission: dupin_mac::privacy::Permission) -> Vec<String> {
-        let Some(bridge) = &self.access else {
-            return Vec::new();
-        };
-        let mut names: Vec<String> = bridge
-            .os_consumers()
+        let mut names: Vec<String> = self
+            .consumers(permission)
             .into_iter()
-            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
             .map(|consumer| {
                 let name = name_of(self, &consumer.package);
                 if consumer.granted && consumer.enabled {
@@ -865,6 +867,45 @@ impl Prefs {
         names.sort();
         names.dedup();
         names
+    }
+
+    /// How the listed extensions use `permission`, whatever the extensions folder's switch says,
+    /// since a bundled package runs without it.
+    pub(super) fn extension_use(&self, permission: dupin_mac::privacy::Permission) -> ExtensionUse {
+        let consumers = self.consumers(permission);
+        if consumers
+            .iter()
+            .any(|consumer| consumer.enabled && consumer.granted)
+        {
+            ExtensionUse::InUse
+        } else if consumers.iter().any(|consumer| consumer.enabled) {
+            ExtensionUse::NotAllowed
+        } else {
+            ExtensionUse::Off
+        }
+    }
+
+    /// The scopes needing `permission` that the extensions listed now declare. The broker also
+    /// holds packages that are no longer listed, such as a user's once the extensions folder is
+    /// turned off, until Dupin restarts.
+    fn consumers(
+        &self,
+        permission: dupin_mac::privacy::Permission,
+    ) -> Vec<dupin_extension_bridge::OsConsumer> {
+        let Some(bridge) = &self.access else {
+            return Vec::new();
+        };
+        bridge
+            .os_consumers()
+            .into_iter()
+            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
+            .filter(|consumer| {
+                self.extensions
+                    .0
+                    .iter()
+                    .any(|listed| listed.package == consumer.package)
+            })
+            .collect()
     }
 
     /// Opens Settings on Extensions with `id` selected, as a consent row's Open Settings does,
@@ -985,6 +1026,17 @@ impl Prefs {
         }
         self.refresh_permissions();
     }
+}
+
+/// How the extensions listed in Settings use a macOS permission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExtensionUse {
+    /// One that is on holds the scope that needs it.
+    InUse,
+    /// One that is on declares such a scope, but it isn't allowed.
+    NotAllowed,
+    /// None that uses it is on.
+    Off,
 }
 
 /// The macOS access that turning `id` on asks for: what its granted scopes need that macOS hasn't
