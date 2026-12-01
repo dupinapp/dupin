@@ -121,13 +121,33 @@ impl Meeting {
             .rfind(char::is_whitespace)
             .unwrap_or(0)];
         let closes = closing_brackets(kept);
-        let open = kept.match_indices('[').map(|(at, _)| at).find(|&at| {
-            !matches!(MarkdownLink::at(kept, at, &closes), Read::Link(_))
-                && closes
+        // Links read whole are stepped over, so a `[` in one's title can't be taken for one
+        // left open.
+        let mut from = 0;
+        while let Some(found) = kept[from..].find('[') {
+            let at = from + found;
+            match MarkdownLink::at(kept, at, &closes) {
+                Read::Link(link) => from = link.end,
+                _ if closes
                     .get(&at)
-                    .is_none_or(|&close| kept.as_bytes().get(close + 1).is_none_or(|&b| b == b'('))
-        });
-        &kept[..open.unwrap_or(kept.len())]
+                    .is_some_and(|&close| kept.as_bytes().get(close + 1).is_some_and(|&b| b != b'(')) =>
+                {
+                    from = at + 1;
+                }
+                // A link left open goes, with the address it sits in, if it does.
+                _ => {
+                    let start = word_start(kept, at, 0);
+                    let lead = &kept[start..at];
+                    let cut = if is_address(lead) || Meeting::named_in(lead) {
+                        start
+                    } else {
+                        at
+                    };
+                    return &kept[..cut];
+                }
+            }
+        }
+        kept
     }
 
     /// Whether `text` holds a link to a site that hosts calls anywhere, even inside another
@@ -402,13 +422,14 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
         // What the word holds before the `[` must be no address, as a redirect's query is;
         // otherwise the link is part of that address, starts no word, and is left for the word
         // pass to take out whole with it.
-        let word_start = text[..open]
-            .rfind(|c: char| c.is_whitespace() || "<>\"".contains(c))
-            .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8))
-            .max(after_link);
+        let read = MarkdownLink::at(text, open, &closes);
+        if matches!(read, Read::NoLink) {
+            continue;
+        }
+        let word_start = word_start(text, open, after_link);
         let lead = &text[word_start..open];
         let in_address = is_address(lead) || Meeting::named_in(lead);
-        let link = match MarkdownLink::at(text, open, &closes) {
+        let link = match read {
             // A link too long to read whole may hide anything: it goes, with all after it, and
             // with the address it sits in, if it does.
             Read::TooLong => {
@@ -462,6 +483,17 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
     }
     out.push_str(&text[kept..]);
     Cow::Owned(out)
+}
+
+/// Where the word holding the byte `at` of `text` starts, as a link would run: after
+/// whitespace or `<>"`, and no earlier than `after`.
+fn word_start(text: &str, at: usize, after: usize) -> usize {
+    text[..at]
+        .rfind(|c: char| c.is_whitespace() || "<>\"".contains(c))
+        .map_or(0, |found| {
+            found + text[found..].chars().next().map_or(1, char::len_utf8)
+        })
+        .max(after)
 }
 
 /// Where the `]` that closes each `[` of `text` is, by byte, found in one pass: brackets
