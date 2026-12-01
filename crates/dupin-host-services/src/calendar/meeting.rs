@@ -384,14 +384,25 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
             out.push_str(label);
         }
         // Text glued on after the `)` may be the rest of the link, as a passcode holding a `)`
-        // is, so it goes too, up to the end of the word or the next complete link.
+        // is, so it goes too, to the end of the word. Only complete links glued on stay: a
+        // call's by its label, any other as written.
         let mut end = link.end;
         while let Some(c) = text[end..].chars().next() {
-            if c.is_whitespace() || "<>\"".contains(c) || (c == '[' && MarkdownLink::at(text, end).is_some())
-            {
+            if c.is_whitespace() || "<>\"".contains(c) {
                 break;
             }
-            end += c.len_utf8();
+            match (c == '[').then(|| MarkdownLink::at(text, end)).flatten() {
+                Some(glued) => {
+                    let label = &text[glued.label.clone()];
+                    if !Meeting::named_in(&text[glued.destination.clone()]) {
+                        out.push_str(&text[end..glued.end]);
+                    } else if !label.split_whitespace().any(is_address) && !Meeting::named_in(label) {
+                        out.push_str(label);
+                    }
+                    end = glued.end;
+                }
+                None => end += c.len_utf8(),
+            }
         }
         kept = end;
         after_link = end;

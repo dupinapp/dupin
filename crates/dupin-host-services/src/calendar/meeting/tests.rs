@@ -476,6 +476,18 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
             "Join more",
         ),
         (
+            "[Join](https://zoom.us/j/81234567890?x=)[&pwd=SECRET)".to_owned(),
+            "Join",
+        ),
+        (
+            "[Join](https://zoom.us/j/81234567890?pwd=SEC)[RET)".to_owned(),
+            "Join",
+        ),
+        (
+            "[Join](https://zoom.us/j/81234567890?x=)[a](https://example.org)&pwd=SECRET today".to_owned(),
+            "Join[a](https://example.org) today",
+        ),
+        (
             format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
             "",
         ),
