@@ -6,7 +6,7 @@ use rune::El;
 use rune_kit::{Button, Kit, Switch};
 
 use super::Prefs;
-use super::controls::{card, setting, setting_with_lock};
+use super::controls::{card, searchable_setting_with_lock, setting};
 use crate::icons;
 
 #[derive(Default)]
@@ -41,7 +41,7 @@ fn added(ignored: &[String]) -> impl Iterator<Item = &String> {
 
 pub(super) fn exclusions(s: &Prefs, k: &Kit) -> El {
     let locked = s.locked("clipboard");
-    let mut rows = vec![setting_with_lock(
+    let mut rows = vec![searchable_setting_with_lock(
         k,
         &icons::SHIELD,
         "Clipboard exclusions",

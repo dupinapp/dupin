@@ -98,6 +98,7 @@ unsafe extern "C" fn drained(_: *mut std::ffi::c_void) {}
 
 impl Drop for PathWatcher {
     fn drop(&mut self) {
+        // SAFETY: Stop delivery and drain already queued callbacks before freeing their context.
         unsafe {
             if self.started {
                 FSEventStreamStop(self.stream);
@@ -301,6 +302,8 @@ fn watch_roots(
         release: None,
         copy_description: None,
     };
+    // SAFETY: FSEvents retains the roots while the stream is alive. The callback context stays
+    // allocated until the stream is invalidated.
     let stream = unsafe {
         FSEventStreamCreate(
             std::ptr::null(),

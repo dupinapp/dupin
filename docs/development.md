@@ -235,7 +235,7 @@ On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune 
 
 Code has no comments: they go stale, and they excuse code that should be fixed. Say it in names, types and tests, or in the commit message; what a reader needs across changes goes in `docs/`. treefmt fails on one, doc comments included, with [ast-grep](https://ast-grep.github.io) and the rules in `nix/comment-lint.nix`. It cannot be suppressed and only reports, so a comment's content is moved or dropped by a person. Shell inside another language's string, such as a workflow's `run` or a `just` recipe's body, is not checked.
 
-It allows only what a program or a licence needs: `// SAFETY:` and `/// # Safety`, copyright and SPDX notices, shebangs, `@ts-expect-error`, `oxlint-disable`, `svelte-ignore` and similar directives, JSDoc types in JavaScript, an action's version beside its pinned SHA, the help text of a Nushell `main` and of a `just` recipe, and `spellchecker:` markers. The extension SDK's `dupin.d.ts` and templates keep their comments, since extension authors read them in their editors.
+It allows only what a program or a licence needs: `// SAFETY:` and `/// # Safety`, copyright and SPDX notices, shebangs, `@ts-expect-error`, `oxlint-disable`, `@vite-ignore`, `svelte-ignore` and similar directives, JSDoc types in JavaScript, an action's version beside its pinned SHA, the help text of a Nushell `main` and of a `just` recipe, and `spellchecker:` markers. The extension SDK's `dupin.d.ts` and templates keep their comments, since extension authors read them in their editors.
 
 ## Headless renders
 

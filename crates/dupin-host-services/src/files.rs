@@ -549,6 +549,7 @@ fn read_directory(directory: &OwnedFd, limit: usize) -> io::Result<(Vec<CString>
     if stream.is_null() {
         return Err(io::Error::last_os_error());
     }
+    // SAFETY: The stream now owns the duplicate and closes it.
     std::mem::forget(copy);
     let mut names = Vec::new();
     let mut truncated = false;

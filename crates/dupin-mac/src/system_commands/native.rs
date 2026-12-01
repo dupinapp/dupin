@@ -215,6 +215,7 @@ fn send_event(
         let mut reply = Descriptor::empty();
         let status = AESendMessage(&event, &mut reply, WAIT_REPLY | CAN_INTERACT, timeout);
         if status != 0 {
+            // SAFETY: Apple Event Manager only transfers reply ownership on a successful send.
             std::mem::forget(reply);
             return event_status(name, status);
         }

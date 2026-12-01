@@ -24,6 +24,7 @@ let
     "^/// <reference "
     "oxlint-disable"
     "[@#]__PURE__"
+    "@vite-ignore"
   ];
 
   nuMain = {

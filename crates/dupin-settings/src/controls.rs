@@ -6,7 +6,7 @@ pub const ROW_PX: f32 = 16.0;
 const VALUE_MAX_W: f32 = 200.0;
 pub const DESCRIPTION: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
 
-pub fn anchor(key: &str) -> String {
+pub fn menu_anchor(key: &str) -> String {
     format!("{key}-trigger")
 }
 
@@ -19,7 +19,7 @@ pub fn choose<S: 'static>(
 ) {
     tx.popup_menu(
         PopupMenu::picker(options, selected),
-        anchor(key),
+        menu_anchor(key),
         move |s: &mut S, picked, _| {
             if let Some(id) = picked {
                 apply(s, id);
@@ -148,4 +148,29 @@ pub fn setting_with_lock(
         .child(icon(glyph, 16.0).color(k.c.icon_base))
         .child(words.children(note.map(|note| lock_note(k, note))))
         .child(control)
+}
+
+pub fn row_anchor(label: &str) -> String {
+    format!("setting-row-{label}")
+}
+
+pub fn searchable_setting(
+    k: &Kit,
+    glyph: &'static Icon,
+    label: &str,
+    detail: Option<&str>,
+    control: El,
+) -> El {
+    searchable_setting_with_lock(k, glyph, label, detail, control, None)
+}
+
+pub fn searchable_setting_with_lock(
+    k: &Kit,
+    glyph: &'static Icon,
+    label: &str,
+    detail: Option<&str>,
+    control: El,
+    note: Option<&'static str>,
+) -> El {
+    setting_with_lock(k, glyph, label, detail, control, note).key(row_anchor(label))
 }

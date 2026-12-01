@@ -779,6 +779,7 @@ pub fn saved_date(seconds: u64) -> String {
         return "unknown date".into();
     };
     let mut date = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // SAFETY: gmtime_r writes only to the supplied storage and has no shared calendar state.
     if unsafe { libc::gmtime_r(&seconds, date.as_mut_ptr()) }.is_null() {
         return "unknown date".into();
     }

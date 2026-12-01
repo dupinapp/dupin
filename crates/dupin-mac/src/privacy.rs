@@ -247,6 +247,8 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
             static EVENTS: Retained<EKEventStore> = unsafe { EKEventStore::new() };
             static CONTACTS: Retained<CNContactStore> = unsafe { CNContactStore::new() };
         }
+        // SAFETY: Each framework copies the completion block. Keep the stores on the main thread
+        // for their lifetime.
         match permission {
             Permission::Calendars => EVENTS.with(|store| unsafe {
                 store.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&completion));

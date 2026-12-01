@@ -3,7 +3,8 @@ use rune::{Color, El, PopupItem, PopupMenu, TextStyle, Tx, col, el, icon, row, t
 use rune_kit::{Kit, SegmentedControl, State};
 
 use crate::controls::{
-    ROW_PX, anchor, card, lock_note, menu_value, setting, setting_with_lock, value_button,
+    ROW_PX, card, lock_note, menu_anchor, menu_value, row_anchor, searchable_setting,
+    searchable_setting_with_lock, value_button,
 };
 use crate::icons;
 
@@ -56,7 +57,7 @@ pub fn page<S: Host>(s: &S, k: &Kit, dark: bool) -> Vec<El> {
         card(
             k,
             vec![
-                setting_with_lock(
+                searchable_setting_with_lock(
                     k,
                     &icons::SPARKLES,
                     "Backdrop",
@@ -64,7 +65,7 @@ pub fn page<S: Host>(s: &S, k: &Kit, dark: bool) -> Vec<El> {
                     backdrop,
                     s.lock_note(locked),
                 ),
-                setting(
+                searchable_setting(
                     k,
                     &icons::FOLDER,
                     "Shaders folder",
@@ -113,7 +114,7 @@ fn pick_family<S: Host>(s: &mut S, tx: &mut Tx) {
     }
     tx.popup_menu(
         menu.selected(selected),
-        anchor("theme-font"),
+        menu_anchor("theme-font"),
         |s: &mut S, picked, _| {
             let Some(picked) = picked else { return };
             let next = match picked {
@@ -195,6 +196,7 @@ fn segments<S: Host>(
 
 fn theme_row<S: Host>(s: &S, k: &Kit, name: &str, controls: El, locked: bool) -> El {
     row()
+        .key(row_anchor(name))
         .w_full()
         .h(40.0)
         .px(ROW_PX)

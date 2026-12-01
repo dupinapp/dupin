@@ -7,7 +7,7 @@ use rune_kit::Kit;
 
 use self::controls::ROW_PX;
 
-const TITLE_HEIGHT: f32 = 52.0;
+pub const TITLE_HEIGHT: f32 = 52.0;
 pub const GUTTER: f32 = 32.0;
 
 pub fn page_content() -> El {
@@ -20,7 +20,14 @@ pub fn page_content() -> El {
         .gap(12.0)
 }
 
-pub fn page_panel(k: &Kit, hair: f32, title: &'static str, accessory: Option<El>, body: El) -> El {
+pub fn page_panel(
+    k: &Kit,
+    hair: f32,
+    title: &'static str,
+    tag: Option<El>,
+    accessory: Option<El>,
+    body: El,
+) -> El {
     col()
         .key("panel")
         .role("main")
@@ -47,6 +54,7 @@ pub fn page_panel(k: &Kit, hair: f32, title: &'static str, accessory: Option<El>
                         .font(k.ty.body_medium)
                         .color(k.c.text_base),
                 )
+                .children(tag)
                 .children(accessory.map(|accessory| row().grow(1.0).child(el().grow(1.0)).child(accessory))),
         )
         .child(body)
