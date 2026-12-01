@@ -63,7 +63,7 @@ pub(super) fn form(draft: &Draft, budget: f32, grows_up: bool, t: &ResolvedTheme
         .key("form-scroll")
         .w_full()
         .shrink()
-        .max_h(budget - 48.0)
+        .max_h((budget - 48.0).max(0.0))
         .scroll(ScrollSpec { stick_bottom: false })
         .child(col().w_full().py(LIST_PAD).gap(14.0).children(fields));
     let hint = row().w_full().center_y().child(el().grow(1.0)).child(

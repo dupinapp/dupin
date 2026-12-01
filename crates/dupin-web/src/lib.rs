@@ -254,7 +254,9 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
     let panel = dupin_panel::panel(
         radius,
         &t,
-        dupin_panel::launcher(radius, &t, dark, s.current_shader().map(|_| MARK), parts),
+        None,
+        false,
+        dupin_panel::launcher(radius, &t, dark, s.current_shader().map(|_| MARK), false, parts),
     );
     // The live region is there from the first frame, so a screen reader announces what Return
     // would open; until then it takes no height, so the canvas ends where the panel does.

@@ -82,7 +82,53 @@ fn picker_view(
 
 #[cfg(test)]
 mod picker_tests {
+    use dupin_core::{Position, Rows};
+
     use super::*;
+    use crate::ui::PanelScreen;
+
+    #[test]
+    fn a_panel_held_to_its_field_shows_the_selected_value() {
+        const SELECTED: usize = 30;
+        struct Case {
+            edit: rune::TextEdit,
+            values: Vec<serde_json::Value>,
+            room: Option<f32>,
+            shown: usize,
+            grows_up: bool,
+        }
+        fn view(s: &Case, _: &mut rune::Cx<Case>) -> El {
+            let t = dupin_panel::ResolvedTheme::new(&dupin_core::config::Theme::default(), false);
+            let field = text_input(&s.edit, TextStyle::new(22.0, 400.0));
+            let picker = picker_view(field, &s.values, "", SELECTED, s.shown, 52.0, s.grows_up);
+            dupin_panel::panel(16.0, &t, s.room, s.grows_up, picker)
+        }
+        for position in [Position::Top, Position::Bottom] {
+            for height in [300, 400, 600, 700, 1000] {
+                let screen = PanelScreen::parse(&format!("1440x{height}")).unwrap();
+                for rows in [Rows::Auto, Rows::Count(Rows::MAX)] {
+                    let budget =
+                        crate::view::list_fit(Some(screen.list_room(680, position)), rows, 52.0, position)
+                            .budget;
+                    let case = Case {
+                        edit: rune::TextEdit::new(""),
+                        values: (0..40).map(|value| serde_json::json!(value)).collect(),
+                        room: screen.panel_room(680, position),
+                        shown: visible_rows(budget, 52.0),
+                        grows_up: position.grows_up(),
+                    };
+                    let mut rt = rune::Runtime::new(case, view, (680.0, 2000.0), rune::Env::default());
+                    rt.frame(0.0);
+                    let panel = rt.presented("panel").unwrap().0;
+                    let row = rt.presented(&format!("pick-item-{SELECTED}")).unwrap().0;
+                    assert!(
+                        row[1] >= panel[1] && row[1] + row[3] <= panel[1] + panel[3],
+                        "{position:?} on a {height}-point display with {rows:?}: {row:?} lies inside {panel:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     #[ignore = "offscreen picker layout, run explicitly"]
