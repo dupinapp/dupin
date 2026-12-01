@@ -56,6 +56,12 @@ impl Position {
     pub fn grows_up(self) -> bool {
         self == Position::Bottom
     }
+
+    /// Whether the field stays where the panel opened, so the panel never takes more than the
+    /// display leaves past it. A centred panel may move instead.
+    pub fn holds_field_edge(self) -> bool {
+        self != Position::Center
+    }
 }
 
 /// How many result rows the panel shows before its list scrolls. In config.toml: `"auto"` or a

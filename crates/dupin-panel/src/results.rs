@@ -56,6 +56,7 @@ pub fn windowed_results(
         .key("scroll")
         .w_full()
         .h(height)
+        .shrink()
         .scroll(ScrollSpec {
             stick_bottom: grows_up,
         })

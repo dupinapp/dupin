@@ -311,7 +311,7 @@ fn row_fit(s: &Prefs) -> (u8, usize) {
         .panel_screen
         .map(|screen| screen.list_room(s.config.theme.panel_width, s.config.position));
     let row_height = f32::from(s.config.theme.row_height);
-    let fit = crate::view::list_fit(room, s.config.rows, row_height);
+    let fit = crate::view::list_fit(room, s.config.rows, row_height, s.config.position);
     (fit.recommended, crate::view::visible_rows(fit.budget, row_height))
 }
 

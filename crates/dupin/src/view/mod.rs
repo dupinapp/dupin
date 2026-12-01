@@ -30,7 +30,7 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     } else {
         launcher(s, &t, dark)
     };
-    dupin_panel::panel(s.active_radius, &t, content)
+    dupin_panel::panel(s.active_radius, &t, s.panel_room(), s.grows_up(), content)
 }
 
 /// `parts`, listed from the field outwards, in the order they stack from the panel's top.
@@ -47,6 +47,7 @@ fn launcher(s: &Ui, t: &ResolvedTheme, dark: bool) -> El {
         t,
         dark,
         s.backdrop.module().map(|_| crate::backdrop::MARK),
+        s.grows_up(),
         from_field(s, launcher_parts(s, t, t.accent)),
     )
 }
@@ -80,7 +81,7 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     } else {
         let problem = header::query_problem(s);
         if !items.is_empty() && problem.is_none() {
-            parts.extend([divider(t), results::results(s, items, t, accent)]);
+            parts.extend([divider(t), body(results::results(s, items, t, accent))]);
         } else if let Some(hint) = dupin_panel::hint_row(&s.session, problem, t) {
             parts.extend([divider(t), hint]);
         }
@@ -89,4 +90,10 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
         parts.extend([divider(t), files::destination_hint(t)]);
     }
     parts
+}
+
+/// A scrolling list past the field's divider, which gives up height first when the display
+/// leaves the panel too little.
+fn body(part: El) -> El {
+    part.shrink().min_h(0.0)
 }

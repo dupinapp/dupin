@@ -186,7 +186,11 @@ pub struct Ui {
     /// Whether Recent items, the only place pins show, is on.
     pins_shown: bool,
     sync: crate::sync::SyncService,
+    /// The position the panel is placed and laid out for.
     position: Position,
+    /// The configured position, which the panel takes when it next opens: placing a shown panel
+    /// would meet a frame spring Rune doesn't land (docs/rune-workarounds.md).
+    configured_position: Position,
     display: DisplaySelection,
     pub display_notice: Option<DisplayNotice>,
     input_source: InputSource,
@@ -364,6 +368,7 @@ impl Ui {
                 screen.map(|screen| screen.list_room(config.theme.panel_width, config.position)),
                 config.rows,
                 f32::from(config.theme.row_height),
+                config.position,
             )
             .budget,
             screen,
@@ -406,6 +411,7 @@ impl Ui {
                 }),
             },
             position: config.position,
+            configured_position: config.position,
             display: config.display,
             display_notice: None,
             input_source: config.input_source.clone(),

@@ -126,9 +126,10 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 }
                 ApplicationState::Ready(apps) => {
                     let locations = application_locations(apps);
-                    list = list.child(
+                    list = list.shrink().min_h(0.0).child(
                         col()
                             .w_full()
+                            .shrink()
                             .max_h(s.list_budget)
                             .scroll(ScrollSpec {
                                 stick_bottom: s.grows_up(),
@@ -301,7 +302,9 @@ fn action_options(key: &str, s: &Ui, row_height: f32, t: &ResolvedTheme, rows: V
     if rows.is_empty() {
         return list.child(text("No matching actions").color(t.text_secondary).padding(16.0));
     }
-    list.max_h(row_height * visible_rows(s.list_budget, row_height) as f32 + 2.0 * LIST_PAD)
+    list.shrink()
+        .min_h(0.0)
+        .max_h(row_height * visible_rows(s.list_budget, row_height) as f32 + 2.0 * LIST_PAD)
         .scroll(ScrollSpec {
             stick_bottom: s.grows_up(),
         })
