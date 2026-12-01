@@ -485,14 +485,23 @@ fn every_part_of_a_catalogue_shares_one_deadline() {
             .unwrap();
         super::host_now() - started
     };
-    // The first call also starts and links the helper.
+    // The first call also starts and links the resident helper, which the main search's
+    // catalogue loads in, so the parts below pay only for their work; a keyword's would also
+    // pay for starting a helper of its own, which isn't what is measured here.
     part();
     let part = part();
     // Three parts' worth, which the ten parts outrun only if they share it.
     let deadline = part * 3;
     let started = super::host_now();
     let error = extension
-        .catalogue("", 10, started + deadline, &Call::none(), Role::Keyword, None)
+        .catalogue(
+            "",
+            10,
+            started + deadline,
+            &Call::none(),
+            Role::DefaultSearch,
+            None,
+        )
         .unwrap_err();
     let elapsed = super::host_now() - started;
     assert_matches!(
