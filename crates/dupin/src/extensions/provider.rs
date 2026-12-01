@@ -73,6 +73,7 @@ impl ExtensionProvider {
         }
     }
 
+    /// A "failed" row whose ↩ does nothing, for a failure Settings can't help with.
     fn problem(&self, message: String) -> Item {
         Item {
             id: PROBLEM_ROW.into(),
@@ -89,6 +90,15 @@ impl ExtensionProvider {
             primary: None,
             alternate: None,
             actions: Vec::new(),
+        }
+    }
+
+    /// A "failed" row whose ↩ opens Settings, where the extension's problems and access show.
+    fn failure(&self, message: String) -> Item {
+        Item {
+            primary: Some(REVIEW.into()),
+            actions: vec![review_action(&self.extension)],
+            ..self.problem(message)
         }
     }
 }
@@ -337,14 +347,11 @@ fn sectioned(rows: impl Iterator<Item = Shown>) -> Vec<Batch> {
         } = shown;
         let batch = match batches.last_mut() {
             Some(batch) if batch.section == section => batch,
-            _ => {
-                batches.push(Batch {
-                    section,
-                    details_when_selected: true,
-                    ..Batch::default()
-                });
-                batches.last_mut().expect("just pushed")
-            }
+            _ => batches.push_mut(Batch {
+                section,
+                details_when_selected: true,
+                ..Batch::default()
+            }),
         };
         if let Some(detail) = detail {
             batch.details.insert(item.id.clone(), detail);
@@ -777,6 +784,7 @@ impl Provider for ExtensionProvider {
             Role::Keyword => self.bridge.as_ref().map(|bridge| (bridge, id)),
             Role::DefaultSearch | Role::MainSearch => None,
         };
+        let mut asked = false;
         if let Some((bridge, id)) = access {
             let mut asking: Vec<_> = bridge
                 .pending(Some(id))
@@ -788,6 +796,7 @@ impl Provider for ExtensionProvider {
             }
             asking.extend(os_refused_rows(&self.extension, bridge, id));
             if !asking.is_empty() {
+                asked = true;
                 emit(Batch::from(asking));
             }
         }
@@ -803,15 +812,16 @@ impl Provider for ExtensionProvider {
                     self.extension.id,
                     diagnostic.for_log()
                 ));
-                // The main search shows everyone's results; a failing extension only logs.
-                if role == Role::Keyword {
+                // The main search shows everyone's results; a failing extension only logs. A
+                // failure beside a question is most likely the refusal the question answers.
+                if role == Role::Keyword && !asked {
                     // A located problem starts with its file name, which keeps its case.
                     let subtitle = if diagnostic.file.is_some() {
                         diagnostic.to_string()
                     } else {
                         capitalized(&diagnostic.message)
                     };
-                    emit(Batch::from(vec![self.problem(subtitle)]));
+                    emit(Batch::from(vec![self.failure(subtitle)]));
                 }
             }
         }
@@ -831,9 +841,17 @@ fn extension_action(extension: &Extension, id: &str, title: &str, request: Exten
     .consumes()
 }
 
-/// A row that asks the user to decide. It sits above the extension's results, where Enter
-/// lands while typing, so Enter opens its choices instead of granting anything.
+fn review_action(extension: &Extension) -> ItemAction {
+    extension_action(extension, REVIEW, "Open Settings", ExtensionRequest::Review)
+}
+
+/// A row that asks the user to decide, whose Enter gives its first, affirmative answer and
+/// whose ⌘Enter opens Settings unless Enter already does. The others, Deny among them, stay
+/// in ⌘K, so a slip of ⌘Enter never refuses.
 fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemAction>) -> Item {
+    let primary = actions.first().map(|action| action.id.clone());
+    let alternate = (primary.as_deref() != Some(REVIEW) && actions.iter().any(|action| action.id == REVIEW))
+        .then(|| REVIEW.to_owned());
     Item {
         id,
         payload: Payload::default(),
@@ -843,15 +861,15 @@ fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemActi
         matched: Vec::new(),
         completion: None,
         score: None,
-        primary: None,
-        alternate: None,
+        primary,
+        alternate,
         actions,
     }
 }
 
 /// What the panel shows when the extension asked for a scope the user hasn't decided on: the
 /// scope as the broker describes it, and Allow and Deny. Nothing runs until the user chooses,
-/// and choosing runs nothing the extension asked for before.
+/// and choosing runs no action the extension asked for before.
 pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> Item {
     let key = request.key().to_string();
     let title = format!("Allow {} to {}?", extension.name, request.description);
@@ -861,29 +879,27 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
                 "macOS hasn't allowed Dupin {} yet. Requesting it asks macOS once.",
                 permission.name()
             ),
-            vec![extension_action(
-                extension,
-                "request-access",
-                "Request Access",
-                ExtensionRequest::RequestAccess { scope: key.clone() },
-            )],
+            vec![
+                extension_action(
+                    extension,
+                    "request-access",
+                    "Request Access",
+                    ExtensionRequest::RequestAccess { scope: key.clone() },
+                ),
+                review_action(extension),
+            ],
         ),
         _ if request.needs_pick() => (
             format!("{key} · Choose what it may use in Settings → Extensions."),
-            vec![extension_action(
-                extension,
-                "review",
-                "Open Settings",
-                ExtensionRequest::Review,
-            )],
+            vec![review_action(extension)],
         ),
         reason => (
             if reason == ConsentReason::Changed {
                 format!(
-                    "{key} · An update changed what it asks for. Allowing runs nothing until you use it again."
+                    "{key} · An update changed what it asks for. Allowing only searches again; it runs no action until you choose one."
                 )
             } else {
-                format!("{key} · Allowing runs nothing until you use it again.")
+                format!("{key} · Allowing only searches again; it runs no action until you choose one.")
             },
             vec![
                 extension_action(
@@ -895,6 +911,7 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
                         revision: request.revision.to_string(),
                     },
                 ),
+                review_action(extension),
                 extension_action(
                     extension,
                     "deny",
@@ -919,6 +936,7 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
 const CONSENT_ROW: &str = "consent:";
 const TURN_ON_ROW: &str = "consent:turn-on";
 const PROBLEM_ROW: &str = "extension-error";
+const REVIEW: &str = "review";
 
 /// Whether the row `id` is one Dupin shows in place of an extension's answer: the extension
 /// failed, or waits to be turned on or for consent.
@@ -997,7 +1015,7 @@ fn turn_on_row(extension: &Extension) -> Item {
             .into(),
         vec![
             extension_action(extension, "turn-on", "Turn On", ExtensionRequest::TurnOn),
-            extension_action(extension, "review", "Open Settings", ExtensionRequest::Review),
+            review_action(extension),
         ],
     )
 }
@@ -1012,6 +1030,8 @@ fn capitalized(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     fn search(provider: &ExtensionProvider, query: &str) -> Vec<Item> {
@@ -1113,10 +1133,7 @@ mod tests {
             ("word-count", "save", "Submit")
         );
         assert!(form.fields[0].required());
-        assert!(matches!(
-            form.fields[1].kind,
-            FieldKind::Select { default: 1, .. }
-        ));
+        assert_matches!(form.fields[1].kind, FieldKind::Select { default: 1, .. });
 
         let broken = page(&provider, "broken", "", serde_json::Value::Null);
         assert_eq!(broken[0].items[0].id, PROBLEM_ROW);
@@ -1352,7 +1369,7 @@ script = "app"
     }
 
     #[test]
-    fn javascript_failures_become_a_visible_error_row_with_the_location() {
+    fn javascript_failures_become_a_visible_error_row_with_the_location_that_opens_settings() {
         dupin_extension_host::skip_inside_a_sandbox!();
         for (source, subtitle) in [
             (
@@ -1374,7 +1391,9 @@ script = "app"
                     subtitle: subtitle.into(),
                 }
             );
-            assert!(rows[0].actions.is_empty());
+            let ids: Vec<_> = rows[0].actions.iter().map(|action| action.id.as_str()).collect();
+            assert_eq!(ids, ["review"]);
+            assert_eq!(rows[0].primary.as_deref(), Some("review"), "↩ opens its settings");
         }
     }
 
@@ -1417,6 +1436,13 @@ script = "app"
         let rows = search(&provider, "x");
         assert_eq!(rows[0].id, "consent:turn-on");
         assert_eq!(rows[0].display_title(), "Turn on Word Count?");
+        assert_eq!(rows[0].primary.as_deref(), Some("turn-on"), "Enter turns it on");
+        assert_eq!(
+            rows[0].alternate.as_deref(),
+            Some("review"),
+            "⌘Enter opens Settings"
+        );
+        assert!(rows[0].action("review").is_some());
         assert_eq!(
             rows[0].action("turn-on"),
             Some(&Action::Extension {
@@ -1436,7 +1462,14 @@ script = "app"
         );
         let rows = search(&provider, "x");
         assert_eq!(rows[0].id, "consent:storage");
-        assert_eq!(rows[0].primary, None, "Enter shows the choices, never grants");
+        assert_eq!(rows[0].primary.as_deref(), Some("allow"), "Enter allows");
+        assert_eq!(
+            rows[0].alternate.as_deref(),
+            Some("review"),
+            "⌘Enter opens Settings"
+        );
+        let ids: Vec<_> = rows[0].actions.iter().map(|action| action.id.as_str()).collect();
+        assert_eq!(ids, ["allow", "review", "deny"], "Deny is in ⌘K alone");
         assert_eq!(
             rows[0].display_title(),
             "Allow Word Count to keep up to 1024 bytes of encrypted data?"
@@ -1466,6 +1499,82 @@ script = "app"
         assert_eq!(rows.len(), 1, "the request is answered");
         // The in-memory bridge reaches no service, so the granted request now fails there.
         assert_eq!(rows[0].display_title(), "unavailable");
+    }
+
+    #[test]
+    fn a_failure_beside_its_question_shows_only_the_question() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, bridge) = declaring(
+            r#"{"storage": {"quotaBytes": 1024}}"#,
+            "import { storage } from 'dupin'; export async function search() { await storage.usage(); return []; }",
+        );
+        let ids = |rows: Vec<Item>| rows.into_iter().map(|row| row.id).collect::<Vec<_>>();
+        assert_eq!(ids(search(&provider, "x")), ["consent:turn-on"]);
+        let id = provider.extension.package.clone();
+        bridge.set_enabled(&id, true).unwrap();
+        assert_eq!(ids(search(&provider, "x")), ["consent:storage"]);
+    }
+
+    #[test]
+    fn an_os_access_question_requests_access_on_enter() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, bridge) = declaring(
+            r#"{"storage": {"quotaBytes": 1024}}"#,
+            "import { storage } from 'dupin'; export async function search() { await storage.usage(); return []; }",
+        );
+        let id = provider.extension.package.clone();
+        bridge.set_enabled(&id, true).unwrap();
+        search(&provider, "x");
+        let mut request = bridge.pending(Some(&id)).remove(0);
+        request.reason = ConsentReason::OsAccess(dupin_extension_bridge::OsPermission::Bluetooth);
+        let row = consent_row(&provider.extension, &request);
+        assert_eq!(row.primary.as_deref(), Some("request-access"), "Enter asks macOS");
+        assert_eq!(row.alternate.as_deref(), Some("review"), "⌘Enter opens Settings");
+        let ids: Vec<_> = row.actions.iter().map(|action| action.id.as_str()).collect();
+        assert_eq!(ids, ["request-access", "review", "deny"], "Deny is in ⌘K alone");
+    }
+
+    #[test]
+    fn a_scope_to_pick_a_path_for_opens_settings_on_enter() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, bridge) = declaring(
+            r#"{"storage": {"quotaBytes": 1024}, "files": {"notes": {"kind": "directory", "access": ["read"]}}}"#,
+            "import { storage } from 'dupin'; export async function search() { await storage.usage(); return []; }",
+        );
+        let id = provider.extension.package.clone();
+        bridge.set_enabled(&id, true).unwrap();
+        search(&provider, "x");
+        let mut request = bridge.pending(Some(&id)).remove(0);
+        request.scope = provider
+            .extension
+            .capabilities
+            .scopes()
+            .find(|scope| scope.needs_pick())
+            .unwrap()
+            .clone();
+        let row = consent_row(&provider.extension, &request);
+        assert_eq!(row.primary.as_deref(), Some("review"));
+        assert_eq!(row.alternate, None, "⌘Enter has nothing else to open");
+        assert!(row.action("deny").is_some());
+    }
+
+    #[test]
+    fn a_failure_with_nothing_to_answer_shows_and_opens_settings() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, _bridge) =
+            declaring("{}", "export function search() { throw new Error('boom'); }");
+        let rows = search(&provider, "x");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, PROBLEM_ROW);
+        assert_eq!(rows[0].primary.as_deref(), Some("review"));
+        assert_eq!(rows[0].alternate, None);
+        assert_eq!(
+            rows[0].action("review"),
+            Some(&Action::Extension {
+                extension: "word-count".into(),
+                request: ExtensionRequest::Review
+            })
+        );
     }
 
     #[test]

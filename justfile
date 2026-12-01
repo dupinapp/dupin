@@ -20,11 +20,19 @@ build-all: build build-debug website::build
 build:
     nix build .#dupin
 
+# Push the app built from this flake's lock to the binary cache
+cache-push:
+    nix build .#dupin --no-link --print-out-paths | nix run --inputs-from . nixpkgs#cachix -- push ryoppippi
+
 build-debug:
     cargo build -p dupin
 
 run: build
     open result/Applications/Dupin.app
+
+# The website's launcher and backdrop demos (crates/dupin-web) as wasm, into website/public/demo/launcher
+web-demo out="website/public/demo/launcher":
+    nu scripts/web-demo.nu {{ out }}
 
 package channel="nightly" identity="-":
     nu scripts/package-app.nu --channel {{ channel }} --identity "{{ identity }}"
@@ -153,3 +161,7 @@ ruleset-apply *args:
 # Show how the live rulesets differ from .github/rulesets (scripts/ruleset.nu diff)
 ruleset-diff *args:
     nu --no-config-file scripts/ruleset.nu diff "$@"
+
+# Hold a pull request title to Conventional Commits (scripts/commit-title.nu title)
+pr-title-check title:
+    nu --no-config-file scripts/commit-title.nu title -- {{ quote(title) }}

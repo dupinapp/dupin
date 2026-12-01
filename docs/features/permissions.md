@@ -8,7 +8,7 @@ Open **Settings → Permissions** (<kbd>⌘,</kbd> in the panel). An extension's
 
 ## What you see
 
-- One row each for Accessibility, Calendars, Contacts and Paste from Other Apps.
+- One row each for Accessibility, Bluetooth, Calendars, Contacts and Paste from Other Apps. Bluetooth and Contacts are used only by extensions.
 - Under each, the features and installed extensions that use it, with extensions you haven't allowed marked.
 - Its status, such as **Allowed**, **Not asked yet**, **Denied**, **Restricted** or **Add only**.
 
@@ -56,7 +56,7 @@ macOS grants access to Dupin as a whole, but that never lets an extension use it
 <summary>How extension grants work</summary>
 
 - An extension you add starts off, with nothing granted. When it first asks for something, the panel offers to turn it on; turning it on grants nothing.
-- When it asks for something you haven't decided on, its request fails and the panel shows **Allow _Name_ to …?** with **Allow** and **Deny** above its results. Settings → Extensions lists the same requests, and each extension's declared scopes with whether each is allowed, with **Allow**, **Revoke** and, for those that need macOS access, **Request Access**. A file, folder or program is picked there. Allowing never runs again what was refused; use the extension again.
+- When it asks for something you haven't decided on, its request fails and the panel shows **Allow _Name_ to …?** with **Allow** and **Deny** above its results. Settings → Extensions lists the same requests, and each extension's declared scopes with whether each is allowed, with **Allow**, **Revoke** and, for those that need macOS access, **Request Access**. A file, folder or program is picked there. Allowing in the panel searches again, but never runs an action again; after allowing in Settings, use the extension again.
 - Dupin never shows a prompt of its own: not at startup, on opening Settings, on reload or for background work. A request row appears only beside the results of the extension that asked, and only your choice of Allow, Deny or Request Access changes anything.
 - Only an action you choose lets an extension send anything but GET or HEAD, run a program or script, or read or write the clipboard. The exception is a program you allowed to run in the background, whose request says so. Dupin attaches that to the call; the extension can't claim it.
 - Turning an extension off or revoking a grant takes effect at once: an extension turned off stops answering its keyword, its results in flight are dropped, its clipboard watch stops and allowing again doesn't bring them back.
@@ -69,11 +69,11 @@ macOS grants access to Dupin as a whole, but that never lets an extension use it
 <details>
 <summary>Extensions and macOS access</summary>
 
-An extension that reads calendar events needs Calendars access, one that reads contacts needs Contacts access, one that reads or watches the clipboard needs Dupin allowed to paste from other apps, and one that pastes or reads and moves windows needs Accessibility. Until macOS allows it, the extension's request fails and asks for it with **Request Access**. An extension allowed to see the file you were viewing ([`context:document`](./extension-permissions.md#context)) uses Accessibility only once another feature has it, and never asks for it.
+An extension that reads calendar events needs Calendars access, one that reads contacts needs Contacts access, one that reads or watches the clipboard needs Dupin allowed to paste from other apps, one that pastes or reads and moves windows needs Accessibility, and one that lists or connects your paired Bluetooth devices needs Bluetooth. Until macOS allows it, the extension's request fails and asks for it with **Request Access**. An extension allowed to see the file you were viewing ([`context:document`](./extension-permissions.md#context)) uses Accessibility only once another feature has it, and never asks for it.
 
 Besides **Request Access**, only turning on a bundled extension that ships off asks macOS, and only for what its grants need, since its switch is the feature's switch: turning on Contacts asks for Contacts access, and Running Apps needs none. Turning on any other extension, Calendar or Clipboard history among them, never asks; their features' own settings do. Turning on the extensions folder itself never asks macOS for any of them.
 
-Settings → Permissions lists extensions among the uses of Accessibility, Calendars, Contacts and Paste from Other Apps, and names each installed extension that declares them, marked when you haven't allowed it. [Capability broker](../capability-broker.md) describes the rules.
+Settings → Permissions lists extensions among the uses of Accessibility, Bluetooth, Calendars, Contacts and Paste from Other Apps, and names each installed extension that declares them, marked when you haven't allowed it. [Capability broker](../capability-broker.md) describes the rules.
 
 </details>
 

@@ -18,7 +18,9 @@ impl Ui {
         }
         for effect in effects {
             match effect {
-                Effect::ShowActions { id, confirmation, .. } => self.show_action_screen(id, confirmation),
+                Effect::ShowActions { id, confirmation, .. } => {
+                    self.show_action_screen(id, confirmation, tx);
+                }
                 Effect::Search {
                     command,
                     generation,
@@ -92,7 +94,7 @@ impl Ui {
                             crate::log::warn("couldn't show the Quick Look preview");
                         }
                     }
-                    Action::CopyFiles(paths) => self.copy_files(&paths, tx),
+                    Action::CopyFiles(paths) => self.copy_files(&paths),
 
                     Action::ChooseApplication(_)
                     | Action::Trash(_)

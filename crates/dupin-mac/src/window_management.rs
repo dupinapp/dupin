@@ -50,7 +50,8 @@ impl Default for Captured {
 
 impl Captured {
     fn new(displays: Vec<Display>, front: Option<Target>) -> Self {
-        let target = front.filter(|target| target.pid > 0 && target.pid as u32 != std::process::id());
+        let target =
+            front.filter(|target| target.pid > 0 && target.pid.cast_unsigned() != std::process::id());
         Self {
             displays,
             target,
@@ -119,7 +120,7 @@ impl context::Context for Context {
         self.0.target().map(|target| context::App {
             name: target.app.name,
             bundle_id: target.app.bundle_id,
-            pid: target.pid.unsigned_abs(),
+            pid: target.pid.cast_unsigned(),
         })
     }
 
@@ -304,6 +305,8 @@ fn is_settable(window: &CFType, attribute: &CFString) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use dupin_host_services::windows::Windows as _;
 
     use super::*;
@@ -320,7 +323,7 @@ mod tests {
     #[test]
     fn with_dupin_in_front_the_displays_are_still_read_but_there_is_no_window() {
         let dupin = Target {
-            pid: std::process::id() as i32,
+            pid: std::process::id().cast_signed(),
             app: App {
                 name: "Dupin".into(),
                 bundle_id: None,
@@ -352,7 +355,7 @@ mod tests {
         *front.lock() = Captured::new(Vec::new(), Some(editor.clone()));
         let reads = std::cell::Cell::new(0);
         let read = |pid| {
-            reads.set(reads.get() + 1);
+            reads.update(|n| n + 1);
             assert_eq!(pid, 4242);
             Some("/Users/me/notes.md".to_owned())
         };
@@ -372,7 +375,7 @@ mod tests {
         );
 
         let dupin = Target {
-            pid: std::process::id() as i32,
+            pid: std::process::id().cast_signed(),
             app: App {
                 name: "Dupin".into(),
                 bundle_id: None,
@@ -391,9 +394,9 @@ mod tests {
         let windows = Windows(Default::default());
         assert_eq!(windows.displays(), Ok(Vec::new()));
         assert_eq!(windows.focused(), Ok(None));
-        assert!(matches!(
+        assert_matches!(
             windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0)),
             Err(ServiceError::Failed(_))
-        ));
+        );
     }
 }

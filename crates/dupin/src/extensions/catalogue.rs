@@ -13,6 +13,7 @@
 //! to disk would keep what a package lists, such as clipboard history, past the package's own
 //! say; a package that wants its list to outlast a restart keeps it in its own storage.
 
+use std::mem::DropGuard;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -227,13 +228,7 @@ impl Cached {
         fetch: &mut Fetch<'_>,
         convert: &dyn Convert,
     ) -> bool {
-        struct Release<'a>(&'a Shared);
-        impl Drop for Release<'_> {
-            fn drop(&mut self) {
-                self.0.lock().refreshing = false;
-            }
-        }
-        let release = Release(&self.shared);
+        let release = DropGuard::new(&self.shared, |shared| shared.lock().refreshing = false);
         let (mut cursor, forgotten) = {
             let state = self.shared.lock();
             (state.cursor.clone(), state.forgotten)
@@ -519,6 +514,8 @@ fn now_ms() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use dupin_core::{Item, Payload, View};
 
@@ -1179,9 +1176,7 @@ mod tests {
                 large.subtitle = "x".repeat(MAX_PAGE_BYTES - 64);
                 vec![large]
             } else {
-                (0..MAX_PAGE_ROWS)
-                    .map(|index| row(&format!("{sent}-{index}"), "Light"))
-                    .collect()
+                Vec::from_fn(MAX_PAGE_ROWS, |index| row(&format!("{sent}-{index}"), "Light"))
             };
             let change = if sent == 1 {
                 PageChange::Reset { rows }
@@ -1220,20 +1215,14 @@ mod tests {
         let error = cached
             .search("", 10, keyword(&none()), &mut fetch, ENTRY)
             .unwrap_err();
-        assert!(
-            matches!(&error, RunError::Failed(diagnostic) if diagnostic.code == "unknown-id"),
-            "{error:?}"
-        );
+        assert_matches!(&error, RunError::Failed(diagnostic) if diagnostic.code == "unknown-id");
         let mut endless = |_: Option<&str>, _, _: &Arc<Preferences>| {
             Ok(page(PageChange::Reset { rows: Vec::new() }, "1", true))
         };
         let error = cached
             .search("", 10, keyword(&none()), &mut endless, ENTRY)
             .unwrap_err();
-        assert!(
-            matches!(&error, RunError::Failed(diagnostic) if diagnostic.code == "too-many-parts"),
-            "{error:?}"
-        );
+        assert_matches!(&error, RunError::Failed(diagnostic) if diagnostic.code == "too-many-parts");
     }
 
     #[test]

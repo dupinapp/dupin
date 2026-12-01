@@ -11,7 +11,9 @@ use dupin_extension_bridge::{
     Base, Bridge, Broker, Failure, Local, OsAccess, OsPermission, PackageStorage, Scope, Trigger,
 };
 use dupin_extension_http::{HttpConfig, HttpService, Limits};
-use dupin_host_services::{apps, calendar, clipboard, contacts, context, dictionary, exec, windows};
+use dupin_host_services::{
+    apps, bluetooth, calendar, clipboard, contacts, context, dictionary, exec, windows,
+};
 use dupin_mac::privacy::Prompts;
 use serde_json::Value;
 
@@ -183,6 +185,13 @@ pub fn open(platform: Platform) -> Bridge {
                 platform.prompts,
             )))),
         },
+        // A recording never lists the devices paired with the Mac that records it.
+        bluetooth: match crate::recording::active() {
+            true => Box::new(services::Unavailable("a recording lists no Bluetooth devices")),
+            false => Box::new(PairedDevices(bluetooth::Service::new(
+                dupin_mac::bluetooth::PairedDevices,
+            ))),
+        },
     };
     let bridge = match base_path() {
         Some(base) => Bridge::open(&base, Box::new(super::grants::Shared), services),
@@ -252,6 +261,15 @@ pub fn request_accessibility() {
     }
 }
 
+/// Asks macOS for Bluetooth access, which an extension's `bluetooth` scopes need, on a
+/// deliberate press. macOS shows its prompt only while it hasn't been asked.
+pub fn request_bluetooth() {
+    if cfg!(test) || rune::tooling::is_headless() {
+        return;
+    }
+    dupin_mac::bluetooth::request_access();
+}
+
 fn encoded(value: impl serde::Serialize) -> Result<Value, Failure> {
     serde_json::to_value(value).map_err(|error| Failure::new("failed", error.to_string()))
 }
@@ -293,10 +311,9 @@ impl services::Clipboard for Pasteboard {
             .map_err(Failure::from)
     }
 
-    fn write_image(&self, png: &[u8]) -> Result<(), Failure> {
-        let content = clipboard::Write::image(png.to_vec()).map_err(Failure::from)?;
+    fn write_image(&self, image: clipboard::Image) -> Result<(), Failure> {
         self.service()
-            .write(Trigger::Activation, &content)
+            .write(Trigger::Activation, &clipboard::Write::Image(image))
             .map_err(Failure::from)
     }
 
@@ -413,6 +430,23 @@ impl services::Contacts for Contacts {
 
     fn get(&self, id: &str) -> Result<Value, Failure> {
         encoded(self.0.get(id)?)
+    }
+}
+
+struct PairedDevices(bluetooth::Service<dupin_mac::bluetooth::PairedDevices>);
+
+impl services::Bluetooth for PairedDevices {
+    fn devices(&self) -> Result<Value, Failure> {
+        encoded(self.0.devices()?)
+    }
+
+    fn set_connected(
+        &self,
+        address: &bluetooth::Address,
+        connect: bool,
+        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
+        encoded(self.0.set_connected(address, connect, proceed)?)
     }
 }
 

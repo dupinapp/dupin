@@ -27,6 +27,7 @@ pub enum Permission {
     Contacts,
     /// Pasting from other apps without the system's prompt: the pasteboard access policy.
     Pasteboard,
+    Bluetooth,
 }
 
 /// What macOS reports for a permission.
@@ -53,6 +54,7 @@ impl Permission {
             Permission::Calendars => "Calendars",
             Permission::Contacts => "Contacts",
             Permission::Pasteboard => "Paste from Other Apps",
+            Permission::Bluetooth => "Bluetooth",
         }
     }
 
@@ -63,6 +65,7 @@ impl Permission {
             OsPermission::Pasteboard => Self::Pasteboard,
             OsPermission::Accessibility => Self::Accessibility,
             OsPermission::Contacts => Self::Contacts,
+            OsPermission::Bluetooth => Self::Bluetooth,
         }
     }
 
@@ -75,6 +78,7 @@ impl Permission {
             Permission::Calendars => calendar_access(calendar_authorization().0),
             Permission::Contacts => contacts_access(contacts_authorization().0),
             Permission::Pasteboard => crate::clipboard::policy_access(),
+            Permission::Bluetooth => crate::bluetooth::access(),
         }
     }
 
@@ -86,6 +90,7 @@ impl Permission {
             Permission::Contacts => CONTACTS_SETTINGS_URL,
             // The per-app pasteboard list has no documented anchor.
             Permission::Pasteboard => PRIVACY_SETTINGS_URL,
+            Permission::Bluetooth => crate::bluetooth::SETTINGS_URL,
         }
     }
 
@@ -95,7 +100,7 @@ impl Permission {
         match self {
             Permission::Calendars => Some("NSCalendarsFullAccessUsageDescription"),
             Permission::Contacts => Some("NSContactsUsageDescription"),
-            Permission::Accessibility | Permission::Pasteboard => None,
+            Permission::Accessibility | Permission::Pasteboard | Permission::Bluetooth => None,
         }
     }
 
@@ -183,7 +188,10 @@ impl Prompts {
     }
 
     pub fn status(&self, permission: Permission) -> PermissionStatus {
-        self.prompt(permission).status(permission.status())
+        match permission {
+            Permission::Bluetooth => crate::bluetooth::status(),
+            _ => self.prompt(permission).status(permission.status()),
+        }
     }
 
     /// Request access after an explicit press in Settings or on a Request Access row.
@@ -279,7 +287,7 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
             Permission::Contacts => CONTACTS.with(|store| unsafe {
                 store.requestAccessForEntityType_completionHandler(CNEntityType::Contacts, &completion);
             }),
-            Permission::Accessibility | Permission::Pasteboard => {
+            Permission::Accessibility | Permission::Pasteboard | Permission::Bluetooth => {
                 unreachable!("only a permission with a usage description is requested")
             }
         }
@@ -507,6 +515,7 @@ mod tests {
             (Permission::Calendars, "?Privacy_Calendars"),
             (Permission::Contacts, "?Privacy_Contacts"),
             (Permission::Pasteboard, "com.apple.preference.security"),
+            (Permission::Bluetooth, "?Privacy_Bluetooth"),
         ] {
             let url = permission.settings_url();
             assert!(url.starts_with("x-apple.systempreferences:com.apple.preference.security"));
@@ -523,6 +532,7 @@ mod tests {
             Permission::of(OsPermission::Accessibility),
             Permission::Accessibility
         );
+        assert_eq!(Permission::of(OsPermission::Bluetooth), Permission::Bluetooth);
         for permission in OsPermission::ALL {
             assert_eq!(Permission::of(permission).name(), permission.name());
         }

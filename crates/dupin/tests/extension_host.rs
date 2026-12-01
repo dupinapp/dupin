@@ -77,13 +77,13 @@ fn latency_through_the_extension_host() {
         started.elapsed()
     };
 
-    let compiles: Vec<_> = (0..100).map(|_| compile_in(&host()).1).collect();
-    let cold: Vec<_> = (0..100).map(|_| query(&host())).collect();
+    let compiles = Vec::from_fn(100, |_| compile_in(&host()).1);
+    let cold = Vec::from_fn(100, |_| query(&host()));
     let host = host();
     for _ in 0..50 {
         query(&host);
     }
-    let warm: Vec<_> = (0..2000).map(|_| query(&host)).collect();
+    let warm = Vec::from_fn(2000, |_| query(&host));
     println!(
         "compile, in a helper of its own (spawn, sandbox, handshake, compile, bytecode back): {}",
         summary(compiles)
@@ -97,7 +97,7 @@ fn latency_through_the_extension_host() {
         summary(warm)
     );
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
-    let pid = host.helper_pid(&package).unwrap() as i32;
+    let pid = host.helper_pid(&package).unwrap().cast_signed();
     // SAFETY: `usage` is large enough for the RUSAGE_INFO_V4 flavor the call writes.
     let status = unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, usage.as_mut_ptr().cast()) };
     assert_eq!(status, 0);

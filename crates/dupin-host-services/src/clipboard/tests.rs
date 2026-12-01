@@ -1,3 +1,4 @@
+use std::assert_matches;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
@@ -66,12 +67,29 @@ fn a_copy_names_the_app_it_declares_before_the_one_in_front() {
 }
 
 #[test]
-fn only_a_png_and_files_still_there_are_written_back() {
-    assert!(Write::image(b"GIF89a".to_vec()).is_err());
+fn supported_images_and_files_still_there_are_written_back() {
     assert_eq!(
         Write::image(b"\x89PNG\r\n\x1a\nrest".to_vec()),
-        Ok(Write::Image(b"\x89PNG\r\n\x1a\nrest".to_vec()))
+        Ok(Write::Image(Image {
+            format: ImageFormat::Png,
+            bytes: b"\x89PNG\r\n\x1a\nrest".to_vec(),
+        }))
     );
+    assert_eq!(
+        Write::image(b"\xff\xd8\xffrest".to_vec()),
+        Ok(Write::Image(Image {
+            format: ImageFormat::Jpeg,
+            bytes: b"\xff\xd8\xffrest".to_vec(),
+        }))
+    );
+    assert_eq!(
+        Write::image(b"GIF89arest".to_vec()),
+        Ok(Write::Image(Image {
+            format: ImageFormat::Gif,
+            bytes: b"GIF89arest".to_vec(),
+        }))
+    );
+    assert!(Write::image(b"not an image".to_vec()).is_err());
     let folder = tempfile::tempdir().unwrap();
     let kept = folder.path().join("kept.txt");
     std::fs::write(&kept, "x").unwrap();
@@ -206,11 +224,11 @@ fn invalid_writes_are_refused() {
     assert!(Write::url(format!("https://{}", "a".repeat(MAX_URL_BYTES))).is_err());
     assert!(Write::url("mailto:me@example.com".into()).is_ok());
     let (_folder, files, handle) = scoped_file();
-    assert!(matches!(Write::files(&files, &[]), Err(ServiceError::Invalid(_))));
-    assert!(matches!(
+    assert_matches!(Write::files(&files, &[]), Err(ServiceError::Invalid(_)));
+    assert_matches!(
         Write::files(&files, &[handle; MAX_FILES + 1]),
         Err(ServiceError::Invalid(_))
-    ));
+    );
 }
 
 /// A folder granted as the `notes` scope, and a handle to `a.txt` inside it.
@@ -244,17 +262,14 @@ fn only_files_inside_a_granted_scope_can_be_written() {
     );
 
     let (_other, _elsewhere, foreign) = scoped_file();
-    assert!(matches!(
-        Write::files(&files, &[foreign]),
-        Err(ServiceError::OutOfScope(_))
-    ));
+    assert_matches!(Write::files(&files, &[foreign]), Err(ServiceError::OutOfScope(_)));
 
     let mut revoked = files;
     revoked.revoke("notes");
-    assert!(matches!(
+    assert_matches!(
         Write::files(&revoked, &[handle]),
         Err(ServiceError::OutOfScope(_))
-    ));
+    );
 }
 
 fn watching(clipboard: &Clipboard<Arc<Fixture>>) -> (Watch, mpsc::Receiver<Clip>) {
@@ -289,10 +304,10 @@ fn a_watch_delivers_each_readable_copy_until_dropped() {
     drop(watch);
     assert_eq!(board.watches(), 0);
     board.copy(text("after drop"), &[], None, None);
-    assert!(matches!(
+    assert_matches!(
         clips.recv_timeout(QUIET),
         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected)
-    ));
+    );
 }
 
 #[test]
@@ -315,11 +330,8 @@ fn a_watch_follows_apps_ignored_after_it_was_subscribed() {
 #[test]
 fn watches_share_one_read_of_each_copy_and_are_capped() {
     let (board, clipboard) = clipboard(OsAccess::Allowed);
-    let watches: Vec<_> = (0..MAX_WATCHES).map(|_| watching(&clipboard)).collect();
-    assert!(matches!(
-        clipboard.watch(|_| {}).err(),
-        Some(ServiceError::Invalid(_))
-    ));
+    let watches = Vec::from_fn(MAX_WATCHES, |_| watching(&clipboard));
+    assert_matches!(clipboard.watch(|_| {}).err(), Some(ServiceError::Invalid(_)));
     assert_eq!(board.watches(), 1);
 
     board.copy(text("one"), &[], None, None);

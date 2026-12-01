@@ -265,7 +265,7 @@ fn parse_kind(value: &str) -> Result<FileKind, FileQueryError> {
 }
 
 fn parse_extension(value: &str) -> Result<String, FileQueryError> {
-    let extension: String = value.strip_prefix('.').unwrap_or(value).nfc().collect();
+    let extension: String = value.trim_prefix('.').nfc().collect();
     if extension.is_empty()
         || extension.split('.').any(|component| component.is_empty())
         || !extension
@@ -316,6 +316,8 @@ fn parse_modified(value: &str) -> Result<Duration, FileQueryError> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -334,7 +336,7 @@ mod tests {
         assert_eq!(query.kind, Some(FileKind::Pdf));
         assert_eq!(query.extension.as_deref(), Some("rs"));
         assert_eq!(query.folder.as_deref(), Some("~/Work"));
-        assert_eq!(query.modified_within, Some(Duration::from_secs(7 * 24 * 60 * 60)));
+        assert_eq!(query.modified_within, Some(Duration::from_hours(7 * 24)));
     }
 
     #[test]
@@ -523,12 +525,10 @@ mod tests {
             "modified:1d modified:2d",
         ] {
             let error = FileQuery::parse(raw).unwrap_err();
-            assert!(
-                matches!(
-                    error,
-                    FileQueryError::InvalidKind | FileQueryError::DuplicateQualifier
-                ),
-                "{raw}: {error}"
+            assert_matches!(
+                error,
+                FileQueryError::InvalidKind | FileQueryError::DuplicateQualifier,
+                "{raw}"
             );
         }
         assert_eq!(
@@ -560,7 +560,7 @@ mod tests {
                 kind: Some(FileKind::Pdf),
                 extension: None,
                 folder: None,
-                modified_within: Some(Duration::from_secs(7 * 24 * 60 * 60)),
+                modified_within: Some(Duration::from_hours(7 * 24)),
             }
         );
         assert_eq!(FileQuery::parse("").unwrap(), FileQuery::default());
