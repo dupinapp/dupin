@@ -1,17 +1,18 @@
-//! Thumbnails of the images extensions keep, decoded and scaled down with ImageIO, which is let
-//! read only the types clipboard history reads. Call it off the panel's thread.
+//! Thumbnails of extension images, decoded and scaled down with ImageIO or resvg. Call it off the
+//! panel's thread.
 
 use std::io::Read;
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_image_io::{
-    kCGImagePropertyPixelHeight, kCGImagePropertyPixelWidth, kCGImageSourceCreateThumbnailFromImageAlways,
-    kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceShouldCache,
-    kCGImageSourceThumbnailMaxPixelSize,
+    CGImageSource, kCGImagePropertyPixelHeight, kCGImagePropertyPixelWidth,
+    kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform,
+    kCGImageSourceShouldCache, kCGImageSourceThumbnailMaxPixelSize,
 };
 
-use crate::clipboard::image::{dimension, encode, source};
+use crate::clipboard::image::{dimension, encode};
 
 /// The largest encoded image read, as large as a copied image clipboard history reads.
 const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
@@ -20,13 +21,17 @@ const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SOURCE_PIXELS: u64 = 64 * 1024 * 1024;
 
 /// The image in `data` as PNG, scaled down to fit `fit` pixels (width, height), keeping its aspect
-/// ratio and its orientation, never scaled up. `None` when it isn't a PNG, TIFF, HEIC, HEIF or
-/// JPEG image, or is larger than [`MAX_SOURCE_BYTES`] or [`MAX_SOURCE_PIXELS`].
+/// ratio and its orientation, never scaled up. Raster images may be PNG, TIFF, HEIC, HEIF, JPEG,
+/// GIF or WebP; SVG is rendered without external resources. `None` when it can't be decoded or is
+/// larger than [`MAX_SOURCE_BYTES`], or when a raster image exceeds [`MAX_SOURCE_PIXELS`].
 pub fn from_bytes(data: &[u8], fit: (u32, u32)) -> Option<Vec<u8>> {
     if data.is_empty() || data.len() > MAX_SOURCE_BYTES || fit.0 == 0 || fit.1 == 0 {
         return None;
     }
-    let source = source(data)?;
+    if let Some(svg) = svg_text(data) {
+        return svg_thumbnail(svg, fit);
+    }
+    let source = image_source(data)?;
     // SAFETY: The options dictionaries map ImageIO's keys to CF values of the documented types;
     // `source` has an image at index 0.
     unsafe {
@@ -59,6 +64,90 @@ pub fn from_bytes(data: &[u8], fit: (u32, u32)) -> Option<Vec<u8>> {
         let image = source.thumbnail_at_index(0, Some(options.as_opaque()))?;
         encode(&image, "public.png")
     }
+}
+
+/// Whether the bytes look like an XML SVG document. SVGZ is intentionally not accepted, so a
+/// small compressed document cannot expand beyond the source byte limit while parsing.
+fn svg_text(data: &[u8]) -> Option<&str> {
+    let text = std::str::from_utf8(data).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text).trim_start();
+    let opening = text.strip_prefix("<?xml").map_or(text, |xml| {
+        xml.find("?>").map_or("", |end| &xml[end + 2..]).trim_start()
+    });
+    (opening.starts_with('<') || text.starts_with("<?xml")).then_some(text)
+}
+
+/// Rasterizes a vector image directly at its display size, so its declared dimensions never
+/// cause an unbounded pixel allocation. SVG references cannot read files or load embedded data.
+fn svg_thumbnail(data: &str, fit: (u32, u32)) -> Option<Vec<u8>> {
+    if data.contains("<!DOCTYPE") {
+        return None;
+    }
+    static FONTS: OnceLock<Arc<resvg::usvg::fontdb::Database>> = OnceLock::new();
+    let fonts = FONTS.get_or_init(|| {
+        let mut database = resvg::usvg::fontdb::Database::new();
+        database.load_system_fonts();
+        Arc::new(database)
+    });
+    let options = resvg::usvg::Options {
+        fontdb: Arc::clone(fonts),
+        image_href_resolver: resvg::usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_str(data, &options).ok()?;
+    let size = tree.size();
+    let scale = (fit.0 as f32 / size.width())
+        .min(fit.1 as f32 / size.height())
+        .min(1.0);
+    let width = (size.width() * scale).round().max(1.0) as u32;
+    let height = (size.height() * scale).round().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(width as f32 / size.width(), height as f32 / size.height()),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().ok()
+}
+
+/// An ImageIO source for an explicitly allowed extension image type. Check the file signature
+/// before asking ImageIO to inspect it, then confirm the type ImageIO found.
+fn image_source(data: &[u8]) -> Option<CFRetained<CGImageSource>> {
+    let allowed: &[&str] = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        &["public.png"]
+    } else if data.starts_with(b"\xff\xd8\xff") {
+        &["public.jpeg"]
+    } else if data.starts_with(b"II*\0") || data.starts_with(b"MM\0*") {
+        &["public.tiff"]
+    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+        &["com.compuserve.gif"]
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        &["org.webmproject.webp"]
+    } else if data.get(4..8) == Some(b"ftyp")
+        && data.get(8..12).is_some_and(|brand| {
+            [
+                b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"msf1",
+            ]
+            .iter()
+            .any(|known| known.as_slice() == brand)
+        })
+    {
+        &["public.heic", "public.heif"]
+    } else {
+        return None;
+    };
+    let no_cache = CFDictionary::<CFString, CFType>::from_slices(
+        &[unsafe { kCGImageSourceShouldCache }],
+        &[CFBoolean::new(false).as_ref()],
+    );
+    // SAFETY: The options dictionary maps ImageIO's cache key to a CFBoolean.
+    let source = unsafe { CGImageSource::with_data(&CFData::from_bytes(data), Some(no_cache.as_opaque())) }?;
+    // SAFETY: Reading the source type and image count does not decode image pixels.
+    let found = unsafe { source.r#type() }?.to_string();
+    (allowed.contains(&found.as_str()) && unsafe { source.count() } > 0).then_some(source)
 }
 
 /// As [`from_bytes`], for the image in the regular file at `path`, which is read only when it
@@ -130,12 +219,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_image_types_clipboard_history_reads_reach_a_decoder() {
+    fn raster_image_type_is_checked_against_its_signature() {
         for kind in ["public.png", "public.tiff", "public.heic", "public.jpeg"] {
             assert!(from_bytes(&encoded(8, 8, kind), (4, 4)).is_some(), "{kind}");
         }
         let others = [
-            "com.compuserve.gif",
             "com.microsoft.bmp",
             "com.adobe.photoshop-image",
             "public.jpeg-2000",
@@ -147,7 +235,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mislabelled = folder.path().join("a.png");
         std::fs::write(&mislabelled, encoded(8, 8, "com.compuserve.gif")).unwrap();
-        assert!(from_file(&mislabelled, (4, 4)).is_none());
+        assert!(from_file(&mislabelled, (4, 4)).is_some());
     }
 
     #[test]
