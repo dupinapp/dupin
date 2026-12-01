@@ -91,7 +91,7 @@ impl Ui {
         crate::trace::summoned();
         if !self.shown && !rune::tooling::is_headless() {
             self.front.capture();
-            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.calendar_access);
+            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
         }
         if let Some(problem) = self.backdrop.refresh() {
             crate::log::warn(problem);
@@ -207,6 +207,11 @@ impl Ui {
         if !self.shown {
             return;
         }
+        self.hide_and_reset(tx);
+    }
+
+    /// Hide, leaving the session as the panel should look the next time it shows.
+    pub(super) fn hide_and_reset(&mut self, tx: &mut Tx) {
         let effects = self.session.reset();
         self.hide(tx);
         self.apply(effects, tx);
