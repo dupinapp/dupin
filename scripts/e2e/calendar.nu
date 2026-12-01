@@ -1,12 +1,9 @@
 use driver.nu [
     DUPIN
-    log-count
     poll
     press
     evidence
     type-text
-    wait-for-log
-    wait-frontmost
 ]
 
 # Calendar search over the fixture events a recording shows: Design review's Google Meet call,
@@ -26,24 +23,25 @@ export def calendar-stage [out: path] {
     poll $out calendar-open-action $action find --app $DUPIN --role statictext --name 'Open in Calendar' --exact --first | ignore
     evidence $out calendar-actions
 
-    # What Dupin controls: the held link it resolved names the meeting's host, which only the
-    # host ever knew. The browser that then opens it, already running or not, must come to the
-    # front; what Google's page shows is no part of the check.
+    # The check is what Dupin controls: in a recording it traces a held link's host once macOS
+    # has taken the link, and only then. Which app opens it, a browser or a router in front of
+    # one, is the Mac's choice, so the screenshot shows whatever came to the front.
     let log = $out | path join dupin.log
-    let opened = log-count $log 'dupin-trace: held link opened host=meet.google.com'
-    let browser = https-handler
+    let line = 'dupin-trace: held link opened host=meet.google.com'
+    let opened = held-links-opened $log $line
     press $out calendar-join return | ignore
-    wait-for-log --after $opened $log 'dupin-trace: held link opened host=meet.google.com'
-    wait-frontmost $browser
-    evidence $out calendar-joined --app $browser
+    mut tries = 30
+    while (held-links-opened $log $line) <= $opened {
+        $tries -= 1
+        if $tries == 0 { error make {msg: $"timed out waiting for ($line) in ($log)"} }
+        sleep 1sec
+    }
+    sleep 2sec
+    let front = ^osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true' | str trim
+    evidence $out calendar-joined --app $front
 }
 
-# The name of the app macOS opens `https` links with.
-def https-handler []: nothing -> string {
-    let script = 'ObjC.import("AppKit"); const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://example.com")); $.NSFileManager.defaultManager.displayNameAtPath(app.path).js.replace(/\.app$/, "")'
-    let reply = ^osascript -l JavaScript -e $script | complete
-    if $reply.exit_code != 0 or ($reply.stdout | str trim | is-empty) {
-        error make {msg: $"could not find the app that opens https links: ($reply.stderr)"}
-    }
-    $reply.stdout | str trim
+# How many lines of the log are exactly `line`.
+def held-links-opened [log: path, line: string]: nothing -> int {
+    open --raw $log | lines | where $it == $line | length
 }
