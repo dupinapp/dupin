@@ -993,6 +993,10 @@ fn a_refusal_explains_only_the_failure_of_a_query_that_met_it() {
                export async function search(query) {
                  if (query === 'boom') throw new Error('boom');
                  if (query === 'read') await contacts.list();
+                 if (query === 'caught') {
+                   await contacts.list().catch(() => null);
+                   throw new Error('boom');
+                 }
                  return [];
                }
                export async function items() {
@@ -1025,5 +1029,10 @@ fn a_refusal_explains_only_the_failure_of_a_query_that_met_it() {
         titles_of(&keyword, "read"),
         ["macOS doesn't allow Dupin Contacts access"],
         "a query whose own read meets the refusal fails for the reason the row gives"
+    );
+    assert_eq!(
+        titles_of(&keyword, "caught"),
+        ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
+        "a refusal the package caught didn't end the query"
     );
 }
