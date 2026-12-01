@@ -117,6 +117,8 @@ pub(crate) fn missing_rolldown() -> Diagnostic {
     .hint("Add it to the package with `bun add -d rolldown` or `pnpm add -D rolldown`; Dupin never downloads a bundler.")
 }
 
+// Appended to the path's bytes rather than added as an extension, which would drop a trailing
+// separator and name a sibling's map: a failed build restores or removes this path.
 fn map_path(outfile: &Path) -> PathBuf {
     let mut map = outfile.as_os_str().to_owned();
     map.push(".map");
@@ -261,7 +263,7 @@ fn run(command: &mut Command) -> std::io::Result<Option<String>> {
         }
         std::thread::sleep(Duration::from_millis(20));
     };
-    let stderr = String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned();
+    let stderr = String::from_utf8_lossy_owned(reader.join().unwrap_or_default());
     match status {
         Some(status) if status.success() => Ok(None),
         Some(_) => Ok(Some(summarize(&stderr))),
@@ -286,11 +288,7 @@ pub(crate) fn summarize(stderr: &str) -> String {
     if text.len() <= MAX_REPORTED_ERROR_BYTES {
         return text.into();
     }
-    let mut end = MAX_REPORTED_ERROR_BYTES;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}…", &text[..end])
+    format!("{}…", &text[..text.floor_char_boundary(MAX_REPORTED_ERROR_BYTES)])
 }
 
 /// The module and the Node built-in it imports, from the report [`CONFIG`] writes.

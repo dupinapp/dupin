@@ -70,17 +70,33 @@ Dupin checks every request against the declaration, the version you allowed and 
 
 - **A declaration is the most an extension can get.** Anything malformed, unknown or out of range rejects the package with a diagnostic naming the field, such as `dupin.capabilities.http[0].origin`.
 - **Each item is a scope you allow on its own**: one origin, one named folder, one profile. Its name, such as `http:https://api.github.com`, `files:notes`, `exec:git-status`, `script:open-in-zed`, `storage`, `clipboard:read`, `dictionary`, `calculator`, `snippets`, `calendar`, `windows:arrange`, `context:document`, `rows:file` or `query`, is what errors, Settings and grant files call it.
-- **It starts off.** An extension that declares capabilities starts off. Its first request while off fails with `disabled`, and the panel offers **Turn on _Name_?**. Turning it on grants nothing.
-- **Each scope asks once.** A request for a scope you haven't decided on fails with `needs-consent`, and the panel shows **Allow _Name_ to …?** above the extension's rows, with **Allow** and **Deny**, until you answer.
+- **It starts off.** An extension that declares capabilities starts off. Its first request while off fails with `disabled`, and the panel offers **Turn on _Name_?** in place of the failure; <kbd>↩</kbd> turns it on. Turning it on grants nothing.
+- **Each scope asks once.** A request for a scope you haven't decided on fails with `needs-consent`, and the panel shows **Allow _Name_ to …?** above the extension's rows, in place of the failure, with **Allow** on <kbd>↩</kbd> and **Deny** in <kbd>⌘K</kbd>, until you answer. A request that needs macOS access offers **Request Access** on <kbd>↩</kbd> instead, and for a files or exec scope you pick a path for, <kbd>↩</kbd> opens Settings. **Answering in the panel** below lists every key.
 - **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or running out of time, asks nothing, stores nothing and runs nothing, and a question it asked that the extension never saw is withdrawn.
 - **Choices belong to a version.** A change to `package.json` or any module is another revision: one that declares a scope no wider keeps your choice, one that widens it asks again, and one that drops it forgets it.
 
 </details>
 
 <details>
+<summary>Answering in the panel</summary>
+
+| Row                                                                   | <kbd>↩</kbd>        | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
+| --------------------------------------------------------------------- | ------------------- | ----------------- | ------------------------ |
+| **Turn on _Name_?**                                                   | **Turn On**         | **Open Settings** |                          |
+| **Allow _Name_ to …?**                                                | **Allow**           | **Open Settings** | **Deny**                 |
+| **Allow _Name_ to …?**, for a files or exec scope whose path you pick | **Open Settings**   |                   | **Deny**                 |
+| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access    | **Request Access**  | **Open Settings** | **Deny**                 |
+| **_Name_ failed**                                                     | **Open Settings**   |                   |                          |
+| **_Name_ failed**, when its access changed while it ran               | nothing; type again |                   |                          |
+
+**Deny** is never on <kbd>↩</kbd> or <kbd>⌘↩</kbd>, since it revokes the scope until you allow it in Settings. While the keyword shows a question for an extension, its **failed** row is hidden; the failure is still logged.
+
+</details>
+
+<details>
 <summary>Allowing, denying and revoking</summary>
 
-Settings → Extensions lists the same requests as the panel, and every scope each extension declares with whether it is allowed, with **Allow**, **Revoke** and **Request Access**. A files or exec scope whose file, folder or program the extension doesn't name is allowed from Settings, where you pick it. Allowing runs nothing the extension asked for before; use it again. **Deny** revokes the scope until you allow it in Settings.
+Settings → Extensions marks an extension with a request waiting as **Waiting**. Select it to see the same requests as the panel, and every scope it declares with whether it is allowed, with **Allow**, **Revoke** and **Request Access**. A files or exec scope whose file, folder or program the extension doesn't name is allowed from Settings, where you pick it. **Allow** or **Turn On** in the panel runs the search again, so the extension's rows or its next question show without typing; it never runs an action again. Allowing in Settings runs nothing; use the extension again. **Deny** revokes the scope until you allow it in Settings.
 
 Revoking a scope or turning an extension off takes effect at once: a request in flight finishes, but its result is dropped, the query's rows are dropped with it, and allowing again doesn't bring them back.
 
@@ -675,13 +691,14 @@ Listing may run while you type. Connecting and disconnecting need an action you 
 | Access  | What it allows                                                                                                                                                                                             |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `read`  | `clipboard.read()` returns the current copy when you choose an action, or `null` when the clipboard is empty or the copy is one Dupin never reads; `clipboard.readText()` returns its text, if it is text. |
-| `write` | `clipboard.writeText(text)` puts up to 1 MiB of text on the clipboard when you choose an action. `clipboard.write(copy)` also takes a stored PNG or files a watch handed over.                             |
+| `write` | `clipboard.writeText(text)` puts up to 1 MiB of text on the clipboard when you choose an action. `clipboard.write(copy)` also takes a stored image or files a watch handed over.                           |
 | `paste` | A row's `paste` action puts its text in the app in front of Dupin when you choose it.                                                                                                                      |
 | `watch` | `events.clipboard` receives each new copy, without your choosing anything.                                                                                                                                 |
 
 Reading and watching need macOS to let Dupin paste from other apps without asking (**Always Allow**); pasting needs Accessibility access; writing needs no macOS permission.
 
-- `clipboard.write(copy)` takes `{ type: "image", blob }`, a PNG the package stored, by its blob's handle, or `{ type: "files", files: [{ path, handle }] }`, files a watch handed the package with those handles that are still there; it fails with `out-of-scope` for any other file.
+- `clipboard.write(copy)` takes `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob's handle, or `{ type: "files", files: [{ path, handle }] }`, files a watch handed the package with those handles that are still there; it fails with `out-of-scope` for any other file.
+- For an image, `clipboard.write` checks the format signature (or the SVG root) and the 32 MiB size limit. This is format detection only: it does not decode or prove that the bytes form a valid image. Dupin decodes images when it displays thumbnails; invalid image data may still be copied successfully and then fail to display elsewhere.
 - For a paste, Dupin presses ⌘V, which needs macOS Accessibility access; until both are allowed, choosing it copies the text, shows why, and leaves the request in the panel and Settings. The extension's code never pastes: the action is data, and `clipboard:paste` only lets Dupin carry it out.
 - Dupin's own clipboard monitor delivers watched changes, so the extension never polls, and reads each copy once however many watches there are; at most 16 run at once. Keeping a history is up to the extension, in its own `storage`.
 

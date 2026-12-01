@@ -141,8 +141,8 @@ pub trait Clipboard: Send + Sync {
     /// none when it is empty or withheld.
     fn read(&self) -> Result<Option<Value>, Failure>;
     fn write_text(&self, text: &str) -> Result<(), Failure>;
-    /// Puts a PNG on the clipboard.
-    fn write_image(&self, _png: &[u8]) -> Result<(), Failure> {
+    /// Puts a validated image on the clipboard.
+    fn write_image(&self, _image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
         Err(Failure::new("unavailable", "images can't be copied here"))
     }
     /// Puts files on the clipboard as Finder's Copy does. The bridge has checked that a watch
@@ -503,6 +503,7 @@ pub(crate) mod fixture {
     //! windows or the file system.
 
     use std::collections::BTreeMap;
+    use std::mem::DropGuard;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
@@ -606,8 +607,7 @@ pub(crate) mod fixture {
     #[derive(Default)]
     pub(crate) struct Clipboard {
         pub(crate) text: Mutex<Option<String>>,
-        #[allow(clippy::type_complexity)]
-        watchers: Mutex<Vec<(u64, Arc<dyn Fn(Value) + Send + Sync>)>>,
+        watchers: Mutex<Vec<(u64, crate::watch::Deliver)>>,
         next: AtomicUsize,
     }
 
@@ -632,14 +632,6 @@ pub(crate) mod fixture {
         }
     }
 
-    struct Unwatch(Arc<Clipboard>, u64);
-
-    impl Drop for Unwatch {
-        fn drop(&mut self) {
-            self.0.watchers.lock().unwrap().retain(|(id, _)| *id != self.1);
-        }
-    }
-
     impl super::Clipboard for Arc<Clipboard> {
         fn read(&self) -> Result<Option<Value>, Failure> {
             Ok(self
@@ -653,8 +645,8 @@ pub(crate) mod fixture {
             *self.text.lock().unwrap() = Some(text.into());
             Ok(())
         }
-        fn write_image(&self, png: &[u8]) -> Result<(), Failure> {
-            *self.text.lock().unwrap() = Some(format!("image of {} bytes", png.len()));
+        fn write_image(&self, image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
+            *self.text.lock().unwrap() = Some(format!("image of {} bytes", image.bytes.len()));
             Ok(())
         }
         fn write_files(&self, paths: &[std::path::PathBuf]) -> Result<(), Failure> {
@@ -665,7 +657,9 @@ pub(crate) mod fixture {
         fn watch(&self, changed: Box<dyn Fn(Value) + Send + Sync>) -> Result<Subscription, Failure> {
             let id = self.next.fetch_add(1, Ordering::Relaxed) as u64;
             self.watchers.lock().unwrap().push((id, Arc::from(changed)));
-            Ok(Box::new(Unwatch(self.clone(), id)))
+            Ok(Box::new(DropGuard::new(self.clone(), move |clipboard| {
+                clipboard.watchers.lock().unwrap().retain(|(w, _)| *w != id);
+            })))
         }
     }
 

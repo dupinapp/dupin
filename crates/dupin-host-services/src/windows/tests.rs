@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use super::*;
 
 fn display(x: f64, y: f64, width: f64, height: f64) -> Display {
@@ -45,16 +47,14 @@ fn a_frame_on_any_display_moves_the_focused_window() {
 fn a_frame_off_every_display_or_out_of_bounds_is_refused() {
     let windows = service(Some(window(Frame::new(10.0, 40.0, 300.0, 200.0))));
     let off = Frame::new(-500.0, 0.0, 400.0, 300.0);
-    assert!(matches!(
+    assert_matches!(
         windows.set_frame(off, Authority::granted()),
         Err(ServiceError::OutOfScope(_))
-    ));
+    );
     let touching = Frame::new(3360.0, 0.0, 100.0, 100.0);
-    assert!(
-        matches!(
-            windows.set_frame(touching, Authority::granted()),
-            Err(ServiceError::OutOfScope(_))
-        ),
+    assert_matches!(
+        windows.set_frame(touching, Authority::granted()),
+        Err(ServiceError::OutOfScope(_)),
         "sharing only an edge with a display isn't on it"
     );
     for frame in [
@@ -65,11 +65,9 @@ fn a_frame_off_every_display_or_out_of_bounds_is_refused() {
         Frame::new(-MAX_COORDINATE - 1.0, 0.0, 100.0, 100.0),
         Frame::new(0.0, 0.0, f64::INFINITY, 100.0),
     ] {
-        assert!(
-            matches!(
-                windows.set_frame(frame, Authority::granted()),
-                Err(ServiceError::Invalid(_))
-            ),
+        assert_matches!(
+            windows.set_frame(frame, Authority::granted()),
+            Err(ServiceError::Invalid(_)),
             "{frame:?}"
         );
     }
@@ -100,17 +98,17 @@ fn reading_and_moving_need_accessibility_but_displays_do_not() {
 fn no_focused_window_reads_as_none_and_moving_it_fails() {
     let windows = service(None);
     assert_eq!(windows.focused(), Ok(None));
-    assert!(matches!(
+    assert_matches!(
         windows.set_frame(Frame::new(0.0, 25.0, 720.0, 875.0), Authority::granted()),
         Err(ServiceError::Failed(_))
-    ));
+    );
 }
 
 #[test]
 fn what_the_backend_reports_is_bounded() {
-    let mut displays: Vec<_> = (0..MAX_DISPLAYS + 4)
-        .map(|index| display(index as f64 * 100.0, 0.0, 100.0, 100.0))
-        .collect();
+    let mut displays = Vec::from_fn(MAX_DISPLAYS + 4, |index| {
+        display(index as f64 * 100.0, 0.0, 100.0, 100.0)
+    });
     displays[0].scale = f64::NAN;
     let long = window(Frame::new(10.0, 40.0, 300.0, 200.0));
     let long = Window {
