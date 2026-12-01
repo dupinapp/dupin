@@ -361,14 +361,9 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
         let Some(link) = MarkdownLink::at(text, open) else {
             continue;
         };
-        let destination = &text[link.destination.clone()];
-        if !Meeting::named_in(destination) {
-            after_link = link.end;
-            from = link.end;
-            continue;
-        }
         // What the word holds before the `[` must be no address, as a redirect's query is;
-        // otherwise the word is left for the word pass to take out whole.
+        // otherwise the link is part of that address, starts no word, and is left for the word
+        // pass to take out whole with it.
         let word_start = text[..open]
             .rfind(|c: char| c.is_whitespace() || "<>\"".contains(c))
             .map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8))
@@ -377,18 +372,27 @@ fn markdown_links_removed(text: &str) -> Cow<'_, str> {
         if is_address(lead) || Meeting::named_in(lead) {
             continue;
         }
+        let destination = &text[link.destination.clone()];
+        if !Meeting::named_in(destination) {
+            after_link = link.end;
+            from = link.end;
+            continue;
+        }
         let label = &text[link.label.clone()];
         out.push_str(&text[kept..open]);
         if !label.split_whitespace().any(is_address) && !Meeting::named_in(label) {
             out.push_str(label);
         }
         // Text glued on after the `)` may be the rest of the link, as a passcode holding a `)`
-        // is, so it goes too, up to the end of the word or the next link.
-        let rest = &text[link.end..];
-        let end = link.end
-            + rest
-                .find(|c: char| c.is_whitespace() || "<>\"[".contains(c))
-                .unwrap_or(rest.len());
+        // is, so it goes too, up to the end of the word or the next complete link.
+        let mut end = link.end;
+        while let Some(c) = text[end..].chars().next() {
+            if c.is_whitespace() || "<>\"".contains(c) || (c == '[' && MarkdownLink::at(text, end).is_some())
+            {
+                break;
+            }
+            end += c.len_utf8();
+        }
         kept = end;
         after_link = end;
         from = end;
@@ -452,7 +456,13 @@ impl MarkdownLink {
         at = blank(at);
         if let Some(quote) = bytes.get(at).copied().filter(|b| b"\"'(".contains(b)) {
             let closer = if quote == b'(' { b')' } else { quote };
-            at += 1 + text[at + 1..].bytes().position(|b| b == closer)? + 1;
+            let mut escaped = false;
+            let title = text[at + 1..].bytes().position(|b| {
+                let ends = b == closer && !escaped;
+                escaped = b == b'\\' && !escaped;
+                ends
+            })?;
+            at += 1 + title + 1;
             at = blank(at);
         }
         (bytes.get(at) == Some(&b')')).then(|| Self {

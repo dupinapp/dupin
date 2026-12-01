@@ -466,6 +466,15 @@ fn only_the_links_that_join_a_call_are_taken_out_of_text() {
         (format!("[Join](<{MEET}) bring notes"), "[Join](< bring notes"),
         (format!("[Join](<{MEET}> \"Team call\") today"), "Join today"),
         (format!("[Join]({MEET} 'Team call') today"), "Join today"),
+        (format!("[Join]({MEET} \"Team \\\"A\\\"\") today"), "Join today"),
+        (
+            format!("calendar.example/r?token=Secret2&a=[x](https://example.org)[y]({MEET})"),
+            "",
+        ),
+        (
+            "[Join](https://zoom.us/j/81234567890?pwd=SEC)R[ET more".to_owned(),
+            "Join more",
+        ),
         (
             format!("[calendar.example/r?token=demo](https://calendar.example/r?token=demo&to={MEET})"),
             "",
