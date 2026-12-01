@@ -1,7 +1,7 @@
 name: Feature request
 description: Suggest an improvement to Dupin
-title: "feat: "
-labels: ["enhancement"]
+title: 'feat: '
+labels: ['enhancement']
 body:
   - type: markdown
     attributes:
