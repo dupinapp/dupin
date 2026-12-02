@@ -26,6 +26,7 @@ struct Pass<'a> {
     participants: BTreeSet<DeviceId>,
     leavers: BTreeSet<DeviceId>,
     ignored: BTreeSet<DeviceId>,
+    files_outside_ignored_devices: Vec<usize>,
 }
 
 struct Exported {
@@ -121,6 +122,13 @@ impl Engine {
             })
             .copied()
             .collect();
+        let files_outside_ignored_devices = scan
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(_, found)| !ignored.contains(&found.dir))
+            .map(|(index, _)| index)
+            .collect();
         Ok(Pass {
             namespace,
             nsid,
@@ -136,6 +144,7 @@ impl Engine {
             participants,
             leavers,
             ignored,
+            files_outside_ignored_devices,
         })
     }
 
@@ -312,10 +321,9 @@ impl Pass<'_> {
     }
 
     fn files(&self) -> impl Iterator<Item = &Found> {
-        self.scan
-            .files
+        self.files_outside_ignored_devices
             .iter()
-            .filter(|found| !self.ignored.contains(&found.dir))
+            .map(|&index| &self.scan.files[index])
     }
 
     fn own_files(&self) -> HashMap<RecordId, &Found> {
