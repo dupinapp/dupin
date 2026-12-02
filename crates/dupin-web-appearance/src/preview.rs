@@ -22,17 +22,27 @@ pub(crate) struct Palette {
 }
 
 impl Palette {
-    pub(crate) fn new(theme: &Theme, dark: bool) -> Palette {
+    pub(crate) fn new(theme: &Theme, dark: bool, backdrop: bool) -> Palette {
         let colors = if dark { &theme.dark } else { &theme.light };
         let base = tok::theme(dark);
         let color = |value: &Option<String>, fallback: Color| {
             value.as_deref().and_then(rune::color::hex).unwrap_or(fallback)
         };
+        let mut text = color(&colors.text, base.text);
+        let mut secondary = color(&colors.secondary, base.text_secondary);
+        if backdrop && theme.background_opacity < 50 {
+            if colors.text.is_none() {
+                text = Color::WHITE;
+            }
+            if colors.secondary.is_none() {
+                secondary = Color::WHITE.alpha(0.72);
+            }
+        }
         Palette {
             card: color(&colors.background, base.card),
             accent: color(&colors.accent, tok::accent(0, dark)),
-            text: color(&colors.text, base.text),
-            secondary: color(&colors.secondary, base.text_secondary),
+            text,
+            secondary,
             separator: color(&colors.separator, base.separator),
             selected_text: color(&colors.selected_text, Color::WHITE),
             font_scale: theme.font_size as f32 / 15.0,
@@ -66,7 +76,7 @@ pub(crate) fn field_height(theme: &Theme, avail_w: f32) -> f32 {
 }
 
 pub(crate) fn panel(theme: &Theme, dark: bool, avail_w: f32, backdrop: bool) -> El {
-    let t = Palette::new(theme, dark);
+    let t = Palette::new(theme, dark, backdrop);
     let (w, h, z, rows) = geometry(theme, avail_w);
     let radius = theme.corner_radius as f32 * z;
     let ink = if dark { Color::WHITE } else { Color::BLACK };

@@ -17,7 +17,7 @@ fn preview_geometry(theme: &dupin_core::config::Theme, avail_w: f32) -> (f32, f3
 
 const GLASS_BLUR: f32 = 24.0;
 pub fn theme_preview(theme: &dupin_core::config::Theme, dark: bool, avail_w: f32) -> El {
-    let t = ResolvedTheme::new(theme, dark);
+    let t = ResolvedTheme::new(theme, dark, true);
     let (w, h, scale, n) = preview_geometry(theme, avail_w);
     let radius = theme.corner_radius as f32;
     let ink = if dark { Color::WHITE } else { Color::BLACK };
