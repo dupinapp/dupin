@@ -32,6 +32,10 @@ impl ListFit {
         }
     }
 
+    pub fn room_limited(&self) -> bool {
+        self.budget < self.wanted
+    }
+
     pub fn body(&self) -> f32 {
         self.room
             .map_or(self.wanted, |room| self.wanted.min(room.max(0.0)))
@@ -209,7 +213,12 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .filter(|&index| s.session.section_start(index).is_some())
         .count();
     let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
-    let height = full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height);
+    let rows_height = visible_rows(s.list_fit.budget, row_height) as f32 * row_height;
+    let height = if s.list_fit.room_limited() {
+        full.min(s.list_fit.rows_of(1.0, rows_height + SECTION_H))
+    } else {
+        full.min(rows_height)
+    };
     let list = col()
         .key("rows")
         .w_full()

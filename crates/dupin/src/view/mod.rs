@@ -60,7 +60,10 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     }];
     notices::panel_notices(&mut parts, s, t, accent);
     if let Some(card) = &s.script_card {
-        parts.extend([divider(t), scripts::script_inline(card, t)]);
+        parts.extend([
+            divider(t),
+            dupin_panel::towards_field(scripts::script_inline(card, t), s.grows_up()),
+        ]);
         return parts;
     }
     notices::search_notices(&mut parts, s, t);
