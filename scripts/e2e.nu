@@ -22,7 +22,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         launcher-stage $out
         snapshot-stage $out
         calculator-stage $out
-        settings-stage $out
+        settings-stage $out $cli
         system-pane $out
         file-actions-stage $out
         scripts-stage $out

@@ -13,7 +13,7 @@ use driver.nu [
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-export def settings-stage [out: path] {
+export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
     wait-frontmost Calculator
@@ -183,6 +183,28 @@ export def settings-stage [out: path] {
             msg: 'Saving a supported appearance setting removed the unknown theme key'
         }
     }
+    wait-condition 'Dupin to apply the saved background opacity' {
+        let applied = with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} {
+            ^$cli.binary config get --json | complete
+        }
+        $applied.exit_code == 0 and ($applied.stdout | from json | get theme.background_opacity) == 100
+    }
+    (poll
+        $out
+        appearance-opacity-kept
+        {|r| $r.ok and $r.data?.match?.value? == '100%' }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
 
     press $out settings-find cmd+f | ignore
     (poll
