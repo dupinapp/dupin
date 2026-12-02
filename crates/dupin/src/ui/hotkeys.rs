@@ -81,11 +81,16 @@ impl Ui {
     }
 
     fn show_bound(&mut self, command: Option<&CommandId>, query: &str, tx: &mut Tx) {
+        self.present_bound(command, query, command.is_none(), tx);
+    }
+
+    fn present_bound(&mut self, command: Option<&CommandId>, query: &str, by_query: bool, tx: &mut Tx) {
         let main = CommandId::new(crate::features::apps::APPS).expect("built-in command IDs are valid");
-        let shows = match command {
-            Some(command) => self.session.command_id() == command,
-            None => self.session.command_id() == &main && self.session.query() == query,
-        };
+        let shows = shows_bound(
+            (self.session.command_id(), self.session.query()),
+            (command.unwrap_or(&main), query),
+            by_query,
+        );
         if self.picker.is_some() {
             self.finish_pick(None, tx);
         } else if self.me.is_visible() && shows {
@@ -116,7 +121,7 @@ impl Ui {
         if row.confirms {
             let system =
                 CommandId::new(crate::features::system::SYSTEM).expect("built-in command IDs are valid");
-            return self.show_bound(Some(&system), row.title, tx);
+            return self.present_bound(Some(&system), row.title, true, tx);
         }
         self.dismiss(tx);
         self.apply(vec![Effect::Run(row.action)], tx);
@@ -438,6 +443,18 @@ fn runs_unattended(confirms: bool, action: &Action) -> bool {
                 | Action::ChooseDestination { .. }
                 | Action::ScriptArguments(_)
         )
+}
+
+fn shows_bound(showing: (&CommandId, &str), bound: (&CommandId, &str), by_query: bool) -> bool {
+    showing.0 == bound.0 && (!by_query || showing.1 == bound.1)
+}
+
+#[test]
+fn a_system_row_shortcut_hides_only_its_own_row() {
+    let system = CommandId::new(crate::features::system::SYSTEM).unwrap();
+    assert!(!shows_bound((&system, "Restart"), (&system, "Shut Down"), true));
+    assert!(shows_bound((&system, "Shut Down"), (&system, "Shut Down"), true));
+    assert!(shows_bound((&system, "typed"), (&system, ""), false));
 }
 
 #[derive(Debug, PartialEq, Eq)]
