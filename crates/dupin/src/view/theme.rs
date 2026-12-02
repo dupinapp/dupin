@@ -11,21 +11,13 @@ fn preview_geometry(theme: &dupin_core::config::Theme, avail_w: f32) -> (f32, f3
     let n = if theme.row_height <= 72 { 3 } else { 2 };
     let h = HEADER_H + 1.0 + 2.0 * LIST_PAD + n as f32 * theme.row_height as f32;
     let w = theme.panel_width as f32;
-    // Reserve room for the view toggle and exact-value caption in the well.
     let scale = (avail_w / w).min(104.0 / h).min(0.5);
     (w, h, scale, n)
 }
 
-/// How far the miniature's glass blurs the desk behind it, in the panel's own points.
 const GLASS_BLUR: f32 = 24.0;
-/// How much of the card colour covers the miniature's glass: the system glass's own frost
-/// plus the panel's `FROST` over it.
-const GLASS_TINT: f32 = 0.6;
-
-/// The miniature panel on a small desk of colour, so its glass has something to show through it.
-/// The desk spans the width it is given; the caller sizes its height, rounds and clips it.
 pub fn theme_preview(theme: &dupin_core::config::Theme, dark: bool, avail_w: f32) -> El {
-    let t = ResolvedTheme::new(theme, dark);
+    let t = ResolvedTheme::new(theme, dark, true);
     let (w, h, scale, n) = preview_geometry(theme, avail_w);
     let radius = theme.corner_radius as f32;
     let ink = if dark { Color::WHITE } else { Color::BLACK };
@@ -36,7 +28,7 @@ pub fn theme_preview(theme: &dupin_core::config::Theme, dark: bool, avail_w: f32
         .continuous_corners()
         .clip_rounded(radius)
         .backdrop_blur(GLASS_BLUR)
-        .fill(t.card.alpha(GLASS_TINT))
+        .fill(t.card.alpha(f32::from(theme.background_opacity) / 100.0))
         .border_gradient(
             1.0,
             Color::WHITE.alpha(if dark { 0.22 } else { 0.7 }),
@@ -93,8 +85,6 @@ pub fn theme_preview(theme: &dupin_core::config::Theme, dark: bool, avail_w: f32
     desk(&t, dark).a11y_hidden().child(miniature)
 }
 
-/// A soft wallpaper of the theme's accent and two fixed hues, drawn once: Settings has no
-/// backdrop compositor, and a still desk keeps the window idle while it is open.
 fn desk(t: &ResolvedTheme, dark: bool) -> El {
     let (l, top, bottom) = if dark {
         (

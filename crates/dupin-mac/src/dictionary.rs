@@ -1,5 +1,3 @@
-//! Dictionary Services lookups, laid out for the extension `dictionary` capability.
-
 use std::ptr::NonNull;
 
 use dupin_host_services::ServiceError;
@@ -22,7 +20,6 @@ unsafe extern "C-unwind" {
     ) -> Option<NonNull<CFString>>;
 }
 
-/// The dictionaries turned on in Dictionary's settings, or fixed definitions in their layout.
 pub struct SystemDictionary {
     lookup: fn(&str) -> Option<String>,
 }
@@ -34,8 +31,6 @@ impl Default for SystemDictionary {
 }
 
 impl SystemDictionary {
-    /// Fixed definitions in Dictionary Services' layout, for headless renders that must not
-    /// depend on the dictionaries this Mac has.
     pub fn fixtures() -> Self {
         Self {
             lookup: fixture_definition,
@@ -78,8 +73,7 @@ impl Dictionaries for SystemDictionary {
 
 fn definition(term: &str) -> Option<String> {
     let text = CFString::from_str(term);
-    // CFRange uses CFString's UTF-16 code-unit offsets, not Rust's UTF-8 byte length.
-    let range = full_range(&text);
+    let range = utf16_full_range(&text);
     // SAFETY: `text` remains alive for the call, and Dictionary Services documents a null
     // dictionary parameter as the supported way to use active Dictionary.app dictionaries.
     let definition = unsafe { DCSCopyTextDefinition(None, &text, range) }?;
@@ -89,7 +83,7 @@ fn definition(term: &str) -> Option<String> {
     (!definition.trim().is_empty()).then_some(definition)
 }
 
-fn full_range(text: &CFString) -> CFRange {
+fn utf16_full_range(text: &CFString) -> CFRange {
     CFRange {
         location: 0,
         length: text.length(),
@@ -139,7 +133,7 @@ mod tests {
         let term = CFString::from_str("😀");
         assert_eq!(term.length(), 2);
         assert_eq!(
-            full_range(&term),
+            utf16_full_range(&term),
             CFRange {
                 location: 0,
                 length: 2

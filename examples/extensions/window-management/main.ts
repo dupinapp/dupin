@@ -13,7 +13,8 @@ type Layout =
 	| 'centre'
 	| 'next-display';
 
-/** Each command's id and title, and the other spellings that find it. */
+const FEATURE_NAME = 'Window Management';
+
 const COMMANDS: readonly (readonly [Layout, string, readonly string[]])[] = [
 	['left-half', 'Left Half', []],
 	['right-half', 'Right Half', []],
@@ -31,12 +32,11 @@ export function items(): CatalogueItem[] {
 	return COMMANDS.map(([id, title, spellings]) => ({
 		id,
 		title,
-		subtitle: 'Window Management',
+		subtitle: FEATURE_NAME,
 		keywords: [
 			...spellings,
 			...[title, ...spellings].map((name) => `window ${name.toLowerCase()}`),
-			// The feature's name lists every command, as the native search did.
-			'Window Management',
+			FEATURE_NAME,
 		],
 		actions: [{ title: 'Arrange', run: 'arrange', data: id }],
 	}));
@@ -48,7 +48,6 @@ function overlap(a: WindowFrame, b: WindowFrame): number {
 	return Math.max(width, 0) * Math.max(height, 0);
 }
 
-/** One cell of `area` split into `columns` × `rows`, with edges on whole points so adjacent cells meet. */
 function tile(
 	area: WindowFrame,
 	column: number,
@@ -56,19 +55,18 @@ function tile(
 	row: number,
 	rows: number,
 ): WindowFrame {
-	const edge = (length: number, index: number, count: number) =>
+	const wholePointEdge = (length: number, index: number, count: number) =>
 		Math.round((length * index) / count);
-	const x = edge(area.width, column, columns);
-	const y = edge(area.height, row, rows);
+	const x = wholePointEdge(area.width, column, columns);
+	const y = wholePointEdge(area.height, row, rows);
 	return {
 		x: area.x + x,
 		y: area.y + y,
-		width: edge(area.width, column + 1, columns) - x,
-		height: edge(area.height, row + 1, rows) - y,
+		width: wholePointEdge(area.width, column + 1, columns) - x,
+		height: wholePointEdge(area.height, row + 1, rows) - y,
 	};
 }
 
-/** Where `layout` puts `window`, on the display it overlaps most, or `null` without a display. */
 function targetFrame(
 	layout: Layout,
 	window: WindowFrame,
@@ -114,14 +112,13 @@ function targetFrame(
 		}
 		case 'next-display': {
 			if (displays.length === 1) return { ...window };
-			// Keep the window's place relative to the usable area, shrinking it only to fit.
 			const next = displays[(index + 1) % displays.length].visibleFrame;
 			const width = Math.min(window.width, next.width);
 			const height = Math.min(window.height, next.height);
-			const fraction = (offset: number, travel: number) =>
+			const relativePlace = (offset: number, travel: number) =>
 				travel > 0 ? Math.min(Math.max(offset / travel, 0), 1) : 0.5;
-			const x = fraction(window.x - visible.x, visible.width - window.width);
-			const y = fraction(window.y - visible.y, visible.height - window.height);
+			const x = relativePlace(window.x - visible.x, visible.width - window.width);
+			const y = relativePlace(window.y - visible.y, visible.height - window.height);
 			return {
 				x: next.x + x * (next.width - width),
 				y: next.y + y * (next.height - height),
@@ -130,6 +127,10 @@ function targetFrame(
 			};
 		}
 	}
+}
+
+function shownByDupin(error: DupinError): boolean {
+	return error.code === 'needs-consent';
 }
 
 const toast = (text: string): ActionEffect => ({ type: 'toast', text });
@@ -147,8 +148,7 @@ export const actions: Actions = {
 			return { type: 'hide' };
 		} catch (error) {
 			if (!(error instanceof DupinError)) throw error;
-			// Dupin lists the request to allow above the results.
-			if (error.code === 'needs-consent') return;
+			if (shownByDupin(error)) return;
 			return toast(error.message);
 		}
 	},

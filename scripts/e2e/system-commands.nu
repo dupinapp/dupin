@@ -7,8 +7,6 @@ use driver.nu [
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-# `lock` starts Lock Screen's name and only sits inside Clock's, so the system command leads
-# the app though apps are searched first.
 export def system-commands-stage [out: path] {
     press $out lock-hotkey alt+space | ignore
     let focused = {|r| is-focused-match $r }
@@ -20,8 +18,6 @@ export def system-commands-stage [out: path] {
     poll $out lock-clock $found find --app $DUPIN --name 'Clock /System/Applications' --exact --first | ignore
     poll $out lock-result $found find --app $DUPIN --name 'Lock Screen Lock this session' --exact --first | ignore
     evidence $out lock-results
-    # Rows don't say which one is selected; the actions of the selected row do. Opening them runs
-    # nothing, which keeps the session unlocked.
     press $out lock-actions cmd+k | ignore
     let primary = (poll
         $out
