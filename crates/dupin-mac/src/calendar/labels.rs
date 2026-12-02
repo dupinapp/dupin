@@ -77,11 +77,11 @@ impl Days {
         }
     }
 
-    pub(super) fn at(&mut self, now: &NSDate) {
+    fn at(&mut self, now: &NSDate) {
         self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
     }
 
-    pub(super) fn date(&self, date: &NSDate) -> String {
+    fn date(&self, date: &NSDate) -> String {
         if self.calendar.component_fromDate(NSCalendarUnit::Year, date) == self.year {
             self.same_year.stringFromDate(date).to_string()
         } else {
@@ -129,11 +129,11 @@ impl Times {
         formatter.stringFromDate_toDate(from, to).to_string()
     }
 
-    pub(super) fn at(&mut self, now: &NSDate) {
+    fn at(&mut self, now: &NSDate) {
         self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
     }
 
-    pub(super) fn within_one_day(&self, event: &Event) -> bool {
+    fn within_one_day(&self, event: &Event) -> bool {
         day_number(&self.calendar, &event.start) == day_number(&self.calendar, &last_moment(event))
     }
 

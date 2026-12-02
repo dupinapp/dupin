@@ -11,7 +11,7 @@ use crate::error::Error;
 use crate::folder::{BLOBS, NAMESPACES};
 use crate::fsx::{Contents, Dir, id_name};
 
-pub(super) struct Pass<'a> {
+struct Pass<'a> {
     namespace: &'a Namespace<'a>,
     nsid: &'a str,
     me: DeviceId,

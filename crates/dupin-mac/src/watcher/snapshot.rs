@@ -40,7 +40,7 @@ impl Snapshot {
         }
     }
 
-    pub(super) fn roots_changed(&self, other: &Self) -> bool {
+    fn roots_changed(&self, other: &Self) -> bool {
         let identity = |stamp: &Option<Stamp>| stamp.as_ref().map(|stamp| stamp.identity);
         self.roots
             .iter()
