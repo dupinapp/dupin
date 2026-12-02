@@ -1,5 +1,7 @@
 use dupin_core::Config;
-use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value};
+use toml_edit::{
+    Array, ArrayOfTables, DocumentMut, InlineTable, Item, Key, RawString, Table, TableLike, Value,
+};
 
 pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<String, String> {
     const ENCODE: &str = "could not encode config.toml";
@@ -46,15 +48,7 @@ fn dotted(path: &[Segment]) -> String {
                 if !text.is_empty() {
                     text.push('.');
                 }
-                let bare = !key.is_empty()
-                    && key
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-                if bare {
-                    text.push_str(key);
-                } else {
-                    text.push_str(&format!("{key:?}"));
-                }
+                text.push_str(&Key::new(key.as_str()).display_repr());
             }
             Segment::Index(index) => text.push_str(&format!("[{index}]")),
         }
@@ -756,5 +750,16 @@ max_entries = 900
         assert!(!check(synced, ""));
 
         assert!(check(SEARCH, ""));
+    }
+
+    #[test]
+    fn a_path_names_its_keys_as_toml_writes_them() {
+        let path = [
+            Segment::Key("bindings".into()),
+            Segment::Key("cmd+k".into()),
+            Segment::Key("say \"hi\"".into()),
+            Segment::Index(0),
+        ];
+        assert_eq!(dotted(&path), r#"bindings."cmd+k".'say "hi"'[0]"#);
     }
 }
