@@ -132,7 +132,8 @@ def source-hash [rev: string]: nothing -> string {
         let
           flake = builtins.getFlake "(pwd)";
           pkgs = flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
-          craneLib = (flake.inputs.crane.mkLib pkgs).overrideToolchain flake.packages.${builtins.currentSystem}.rust-toolchain;
+          crane = flake.inputs.crane.mkLib pkgs;
+          craneLib = crane.overrideToolchain flake.packages.${builtins.currentSystem}.rust-toolchain;
         in
         craneLib.downloadCargoPackageFromGit {
           git = "($RUNE)";
