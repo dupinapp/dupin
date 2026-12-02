@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use dupin_core::Config;
 use toml_edit::{
     Array, ArrayOfTables, Decor, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value,
@@ -12,12 +14,13 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         .and_then(|source| source.parse().ok())
         .ok_or(ENCODE)?;
     let after_values = values(after)?;
-    Save {
+    let mut save = Save {
         after,
         after_values: &after_values,
         path: Vec::new(),
-    }
-    .apply(
+        ledger: Ledger::default(),
+    };
+    save.apply(
         document.as_table_mut(),
         true,
         &values(before)?,
@@ -25,21 +28,108 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         in_declaration_order.as_table(),
     );
     let edited = document.to_string();
-    if !super::layers::known(&edited).is_ok_and(|known| known.config == *after) {
+    let saved = super::layers::known(&edited).is_ok_and(|known| known.config == *after)
+        && save.ledger.keeps_unknown_keys(source, &edited);
+    if !saved {
         return Err(ENCODE.into());
     }
     Ok(edited)
 }
 
-enum Step {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Segment {
     Key(String),
     Index(usize),
+}
+
+#[derive(Default)]
+struct Ledger {
+    removed: Vec<Vec<Segment>>,
+    renumbered: BTreeMap<Vec<Segment>, Vec<Option<usize>>>,
+}
+
+impl Ledger {
+    fn keeps_unknown_keys(&self, source: &str, edited: &str) -> bool {
+        let (Some(before), Some(after)) = (unknown_keys(source), unknown_keys(edited)) else {
+            return false;
+        };
+        let expected: Option<BTreeMap<_, _>> = before
+            .into_iter()
+            .filter(|(location, _)| !self.removed.iter().any(|removed| location.starts_with(removed)))
+            .map(|(location, value)| Some((self.renumber(&location)?, value)))
+            .collect();
+        expected.is_some_and(|expected| expected == after)
+    }
+
+    fn renumber(&self, location: &[Segment]) -> Option<Vec<Segment>> {
+        location
+            .iter()
+            .enumerate()
+            .map(
+                |(depth, segment)| match (segment, self.renumbered.get(&location[..depth])) {
+                    (Segment::Index(index), Some(places)) => {
+                        places.get(*index).copied().flatten().map(Segment::Index)
+                    }
+                    _ => Some(segment.clone()),
+                },
+            )
+            .collect()
+    }
+}
+
+fn unknown_keys(source: &str) -> Option<BTreeMap<Vec<Segment>, toml::Value>> {
+    let full: toml::Table = toml::from_str(source).ok()?;
+    let known = super::layers::known(source).ok()?.table;
+    let mut found = BTreeMap::new();
+    unknown_within(
+        &mut Vec::new(),
+        &toml::Value::Table(full),
+        &toml::Value::Table(known),
+        &mut found,
+    );
+    Some(found)
+}
+
+fn unknown_within(
+    location: &mut Vec<Segment>,
+    full: &toml::Value,
+    known: &toml::Value,
+    found: &mut BTreeMap<Vec<Segment>, toml::Value>,
+) {
+    match (full, known) {
+        (toml::Value::Table(full), toml::Value::Table(known)) => {
+            for (key, value) in full {
+                location.push(Segment::Key(key.clone()));
+                match known.get(key) {
+                    Some(known) => unknown_within(location, value, known, found),
+                    None => {
+                        found.insert(location.clone(), value.clone());
+                    }
+                }
+                location.pop();
+            }
+        }
+        (toml::Value::Array(full), toml::Value::Array(known)) => {
+            for (index, (value, known)) in full.iter().zip(known).enumerate() {
+                location.push(Segment::Index(index));
+                unknown_within(location, value, known, found);
+                location.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+enum Step {
+    Key(String),
+    Entry { before: usize, after: usize },
 }
 
 struct Save<'a> {
     after: &'a Config,
     after_values: &'a toml::Table,
     path: Vec<Step>,
+    ledger: Ledger,
 }
 
 impl Save<'_> {
@@ -73,6 +163,16 @@ impl Save<'_> {
         self.path.pop();
     }
 
+    fn source_location(&self) -> Vec<Segment> {
+        self.path
+            .iter()
+            .map(|step| match step {
+                Step::Key(key) => Segment::Key(key.clone()),
+                Step::Entry { before, .. } => Segment::Index(*before),
+            })
+            .collect()
+    }
+
     fn remove(&mut self, table: &mut dyn TableLike, key: &str, previous: &toml::Value) {
         if let toml::Value::Table(previous) = previous
             && let Some(item) = table.get_mut(key)
@@ -83,6 +183,8 @@ impl Save<'_> {
             return;
         }
         table.remove(key);
+        let removed = self.source_location();
+        self.ledger.removed.push(removed);
     }
 
     fn change(
@@ -189,29 +291,33 @@ impl Save<'_> {
         if length != before.len() || written.len() != after.len() {
             return false;
         }
-        let front = before
-            .iter()
-            .zip(after)
-            .take_while(|(old, new)| old == new)
-            .count();
-        let back = before[front..]
-            .iter()
-            .rev()
-            .zip(after[front..].iter().rev())
-            .take_while(|(old, new)| old == new)
-            .count();
-        let (removed, added) = (before.len() - back, after.len() - back);
-        let paired = removed.min(added);
-        for index in front..paired {
-            self.at(Step::Index(index), |save| {
-                save.entry(item, index, &before[index], &after[index], &written[index]);
-            });
+        let origins = origins(before, after);
+        let mut places = vec![None; before.len()];
+        for (place, origin) in origins.iter().enumerate() {
+            if let Some(index) = origin.source() {
+                places[index] = Some(place);
+            }
         }
-        for _ in paired..removed {
-            remove_entry(item, paired);
+        let array = self.source_location();
+        for (index, _) in places.iter().enumerate().filter(|(_, place)| place.is_none()) {
+            let mut removed = array.clone();
+            removed.push(Segment::Index(index));
+            self.ledger.removed.push(removed);
         }
-        for (index, written) in written.iter().enumerate().take(added).skip(paired) {
-            insert_entry(item, index, written);
+        self.ledger.renumbered.insert(array, places);
+        rearrange(item, &origins, &written);
+        for (place, origin) in origins.iter().enumerate() {
+            if let Origin::Edited(index) = *origin {
+                self.at(
+                    Step::Entry {
+                        before: index,
+                        after: place,
+                    },
+                    |save| {
+                        save.entry(item, place, &before[index], &after[place], &written[place]);
+                    },
+                );
+            }
         }
         true
     }
@@ -259,7 +365,7 @@ impl Save<'_> {
                 (toml::Value::Table(table), Step::Key(key)) => table
                     .entry(key.as_str())
                     .or_insert_with(|| toml::Value::Table(toml::Table::new())),
-                (toml::Value::Array(entries), Step::Index(index)) => match entries.get_mut(*index) {
+                (toml::Value::Array(entries), Step::Entry { after, .. }) => match entries.get_mut(*after) {
                     Some(entry) => entry,
                     None => return false,
                 },
@@ -271,51 +377,158 @@ impl Save<'_> {
     }
 }
 
-fn remove_entry(item: &mut Item, index: usize) {
-    let prefix = match item {
-        Item::ArrayOfTables(tables) => tables.remove(index).decor().prefix().cloned(),
-        Item::Value(Value::Array(values)) => values.remove(index).decor().prefix().cloned(),
-        _ => None,
-    };
-    let first = match item {
-        Item::ArrayOfTables(tables) if index == 0 => tables.get_mut(0).map(Table::decor_mut),
-        Item::Value(Value::Array(values)) if index == 0 => values.get_mut(0).map(Value::decor_mut),
-        _ => None,
-    };
-    if let (Some(first), Some(prefix)) = (first, prefix) {
-        first.set_prefix(prefix);
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Origin {
+    Kept(usize),
+    Edited(usize),
+    Added,
+}
+
+impl Origin {
+    fn source(self) -> Option<usize> {
+        match self {
+            Self::Kept(index) | Self::Edited(index) => Some(index),
+            Self::Added => None,
+        }
     }
 }
 
-fn insert_entry(item: &mut Item, index: usize, written: &Item) {
+fn origins(before: &[toml::Value], after: &[toml::Value]) -> Vec<Origin> {
+    let mut longest = vec![vec![0; after.len() + 1]; before.len() + 1];
+    for old in (0..before.len()).rev() {
+        for new in (0..after.len()).rev() {
+            longest[old][new] = if before[old] == after[new] {
+                longest[old + 1][new + 1] + 1
+            } else {
+                longest[old + 1][new].max(longest[old][new + 1])
+            };
+        }
+    }
+    let mut origins = vec![Origin::Added; after.len()];
+    let mut anchors = Vec::new();
+    let (mut old, mut new) = (0, 0);
+    while old < before.len() && new < after.len() {
+        if before[old] == after[new] {
+            origins[new] = Origin::Kept(old);
+            anchors.push((old, new));
+            old += 1;
+            new += 1;
+        } else if longest[old + 1][new] >= longest[old][new + 1] {
+            old += 1;
+        } else {
+            new += 1;
+        }
+    }
+    anchors.push((before.len(), after.len()));
+
+    let mut left: Vec<usize> = (0..before.len())
+        .filter(|old| !anchors.iter().any(|(anchor, _)| anchor == old))
+        .collect();
+    for new in 0..after.len() {
+        if origins[new] == Origin::Added
+            && let Some(at) = left.iter().position(|old| before[*old] == after[new])
+        {
+            origins[new] = Origin::Kept(left.remove(at));
+        }
+    }
+    for (place, value) in after.iter().enumerate() {
+        let equal: Vec<usize> = (place..after.len())
+            .filter(|other| matches!(origins[*other], Origin::Kept(_)) && after[*other] == *value)
+            .collect();
+        let mut sources: Vec<usize> = equal
+            .iter()
+            .filter_map(|other| origins[*other].source())
+            .collect();
+        sources.sort_unstable();
+        for (other, source) in equal.into_iter().zip(sources) {
+            origins[other] = Origin::Kept(source);
+        }
+    }
+
+    let (mut old_start, mut new_start) = (0, 0);
+    for (old_end, new_end) in anchors {
+        let removed: Vec<usize> = left
+            .iter()
+            .copied()
+            .filter(|old| (old_start..old_end).contains(old))
+            .collect();
+        let added: Vec<usize> = (new_start..new_end)
+            .filter(|new| origins[*new] == Origin::Added)
+            .collect();
+        if removed.len() == added.len() {
+            for (old, new) in removed.into_iter().zip(added) {
+                origins[new] = Origin::Edited(old);
+            }
+        }
+        (old_start, new_start) = (old_end + 1, new_end + 1);
+    }
+    origins
+}
+
+fn rearrange(item: &mut Item, origins: &[Origin], written: &[Item]) {
     match item {
         Item::ArrayOfTables(tables) => {
-            let Some(mut table) = standard_table(written) else {
-                return;
-            };
-            if index == 0
-                && let Some(first) = tables.get_mut(0)
-            {
-                take_prefix(table.decor_mut(), first.decor_mut(), "\n");
+            let mut old: Vec<Option<Table>> = tables.iter().cloned().map(Some).collect();
+            let first = first_prefix(old.first().and_then(Option::as_ref).map(Table::decor));
+            let mut positions: Vec<Option<isize>> = origins
+                .iter()
+                .filter_map(|origin| origin.source())
+                .map(|index| old[index].as_ref().and_then(Table::position))
+                .collect();
+            positions.sort_unstable();
+            let mut positions = positions.into_iter();
+            tables.clear();
+            for (place, origin) in origins.iter().enumerate() {
+                let table = match origin.source() {
+                    Some(index) => old[index].take().map(|mut table| {
+                        table.set_position(positions.next().flatten());
+                        lead(table.decor_mut(), place, Some(index), first.as_ref(), "\n");
+                        table
+                    }),
+                    None => standard_table(&written[place]).map(|mut table| {
+                        lead(table.decor_mut(), place, None, first.as_ref(), "\n");
+                        table
+                    }),
+                };
+                if let Some(table) = table {
+                    tables.push(table);
+                }
             }
-            tables.insert(index, table);
         }
         Item::Value(Value::Array(values)) => {
-            let mut value = inline(written);
-            if index == 0
-                && let Some(first) = values.get_mut(0)
-            {
-                take_prefix(value.decor_mut(), first.decor_mut(), " ");
+            let mut old: Vec<Option<Value>> = values.iter().cloned().map(Some).collect();
+            let first = first_prefix(old.first().and_then(Option::as_ref).map(Value::decor));
+            values.clear();
+            for (place, origin) in origins.iter().enumerate() {
+                let value = match origin.source() {
+                    Some(index) => old[index].take(),
+                    None => Some(inline(&written[place])),
+                };
+                if let Some(mut value) = value {
+                    lead(value.decor_mut(), place, origin.source(), first.as_ref(), " ");
+                    values.push_formatted(value);
+                }
             }
-            values.insert(index, value);
         }
         _ => {}
     }
 }
 
-fn take_prefix(new: &mut Decor, first: &mut Decor, separator: &str) {
-    new.set_prefix(first.prefix().cloned().unwrap_or_default());
-    first.set_prefix(separator);
+fn first_prefix(decor: Option<&Decor>) -> Option<RawString> {
+    decor.and_then(Decor::prefix).cloned()
+}
+
+fn lead(decor: &mut Decor, place: usize, source: Option<usize>, first: Option<&RawString>, separator: &str) {
+    match (place, source) {
+        (0, Some(0)) => {}
+        (0, _) => {
+            if let Some(first) = first {
+                decor.set_prefix(first.clone());
+            }
+        }
+        (_, Some(0)) => decor.set_prefix(separator),
+        _ => {}
+    }
 }
 
 fn standard_table(written: &Item) -> Option<Table> {
@@ -690,5 +903,108 @@ max_entries = 900
             }),
             "[advanced.kinds.text]\nactions = [{ title = \"Count\", script = \"count.sh\" }]\n"
         );
+    }
+
+    fn block(title: &str, script: &str, icon: Option<&str>) -> String {
+        let icon = icon
+            .map(|icon| format!("future_icon = \"{icon}\"\n"))
+            .unwrap_or_default();
+        format!("[[advanced.kinds.text.actions]]\ntitle = \"{title}\"\nscript = \"{script}\"\n{icon}")
+    }
+
+    fn action(title: &str, script: &str) -> dupin_core::config::KindAction {
+        parse(&block(title, script, None))
+            .advanced
+            .kinds
+            .text
+            .actions
+            .remove(0)
+    }
+
+    #[test]
+    fn reordered_entries_take_the_keys_dupin_does_not_know_with_them() {
+        let shout = block("Shout", "shout.sh", Some("megaphone"));
+        let count = block("Count", "count.sh", None);
+        assert_eq!(ACTIONS, format!("{shout}\n{count}"));
+        assert_eq!(
+            save(ACTIONS, |config| actions(config).swap(0, 1)),
+            format!("{count}\n{shout}")
+        );
+    }
+
+    #[test]
+    fn removing_and_adding_entries_in_one_save_keeps_each_entry_its_own_keys() {
+        let shout = block("Shout", "shout.sh", Some("megaphone"));
+        let count = block("Count", "count.sh", Some("abacus"));
+        let echo = block("Echo", "echo.sh", Some("parrot"));
+        let edited = save(&format!("{shout}\n{count}\n{echo}"), |config| {
+            actions(config).remove(1);
+            actions(config).push(action("Joke", "joke.sh"));
+        });
+        assert_eq!(
+            edited,
+            format!("{shout}\n{echo}\n{}", block("Joke", "joke.sh", None))
+        );
+    }
+
+    #[test]
+    fn equal_entries_keep_their_own_keys_in_their_own_order() {
+        let first = block("Shout", "shout.sh", Some("megaphone"));
+        let second = block("Shout", "shout.sh", Some("bell"));
+        let count = block("Count", "count.sh", None);
+        let yell = |entry: &str| entry.replace("\"Shout\"", "\"Yell\"");
+
+        let twins = format!("{first}\n{second}");
+        assert_eq!(
+            save(&twins, |config| actions(config)[0].title = "Yell".into()),
+            format!("{}\n{second}", yell(&first))
+        );
+        assert_eq!(
+            save(&twins, |config| actions(config)[1].title = "Yell".into()),
+            format!("{first}\n{}", yell(&second))
+        );
+
+        let apart = format!("{first}\n{count}\n{second}");
+        assert_eq!(
+            save(&apart, |config| {
+                let counted = actions(config).remove(1);
+                actions(config).insert(0, counted);
+            }),
+            format!("{count}\n{first}\n{second}")
+        );
+    }
+
+    #[test]
+    fn the_keys_dupin_does_not_know_must_stay_with_their_owner() {
+        let kept = Ledger::default();
+        assert!(kept.keeps_unknown_keys(SEARCH, SEARCH));
+        assert!(!kept.keeps_unknown_keys(SEARCH, &SEARCH.replace("future_search = true\n", "")));
+        assert!(!kept.keeps_unknown_keys(SEARCH, &SEARCH.replace("true", "false")));
+
+        let removed = Ledger {
+            removed: vec![vec![
+                Segment::Key("web_searches".into()),
+                Segment::Key("docs".into()),
+            ]],
+            ..Ledger::default()
+        };
+        assert!(removed.keeps_unknown_keys(SEARCH, ""));
+
+        let shout = block("Shout", "shout.sh", Some("megaphone"));
+        let count = block("Count", "count.sh", None);
+        let misplaced = format!(
+            "{}\n{}",
+            block("Shout", "shout.sh", None),
+            block("Count", "count.sh", Some("megaphone"))
+        );
+        assert!(!kept.keeps_unknown_keys(ACTIONS, &misplaced));
+
+        let actions = ["advanced", "kinds", "text", "actions"].map(|key| Segment::Key(key.into()));
+        let swapped = Ledger {
+            renumbered: BTreeMap::from([(actions.to_vec(), vec![Some(1), Some(0)])]),
+            ..Ledger::default()
+        };
+        assert!(swapped.keeps_unknown_keys(ACTIONS, &format!("{count}\n{shout}")));
+        assert!(!swapped.keeps_unknown_keys(ACTIONS, ACTIONS));
     }
 }
