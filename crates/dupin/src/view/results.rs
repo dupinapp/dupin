@@ -26,20 +26,22 @@ pub struct ListFit {
 
 impl ListFit {
     pub fn rows_of(&self, row_height: f32, wanted: f32) -> f32 {
-        self.rows_beside(row_height, 0.0, wanted)
-    }
-
-    pub fn rows_beside(&self, row_height: f32, reserved: f32, wanted: f32) -> f32 {
-        match self.room.map(|room| room - LIST_MARGIN) {
-            Some(space) if wanted >= space => {
-                ((space - reserved) / row_height).floor().max(1.0) * row_height + reserved
-            }
+        match self.space() {
+            Some(space) if wanted >= space => (space / row_height).floor().max(1.0) * row_height,
             _ => wanted,
         }
     }
 
+    fn space(&self) -> Option<f32> {
+        self.room.map(|room| room - LIST_MARGIN)
+    }
+
+    pub fn limiting_space(&self) -> Option<f32> {
+        self.space().filter(|&space| self.wanted >= space)
+    }
+
     pub fn room_limited(&self) -> bool {
-        self.budget < self.wanted
+        self.limiting_space().is_some()
     }
 
     pub fn body(&self) -> f32 {
@@ -219,10 +221,20 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .filter(|&index| s.session.section_start(index).is_some())
         .count();
     let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
-    let height = if s.list_fit.room_limited() {
-        s.list_fit.rows_beside(row_height, SECTION_H, full)
-    } else {
-        full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height)
+    let height = match s.list_fit.limiting_space() {
+        Some(space) => {
+            let mut used = 0.0;
+            for index in 0..items.len() {
+                let heading = s.session.section_start(index).map_or(0.0, |_| SECTION_H);
+                let next = used + heading + row_height;
+                if used > 0.0 && next > space {
+                    break;
+                }
+                used = next;
+            }
+            used
+        }
+        None => full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height),
     };
     let list = col()
         .key("rows")
@@ -588,12 +600,17 @@ mod tests {
             fit(Position::Top, 700.0).rows_of(44.0, fit(Position::Top, 700.0).wanted),
             15.0 * 44.0
         );
-        let tall = list_fit(Some(300.0), Rows::Auto, 100.0, Position::Top);
-        assert_eq!(
-            tall.rows_beside(100.0, super::SECTION_H, 1000.0),
-            2.0 * 100.0 + super::SECTION_H
+        assert!(list_fit(Some(416.0 + super::LIST_MARGIN), Rows::Auto, 52.0, Position::Top).room_limited());
+        assert!(
+            !list_fit(
+                Some(416.0 + super::LIST_MARGIN),
+                Rows::Auto,
+                52.0,
+                Position::Center
+            )
+            .room_limited()
         );
-        assert_eq!(tall.rows_beside(100.0, super::SECTION_H, 120.0), 120.0);
+        assert!(!list_fit(Some(5000.0), Rows::Auto, 52.0, Position::Bottom).room_limited());
         let eight = list_fit(Some(236.0), Rows::Count(8), 52.0, Position::Bottom);
         assert_eq!(eight.budget, 3.0 * 52.0);
         assert_eq!(eight.rows_of(44.0, eight.wanted), 4.0 * 44.0);
