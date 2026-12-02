@@ -162,16 +162,18 @@ fn fetch(
         let abandoned = abandoned.clone();
         move |reminders: *mut NSArray<EKReminder>| {
             autoreleasepool(|_| {
-                let calendar = due_calendar();
                 // SAFETY: EventKit hands the completion an array of reminders, or nil.
-                let reminders = unsafe { reminders.as_ref() };
+                let Some(reminders) = (unsafe { reminders.as_ref() }) else {
+                    let _ = sender.send(None);
+                    return;
+                };
+                let calendar = due_calendar();
                 let read = reminders
-                    .into_iter()
-                    .flat_map(|reminders| reminders.iter())
+                    .iter()
                     .map(|reminder| (!abandoned.load(Ordering::Acquire)).then(|| read(&reminder, &calendar)))
                     .collect::<Option<Vec<_>>>();
                 if let Some(read) = read {
-                    let _ = sender.send(read);
+                    let _ = sender.send(Some(read));
                 }
             });
         }
@@ -181,7 +183,8 @@ fn fetch(
     let started = Instant::now();
     loop {
         match received.recv_timeout(POLL) {
-            Ok(read) => return Ok(read),
+            Ok(Some(read)) => return Ok(read),
+            Ok(None) => return Err(unread()),
             Err(mpsc::RecvTimeoutError::Timeout) if !stop() && started.elapsed() < FETCH_WAIT => {}
             Err(_) => break,
         }
@@ -193,6 +196,15 @@ fn fetch(
         true => given_up(),
         false => ServiceError::Failed("Reminders didn't answer in time".into()),
     })
+}
+
+fn unread() -> ServiceError {
+    match reminders_authorization() {
+        EKAuthorizationStatus::FullAccess => {
+            ServiceError::Failed("Reminders couldn't read your reminders".into())
+        }
+        _ => ServiceError::PermissionDenied(service::PERMISSION),
+    }
 }
 
 fn given_up() -> ServiceError {
