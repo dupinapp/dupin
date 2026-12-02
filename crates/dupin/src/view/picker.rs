@@ -98,7 +98,7 @@ mod picker_tests {
             grows_up: bool,
         }
         fn view(s: &Case, _: &mut rune::Cx<Case>) -> El {
-            let t = dupin_panel::ResolvedTheme::new(&dupin_core::config::Theme::default(), false);
+            let t = dupin_panel::ResolvedTheme::new(&dupin_core::config::Theme::default(), false, false);
             let field = text_input(&s.edit, TextStyle::new(22.0, 400.0));
             let picker = picker_view(field, &s.values, "", SELECTED, s.shown, 52.0, s.grows_up);
             dupin_panel::panel(16.0, &t, s.room, s.grows_up, picker)

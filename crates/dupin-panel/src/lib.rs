@@ -90,7 +90,7 @@ mod tests {
     }
 
     fn theme() -> ResolvedTheme {
-        ResolvedTheme::new(&dupin_core::config::Theme::default(), false)
+        ResolvedTheme::new(&dupin_core::config::Theme::default(), false, false)
     }
 
     fn session() -> Session {
