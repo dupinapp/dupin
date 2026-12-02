@@ -27,7 +27,7 @@ pub struct ListFit {
 impl ListFit {
     pub fn rows_of(&self, row_height: f32, wanted: f32) -> f32 {
         match self.room.map(|room| room - LIST_MARGIN) {
-            Some(space) if wanted > space => (space / row_height).floor().max(1.0) * row_height,
+            Some(space) if wanted >= space => (space / row_height).floor().max(1.0) * row_height,
             _ => wanted,
         }
     }
@@ -39,6 +39,7 @@ impl ListFit {
 }
 
 pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Position) -> ListFit {
+    let holds = position.holds_field_edge();
     let space = room.map(|room| room - LIST_MARGIN);
     let (fewest, most) = (f32::from(Rows::MIN), f32::from(Rows::MAX));
     let recommended = (space.map_or(DEFAULT_LIST_BUDGET, |space| space * RECOMMENDED_SHARE) / row_height)
@@ -49,7 +50,9 @@ pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Positi
             space.clamp(DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET)
         }),
         Rows::Count(count) => {
-            let fits = space.map_or(most, |space| (space / row_height).floor());
+            let fits = space
+                .filter(|_| !holds)
+                .map_or(most, |space| (space / row_height).floor());
             f32::from(count).min(fits).max(fewest) * row_height
         }
     };
@@ -57,7 +60,7 @@ pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Positi
         budget,
         recommended: recommended as u8,
         wanted: budget,
-        room: room.filter(|_| position.holds_field_edge()),
+        room: room.filter(|_| holds),
     };
     fit.budget = fit.rows_of(row_height, budget);
     fit
@@ -550,11 +553,8 @@ mod tests {
             assert_eq!(at(position, 300.0, Rows::Auto), 5.0 * 52.0);
             assert_eq!(at(position, 100.0, Rows::Count(8)), 52.0);
             assert_eq!(at(position, 0.0, Rows::Auto), 52.0, "never fewer than one row");
-            for (room, rows) in [
-                (700.0, Rows::Auto),
-                (5000.0, Rows::Auto),
-                (600.0, Rows::Count(10)),
-            ] {
+            assert_eq!(at(position, 700.0, Rows::Auto), 12.0 * 52.0);
+            for (room, rows) in [(5000.0, Rows::Auto), (600.0, Rows::Count(10))] {
                 assert_eq!(at(position, room, rows), at(Position::Center, room, rows));
             }
             assert_eq!(
@@ -570,6 +570,13 @@ mod tests {
         assert_eq!(fit(Position::Bottom, 136.0).budget, 52.0);
         assert_eq!(fit(Position::Bottom, 136.0).rows_of(44.0, 4.0 * 44.0), 2.0 * 44.0);
         assert_eq!(fit(Position::Center, 136.0).rows_of(44.0, 4.0 * 44.0), 4.0 * 44.0);
+        assert_eq!(
+            fit(Position::Top, 700.0).rows_of(44.0, fit(Position::Top, 700.0).wanted),
+            15.0 * 44.0
+        );
+        let eight = list_fit(Some(236.0), Rows::Count(8), 52.0, Position::Bottom);
+        assert_eq!(eight.budget, 3.0 * 52.0);
+        assert_eq!(eight.rows_of(44.0, eight.wanted), 4.0 * 44.0);
         assert_eq!(at(Position::Center, 100.0, Rows::Count(8)), 3.0 * 52.0);
     }
 
