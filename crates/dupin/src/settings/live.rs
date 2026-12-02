@@ -1236,6 +1236,47 @@ script = "missing.sh"
         assert_eq!(fs::read_to_string(path).unwrap(), source);
     }
 
+    fn save_over(source: &str, change: impl FnOnce(&mut Config)) -> (Result<Option<String>, String>, String) {
+        let temp = TempDir::new();
+        let path = temp.path().join("config.toml");
+        fs::write(&path, source).unwrap();
+        let paths = base_only(path.clone());
+        let (base, _, _) = super::super::layers::load(&paths);
+        let mut desired = base.clone();
+        change(&mut desired);
+        let save = Save {
+            revision: 1,
+            base,
+            desired,
+        };
+        let result = save_to_disk(&paths, &[save], None, |path, source| fs::write(path, source));
+        (result, fs::read_to_string(path).unwrap())
+    }
+
+    #[test]
+    fn settings_saves_keep_unknown_fields_at_any_depth() {
+        let source =
+            "future_key = 1\nfile_limit = 20\n\n[theme]\npanel_width = 700\nfuture_background = true\n";
+        let (result, saved) = save_over(source, |config| config.file_limit = 50);
+        result.unwrap();
+        assert_eq!(saved, source.replace("file_limit = 20", "file_limit = 50"));
+
+        let (result, saved) = save_over(source, |config| config.theme.background_opacity = 100);
+        result.unwrap();
+        assert!(saved.contains("future_background = true"));
+        assert!(saved.contains("background_opacity = 100"));
+        assert!(saved.contains("panel_width = 700"));
+        assert!(saved.starts_with("future_key = 1\n"));
+    }
+
+    #[test]
+    fn an_invalid_value_beside_an_unknown_field_still_refuses_saves() {
+        let source = "future_key = 1\nfile_limit = \"many\"\n";
+        let (result, saved) = save_over(source, |config| config.position = dupin_core::Position::Top);
+        assert!(result.unwrap_err().contains("invalid"));
+        assert_eq!(saved, source);
+    }
+
     #[test]
     fn invalid_config_keeps_a_safe_location_and_recovers_on_a_later_change() {
         let temp = TempDir::new();

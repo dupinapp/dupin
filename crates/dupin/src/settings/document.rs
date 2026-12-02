@@ -24,27 +24,21 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
 }
 
 fn matches_readable_config(source: &str, after: &Config) -> bool {
-    let Ok(source): Result<toml::Table, _> = source.parse() else {
+    use super::layers::{alone, unknown_field};
+    let (Ok(source), Ok(after)) = (source.parse::<toml::Table>(), toml::Table::try_from(after)) else {
         return false;
     };
-    let Ok(after) = toml::Table::try_from(after) else {
-        return false;
+    let read = |table: &toml::Table, key: &str| match table.get(key) {
+        Some(value) => alone(key, value),
+        None => Ok(Config::default()),
     };
-    source.iter().all(|(key, value)| {
-        let before = toml::Table::from_iter([(key.clone(), value.clone())]);
-        let Ok(before): Result<Config, _> = before.try_into() else {
-            return true;
-        };
-        let expected = after
-            .get(key)
-            .cloned()
-            .map(|value| toml::Table::from_iter([(key.clone(), value)]))
-            .unwrap_or_default();
-        let Ok(expected): Result<Config, _> = expected.try_into() else {
-            return false;
-        };
-        before == expected
-    })
+    source
+        .keys()
+        .chain(after.keys())
+        .all(|key| match read(&source, key) {
+            Ok(written) => read(&after, key).is_ok_and(|expected| written == expected),
+            Err(error) => unknown_field(&error),
+        })
 }
 
 fn apply(

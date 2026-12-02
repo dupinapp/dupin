@@ -84,25 +84,28 @@ impl Layers {
     }
 
     pub fn editable(&self) -> Result<Effective, String> {
-        match self.effective() {
-            Ok(effective) => Ok(effective),
-            Err(_)
-                if !self.base_read_only
-                    && dupin_core::Config::parse(self.base_source())
-                        .is_err_and(|error| error.to_string().contains("unknown field")) =>
-            {
-                let (config, _) = self.readable();
-                crate::composition::check(&config.advanced)
-                    .and_then(|()| crate::list_keys::check(&config))
-                    .map_err(|problem| format!("config.toml is invalid: {problem}"))?;
-                Ok(Effective {
-                    config,
-                    locked_keys: LockedKeys::new(),
-                    overlay: Table::new(),
-                })
-            }
-            Err(error) => Err(error),
+        let error = match self.effective() {
+            Ok(effective) => return Ok(effective),
+            Err(error) => error,
+        };
+        let Ok(table) = top_level(self.base_source(), "config.toml") else {
+            return Err(error);
+        };
+        let only_unknown_fields = table
+            .iter()
+            .all(|(key, value)| alone(key, value).err().is_none_or(|error| unknown_field(&error)));
+        if self.base_read_only || !only_unknown_fields {
+            return Err(error);
         }
+        let config = readable_config(table);
+        crate::composition::check(&config.advanced)
+            .and_then(|()| crate::list_keys::check(&config))
+            .map_err(|problem| format!("config.toml is invalid: {problem}"))?;
+        Ok(Effective {
+            config,
+            locked_keys: LockedKeys::new(),
+            overlay: Table::new(),
+        })
     }
 
     fn readable(&self) -> (Config, LockedKeys) {
@@ -129,16 +132,20 @@ impl Layers {
     }
 }
 
-pub(super) fn readable_config(table: Table) -> Config {
+fn readable_config(table: Table) -> Config {
     let readable: Table = table
         .into_iter()
-        .filter(|(key, value)| {
-            Table::from_iter([(key.clone(), value.clone())])
-                .try_into::<Config>()
-                .is_ok()
-        })
+        .filter(|(key, value)| alone(key, value).is_ok())
         .collect();
     readable.try_into().unwrap_or_default()
+}
+
+pub(super) fn alone(key: &str, value: &toml::Value) -> Result<Config, toml::de::Error> {
+    Table::from_iter([(key.to_owned(), value.clone())]).try_into()
+}
+
+pub(super) fn unknown_field(error: &toml::de::Error) -> bool {
+    error.message().starts_with("unknown field")
 }
 
 pub fn load(paths: &Paths) -> (Config, LockedKeys, Option<String>) {
