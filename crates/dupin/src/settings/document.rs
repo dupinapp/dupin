@@ -149,21 +149,27 @@ fn keeps_unknown_keys(source: &Read, edited: &str, after: &Config) -> bool {
     let full = toml::Value::Table(full);
     source.unknown_keys().into_iter().all(|(path, value)| {
         lookup(&full, &path).is_some_and(|kept| kept.to_string() == value.to_string())
-            || removed_with_its_table(&full, &path, after)
+            || removed_with_its_table(&source.full, &full, &path, after)
     })
 }
 
-fn removed_with_its_table(edited: &toml::Value, path: &[Segment], after: &Config) -> bool {
-    (1..=path.len())
-        .filter(|end| lookup(edited, &path[..*end]).is_none())
-        .any(|end| {
-            emptied(edited.clone(), &path[..end]).is_some_and(|probe| {
-                toml::to_string(&probe)
-                    .ok()
-                    .and_then(|probe| super::layers::known(&probe).ok())
-                    .is_none_or(|probe| probe.config != *after)
-            })
-        })
+fn removed_with_its_table(
+    source: &toml::Value,
+    edited: &toml::Value,
+    path: &[Segment],
+    after: &Config,
+) -> bool {
+    (1..=path.len()).map(|end| &path[..end]).any(|table| {
+        lookup(edited, table).is_none()
+            && matches!(lookup(source, table), Some(toml::Value::Table(_)))
+            && emptied(edited.clone(), table)
+                .and_then(|probe| toml::to_string(&probe).ok())
+                .is_some_and(|probe| {
+                    super::layers::known(&probe)
+                        .ok()
+                        .is_none_or(|probe| probe.config != *after)
+                })
+    })
 }
 
 struct Save<'a> {
@@ -741,6 +747,9 @@ max_entries = 900
         assert!(check(&icon, &icon));
         assert!(!check(&icon, &icon.replace("future_icon = \"megaphone\"\n", "")));
         assert!(!check(&icon, &icon.replace("\"megaphone\"", "\"bell\"")));
+        assert!(!check(&icon, ""));
+        let inline = "[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\", future_icon = \"megaphone\" }]\n";
+        assert!(!check(inline, ""));
 
         let synced = "[sync]\nfolder = \"/Users/me/Sync\"\nfuture_sync = true\n";
         assert!(check(synced, "[sync]\nfuture_sync = true\n"));
