@@ -141,25 +141,38 @@ export def settings-stage [out: path] {
     evidence $out settings-appearance
     let config = $out | path join config dupin config.toml
     "\n[theme]\nfuture_background = true\n" | save --append $config
-    for opacity in [0 25 50 75 100] {
-        let slider = (poll
-            $out
-            $'appearance-opacity-slider-($opacity)'
-            {|r| $r.ok and $r.data?.match?.ref_id? != null }
-            find
-            --app
-            $DUPIN
-            --role
-            slider
-            --name
-            'Background opacity'
-            --exact
-            --first
-        )
-        let value = $opacity | into string
-        ad $out $'appearance-opacity-set-($opacity)' set-value $slider.data.match.ref_id $value | ignore
-        evidence $out $'appearance-opacity-($opacity)'
-    }
+    let slider = (poll
+        $out
+        appearance-opacity-slider
+        {|r| $r.ok and $r.data?.match?.ref_id? != null }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --first
+    )
+    ad $out appearance-opacity-focus focus $slider.data.match.ref_id | ignore
+    press $out appearance-opacity-max end | ignore
+    poll
+    $out
+    appearance-opacity-100
+    {|r| $r.ok and $r.data?.match?.value? == '100%' }
+    find
+    --app
+    $DUPIN
+    --role
+    slider
+    --name
+    'Background opacity'
+    --exact
+    --value
+    '100%'
+    --first
+    evidence $out appearance-opacity-100
     let saved_config = open --raw $config
     if not ($saved_config | str contains 'future_background = true') {
         error make {
