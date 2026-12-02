@@ -33,5 +33,7 @@ export def system-commands-stage [out: path] {
         error make {msg: $'`lock` selected ($primary.data.match.name), not Lock Screen'}
     }
     evidence $out lock-selected
+    press $out lock-actions-close escape | ignore
+    poll $out lock-back $typed find --app $DUPIN --role textfield --first | ignore
     press $out lock-close escape | ignore
 }
