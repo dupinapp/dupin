@@ -8,7 +8,9 @@
 			"storage": {
 				"quotaBytes": 4096
 			},
-			"context": ["frontmost"]
+			"context": [
+				"frontmost"
+			]
 		}
 	}
 }
