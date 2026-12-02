@@ -10,7 +10,7 @@ impl Ui {
     pub(super) fn place_panel(&mut self, tx: &mut Tx) {
         self.display_notice = None;
         let edge = panel_edge(self.position);
-        tx.set_resize_anchor(resize_anchor(edge));
+        tx.set_resize_anchor(resize_anchor(self.position));
         let geometry = (!rune::tooling::is_headless())
             .then(|| dupin_mac::window::display_geometry(self.display))
             .flatten();
@@ -133,18 +133,20 @@ fn panel_edge(position: Position) -> ScreenEdge {
     }
 }
 
-fn resize_anchor(edge: ScreenEdge) -> ResizeAnchor {
-    match edge {
-        ScreenEdge::Bottom => ResizeAnchor::Bottom,
-        ScreenEdge::Top => ResizeAnchor::TopLeft,
+fn resize_anchor(position: Position) -> ResizeAnchor {
+    if position.grows_up() {
+        ResizeAnchor::Bottom
+    } else {
+        ResizeAnchor::TopLeft
     }
 }
 
 fn panel_offsets(frame: NSRect, visible: NSRect, width: u16, position: Position) -> PanelOffsets {
     let inset = visible.origin.x - frame.origin.x + ((visible.size.width - f64::from(width)) / 2.0).max(0.0);
-    let outside = match panel_edge(position) {
-        ScreenEdge::Top => frame.max().y - visible.max().y,
-        ScreenEdge::Bottom => visible.origin.y - frame.origin.y,
+    let outside = if position.grows_up() {
+        visible.origin.y - frame.origin.y
+    } else {
+        frame.max().y - visible.max().y
     };
     let room = (visible.size.height - f64::from(crate::app::HEADER_HEIGHT)).max(0.0);
     let offset = match position {
@@ -230,10 +232,9 @@ mod tests {
         assert_eq!(panel_edge(Position::Bottom), ScreenEdge::Bottom);
         assert_eq!(panel_edge(Position::Top), ScreenEdge::Top);
         assert_eq!(panel_edge(Position::Center), ScreenEdge::Top);
-        let anchor = |position| resize_anchor(panel_edge(position));
-        assert_eq!(anchor(Position::Bottom), ResizeAnchor::Bottom);
-        assert_eq!(anchor(Position::Top), ResizeAnchor::TopLeft);
-        assert_eq!(anchor(Position::Center), ResizeAnchor::TopLeft);
+        assert_eq!(resize_anchor(Position::Bottom), ResizeAnchor::Bottom);
+        assert_eq!(resize_anchor(Position::Top), ResizeAnchor::TopLeft);
+        assert_eq!(resize_anchor(Position::Center), ResizeAnchor::TopLeft);
         assert_eq!(
             panel_offsets(frame, visible, 680, Position::Bottom),
             offsets(410.0, 230.0, 576.0)
