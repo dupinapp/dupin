@@ -1,5 +1,7 @@
 use dupin_core::Config;
-use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value};
+use toml_edit::{
+    Array, ArrayOfTables, Decor, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value,
+};
 
 pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<String, String> {
     const ENCODE: &str = "could not encode config.toml";
@@ -9,11 +11,17 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         .ok()
         .and_then(|source| source.parse().ok())
         .ok_or(ENCODE)?;
-    apply(
+    let after_values = values(after)?;
+    Save {
+        after,
+        after_values: &after_values,
+        path: Vec::new(),
+    }
+    .apply(
         document.as_table_mut(),
         true,
         &values(before)?,
-        &values(after)?,
+        &after_values,
         in_declaration_order.as_table(),
     );
     let edited = document.to_string();
@@ -23,43 +31,93 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
     Ok(edited)
 }
 
-fn apply(
-    table: &mut dyn TableLike,
-    standard: bool,
-    before: &toml::Table,
-    after: &toml::Table,
-    written: &dyn TableLike,
-) {
-    for key in before.keys().filter(|key| !after.contains_key(*key)) {
+enum Step {
+    Key(String),
+    Index(usize),
+}
+
+struct Save<'a> {
+    after: &'a Config,
+    after_values: &'a toml::Table,
+    path: Vec<Step>,
+}
+
+impl Save<'_> {
+    fn apply(
+        &mut self,
+        table: &mut dyn TableLike,
+        standard: bool,
+        before: &toml::Table,
+        after: &toml::Table,
+        written: &dyn TableLike,
+    ) {
+        for (key, previous) in before.iter().filter(|(key, _)| !after.contains_key(*key)) {
+            self.at(Step::Key(key.clone()), |save| save.remove(table, key, previous));
+        }
+        for (key, written) in written.iter() {
+            let (previous, Some(value)) = (before.get(key), after.get(key)) else {
+                continue;
+            };
+            if previous == Some(value) {
+                continue;
+            }
+            self.at(Step::Key(key.to_owned()), |save| {
+                save.change(table, standard, key, previous, value, written);
+            });
+        }
+    }
+
+    fn at(&mut self, step: Step, edit: impl FnOnce(&mut Self)) {
+        self.path.push(step);
+        edit(self);
+        self.path.pop();
+    }
+
+    fn remove(&mut self, table: &mut dyn TableLike, key: &str, previous: &toml::Value) {
+        if let toml::Value::Table(previous) = previous
+            && let Some(item) = table.get_mut(key)
+            && self.empty_reads_as_absent()
+            && self.within(item, previous, &toml::Table::new(), &Table::new())
+            && item.as_table_like().is_some_and(|kept| !kept.is_empty())
+        {
+            return;
+        }
         table.remove(key);
     }
-    for (key, written) in written.iter() {
-        let (previous, Some(value)) = (before.get(key), after.get(key)) else {
-            continue;
+
+    fn change(
+        &mut self,
+        table: &mut dyn TableLike,
+        standard: bool,
+        key: &str,
+        previous: Option<&toml::Value>,
+        value: &toml::Value,
+        written: &Item,
+    ) {
+        let unwritten = toml::Table::new();
+        let previous_table = match previous {
+            Some(toml::Value::Table(previous)) => Some(previous),
+            None if table.get(key).is_some_and(Item::is_table_like) => Some(&unwritten),
+            _ => None,
         };
-        if previous == Some(value) {
-            continue;
-        }
-        if let (Some(toml::Value::Table(previous)), toml::Value::Table(value), Some(written)) =
-            (previous, value, written.as_table_like())
+        if let (Some(previous), toml::Value::Table(value), Some(written)) =
+            (previous_table, value, written.as_table_like())
         {
             if !table.contains_key(key) {
                 table.insert(key, empty(standard));
             }
-            match table.get_mut(key) {
-                Some(Item::Table(inner)) => {
-                    let standard = !inner.is_dotted();
-                    apply(inner, standard, previous, value, written);
-                    continue;
-                }
-                Some(Item::Value(Value::InlineTable(inner))) => {
-                    let closing = last_suffix(inner);
-                    apply(inner, false, previous, value, written);
-                    move_suffix(inner, closing);
-                    continue;
-                }
-                _ => {}
+            if let Some(item) = table.get_mut(key)
+                && self.within(item, previous, value, written)
+            {
+                return;
             }
+        }
+        if let (Some(toml::Value::Array(previous)), toml::Value::Array(value), Some(item)) =
+            (previous, value, table.get_mut(key))
+            && previous.iter().any(toml::Value::is_table)
+            && self.entries(item, previous, value, written)
+        {
+            return;
         }
         match table.get_mut(key) {
             Some(Item::Value(old)) => {
@@ -71,6 +129,200 @@ fn apply(
                 table.insert(key, fresh(written, standard));
             }
         }
+    }
+
+    fn within(
+        &mut self,
+        item: &mut Item,
+        before: &toml::Table,
+        after: &toml::Table,
+        written: &dyn TableLike,
+    ) -> bool {
+        match item {
+            Item::Table(inner) => self.table(inner, before, after, written),
+            Item::Value(Value::InlineTable(inner)) => self.inline_table(inner, before, after, written),
+            _ => return false,
+        }
+        true
+    }
+
+    fn table(
+        &mut self,
+        inner: &mut Table,
+        before: &toml::Table,
+        after: &toml::Table,
+        written: &dyn TableLike,
+    ) {
+        let standard = !inner.is_dotted();
+        self.apply(inner, standard, before, after, written);
+    }
+
+    fn inline_table(
+        &mut self,
+        inner: &mut InlineTable,
+        before: &toml::Table,
+        after: &toml::Table,
+        written: &dyn TableLike,
+    ) {
+        let closing = last_suffix(inner);
+        self.apply(inner, false, before, after, written);
+        move_suffix(inner, closing);
+    }
+
+    fn entries(
+        &mut self,
+        item: &mut Item,
+        before: &[toml::Value],
+        after: &[toml::Value],
+        written: &Item,
+    ) -> bool {
+        let written: Vec<Item> = match written {
+            Item::ArrayOfTables(tables) => tables.iter().cloned().map(Item::Table).collect(),
+            Item::Value(Value::Array(values)) => values.iter().cloned().map(Item::Value).collect(),
+            _ => return false,
+        };
+        let length = match item {
+            Item::ArrayOfTables(tables) => tables.len(),
+            Item::Value(Value::Array(values)) => values.len(),
+            _ => return false,
+        };
+        if length != before.len() || written.len() != after.len() {
+            return false;
+        }
+        let front = before
+            .iter()
+            .zip(after)
+            .take_while(|(old, new)| old == new)
+            .count();
+        let back = before[front..]
+            .iter()
+            .rev()
+            .zip(after[front..].iter().rev())
+            .take_while(|(old, new)| old == new)
+            .count();
+        let (removed, added) = (before.len() - back, after.len() - back);
+        let paired = removed.min(added);
+        for index in front..paired {
+            self.at(Step::Index(index), |save| {
+                save.entry(item, index, &before[index], &after[index], &written[index]);
+            });
+        }
+        for _ in paired..removed {
+            remove_entry(item, paired);
+        }
+        for (index, written) in written.iter().enumerate().take(added).skip(paired) {
+            insert_entry(item, index, written);
+        }
+        true
+    }
+
+    fn entry(
+        &mut self,
+        item: &mut Item,
+        index: usize,
+        before: &toml::Value,
+        after: &toml::Value,
+        written: &Item,
+    ) {
+        let tables = match (before, after, written.as_table_like()) {
+            (toml::Value::Table(before), toml::Value::Table(after), Some(written)) => {
+                Some((before, after, written))
+            }
+            _ => None,
+        };
+        match item {
+            Item::ArrayOfTables(entries) => match (tables, entries.get_mut(index)) {
+                (Some((before, after, written)), Some(table)) => self.table(table, before, after, written),
+                _ => {
+                    if let Some(table) = standard_table(written) {
+                        entries.replace(index, table);
+                    }
+                }
+            },
+            Item::Value(Value::Array(values)) => match (tables, values.get_mut(index)) {
+                (Some((before, after, written)), Some(Value::InlineTable(table))) => {
+                    self.inline_table(table, before, after, written);
+                }
+                _ => {
+                    values.replace(index, inline(written));
+                }
+            },
+            _ => {}
+        }
+    }
+
+    fn empty_reads_as_absent(&self) -> bool {
+        let mut probe = toml::Value::Table(self.after_values.clone());
+        let mut slot = &mut probe;
+        for step in &self.path {
+            slot = match (slot, step) {
+                (toml::Value::Table(table), Step::Key(key)) => table
+                    .entry(key.as_str())
+                    .or_insert_with(|| toml::Value::Table(toml::Table::new())),
+                (toml::Value::Array(entries), Step::Index(index)) => match entries.get_mut(*index) {
+                    Some(entry) => entry,
+                    None => return false,
+                },
+                _ => return false,
+            };
+        }
+        *slot = toml::Value::Table(toml::Table::new());
+        probe.try_into::<Config>().is_ok_and(|probe| probe == *self.after)
+    }
+}
+
+fn remove_entry(item: &mut Item, index: usize) {
+    let prefix = match item {
+        Item::ArrayOfTables(tables) => tables.remove(index).decor().prefix().cloned(),
+        Item::Value(Value::Array(values)) => values.remove(index).decor().prefix().cloned(),
+        _ => None,
+    };
+    let first = match item {
+        Item::ArrayOfTables(tables) if index == 0 => tables.get_mut(0).map(Table::decor_mut),
+        Item::Value(Value::Array(values)) if index == 0 => values.get_mut(0).map(Value::decor_mut),
+        _ => None,
+    };
+    if let (Some(first), Some(prefix)) = (first, prefix) {
+        first.set_prefix(prefix);
+    }
+}
+
+fn insert_entry(item: &mut Item, index: usize, written: &Item) {
+    match item {
+        Item::ArrayOfTables(tables) => {
+            let Some(mut table) = standard_table(written) else {
+                return;
+            };
+            if index == 0
+                && let Some(first) = tables.get_mut(0)
+            {
+                take_prefix(table.decor_mut(), first.decor_mut(), "\n");
+            }
+            tables.insert(index, table);
+        }
+        Item::Value(Value::Array(values)) => {
+            let mut value = inline(written);
+            if index == 0
+                && let Some(first) = values.get_mut(0)
+            {
+                take_prefix(value.decor_mut(), first.decor_mut(), " ");
+            }
+            values.insert(index, value);
+        }
+        _ => {}
+    }
+}
+
+fn take_prefix(new: &mut Decor, first: &mut Decor, separator: &str) {
+    new.set_prefix(first.prefix().cloned().unwrap_or_default());
+    first.set_prefix(separator);
+}
+
+fn standard_table(written: &Item) -> Option<Table> {
+    match fresh(written, true) {
+        Item::Table(table) => Some(table),
+        Item::Value(Value::InlineTable(table)) => Some(table.into_table()),
+        _ => None,
     }
 }
 
@@ -193,12 +445,16 @@ max_entries = 900
         Config::parse(source).unwrap()
     }
 
+    fn known(source: &str) -> Config {
+        crate::settings::layers::known(source).unwrap().config
+    }
+
     fn save(source: &str, change: impl FnOnce(&mut Config)) -> String {
-        let before = parse(source);
+        let before = known(source);
         let mut after = before.clone();
         change(&mut after);
         let edited = edit(source, &before, &after).unwrap();
-        assert_eq!(parse(&edited), after);
+        assert_eq!(known(&edited), after);
         edited
     }
 
@@ -318,6 +574,121 @@ max_entries = 900
         assert_eq!(
             edited,
             "[clipboard]\nadd_ignored_apps = [\"org.example.vault\", \"org.example.notes\"]\nremove_ignored_apps = [\"com.apple.Passwords\", \"com.1password.1password\", \"com.agilebits.onepassword7\", \"com.bitwarden.desktop\"]\n"
+        );
+    }
+
+    const SEARCH: &str = "[web_searches.docs]\nname = \"Docs\"\nurl = \"https://docs.example/?q={query}\"\nfuture_search = true\n";
+
+    #[test]
+    fn a_table_back_at_its_defaults_keeps_only_the_keys_dupin_does_not_know() {
+        let synced = "[sync]\nfolder = \"/Users/me/Sync\"\nfuture_sync = true\n";
+        let cleared = save(synced, |config| config.sync.folder.clear());
+        assert_eq!(cleared, "[sync]\nfuture_sync = true\n");
+        assert_eq!(
+            save(&cleared, |config| config.sync.folder = "/Users/me/Sync".into()),
+            "[sync]\nfuture_sync = true\nfolder = \"/Users/me/Sync\"\n"
+        );
+        let known_only = synced.replace("future_sync = true\n", "");
+        assert_eq!(save(&known_only, |config| config.sync.folder.clear()), "");
+
+        let advanced = "[advanced]\nfuture_advanced = 1\n\n[advanced.commands.default]\nappend_sources = [\"files\"]\nfuture_route = true\n\n[advanced.sources.files]\nmatcher = \"exact\"\n";
+        assert_eq!(
+            save(advanced, |config| config.advanced = Default::default()),
+            "[advanced]\nfuture_advanced = 1\n\n[advanced.commands.default]\nfuture_route = true\n"
+        );
+
+        assert_eq!(
+            save("[aliases]\ng = \"web:g\"\n", |config| config.aliases =
+                Default::default()),
+            ""
+        );
+        assert_eq!(save(SEARCH, |config| config.web_searches = None), "");
+    }
+
+    #[test]
+    fn an_entry_keeps_the_keys_dupin_does_not_know_while_it_stays() {
+        let renamed = save(SEARCH, |config| {
+            let searches = config.web_searches.as_mut().unwrap();
+            searches.get_mut("docs").unwrap().name = "Manuals".into();
+        });
+        assert_eq!(renamed, SEARCH.replace("\"Docs\"", "\"Manuals\""));
+
+        let added = save(SEARCH, |config| {
+            let searches = config.web_searches.as_mut().unwrap();
+            let mut api = searches["docs"].clone();
+            api.name = "API".into();
+            searches.insert("api".into(), api);
+        });
+        assert_eq!(
+            added,
+            format!(
+                "{SEARCH}\n[web_searches.api]\nname = \"API\"\nurl = \"https://docs.example/?q={{query}}\"\n"
+            )
+        );
+
+        let removed = save(&added, |config| {
+            config.web_searches.as_mut().unwrap().remove("docs");
+        });
+        assert_eq!(
+            removed.trim_start(),
+            "[web_searches.api]\nname = \"API\"\nurl = \"https://docs.example/?q={query}\"\n"
+        );
+    }
+
+    const ACTIONS: &str = "[[advanced.kinds.text.actions]]\ntitle = \"Shout\"\nscript = \"shout.sh\"\nfuture_icon = \"megaphone\"\n\n[[advanced.kinds.text.actions]]\ntitle = \"Count\"\nscript = \"count.sh\"\n";
+
+    const INLINE_ACTIONS: &str = "[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\", future_icon = \"megaphone\" }, { title = \"Count\", script = \"count.sh\" }]\n";
+
+    fn actions(config: &mut Config) -> &mut Vec<dupin_core::KindAction> {
+        &mut config.advanced.kinds.text.actions
+    }
+
+    #[test]
+    fn entries_of_an_array_of_tables_keep_the_keys_dupin_does_not_know() {
+        let echo = parse("[[advanced.kinds.text.actions]]\ntitle = \"Echo\"\nscript = \"echo.sh\"\n")
+            .advanced
+            .kinds
+            .text
+            .actions;
+
+        assert_eq!(
+            save(ACTIONS, |config| actions(config)[0].title = "Yell".into()),
+            ACTIONS.replace("\"Shout\"", "\"Yell\"")
+        );
+        assert_eq!(
+            save(ACTIONS, |config| actions(config)[1].title = "Tally".into()),
+            ACTIONS.replace("\"Count\"", "\"Tally\"")
+        );
+        assert_eq!(
+            save(ACTIONS, |config| {
+                actions(config).remove(1);
+            }),
+            "[[advanced.kinds.text.actions]]\ntitle = \"Shout\"\nscript = \"shout.sh\"\nfuture_icon = \"megaphone\"\n"
+        );
+        assert_eq!(
+            save(ACTIONS, |config| {
+                actions(config).remove(0);
+            }),
+            "[[advanced.kinds.text.actions]]\ntitle = \"Count\"\nscript = \"count.sh\"\n"
+        );
+        assert_eq!(
+            save(ACTIONS, |config| actions(config).extend(echo.clone())),
+            format!("{ACTIONS}\n[[advanced.kinds.text.actions]]\ntitle = \"Echo\"\nscript = \"echo.sh\"\n")
+        );
+        assert_eq!(
+            save(ACTIONS, |config| actions(config).insert(0, echo[0].clone())),
+            format!("[[advanced.kinds.text.actions]]\ntitle = \"Echo\"\nscript = \"echo.sh\"\n\n{ACTIONS}")
+        );
+
+        assert_eq!(
+            save(INLINE_ACTIONS, |config| actions(config)[0].title = "Yell".into()),
+            INLINE_ACTIONS.replace("\"Shout\"", "\"Yell\"")
+        );
+        assert_eq!(
+            save(INLINE_ACTIONS, |config| {
+                actions(config).remove(0);
+            }),
+            "[advanced.kinds.text]\nactions = [{ title = \"Count\", script = \"count.sh\" }]\n"
         );
     }
 }
