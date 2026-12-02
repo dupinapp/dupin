@@ -1,4 +1,5 @@
 use driver.nu [
+    summon
     DUPIN
     ad
     log-count
@@ -14,10 +15,8 @@ use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 export def settings-stage [out: path] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
-    # Calculator can still be coming forward; summoned before then, the panel would lose focus
-    # to it and hide before ⌘, arrives.
     wait-frontmost Calculator
-    press $out press-hotkey-again alt+space | ignore
+    summon $out press-hotkey-again | ignore
     poll $out field-again $focused find --app $DUPIN --role textfield --first
     press $out open-settings 'cmd+,' | ignore
     let page = {|r| $r.ok and $r.data?.match?.ref_id? != null }
@@ -33,7 +32,6 @@ export def settings-stage [out: path] {
         --exact
         --first
     )
-    # Accessory windows can receive keys while System Events names another frontmost app.
     let settings = {|r| $r.ok and (
         $r.data
         | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
@@ -68,7 +66,22 @@ export def settings-stage [out: path] {
     if not $before_key.ok or $before_key.data?.match? == null or 'focused' in ($before_key.data?.match?.states? | default []) {
         error make {msg: 'General must exist without keyboard focus before the Tab test'}
     }
-    press $out settings-tab tab | ignore
+    press $out settings-tab-search tab | ignore
+    (poll
+        $out
+        settings-search-keyboard-focused
+        $focused
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --name
+        'Search settings'
+        --exact
+        --first
+    )
+    press $out settings-tab-sidebar tab | ignore
     (poll
         $out
         settings-keyboard-focused
@@ -84,8 +97,6 @@ export def settings-stage [out: path] {
         --first
     )
     evidence $out settings-general
-    # Each page in the sidebar in turn: a ref from before a click goes stale once the page
-    # changes, so find the next one afresh.
     let search = poll $out search $page find --app $DUPIN --name Search --exact --first
     ad $out open-search click $search.data.match.ref_id | ignore
     (poll
@@ -128,9 +139,72 @@ export def settings-stage [out: path] {
     )
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
+    for opacity in [0 25 50 75 100] {
+        let slider = (poll
+            $out
+            $'appearance-opacity-slider-($opacity)'
+            {|r| $r.ok and $r.data?.match?.ref_id? != null }
+            find
+            --app
+            $DUPIN
+            --role
+            slider
+            --name
+            'Background opacity'
+            --exact
+            --first
+        )
+        let value = $opacity | into string
+        ad $out $'appearance-opacity-set-($opacity)' set-value $slider.data.match.ref_id $value | ignore
+        evidence $out $'appearance-opacity-($opacity)'
+    }
+
+    press $out settings-find cmd+f | ignore
+    (poll
+        $out
+        settings-find-focused
+        $focused
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --name
+        'Search settings'
+        --exact
+        --first
+    )
+    type-text $out settings-find-query 'launch at login' | ignore
+    (poll
+        $out
+        settings-find-result
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        'Launch at login, General'
+        --exact
+        --first
+    )
+    evidence $out settings-find-results
+    press $out settings-find-open return | ignore
+    (poll
+        $out
+        settings-find-general
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        Hotkey
+        --exact
+        --first
+    )
+    evidence $out settings-find-revealed
 
     press $out close-settings cmd+w | ignore
-    press $out settings-search-hotkey alt+space | ignore
+    summon $out settings-search-hotkey | ignore
     (poll
         $out
         settings-search-field
@@ -175,11 +249,8 @@ export def settings-stage [out: path] {
     poll $out settings-from-result $settings list-windows --app $DUPIN
     evidence $out settings-from-result
 
-    # This app uses the disposable XDG profile run-suite created under `out`. Search a common
-    # letter and require at least two results before asserting that the configured chords moved
-    # the selected row.
     press $out navigation-close-settings cmd+w | ignore
-    press $out navigation-summon-panel alt+space | ignore
+    summon $out navigation-summon-panel | ignore
     (poll
         $out
         navigation-query-field

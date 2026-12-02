@@ -1,13 +1,11 @@
 use rune::{El, col};
 use rune_kit::{Button, Kit, Switch};
 
-use super::controls::{card, setting, setting_with_lock};
+use super::controls::{card, searchable_setting_with_lock, setting};
 use super::{Page, Prefs, footer_link};
 use crate::icons;
 use crate::update::Status;
 
-/// Whether to install updates by themselves, and where the updater is: the version, what it
-/// is doing, and the one thing to do next.
 pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     let locked = s.locked("auto_update");
     let next_auto_update = !s.config.auto_update;
@@ -35,7 +33,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         line.push_str(". Restarting cancels running scripts.");
     }
     let rows = vec![
-        setting_with_lock(
+        searchable_setting_with_lock(
             k,
             &icons::REFRESH,
             "Install updates automatically",

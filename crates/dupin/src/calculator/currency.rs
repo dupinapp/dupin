@@ -239,41 +239,26 @@ fn refresh(
         return Ok(INTERVAL);
     }
     fs::create_dir_all(directory)?;
-    let mut marker = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(directory.join(ATTEMPT_FILE))?;
-    match marker.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => {
+    match CacheLock::hold(directory, |lock| refresh_locked(lock, state, fetch, notify))? {
+        Some(wait) => Ok(wait),
+        None => {
             publish_cache(directory, state, notify);
-            return Ok(Duration::from_secs(15));
+            Ok(Duration::from_secs(15))
         }
-        Err(TryLockError::Error(error)) => return Err(error),
     }
-    let result = refresh_locked(directory, &mut marker, state, fetch, notify);
-    // A forked child can keep the lock alive after our descriptor closes.
-    marker.unlock()?;
-    result
 }
 
 fn refresh_locked(
-    directory: &Path,
-    marker: &mut File,
+    lock: &mut CacheLock<'_>,
     state: &State,
     fetch: &impl Fn() -> Option<String>,
     notify: &impl Fn(),
 ) -> io::Result<Duration> {
-    let metadata = marker.metadata()?;
+    let metadata = lock.marker.metadata()?;
     if !metadata.is_file() {
         return Err(io::Error::other("the exchange-rate marker is not a file"));
     }
-    // Read under the lock so a successful refresh by another instance also resets our schedule.
-    if let Some(refreshed) = publish_cache(directory, state, notify) {
+    if let Some(refreshed) = publish_cache(lock.directory, state, notify) {
         let remaining = INTERVAL.saturating_sub(refreshed.elapsed().unwrap_or_default());
         if !remaining.is_zero() {
             return Ok(remaining);
@@ -282,13 +267,12 @@ fn refresh_locked(
     let mut retry = FIRST_RETRY;
     if metadata.len() != 0 {
         let mut stored = Vec::new();
-        Read::by_ref(marker).take(16).read_to_end(&mut stored)?;
+        Read::by_ref(&mut lock.marker).take(16).read_to_end(&mut stored)?;
         let previous = std::str::from_utf8(&stored)
             .ok()
             .and_then(|text| text.trim().parse::<u64>().ok())
             .map(Duration::from_secs)
             .filter(|delay| (FIRST_RETRY..=INTERVAL).contains(delay));
-        // Older builds left a one-byte marker, so give it only the initial cooldown.
         let delay = previous.unwrap_or(FIRST_RETRY);
         let age = metadata.modified()?.elapsed().unwrap_or_default();
         if age < delay {
@@ -299,20 +283,14 @@ fn refresh_locked(
     if !state.enabled() {
         return Ok(INTERVAL);
     }
-    // Record the retry before contacting the ECB so a restart cannot bypass the backoff.
-    let recorded = format!("{}\n", retry.as_secs());
-    marker.rewind()?;
-    marker.write_all(recorded.as_bytes())?;
-    marker.set_len(recorded.len() as u64)?;
-    marker.sync_data()?;
-    if state.enabled()
-        && let Some(xml) = fetch()
+    let fetched = lock.attempt(retry, || state.enabled().then(fetch).flatten())?;
+    if let Some(xml) = fetched
         && let Some(rates) = Rates::parse(&xml)
         && state
             .snapshot()
             .is_none_or(|previous| previous.rates.date <= rates.date)
     {
-        let saved = write_cache(directory, &xml);
+        let saved = lock.write(&xml);
         let refreshed = saved.as_ref().copied().unwrap_or_else(|_| SystemTime::now());
         if state.publish(Snapshot {
             rates: Arc::new(rates),
@@ -321,7 +299,7 @@ fn refresh_locked(
             notify();
         }
         saved?;
-        marker.set_len(0)?;
+        lock.marker.set_len(0)?;
         return Ok(INTERVAL);
     } else if state.snapshot().is_some_and(|snapshot| snapshot.is_stale()) {
         notify();
@@ -329,30 +307,76 @@ fn refresh_locked(
     Ok(retry)
 }
 
-fn write_cache(directory: &Path, xml: &str) -> io::Result<SystemTime> {
-    let destination = directory.join(XML_FILE);
-    let temporary = destination.with_added_extension("tmp");
-    // The refresh lock gives this writer exclusive access, including to a previous crash's file.
-    match fs::remove_file(&temporary) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
+struct CacheLock<'a> {
+    directory: &'a Path,
+    marker: File,
+}
+
+impl<'a> CacheLock<'a> {
+    fn hold<R>(
+        directory: &'a Path,
+        locked: impl FnOnce(&mut Self) -> io::Result<R>,
+    ) -> io::Result<Option<R>> {
+        let marker = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(directory.join(ATTEMPT_FILE))?;
+        match marker.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::Error(error)) => return Err(error),
+        }
+        let mut lock = Self { directory, marker };
+        let result = locked(&mut lock);
+        lock.unlock_even_if_a_forked_child_shares_the_descriptor()?;
+        result.map(Some)
     }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)?;
-    let result = (|| {
-        file.write_all(xml.as_bytes())?;
-        let refreshed = file.metadata()?.modified()?;
-        fs::rename(&temporary, destination)?;
-        Ok(refreshed)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
+
+    fn unlock_even_if_a_forked_child_shares_the_descriptor(&self) -> io::Result<()> {
+        self.marker.unlock()
     }
-    result
+
+    fn attempt(
+        &mut self,
+        retry: Duration,
+        fetch: impl FnOnce() -> Option<String>,
+    ) -> io::Result<Option<String>> {
+        let recorded = format!("{}\n", retry.as_secs());
+        self.marker.rewind()?;
+        self.marker.write_all(recorded.as_bytes())?;
+        self.marker.set_len(recorded.len() as u64)?;
+        self.marker.sync_data()?;
+        Ok(fetch())
+    }
+
+    fn write(&self, xml: &str) -> io::Result<SystemTime> {
+        let destination = self.directory.join(XML_FILE);
+        let temporary = destination.with_added_extension("tmp");
+        match fs::remove_file(&temporary) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        let result = (|| {
+            file.write_all(xml.as_bytes())?;
+            let refreshed = file.metadata()?.modified()?;
+            fs::rename(&temporary, destination)?;
+            Ok(refreshed)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(temporary);
+        }
+        result
+    }
 }
 
 fn download() -> Option<String> {
@@ -494,7 +518,9 @@ mod tests {
         fs::write(&other, "original").unwrap();
         let temporary = dir.path().join(XML_FILE).with_added_extension("tmp");
         std::os::unix::fs::symlink(&other, &temporary).unwrap();
-        write_cache(dir.path(), FIXTURE).unwrap();
+        CacheLock::hold(dir.path(), |lock| lock.write(FIXTURE))
+            .unwrap()
+            .unwrap();
         assert!(!temporary.exists());
         assert_eq!(fs::read_to_string(other).unwrap(), "original");
         assert_eq!(fs::read_to_string(dir.path().join(XML_FILE)).unwrap(), FIXTURE);
@@ -503,7 +529,7 @@ mod tests {
     #[test]
     fn headless_worker_loads_cache_without_fetching() {
         let dir = tempfile::tempdir().unwrap();
-        write_cache(dir.path(), FIXTURE).unwrap();
+        fs::write(dir.path().join(XML_FILE), FIXTURE).unwrap();
         let (ready, updates) = mpsc::channel();
         let worker = Worker::spawn(
             Some(dir.path().to_owned()),

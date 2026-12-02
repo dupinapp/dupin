@@ -1,7 +1,6 @@
 import { calculator } from 'dupin';
 import type { Calculation, CalculationPart, Item } from 'dupin';
 
-// What Dupin used to answer before the port, in UTF-8 bytes; longer queries are left to apps.
 const MAX_QUERY_BYTES = 256;
 const MAX_PARENTHESIS_DEPTH = 16;
 
@@ -30,7 +29,6 @@ const TEMPERATURES = new Set(['f', 'F', '°F', 'c', 'C', '°C']);
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const LETTER = /^\p{Alphabetic}$/u;
 
-// The currency a symbol or name fend writes stands for.
 const CURRENCY_NAMES: Record<string, string> = {
 	'€': 'EUR',
 	'£': 'GBP',
@@ -64,14 +62,13 @@ export async function search(query: string): Promise<Item[]> {
 }
 
 async function calculate(source: string): Promise<Answer | null> {
-	// Dupin converts currencies only while that is on, so a query that reads as one is worked
-	// out either way and kept only as a plain calculation when no rate was used.
-	if (!isExpression(source, true, couldBeCurrencyAmount(source))) return null;
-	const input = euroInput(temperatureInput(source));
+	if (!isExpression(source, { currency: true, bareAmount: couldBeCurrencyAmount(source) }))
+		return null;
+	const input = euroSignAsUnit(uppercaseTemperatureUnits(source));
 	const result = await calculator.evaluate(input);
 	if (!result) return null;
 	if (!result.exchange) {
-		return isExpression(source, false, false)
+		return isExpression(source, { currency: false, bareAmount: false })
 			? { display: result.result, number: result.number }
 			: null;
 	}
@@ -86,10 +83,9 @@ async function calculate(source: string): Promise<Answer | null> {
 		const precision = ['ISK', 'JPY', 'KRW'].includes(target) ? 0 : 2;
 		const converted = await calculator.evaluate(`(${input}) to ${target} to ${precision}dp`);
 		if (!converted) return null;
-		// Dupin may have refreshed the rates in between: the date is the converted amount's.
 		exchange = converted.exchange ?? exchange;
 		if (exchange.status !== 'ok') return withoutRate(exchange);
-		number = padded(converted.number, precision);
+		number = padToCurrencyDecimals(converted.number, precision);
 		const grouped = groupDigits(number);
 		const sign = SIGNS[target];
 		amount = sign ? `≈ ${sign}${grouped}` : `≈ ${grouped} ${target}`;
@@ -106,8 +102,10 @@ function withoutRate(
 		: { display: `No ECB rate for ${exchange.currency}` };
 }
 
-/** Whether `source` reads as a calculation rather than a name, a bare number or half a sum. */
-function isExpression(source: string, currency: boolean, bareAmount: boolean): boolean {
+function isExpression(
+	source: string,
+	{ currency, bareAmount }: { currency: boolean; bareAmount: boolean },
+): boolean {
 	if (bytes(source) > MAX_QUERY_BYTES || !/[0-9]/.test(source) || PLAIN_NUMBER.test(source)) {
 		return false;
 	}
@@ -135,8 +133,7 @@ function couldBeCurrencyAmount(source: string): boolean {
 	);
 }
 
-/** Lowercase f and c mean other things outside an explicit temperature conversion. */
-function temperatureInput(source: string): string {
+function uppercaseTemperatureUnits(source: string): string {
 	const parts = words(source);
 	if (parts.length < 3) return source;
 	const [from, connector, to] = parts.slice(-3);
@@ -145,8 +142,7 @@ function temperatureInput(source: string): string {
 	return `${value} ${asciiUpper(from)} ${connector} ${asciiUpper(to)}`;
 }
 
-/** fend reads a leading euro sign as a name, while it takes 50 EUR. */
-function euroInput(input: string): string {
+function euroSignAsUnit(input: string): string {
 	if (!input.includes('€')) return input;
 	let formatted = '';
 	for (let index = 0; index < input.length; index += 1) {
@@ -156,7 +152,6 @@ function euroInput(input: string): string {
 	return formatted;
 }
 
-/** The currency the answer is an amount of, when it is just one amount and Dupin has its rate. */
 function resultCurrency(result: Calculation, currencies: string[]): string | null {
 	const parts = result.parts.filter((part) => part.text !== 'approx. ');
 	if (parts.length !== 2) return null;
@@ -172,8 +167,7 @@ function unitOf(first: CalculationPart, second: CalculationPart): string | null 
 	return null;
 }
 
-/** Writes out the decimals a currency is quoted to that fend leaves off, as in `42.50`. */
-function padded(number: string, precision: number): string {
+function padToCurrencyDecimals(number: string, precision: number): string {
 	const point = number.indexOf('.');
 	const whole = point < 0 ? number : number.slice(0, point);
 	const fraction = point < 0 ? '' : number.slice(point + 1);

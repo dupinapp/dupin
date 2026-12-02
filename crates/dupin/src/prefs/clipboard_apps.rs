@@ -1,5 +1,3 @@
-//! Clipboard exclusions use the same policy for history and extensions.
-
 use std::collections::HashMap;
 
 use dupin_core::Config;
@@ -8,11 +6,9 @@ use rune::El;
 use rune_kit::{Button, Kit, Switch};
 
 use super::Prefs;
-use super::controls::{card, setting, setting_with_lock};
+use super::controls::{card, searchable_setting_with_lock, setting};
 use crate::icons;
 
-/// The names of the excluded apps the defaults don't list, by bundle identifier, looked up once
-/// each, or `None` for one Launch Services doesn't know.
 #[derive(Default)]
 pub(super) struct AppNames(HashMap<String, Option<String>>);
 
@@ -45,7 +41,7 @@ fn added(ignored: &[String]) -> impl Iterator<Item = &String> {
 
 pub(super) fn exclusions(s: &Prefs, k: &Kit) -> El {
     let locked = s.locked("clipboard");
-    let mut rows = vec![setting_with_lock(
+    let mut rows = vec![searchable_setting_with_lock(
         k,
         &icons::SHIELD,
         "Clipboard exclusions",

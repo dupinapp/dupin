@@ -6,20 +6,16 @@ const UPCOMING_DAYS = 7;
 const PAST_DAYS = 30;
 const FUTURE_DAYS = 90;
 const MAX_ID_BYTES = 128;
-/** The longest query the calendar service matches. */
 const MAX_QUERY_CHARS = 200;
 const EARLIER = 'Earlier';
-/** How soon a meeting starts for the list to put it first, so ↩ joins it. */
 const JOIN_AHEAD_MS = 15 * 60_000;
 
-/** The same wall-clock time `days` later, across daylight saving changes. */
 function daysAfter(date: Date, days: number): Date {
 	const moved = new Date(date.getTime());
 	moved.setDate(moved.getDate() + days);
 	return moved;
 }
 
-/** The local day `time` falls on, counted from the epoch. */
 function dayOf(time: number): number {
 	const date = new Date(time);
 	return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5;
@@ -31,6 +27,14 @@ interface Placed {
 	end: number;
 }
 
+function dayListedUnder(placed: Placed, now: Date): number {
+	return dayOf(Math.max(placed.start, now.getTime()));
+}
+
+function shownByDupin(error: DupinError): boolean {
+	return error.code === 'needs-consent';
+}
+
 async function read(range: Parameters<typeof calendar.events>[0]): Promise<Placed[]> {
 	try {
 		return (await calendar.events(range)).map((event) => ({
@@ -39,8 +43,7 @@ async function read(range: Parameters<typeof calendar.events>[0]): Promise<Place
 			end: Date.parse(event.end),
 		}));
 	} catch (error) {
-		// Dupin lists the request to allow above the results.
-		if (error instanceof DupinError && error.code === 'needs-consent') return [];
+		if (error instanceof DupinError && shownByDupin(error)) return [];
 		throw error;
 	}
 }
@@ -56,7 +59,6 @@ function row(placed: Placed, ended: boolean, heading: number): Item {
 		subtitle: `${time} · ${event.calendar.name}`,
 	};
 	if (event.id.length <= MAX_ID_BYTES) item.id = event.id;
-	// A fixture or an older Dupin may leave `meeting` out; that is no meeting.
 	const meeting = event.meeting ?? null;
 	if (meeting !== null) item.accessories = [{ tag: meeting.provider }];
 	const actions: Action[] = [];
@@ -68,11 +70,6 @@ function row(placed: Placed, ended: boolean, heading: number): Item {
 	return item;
 }
 
-/**
- * The meeting to list first: one with a call to join that is under way or starts within
- * `JOIN_AHEAD_MS`, the one whose start is nearest now, so a meeting about to begin wins over
- * one ending, and one just begun over one still to come.
- */
 function joinable(events: Placed[], now: number): Placed | undefined {
 	let best: Placed | undefined;
 	for (const each of events) {
@@ -87,6 +84,16 @@ function joinable(events: Placed[], now: number): Placed | undefined {
 	return best;
 }
 
+function readImminentMeeting(now: Date, words: string): Promise<Placed[]> {
+	return read({
+		from: now,
+		to: new Date(now.getTime() + JOIN_AHEAD_MS + 1),
+		query: words,
+		limit: 1,
+		joinable: true,
+	});
+}
+
 export async function search(query: string, ctx: SearchContext): Promise<List> {
 	const now = new Date();
 	const typed = query.trim() !== '';
@@ -99,26 +106,11 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 			query: words,
 			limit,
 		}),
-		// The events still under way are in both reads. Ended ones are shown only while fewer
-		// than `limit` are upcoming, so fewer than `limit` are under way, and this read's
-		// `limit` holds them and every ended one that is shown.
 		typed
 			? read({ from: daysAfter(now, -PAST_DAYS), to: now, query: words, limit, order: 'latest' })
 			: [],
 	]);
-	// A read cut off at `limit` may have left out a meeting about to begin, behind events that
-	// started earlier, so the calendars are asked for it directly: the timed call whose start
-	// is nearest now, up to and including `JOIN_AHEAD_MS` ahead.
-	const soon =
-		upcoming.length < limit
-			? upcoming
-			: await read({
-					from: now,
-					to: new Date(now.getTime() + JOIN_AHEAD_MS + 1),
-					query: words,
-					limit: 1,
-					joinable: true,
-				});
+	const soon = upcoming.length < limit ? upcoming : await readImminentMeeting(now, words);
 	const next = joinable(soon, now.getTime());
 	const listed = upcoming
 		.filter((each) => each.event.id !== next?.event.id)
@@ -138,14 +130,10 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 		else sections.push({ title, items: [item] });
 	};
 	if (next !== undefined) {
-		add(
-			next.start <= now.getTime() ? 'Now' : 'Next',
-			row(next, false, dayOf(Math.max(next.start, now.getTime()))),
-		);
+		add(next.start <= now.getTime() ? 'Now' : 'Next', row(next, false, dayListedUnder(next, now)));
 	}
 	for (const each of listed) {
-		// An event already under way is listed under today.
-		const heading = dayOf(Math.max(each.start, now.getTime()));
+		const heading = dayListedUnder(each, now);
 		const title =
 			heading === today ? 'Today' : heading === today + 1 ? 'Tomorrow' : each.event.labels.day;
 		add(title, row(each, false, heading));
