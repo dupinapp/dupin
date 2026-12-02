@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::file_query::{FileKind, FileQuery};
 use crate::form::Form;
 use crate::searcher::Delivery;
-use crate::{Accessory, Batch, CommandId, Detail, Item};
+use crate::{Accessory, Batch, CommandId, CommandSpec, Detail, Item};
 
 use super::{Effect, Results, SearchState, Session, keywords};
 
@@ -305,23 +305,50 @@ impl Session {
         if let Some(pin) = &self.search.active_pin {
             order.sort_by_key(|id| id != pin);
         }
+        // Blended providers' rows rank together where the first of them would list its own, so
+        // a better match or a pick is never held below a looser match of a provider before it.
+        let mut blended_at = None;
+        let mut blended = Vec::new();
         for id in order {
             let state = &self.search.providers[&id];
             if state.fallback && !show_fallback {
                 continue;
             }
-            let count = if self.search.active_pin.as_ref() == Some(&id) {
+            let pinned = self.search.active_pin.as_ref() == Some(&id);
+            let count = if pinned {
                 state.result_limit.min(1)
             } else {
                 state.result_limit
             };
-            for item in state.items.iter().take(count) {
+            let rows = state.items.iter().take(count);
+            if !pinned
+                && self.commands.command(&id).is_some_and(CommandSpec::is_blended)
+                && rows.clone().all(|item| item.score.is_some())
+            {
+                blended_at.get_or_insert(items.len());
+                blended.extend(rows.map(|item| (item.clone(), id.clone())));
+                continue;
+            }
+            for item in rows {
                 if items.len() >= self.search.active_limit {
                     break;
                 }
                 items.push(item.clone());
                 origins.push(id.clone());
             }
+        }
+        if let Some(at) = blended_at {
+            let history = self.history.read().unwrap();
+            let now = (self.clock)();
+            blended.sort_by_cached_key(|(item, _)| {
+                std::cmp::Reverse(history.rank(item, &self.search.query, now))
+            });
+            drop(history);
+            let (blended_items, blended_origins): (Vec<_>, Vec<_>) = blended.into_iter().unzip();
+            items.splice(at..at, blended_items);
+            origins.splice(at..at, blended_origins);
+            items.truncate(self.search.active_limit);
+            origins.truncate(self.search.active_limit);
         }
         if items.is_empty()
             && pending

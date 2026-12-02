@@ -279,12 +279,12 @@ Matching ignores case and looks anywhere in an item's title, keywords or `matchT
 
 ### The main search
 
-With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, after apps, with up to eight rows. The package never sees what you type there.
+With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, ranked among apps, with up to eight rows. The package never sees what you type there.
 
 <details>
 <summary>How it is matched and loaded</summary>
 
-Rows come after apps and in the order of the extension folders, ranked by the same matcher. Dupin matches the catalogue it holds, so `search` is never called for it.
+Rows are ranked by the same matcher and usage as apps, among them; between equal matches, apps come first, then extensions in the order of their folders. A catalogue matched by [words](#matching-words) keeps its own order, so its rows come after the apps instead. Dupin matches the catalogue it holds, so `search` is never called for it.
 
 Loading the catalogue from the main search reaches host services as it does under the keyword, but the main search never asks for consent: a catalogue that fails to load, for want of consent or otherwise, stays out of it and shows its failure, and any question, under its own keyword. The main search doesn't ask a failed catalogue again until its access changes, something invalidates it or its keyword loads it, so it costs no call per keystroke.
 

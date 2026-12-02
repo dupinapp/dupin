@@ -1505,6 +1505,12 @@ query = "lock screen"
 tags = ["system"]
 
 [[cases]]
+id = "system.lock"
+intent = "system:Lock Screen"
+query = "lock"
+tags = ["system", "word-start"]
+
+[[cases]]
 id = "system.sleep"
 intent = "system:Sleep"
 query = "sleep"

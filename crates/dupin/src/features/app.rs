@@ -16,11 +16,14 @@ pub(super) const FEATURE: Feature = Feature {
 
 fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     let command = id(APP);
-    commands.registry.register(CommandSpec::new(
-        command.clone(),
-        2,
-        presentation("Search Dupin commands", None, None, None, false, 0.0),
-    ))?;
+    commands.registry.register(
+        CommandSpec::new(
+            command.clone(),
+            2,
+            presentation("Search Dupin commands", None, None, None, false, 0.0),
+        )
+        .blended(),
+    )?;
     commands.defaults.push(command);
     Ok(())
 }

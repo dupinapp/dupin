@@ -90,6 +90,7 @@ pub struct CommandSpec {
     pub result_limit: usize,
     candidate_limit: Option<usize>,
     fallback: bool,
+    blended: bool,
     pub private_results: bool,
     pub presentation: QueryPresentation,
     pub deadline: std::time::Duration,
@@ -111,6 +112,7 @@ impl CommandSpec {
             result_limit,
             candidate_limit: None,
             fallback: false,
+            blended: false,
             private_results: false,
             presentation,
             deadline: std::time::Duration::from_secs(30),
@@ -170,6 +172,17 @@ impl CommandSpec {
 
     pub(crate) fn is_fallback(&self) -> bool {
         self.fallback
+    }
+
+    /// Its rows are scored by Dupin's fuzzy matcher, as apps are, so the main search ranks them
+    /// among the other blended providers' rows instead of listing them after a provider before it.
+    pub fn blended(mut self) -> Self {
+        self.blended = true;
+        self
+    }
+
+    pub(crate) fn is_blended(&self) -> bool {
+        self.blended
     }
 
     /// The total candidate budget, before ranking and the visible result limit.
