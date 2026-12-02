@@ -235,7 +235,7 @@ impl Session {
             self.keep_rows_still_pending();
             return true;
         }
-        let (items, origins) = self.place_suggestions_keeping_the_providers_own_rows(items, origins);
+        let (items, origins) = self.move_providers_own_rows_into_the_suggestion_slots(items, origins);
         self.search.items = items;
         self.search.origins = origins;
         self.prune_presentations();
@@ -363,7 +363,7 @@ impl Session {
         }
     }
 
-    fn place_suggestions_keeping_the_providers_own_rows(
+    fn move_providers_own_rows_into_the_suggestion_slots(
         &self,
         items: Vec<Item>,
         origins: Vec<CommandId>,
