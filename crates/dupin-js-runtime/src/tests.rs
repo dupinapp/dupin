@@ -60,7 +60,6 @@ fn failure(result: Result<Vec<Row>, RunError>) -> Diagnostic {
     }
 }
 
-/// A row's title and subtitle.
 fn text(row: &Row) -> (&str, &str) {
     (&row.title, &row.subtitle)
 }
@@ -892,7 +891,6 @@ fn rows_open_web_urls_dictionary_words_and_calendar_reminder_and_contact_links_o
         "x-apple-reminderkit://REMCDReminder/5E3B9C1A-4F2D-4C1B-9E7A-2B6D8F0C1A3E",
     ] {
         assert!(is_openable(url, Source::Search), "{url}");
-        // Dupin keeps a catalogue beyond the call whose replies gave the link.
         assert!(!is_openable(url, Source::Items), "{url}");
     }
     for url in [

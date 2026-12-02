@@ -142,7 +142,7 @@ four-hour limit.
 
 ## Dependency builds
 
-The version lives in `VERSION` (see [releasing](./releasing.md)). `nix/cargo-vendor.nix` vendors the Cargo dependencies from `Cargo.lock`. crates.io packages come by their lock checksums, so a lock change needs no hash update. Git packages (only Rune) come by a hash per locked rev in that file, so a fully cached build evaluates without cloning them; evaluation fails with how to get the new hash when a locked rev has none. Every Nix build of the workspace uses that one vendor tree.
+The version lives in `VERSION` (see [releasing](./releasing.md)). `nix/cargo-vendor.nix` vendors the Cargo dependencies from `Cargo.lock`. crates.io packages come by their lock checksums, so a lock change needs no hash update. Git packages come by a hash per locked rev in that file, so a fully cached build evaluates without cloning them; evaluation fails with how to get the new hash when a locked rev has none. Every Nix build of the workspace uses that one vendor tree.
 
 Flake builds keep compiled dependencies in four outputs, one each for the
 release binary, Clippy and the tests, Hawk, whose toolchain differs, and the
@@ -160,13 +160,13 @@ builder. The non-flake `default.nix` build uses it too, with crane at the rev
 
 ### Rune updates
 
-Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Rune's own workspace patches, at one commit of Rune's default branch, `dev`. An update flows through three steps:
+Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Rune's own workspace patches but `winit` ([Working around Rune](./rune-workarounds.md)), at one commit of Rune's default branch, `dev`. An update flows through three steps:
 
 1. Renovate proposes the newest `dev` commit once a week (Mondays, 00:00–06:00 UTC) as one pull request that rewrites every rev. A Git commit has no release timestamp, so the three-day release age can't apply; instead the pull request never automerges, and a person merges it.
 2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. `.cargo/config.toml` holds `cargo update` and `cargo add` to the same three-day release age Renovate waits for (versions already in `Cargo.lock` are exempt); the script lifts that for its relock, so a rev that needs a crate published since still relocks. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
 3. CI builds and tests the result like any other change.
 
-Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
+Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev that points at Rune (not `winit`'s, which points at Dupin's fork) and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
 
 ```sh
 nix shell --inputs-from . nixpkgs#nushell .#rust-toolchain --command nu scripts/update-rune.nu
@@ -225,11 +225,17 @@ RUSTC_WRAPPER="$PWD/target/sccache/bin/sccache" cargo build
 
 ## Formatting
 
-`nix fmt` runs treefmt with nixfmt, deadnix and statix for Nix, rustfmt, oxfmt (configured in `.oxfmtrc.json`) for JSON, YAML, TOML and Markdown, nufmt for Nushell, typos (`typos.toml`; it only reports, since a typo's fix needs a person), and actionlint and zizmor for the workflows. `nix flake check` fails on anything left unformatted.
+`nix fmt` runs treefmt with nixfmt, deadnix and statix for Nix, rustfmt, oxfmt (configured in `.oxfmtrc.json`) for JSON, YAML, TOML and Markdown, nufmt for Nushell, typos (`typos.toml`; it only reports, since a typo's fix needs a person), the [comment lint](#comments) and actionlint and zizmor for the workflows. `nix flake check` fails on anything left unformatted.
 
 Entering the development shell installs Git hooks (`nix/git-hooks.nix`, run by prek): treefmt and `gitleaks protect` on each commit, the [commit subject check](#commits-and-pull-requests) on each commit message, and `treefmt --fail-on-change` and `gitleaks detect` on each push. The hooks and their config live in the repository's common Git directory, so one shell entry from any worktree covers every worktree of the clone, including those created later with `git worktree add`. Never skip them with `PREK_ALLOW_NO_CONFIG` or `--no-verify`; if a commit reports a missing config, enter the development shell once.
 
-On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune step](#rune-updates), and autofix.ci commits both fixes in one commit, so unformatted files come back formatted instead of failing CI. The flake targets only aarch64-darwin, but it exports the same treefmt configuration as `formatter.x86_64-linux`, so the workflow runs on a cheap Linux runner. The `treefmt` check in CI still fails where autofix.ci can't commit, such as a pull request from a fork that hasn't installed the app, and on what the formatters report but can't fix, such as a typo, an actionlint error or a zizmor finding. The workflow also runs on every push to `main`, without formatting or committing anything, because Blacksmith saves the job's Nix store only from `main`; without it, every pull request would download the formatter, Nushell and cargo again.
+On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune step](#rune-updates), and autofix.ci commits both fixes in one commit, so unformatted files come back formatted instead of failing CI. The flake targets only aarch64-darwin, but it exports the same treefmt configuration as `formatter.x86_64-linux`, so the workflow runs on a cheap Linux runner. The `treefmt` check in CI still fails where autofix.ci can't commit, such as a pull request from a fork that hasn't installed the app, and on what the formatters report but can't fix, such as a typo, a [comment](#comments), an actionlint error or a zizmor finding. The workflow also runs on every push to `main`, without formatting or committing anything, because Blacksmith saves the job's Nix store only from `main`; without it, every pull request would download the formatter, Nushell and cargo again.
+
+## Comments
+
+Code has no comments: they go stale, and they excuse code that should be fixed. Say it in names, types and tests, or in the commit message; what a reader needs across changes goes in `docs/`. treefmt fails on one, doc comments included, with [ast-grep](https://ast-grep.github.io) and the rules in `nix/comment-lint.nix`. It cannot be suppressed and only reports, so a comment's content is moved or dropped by a person. Shell inside another language's string, such as a workflow's `run` or a `just` recipe's body, is not checked.
+
+It allows only what a program or a licence needs: `// SAFETY:` and `/// # Safety`, copyright and SPDX notices, shebangs, `@ts-expect-error`, `oxlint-disable`, `@vite-ignore`, `svelte-ignore` and similar directives, JSDoc types in JavaScript, an action's version beside its pinned SHA, the help text of a Nushell `main` and of a `just` recipe, and `spellchecker:` markers. The extension SDK's `dupin.d.ts` and templates keep their comments, since extension authors read them in their editors.
 
 ## Headless renders
 
@@ -311,7 +317,7 @@ The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on 
 
 ## Native E2E evidence
 
-The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K, which opens Safari. Its screenshots and video sit beside the first launch's under `calendar-` names.
+The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show, by host alone, that macOS took the held link to `meet.google.com`. A recording alone traces that host, since elsewhere even a host such as a company's own `acme.zoom.us` is the user's. Which app then opens the link is the Mac's choice, so the stage only screenshots what came to the front. Its screenshots and video sit beside the first launch's under `calendar-` names.
 
 CI collects screenshots and any MP4, MOV or WebM recordings in `e2e-media`, with
 logs and detailed replies in `e2e`. The reporting workflow uses the same body
@@ -372,7 +378,7 @@ nu scripts/footprint.nu
 
 ## Timing a summon
 
-`DUPIN_TRACE=1` prints when the launch hotkey is registered and, for each summon, when the hotkey handler ran and when the next frame was drawn, with wall-clock times to line up with an outside measurement of when the window reached the screen.
+`DUPIN_TRACE=1` prints when the launch hotkey is registered and, for each summon, when the hotkey handler ran and when the next frame was drawn, with wall-clock times to line up with an outside measurement of when the window reached the screen. In a recording it also prints the host of each held link macOS took.
 
 ## Keypress latency
 
@@ -438,7 +444,7 @@ The latency gate has a behavioral twin in the `dupin` crate's tests: `extensions
 
 Once a port lands and its native implementation is deleted, CI has no native run to hold it to. `parity` then holds each scenario to the native results recorded in `scripts/latency/native-baseline.json`, which come from the last commit that had the native implementation, with the same tolerance. A scenario recorded there that the run doesn't measure fails the check, so a port can't go unmeasured by dropping or renaming its scenario. Likewise an implementation besides native with no native result in the run, no recorded baseline and no `budget_ms` fails it, so deleting a native implementation without recording its baseline can't take the port out of the gate.
 
-Each recorded result also carries the `benchmark` fingerprint of what measured it: `scripts/latency/measure.nu` (its code, not its comments), the shared clipboard fixture, the scenario's `prefix` and `typed`, and the run's settings. Every `run` result carries the fingerprint of the benchmark it ran, and `parity` refuses a recorded baseline whose fingerprint differs from the port's, so changing how scenarios are measured can't leave a port held to a figure the new benchmark would not reproduce. Each implementation's own config is not part of it, since that is what parity compares.
+Each recorded result also carries the `benchmark` fingerprint of what measured it: `scripts/latency/measure.nu` (its code, not its blank lines), the shared clipboard fixture, the scenario's `prefix` and `typed`, and the run's settings. Every `run` result carries the fingerprint of the benchmark it ran, and `parity` refuses a recorded baseline whose fingerprint differs from the port's, so changing how scenarios are measured can't leave a port held to a figure the new benchmark would not reproduce. Each implementation's own config is not part of it, since that is what parity compares.
 
 A recorded figure comes from another run, and machines of one runner class differ in speed by more than the tolerance: the same native scenario's p95 has differed by a quarter between runs, which on its own decides whether a port passes. So each entry also records its `control`: the p95 of each native `search` scenario (`CONTROL` in `scripts/latency.nu`) in the same results, and the median of those. `parity` multiplies the recorded p95 by this run's median control p95 over the recorded one before applying the tolerance, and its table shows the recorded p95, that `scale` and the resulting `limit_ms`. The control is the median of every `search` scenario rather than one, since each has its own noise. An entry recorded without a control, or a run missing one of its control scenarios, fails `parity`, as does a control scenario measured by another benchmark than the recorded one. A pair held to its run's own native result is not scaled.
 

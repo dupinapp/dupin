@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use dupin_host_services::calendar::Millis;
 use dupin_host_services::reminders::{self as service, Due, Labels, List, Priority, Reminders};
-use dupin_host_services::{OsAccess, ServiceError};
+use dupin_host_services::{Authority, OsAccess, ServiceError};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{Message as _, msg_send};
 use objc2_event_kit::{EKAuthorizationStatus, EKEventStore, EKReminder};
@@ -17,21 +17,14 @@ use objc2_foundation::{
 use crate::calendar::{Days, color, date, millis};
 use crate::privacy::{Permission, Prompts, reminders_authorization};
 
-/// How long a read waits for EventKit, which answers a fetch of reminders on a queue of its own.
 const FETCH_WAIT: Duration = Duration::from_secs(5);
-/// How often a read waiting for EventKit checks whether its caller has gone.
 const POLL: Duration = Duration::from_millis(10);
 const LINK: &str = "x-apple-reminderkit://REMCDReminder/";
 
 thread_local! {
-    /// Each thread's own store for reminders, apart from the one calendar reads events with: a
-    /// store made before macOS allowed what it reads keeps answering with nothing, and the
-    /// service makes this one only once Reminders access is allowed.
     static STORE: Retained<EKEventStore> = unsafe { EKEventStore::new() };
 }
 
-/// Reminders for the extension `reminders` service, as EventKit keeps them. It only reads
-/// Reminders access, never requests it: the app asks on a deliberate action.
 pub struct ReminderStore(Prompts);
 
 impl ReminderStore {
@@ -94,7 +87,6 @@ impl Reminders for ReminderStore {
                 })?;
                 reminders.extend(completed);
             }
-            // EventKit answers with no reminders when access was taken away meanwhile.
             if reminders_authorization() != EKAuthorizationStatus::FullAccess {
                 return Err(ServiceError::PermissionDenied(service::PERMISSION));
             }
@@ -130,15 +122,15 @@ impl Reminders for ReminderStore {
         })
     }
 
-    fn complete(&self, id: &str) -> Result<bool, ServiceError> {
+    fn complete(&self, id: &str, authority: Authority<'_>) -> Result<bool, ServiceError> {
         autoreleasepool(|_| {
             STORE.with(|store| {
                 // SAFETY: The identifier is a string, as the method takes.
                 let item = unsafe { store.calendarItemWithIdentifier(&NSString::from_str(id)) };
-                // An event's identifier finds the event, which this never changes.
                 let Some(reminder) = item.and_then(|item| item.downcast::<EKReminder>().ok()) else {
                     return Ok(false);
                 };
+                authority.check()?;
                 // SAFETY: Each is a plain property of a reminder this thread's store read.
                 unsafe {
                     if !reminder.isCompleted() {
@@ -159,9 +151,6 @@ impl Reminders for ReminderStore {
     }
 }
 
-/// The reminders `predicate` matches, read into the service's shape on EventKit's queue, since
-/// its reminders are only theirs to read until the completion returns. Once `stop` says the
-/// caller has gone, or [`FETCH_WAIT`] passes, the fetch is cancelled and nothing more is read.
 fn fetch(
     store: &EKEventStore,
     predicate: &NSPredicate,
@@ -176,7 +165,6 @@ fn fetch(
                 let calendar = due_calendar();
                 // SAFETY: EventKit hands the completion an array of reminders, or nil.
                 let reminders = unsafe { reminders.as_ref() };
-                // Cancelling can't stop a completion already running, so it stops itself.
                 let read = reminders
                     .into_iter()
                     .flat_map(|reminders| reminders.iter())
@@ -228,7 +216,6 @@ fn read(reminder: &EKReminder, calendar: &NSCalendar) -> service::Reminder {
                 .dueDateComponents()
                 .and_then(|components| due(&components, calendar)),
             priority: Priority::of(reminder.priority()),
-            // A completed reminder with no date counts as completed long ago.
             completed: reminder
                 .isCompleted()
                 .then(|| reminder.completionDate().map_or(0, |at| millis(&at))),
@@ -238,8 +225,6 @@ fn read(reminder: &EKReminder, calendar: &NSCalendar) -> service::Reminder {
     }
 }
 
-/// What due-date components are read in: EventKit's are always Gregorian, whatever calendar
-/// the user's is, in the user's time zone unless they name one of their own.
 fn due_calendar() -> Retained<NSCalendar> {
     // SAFETY: The identifier is Foundation's own constant.
     let gregorian = NSCalendar::calendarWithIdentifier(unsafe { NSCalendarIdentifierGregorian })
@@ -248,7 +233,6 @@ fn due_calendar() -> Retained<NSCalendar> {
     gregorian
 }
 
-/// When the components say a reminder is due: at a time, or on a day when they name no hour.
 fn due(components: &NSDateComponents, calendar: &NSCalendar) -> Option<Due> {
     let at = calendar.dateFromComponents(components)?;
     Some(Due {
@@ -262,15 +246,12 @@ fn link(id: &str) -> String {
     format!("{LINK}{}", crate::workspace::encode_url_component(id))
 }
 
-/// What `describe` writes due dates with, kept for as long as the time zone, locale and
-/// calendar stay the same: building a date formatter takes far longer than using it.
 struct Writer {
     key: String,
     days: Days,
     calendar: Retained<NSCalendar>,
     year: isize,
     time: Retained<NSDateFormatter>,
-    /// The date alone, then with the time, each in this year and in another.
     dates: [Retained<NSDateFormatter>; 4],
 }
 
@@ -279,7 +260,6 @@ thread_local! {
 }
 
 impl Writer {
-    /// Writes in `calendar`'s time zone and `locale`, or the user's locale.
     fn new(key: String, now: &NSDate, calendar: &NSCalendar, locale: Option<&NSLocale>) -> Self {
         let zone = calendar.timeZone();
         let formatter = |template: &str| {
@@ -326,7 +306,6 @@ mod tests {
     use super::*;
     use crate::calendar::FIXTURE_CLOCK;
 
-    /// Labels written in en_GB at the fixture clock, in a zone `offset` seconds from GMT.
     fn labels(offset: isize, due: Due) -> Labels {
         let now = date(FIXTURE_CLOCK);
         let calendar = NSCalendar::currentCalendar();

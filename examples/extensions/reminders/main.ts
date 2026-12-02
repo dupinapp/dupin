@@ -12,7 +12,6 @@ import type {
 
 const MAX_ROWS = 50;
 const MAX_ID_BYTES = 128;
-/** The longest query the reminders service matches. */
 const MAX_QUERY_CHARS = 200;
 
 const OVERDUE = 'Overdue';
@@ -26,10 +25,8 @@ const PRIORITY: Record<NonNullable<Reminder['priority']>, string> = {
 	low: 'Low',
 };
 
-/** The longest title a toast quotes, leaving room for the rest of it within its 512 bytes. */
 const MAX_QUOTED_BYTES = 480;
 
-/** `text` cut to `max` UTF-8 bytes, with an ellipsis when it was cut. */
 function clipped(text: string, max: number): string {
 	let bytes = 0;
 	let kept = '';
@@ -42,19 +39,16 @@ function clipped(text: string, max: number): string {
 	return kept;
 }
 
-/** The local day `time` falls on, counted from the epoch. */
 function dayOf(time: number): number {
 	const date = new Date(time);
 	return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5;
 }
 
-/** Overdue, due today, due later or not due at all, as Reminders' own lists split them. */
 function heading(reminder: Reminder, now: number): string {
 	if (reminder.due === null) return UNDATED;
 	const at = Date.parse(reminder.due.at);
 	const day = dayOf(at);
 	const today = dayOf(now);
-	// A reminder due on a day isn't late until that day is over.
 	if (reminder.due.allDay ? day < today : at < now) return OVERDUE;
 	return day === today ? TODAY : UPCOMING;
 }
@@ -81,7 +75,6 @@ function row(reminder: Reminder, section: string): Item {
 	return item;
 }
 
-/** The reminders not yet completed, overdue and due today first, as the service orders them. */
 export async function search(query: string, ctx: SearchContext): Promise<List> {
 	let listed: Reminder[];
 	try {
@@ -90,7 +83,6 @@ export async function search(query: string, ctx: SearchContext): Promise<List> {
 			limit: Math.min(ctx.limit, MAX_ROWS),
 		});
 	} catch (error) {
-		// Dupin lists the request to allow, or for macOS access, above the results.
 		if (error instanceof DupinError && error.code === 'needs-consent') return { sections: [] };
 		throw error;
 	}

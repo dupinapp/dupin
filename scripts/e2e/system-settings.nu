@@ -1,4 +1,5 @@
 use driver.nu [
+    summon
     DUPIN
     ad
     mentions
@@ -20,7 +21,7 @@ export def system-pane [out: path] {
         }
     }
     press $out bluetooth-evidence-close-preferences cmd+w | ignore
-    press $out bluetooth-evidence-hotkey alt+space | ignore
+    summon $out bluetooth-evidence-hotkey | ignore
     (poll
         $out
         bluetooth-evidence-field
@@ -80,7 +81,6 @@ export def system-pane [out: path] {
         cp $log ($out | path join bluetooth-evidence-after-trace.log)
         null
     } catch {|error| $error }
-    # The absence check above establishes ownership of this CI-launched app.
     let cleanup_failure = try {
         ^osascript -e 'tell application "System Settings" to quit'
         null

@@ -1,7 +1,6 @@
 use super::*;
 
 const HOUR: Millis = 3_600_000;
-/// 23 November 2026, 08:00 UTC.
 const NOW: Millis = 1_795_420_800_000;
 const TODAY: Millis = NOW - 8 * HOUR;
 
@@ -108,10 +107,10 @@ fn a_query_matches_every_word_in_the_title_or_list_and_the_limit_keeps_the_first
 #[test]
 fn completing_marks_the_reminder_completed_and_an_unknown_id_finds_nothing() {
     let service = fixture(OsAccess::Allowed);
-    assert_eq!(service.complete("invoice"), Ok(true));
+    assert_eq!(service.complete("invoice", Authority::granted()), Ok(true));
     let completed = |service: &Service<Fixture>| service.backend.reminders()[3].completed;
     assert_eq!(completed(&service), Some(NOW));
-    assert_eq!(service.complete("invoice"), Ok(true));
+    assert_eq!(service.complete("invoice", Authority::granted()), Ok(true));
     assert_eq!(
         completed(&service),
         Some(NOW),
@@ -119,10 +118,13 @@ fn completing_marks_the_reminder_completed_and_an_unknown_id_finds_nothing() {
     );
     assert!(!ids(&read(&service, None, 0)).contains(&"invoice"));
     assert_eq!(ids(&read(&service, None, 1))[3..], ["invoice", "milk"]);
-    assert_eq!(service.complete("missing"), Ok(false));
+    assert_eq!(service.complete("missing", Authority::granted()), Ok(false));
     for invalid in ["", "a\nb", &"x".repeat(MAX_ID_BYTES + 1)] {
         assert!(
-            matches!(service.complete(invalid), Err(ServiceError::Invalid(_))),
+            matches!(
+                service.complete(invalid, Authority::granted()),
+                Err(ServiceError::Invalid(_))
+            ),
             "{invalid:?}"
         );
     }
@@ -149,7 +151,7 @@ fn neither_reading_nor_completing_runs_without_reminders_access() {
             service.list(&Query::new(None, 0, None).unwrap(), &|| false),
             Err(expected.clone())
         );
-        assert_eq!(service.complete("invoice"), Err(expected));
+        assert_eq!(service.complete("invoice", Authority::granted()), Err(expected));
         assert_eq!(service.backend.reminders()[3].completed, None);
     }
     let needs = serde_json::to_value(ServiceError::NeedsPermission(OsPermission::Reminders)).unwrap();
@@ -176,7 +178,6 @@ fn titles_names_and_links_are_bounded_and_an_id_too_long_to_complete_is_left_out
     assert_eq!((listed.list.color, listed.link), (None, None));
 }
 
-/// Reads the incomplete reminders, then the completed ones, as EventKit's two fetches do.
 struct TwoReads(Vec<Reminder>, Vec<Reminder>);
 
 impl Reminders for TwoReads {
@@ -193,7 +194,7 @@ impl Reminders for TwoReads {
     ) -> Result<Vec<Reminder>, ServiceError> {
         Ok(self.0.iter().chain(&self.1).cloned().collect())
     }
-    fn complete(&self, _id: &str) -> Result<bool, ServiceError> {
+    fn complete(&self, _id: &str, _authority: Authority<'_>) -> Result<bool, ServiceError> {
         Ok(false)
     }
 }

@@ -1,13 +1,11 @@
-//! Settings → Permissions: each macOS permission a Dupin feature can use, what uses it, and
-//! whether macOS grants it, with controls to request or manage access.
-
 use dupin_core::Config;
 use dupin_mac::privacy::{Access, Permission, PermissionStatus, Prompts};
 use rune::{El, Icon, row};
 use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
 use super::Prefs;
-use super::controls::{card, note, setting};
+use super::controls::{card, note, searchable_setting};
+use super::extensions::ExtensionUse;
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
@@ -29,7 +27,7 @@ fn uses_of(permission: Permission) -> impl Iterator<Item = &'static PermissionUs
     permission_uses().filter(move |usage| usage.capability.settings_permission() == permission)
 }
 
-fn used_permissions() -> impl Iterator<Item = Permission> {
+pub(super) fn used_permissions() -> impl Iterator<Item = Permission> {
     ROW_ORDER
         .into_iter()
         .filter(|&permission| uses_of(permission).next().is_some())
@@ -39,12 +37,10 @@ pub(super) fn available() -> bool {
     used_permissions().next().is_some()
 }
 
-/// Status reads are cheap and never prompt, so the page rereads them whenever Settings gains
-/// focus, such as on returning from System Settings.
 pub(super) fn read(prompts: &Prompts) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
-            if rune::tooling::is_headless() {
+            if cfg!(test) || rune::tooling::is_headless() {
                 return PermissionStatus::Access(Access::NotDetermined);
             }
             prompts.status(permission)
@@ -106,7 +102,6 @@ fn request_access(prompts: &Prompts, capability: Capability) {
         }
         Capability::Permission(permission @ Permission::Pasteboard) => {
             if permission.status() == Access::NotDetermined {
-                // The read that raises the prompt blocks until it is answered.
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
         }
@@ -173,7 +168,19 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
     };
     let features: Vec<_> = uses_of(permission).map(|usage| usage.label).collect();
     let mut detail = used_by(&features).unwrap_or_default();
-    if !uses_of(permission).any(|usage| (usage.enabled)(&s.config)) {
+    let by_extensions = match permission {
+        Permission::Bluetooth | Permission::Contacts => Some(s.extension_use(permission)),
+        _ => None,
+    };
+    if by_extensions == Some(ExtensionUse::NotAllowed) {
+        detail = format!(
+            "Allow an extension that is on to use {} in Extensions.",
+            permission.name()
+        );
+    } else if by_extensions.map_or(
+        !uses_of(permission).any(|usage| (usage.enabled)(&s.config)),
+        |used| used == ExtensionUse::Off,
+    ) {
         match permission {
             Permission::Accessibility => {
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
@@ -183,19 +190,25 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
                 detail = "Turn on the extensions folder in Extensions to use it.".into();
             }
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
-            Permission::Bluetooth | Permission::Contacts => {
-                detail = "Turn on the extensions folder in Extensions to use it.".into();
+            Permission::Contacts => detail = "Turn on Contacts in Extensions to use it.".into(),
+            Permission::Bluetooth => {
+                detail = "Turn on an extension that uses Bluetooth in Extensions.".into();
             }
         }
     }
     let extensions = s.extension_consumers(permission);
     if !extensions.is_empty() {
-        detail.push_str(&format!(". Extensions: {}", extensions.join(", ")));
+        let joined = match () {
+            () if detail.is_empty() => "",
+            () if detail.ends_with('.') => " ",
+            () => ". ",
+        };
+        detail.push_str(&format!("{joined}Extensions: {}", extensions.join(", ")));
     }
     if status == PermissionStatus::Unavailable {
         detail.push_str(" Open the packaged Dupin.app to grant access.");
     }
-    setting(
+    searchable_setting(
         k,
         glyph(permission),
         permission.name(),
