@@ -107,16 +107,16 @@ pub fn check(source: &str) -> Result<Config, String> {
         None => error.message().to_owned(),
     };
     let known = layers::known(source).map_err(problem)?;
-    if let Some(unknown) = known.unknown {
-        return Err(problem(unknown));
-    }
     let config = known.config;
     crate::composition::check(&config.advanced)?;
     crate::list_keys::check(&config)?;
     crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
     crate::hotkey::parse(&config.selection_hotkey)
         .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
-    Ok(config)
+    match known.unknown {
+        Some(unknown) => Err(problem(unknown)),
+        None => Ok(config),
+    }
 }
 
 fn location(source: &str, offset: usize) -> (usize, usize) {
@@ -319,6 +319,8 @@ script = "missing.sh"
         );
         let problem = check("future_key = 1\nfile_limit = \"many\"\n").unwrap_err();
         assert!(problem.starts_with("line 2, column 14: "), "{problem}");
+        let problem = check("future_key = 1\nhotkey = \"Cmd+Nope\"\n").unwrap_err();
+        assert!(problem.contains("hotkey"), "{problem}");
         assert!(check("hotkey = \"Cmd+Nope\"\n").unwrap_err().contains("hotkey"));
         assert!(check("hotkey = \"\"\n").is_ok());
         assert_eq!(location("é\nab", 4), (2, 2));
