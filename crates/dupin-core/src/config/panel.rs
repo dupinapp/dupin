@@ -42,6 +42,10 @@ impl Position {
     pub fn grows_up(self) -> bool {
         self == Position::Bottom
     }
+
+    pub fn holds_field_edge(self) -> bool {
+        self != Position::Center
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]

@@ -1,4 +1,4 @@
-use dupin_core::{Item, Rows, View};
+use dupin_core::{Item, Position, Rows, View};
 pub use dupin_panel::row_key;
 pub(crate) use dupin_panel::visible_rows;
 pub(super) use dupin_panel::{LIST_PAD, list_order, matched_text};
@@ -20,9 +20,38 @@ const RECOMMENDED_SHARE: f32 = 0.75;
 pub struct ListFit {
     pub budget: f32,
     pub recommended: u8,
+    pub wanted: f32,
+    room: Option<f32>,
 }
 
-pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32) -> ListFit {
+impl ListFit {
+    pub fn rows_of(&self, row_height: f32, wanted: f32) -> f32 {
+        match self.space() {
+            Some(space) if wanted >= space => (space / row_height).floor().max(1.0) * row_height,
+            _ => wanted,
+        }
+    }
+
+    fn space(&self) -> Option<f32> {
+        self.room.map(|room| room - LIST_MARGIN)
+    }
+
+    pub fn limiting_space(&self) -> Option<f32> {
+        self.space().filter(|&space| self.wanted >= space)
+    }
+
+    pub fn room_limited(&self) -> bool {
+        self.limiting_space().is_some()
+    }
+
+    pub fn body(&self) -> f32 {
+        self.room
+            .map_or(self.wanted, |room| self.wanted.min(room.max(0.0)))
+    }
+}
+
+pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Position) -> ListFit {
+    let holds = position.holds_field_edge();
     let space = room.map(|room| room - LIST_MARGIN);
     let (fewest, most) = (f32::from(Rows::MIN), f32::from(Rows::MAX));
     let recommended = (space.map_or(DEFAULT_LIST_BUDGET, |space| space * RECOMMENDED_SHARE) / row_height)
@@ -33,14 +62,20 @@ pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32) -> ListFit {
             space.clamp(DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET)
         }),
         Rows::Count(count) => {
-            let fits = space.map_or(most, |space| (space / row_height).floor());
+            let fits = space
+                .filter(|_| !holds)
+                .map_or(most, |space| (space / row_height).floor());
             f32::from(count).min(fits).max(fewest) * row_height
         }
     };
-    ListFit {
+    let mut fit = ListFit {
         budget,
         recommended: recommended as u8,
-    }
+        wanted: budget,
+        room: room.filter(|_| holds),
+    };
+    fit.budget = fit.rows_of(row_height, budget);
+    fit
 }
 
 pub(super) const SECTION_H: f32 = 30.0;
@@ -59,7 +94,7 @@ fn layout(s: &Ui, items: &[Item]) -> Layout {
     let text_only = items.iter().all(|item| matches!(item.view, View::Text { .. }));
     let cards = !text_only || (0..items.len()).any(|index| s.session.detail(index).is_some());
     let headings = (0..items.len()).any(|index| s.session.section_start(index).is_some());
-    let long = items.len() > 2 * visible_rows(s.list_budget, s.theme.row_height as f32);
+    let long = items.len() > 2 * visible_rows(s.list_fit.budget, s.theme.row_height as f32);
     match (cards, headings) {
         (false, false) => Layout::Windowed,
         (false, true) => Layout::Sectioned,
@@ -78,7 +113,7 @@ pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
     if !matches!(layout(s, items), Layout::Windowed | Layout::WindowedCard) {
         return (0..items.len()).collect();
     }
-    let screen = visible_rows(s.list_budget, s.theme.row_height as f32);
+    let screen = visible_rows(s.list_fit.budget, s.theme.row_height as f32);
     let around = |range: std::ops::Range<usize>| {
         range.start.saturating_sub(screen)..range.end.saturating_add(screen).min(items.len())
     };
@@ -118,7 +153,8 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
             col()
                 .key("scroll")
                 .w_full()
-                .h(s.list_budget + CARDS_EXTRA_H)
+                .h(s.list_fit.budget + CARDS_EXTRA_H)
+                .shrink()
                 .scroll(list_scroll(s))
                 .on_scroll_offset(report_offset(s))
                 .instant_changes()
@@ -153,7 +189,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .key("content-scroll")
                 .w_full()
                 .shrink()
-                .max_h(s.list_budget + CARDS_EXTRA_H)
+                .max_h(s.list_fit.budget + CARDS_EXTRA_H)
                 .scroll(list_scroll(s))
                 .on_scroll_offset(report_offset(s))
                 .child(content),
@@ -173,7 +209,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         let visible = rows_in_view(s, rows.len());
         return windowed_results(
             &s.session,
-            s.list_budget,
+            s.list_fit.budget,
             row_height,
             s.grows_up(),
             rows,
@@ -185,7 +221,21 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .filter(|&index| s.session.section_start(index).is_some())
         .count();
     let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
-    let height = full.min(visible_rows(s.list_budget, row_height) as f32 * row_height);
+    let height = match s.list_fit.limiting_space() {
+        Some(space) => {
+            let mut used = 0.0;
+            for index in 0..items.len() {
+                let heading = s.session.section_start(index).map_or(0.0, |_| SECTION_H);
+                let next = used + heading + row_height;
+                if used > 0.0 && next > space {
+                    break;
+                }
+                used = next;
+            }
+            used
+        }
+        None => full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height),
+    };
     let list = col()
         .key("rows")
         .w_full()
@@ -196,6 +246,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
             .key("scroll")
             .w_full()
             .h(height)
+            .shrink()
             .scroll(list_scroll(s))
             .on_scroll_offset(report_offset(s))
             .instant_changes()
@@ -451,7 +502,7 @@ pub(super) fn item_icon(s: &Ui, icon: Option<&dupin_core::Icon>, gutter: bool, i
 
 #[cfg(test)]
 mod tests {
-    use dupin_core::Rows;
+    use dupin_core::{Position, Rows};
 
     use super::{DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET, list_fit, list_order, result_range, visible_rows};
 
@@ -481,11 +532,11 @@ mod tests {
     }
 
     fn budget(room: Option<f32>, rows: Rows) -> f32 {
-        list_fit(room, rows, 52.0).budget
+        list_fit(room, rows, 52.0, Position::Center).budget
     }
 
     fn recommended(room: Option<f32>, row_height: f32) -> u8 {
-        list_fit(room, Rows::Auto, row_height).recommended
+        list_fit(room, Rows::Auto, row_height, Position::Center).recommended
     }
 
     #[test]
@@ -509,13 +560,61 @@ mod tests {
         assert_eq!(budget(Some(0.0), Rows::Count(8)), f32::from(Rows::MIN) * 52.0);
         assert_eq!(budget(None, Rows::Count(16)), 16.0 * 52.0);
         for count in [Rows::MIN, 9, Rows::MAX] {
-            let fit = list_fit(Some(5000.0), Rows::Count(count), 72.0);
+            let fit = list_fit(Some(5000.0), Rows::Count(count), 72.0, Position::Center);
             assert_eq!(visible_rows(fit.budget, 72.0), usize::from(count));
         }
         assert_eq!(
-            visible_rows(list_fit(Some(600.0), Rows::Count(16), 72.0).budget, 72.0),
+            visible_rows(
+                list_fit(Some(600.0), Rows::Count(16), 72.0, Position::Center).budget,
+                72.0
+            ),
             7
         );
+    }
+
+    #[test]
+    fn a_list_that_holds_the_fields_edge_takes_only_the_whole_rows_the_display_has_room_for() {
+        let at = |position, room, rows| list_fit(Some(room), rows, 52.0, position).budget;
+        for position in [Position::Top, Position::Bottom] {
+            assert_eq!(at(position, 300.0, Rows::Auto), 5.0 * 52.0);
+            assert_eq!(at(position, 100.0, Rows::Count(8)), 52.0);
+            assert_eq!(at(position, 0.0, Rows::Auto), 52.0, "never fewer than one row");
+            assert_eq!(at(position, 700.0, Rows::Auto), 12.0 * 52.0);
+            for (room, rows) in [(5000.0, Rows::Auto), (600.0, Rows::Count(10))] {
+                assert_eq!(at(position, room, rows), at(Position::Center, room, rows));
+            }
+            assert_eq!(
+                list_fit(None, Rows::Auto, 52.0, position).budget,
+                DEFAULT_LIST_BUDGET
+            );
+        }
+        assert_eq!(at(Position::Center, 300.0, Rows::Auto), DEFAULT_LIST_BUDGET);
+        let fit = |position, room| list_fit(Some(room), Rows::Auto, 52.0, position);
+        assert_eq!(fit(Position::Bottom, 300.0).body(), 300.0);
+        assert_eq!(fit(Position::Top, 0.0).body(), 0.0);
+        assert_eq!(fit(Position::Center, 300.0).body(), DEFAULT_LIST_BUDGET);
+        assert_eq!(fit(Position::Bottom, 136.0).budget, 52.0);
+        assert_eq!(fit(Position::Bottom, 136.0).rows_of(44.0, 4.0 * 44.0), 2.0 * 44.0);
+        assert_eq!(fit(Position::Center, 136.0).rows_of(44.0, 4.0 * 44.0), 4.0 * 44.0);
+        assert_eq!(
+            fit(Position::Top, 700.0).rows_of(44.0, fit(Position::Top, 700.0).wanted),
+            15.0 * 44.0
+        );
+        assert!(list_fit(Some(416.0 + super::LIST_MARGIN), Rows::Auto, 52.0, Position::Top).room_limited());
+        assert!(
+            !list_fit(
+                Some(416.0 + super::LIST_MARGIN),
+                Rows::Auto,
+                52.0,
+                Position::Center
+            )
+            .room_limited()
+        );
+        assert!(!list_fit(Some(5000.0), Rows::Auto, 52.0, Position::Bottom).room_limited());
+        let eight = list_fit(Some(236.0), Rows::Count(8), 52.0, Position::Bottom);
+        assert_eq!(eight.budget, 3.0 * 52.0);
+        assert_eq!(eight.rows_of(44.0, eight.wanted), 4.0 * 44.0);
+        assert_eq!(at(Position::Center, 100.0, Rows::Count(8)), 3.0 * 52.0);
     }
 
     #[test]
@@ -531,7 +630,7 @@ mod tests {
         for room in [400.0, 700.0, 1000.0] {
             for row_height in [52.0, 72.0, 100.0] {
                 let count = recommended(Some(room), row_height);
-                let fit = list_fit(Some(room), Rows::Count(count), row_height);
+                let fit = list_fit(Some(room), Rows::Count(count), row_height, Position::Center);
                 assert_eq!(
                     visible_rows(fit.budget, row_height),
                     usize::from(count),

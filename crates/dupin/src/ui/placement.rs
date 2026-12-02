@@ -8,6 +8,7 @@ const SPOTLIGHT_EDGE_MARGIN: f32 = 180.0;
 
 impl Ui {
     pub(super) fn place_panel(&mut self, tx: &mut Tx) {
+        self.position = self.configured_position;
         self.display_notice = None;
         let edge = panel_edge(self.position);
         tx.set_resize_anchor(resize_anchor(self.position));
@@ -61,7 +62,13 @@ impl Ui {
         let room = self
             .screen
             .map(|screen| screen.list_room(self.theme.panel_width, self.position));
-        self.list_budget = crate::view::list_fit(room, self.rows, f32::from(self.theme.row_height)).budget;
+        let fit = crate::view::list_fit(room, self.rows, f32::from(self.theme.row_height), self.position);
+        self.list_fit = fit;
+    }
+
+    pub(crate) fn panel_room(&self) -> Option<f32> {
+        self.screen
+            .and_then(|screen| screen.panel_room(self.theme.panel_width, self.position))
     }
 }
 
@@ -97,7 +104,7 @@ impl PanelScreen {
         screen
     }
 
-    fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         let (w, h) = value.split_once('x')?;
         let (w, h) = (w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?);
         if !(w > 0.0 && h > 0.0) {
@@ -115,6 +122,12 @@ impl PanelScreen {
 
     pub fn list_room(self, width: u16, position: Position) -> f32 {
         panel_offsets(self.frame, self.visible, width, position).list_room
+    }
+
+    pub fn panel_room(self, width: u16, position: Position) -> Option<f32> {
+        position
+            .holds_field_edge()
+            .then(|| (self.list_room(width, position) + crate::app::HEADER_HEIGHT).floor())
     }
 }
 
@@ -208,7 +221,7 @@ mod tests {
     #[test]
     fn a_simulated_display_sizes_the_list_as_a_real_one_would() {
         use dupin_core::Rows;
-        let budget = |room| crate::view::list_fit(room, Rows::Auto, 52.0).budget;
+        let budget = |room| crate::view::list_fit(room, Rows::Auto, 52.0, Position::Center).budget;
         let real = rect(0.0, 0.0, 1728.0, 2560.0);
         let room = panel_offsets(real, real, 680, Position::Center).list_room;
         let simulated = PanelScreen::parse("1728x2560").unwrap();
@@ -244,6 +257,27 @@ mod tests {
             panel_offsets(short, short, 680, Position::Bottom),
             offsets(60.0, 56.0, 0.0)
         );
+    }
+
+    #[test]
+    fn the_panel_room_holds_the_field_and_the_list() {
+        let frame = rect(100.0, -900.0, 1440.0, 900.0);
+        let visible = rect(160.0, -850.0, 1380.0, 820.0);
+        let short = rect(-800.0, 200.0, 800.0, 120.0);
+        let screen = PanelScreen { frame, visible };
+        let short = PanelScreen {
+            frame: short,
+            visible: short,
+        };
+        for (position, room, short_room) in [
+            (Position::Center, None, None),
+            (Position::Top, Some(640.0), Some(64.0)),
+            (Position::Bottom, Some(640.0), Some(64.0)),
+        ] {
+            for (screen, expected) in [(screen, room), (short, short_room)] {
+                assert_eq!(screen.panel_room(680, position), expected, "{position:?}");
+            }
+        }
     }
 
     #[test]

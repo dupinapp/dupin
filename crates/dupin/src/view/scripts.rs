@@ -76,15 +76,9 @@ pub(super) fn script_arguments(s: &Ui, entry: &Entry, t: &ResolvedTheme) -> [El;
                 .color(t.text_secondary),
         );
     }
-    let mut preview = col()
-        .key("argument-preview")
-        .w_full()
-        .px(18.0)
-        .py(12.0)
-        .gap(10.0)
-        .child(summary);
+    let mut heading = vec![summary];
     if let Some(problem) = problem.filter(|_| !pending) {
-        preview = preview.child(
+        heading.push(
             text(problem)
                 .key("arguments-problem")
                 .w_full()
@@ -93,6 +87,28 @@ pub(super) fn script_arguments(s: &Ui, entry: &Entry, t: &ResolvedTheme) -> [El;
                 .wrap(),
         );
     }
+    let preview = col()
+        .key("argument-preview")
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .px(18.0)
+        .py(12.0)
+        .gap(10.0);
+    let scroller = col().w_full().shrink().scroll(ScrollSpec { stick_bottom: false });
+    let preview = if s.list_fit.room_limited() {
+        preview.child(
+            scroller
+                .max_h(s.list_fit.body())
+                .child(col().w_full().gap(10.0).children(heading).child(bindings)),
+        )
+    } else {
+        preview.children(heading).child(
+            scroller
+                .max_h((s.list_fit.body() - 60.0).max(0.0))
+                .child(bindings),
+        )
+    };
     [
         row().w_full().h(HEADER_H).px(18.0).center_y().child(
             text_input(&entry.query, t.font(TextStyle::new(22.0, 400.0).lh(30.0)))
@@ -106,14 +122,7 @@ pub(super) fn script_arguments(s: &Ui, entry: &Entry, t: &ResolvedTheme) -> [El;
                 .on_input_key(Ui::key),
         ),
         divider(t),
-        preview.child(
-            col()
-                .w_full()
-                .shrink()
-                .max_h(s.list_budget - 60.0)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .child(bindings),
-        ),
+        dupin_panel::towards_field(preview, s.grows_up()),
     ]
 }
 
@@ -128,6 +137,8 @@ pub(super) fn script_inline(run: &Snapshot, t: &ResolvedTheme) -> El {
     let mut card = col()
         .key("script-inline")
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .px(18.0)
         .py(12.0)
         .gap(8.0)

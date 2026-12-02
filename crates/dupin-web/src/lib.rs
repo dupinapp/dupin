@@ -248,7 +248,9 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
     let panel = dupin_panel::panel(
         radius,
         &t,
-        dupin_panel::launcher(radius, &t, dark, s.current_shader().map(|_| MARK), parts),
+        None,
+        false,
+        dupin_panel::launcher(radius, &t, dark, s.current_shader().map(|_| MARK), false, parts),
     );
     let status = text(
         s.launched

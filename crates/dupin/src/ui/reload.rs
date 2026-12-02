@@ -49,16 +49,12 @@ impl Ui {
             let effects = self.session.refresh();
             self.apply(effects, tx);
         }
-        let moved = self.position != config.position;
-        self.position = config.position;
+        self.configured_position = config.position;
         self.rows = config.rows;
         self.fit_list();
         self.display = config.display;
         if self.display != DisplaySelection::Active {
             self.display_notice = None;
-        }
-        if moved && self.shown {
-            self.place_panel(tx);
         }
         self.input_source = config.input_source.clone();
         self.updater.set_enabled(config.auto_update);
@@ -97,6 +93,7 @@ impl Ui {
                 if *self.configuration.values.borrow() != config {
                     *self.configuration.values.borrow_mut() = config.clone();
                     self.apply_config(&config, tx);
+                    crate::trace::config_applied(config.position);
                 }
                 None
             }
