@@ -17,7 +17,7 @@ use theme::divider;
 
 pub use header::HEADER_H;
 pub(crate) use results::visible_rows;
-pub use results::{list_fit, row_key, wanted_rows};
+pub use results::{ListFit, list_fit, row_key, wanted_rows};
 pub use theme::{ResolvedTheme, theme_preview};
 
 pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
@@ -68,7 +68,7 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     if let Some(draft) = s.form_draft() {
         parts.extend([
             divider(t),
-            form::form(draft, s.content_budget, s.grows_up(), t, accent),
+            form::form(draft, s.list_fit.body(), s.grows_up(), t, accent),
         ]);
     } else if let Some(renaming) = s.session.renaming() {
         parts.extend([divider(t), files::rename_status(s, renaming, t)]);

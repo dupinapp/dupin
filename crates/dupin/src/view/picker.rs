@@ -18,7 +18,7 @@ pub(super) fn view(s: &Ui, values: &[serde_json::Value], selected: usize) -> El 
         values,
         &s.query.text,
         selected,
-        visible_rows(s.list_budget, s.theme.row_height as f32),
+        visible_rows(s.list_fit.budget, s.theme.row_height as f32),
         s.theme.row_height as f32,
         s.grows_up(),
     )

@@ -19,8 +19,23 @@ const RECOMMENDED_SHARE: f32 = 0.75;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListFit {
     pub budget: f32,
-    pub content: f32,
     pub recommended: u8,
+    pub wanted: f32,
+    room: Option<f32>,
+}
+
+impl ListFit {
+    pub fn rows_of(&self, row_height: f32, wanted: f32) -> f32 {
+        match self.room.map(|room| room - LIST_MARGIN) {
+            Some(space) if wanted > space => (space / row_height).floor().max(1.0) * row_height,
+            _ => wanted,
+        }
+    }
+
+    pub fn body(&self) -> f32 {
+        self.room
+            .map_or(self.wanted, |room| self.wanted.min(room.max(0.0)))
+    }
 }
 
 pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Position) -> ListFit {
@@ -38,17 +53,14 @@ pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Positi
             f32::from(count).min(fits).max(fewest) * row_height
         }
     };
-    let (budget, content) = match space {
-        Some(space) if position.holds_field_edge() && budget > space => {
-            ((space / row_height).floor().max(1.0) * row_height, space.max(0.0))
-        }
-        _ => (budget, budget),
-    };
-    ListFit {
+    let mut fit = ListFit {
         budget,
-        content,
         recommended: recommended as u8,
-    }
+        wanted: budget,
+        room: room.filter(|_| position.holds_field_edge()),
+    };
+    fit.budget = fit.rows_of(row_height, budget);
+    fit
 }
 
 pub(super) const SECTION_H: f32 = 30.0;
@@ -67,7 +79,7 @@ fn layout(s: &Ui, items: &[Item]) -> Layout {
     let text_only = items.iter().all(|item| matches!(item.view, View::Text { .. }));
     let cards = !text_only || (0..items.len()).any(|index| s.session.detail(index).is_some());
     let headings = (0..items.len()).any(|index| s.session.section_start(index).is_some());
-    let long = items.len() > 2 * visible_rows(s.list_budget, s.theme.row_height as f32);
+    let long = items.len() > 2 * visible_rows(s.list_fit.budget, s.theme.row_height as f32);
     match (cards, headings) {
         (false, false) => Layout::Windowed,
         (false, true) => Layout::Sectioned,
@@ -86,7 +98,7 @@ pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
     if !matches!(layout(s, items), Layout::Windowed | Layout::WindowedCard) {
         return (0..items.len()).collect();
     }
-    let screen = visible_rows(s.list_budget, s.theme.row_height as f32);
+    let screen = visible_rows(s.list_fit.budget, s.theme.row_height as f32);
     let around = |range: std::ops::Range<usize>| {
         range.start.saturating_sub(screen)..range.end.saturating_add(screen).min(items.len())
     };
@@ -126,7 +138,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
             col()
                 .key("scroll")
                 .w_full()
-                .h(s.list_budget + CARDS_EXTRA_H)
+                .h(s.list_fit.budget + CARDS_EXTRA_H)
                 .shrink()
                 .scroll(list_scroll(s))
                 .on_scroll_offset(report_offset(s))
@@ -162,7 +174,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .key("content-scroll")
                 .w_full()
                 .shrink()
-                .max_h(s.list_budget + CARDS_EXTRA_H)
+                .max_h(s.list_fit.budget + CARDS_EXTRA_H)
                 .scroll(list_scroll(s))
                 .on_scroll_offset(report_offset(s))
                 .child(content),
@@ -182,7 +194,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         let visible = rows_in_view(s, rows.len());
         return windowed_results(
             &s.session,
-            s.list_budget,
+            s.list_fit.budget,
             row_height,
             s.grows_up(),
             rows,
@@ -194,7 +206,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .filter(|&index| s.session.section_start(index).is_some())
         .count();
     let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
-    let height = full.min(visible_rows(s.list_budget, row_height) as f32 * row_height);
+    let height = full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height);
     let list = col()
         .key("rows")
         .w_full()
@@ -551,10 +563,13 @@ mod tests {
             );
         }
         assert_eq!(at(Position::Center, 300.0, Rows::Auto), DEFAULT_LIST_BUDGET);
-        let content = |position, room| list_fit(Some(room), Rows::Auto, 52.0, position).content;
-        assert_eq!(content(Position::Bottom, 300.0), 300.0 - super::LIST_MARGIN);
-        assert_eq!(content(Position::Top, 0.0), 0.0);
-        assert_eq!(content(Position::Center, 300.0), DEFAULT_LIST_BUDGET);
+        let fit = |position, room| list_fit(Some(room), Rows::Auto, 52.0, position);
+        assert_eq!(fit(Position::Bottom, 300.0).body(), 300.0);
+        assert_eq!(fit(Position::Top, 0.0).body(), 0.0);
+        assert_eq!(fit(Position::Center, 300.0).body(), DEFAULT_LIST_BUDGET);
+        assert_eq!(fit(Position::Bottom, 136.0).budget, 52.0);
+        assert_eq!(fit(Position::Bottom, 136.0).rows_of(44.0, 4.0 * 44.0), 2.0 * 44.0);
+        assert_eq!(fit(Position::Center, 136.0).rows_of(44.0, 4.0 * 44.0), 4.0 * 44.0);
         assert_eq!(at(Position::Center, 100.0, Rows::Count(8)), 3.0 * 52.0);
     }
 

@@ -63,8 +63,7 @@ impl Ui {
             .screen
             .map(|screen| screen.list_room(self.theme.panel_width, self.position));
         let fit = crate::view::list_fit(room, self.rows, f32::from(self.theme.row_height), self.position);
-        self.list_budget = fit.budget;
-        self.content_budget = fit.content;
+        self.list_fit = fit;
     }
 
     pub(crate) fn panel_room(&self) -> Option<f32> {
