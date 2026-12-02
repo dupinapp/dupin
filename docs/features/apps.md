@@ -53,6 +53,8 @@ Matches rank in four tiers, best first:
 
 Within a tier, closer matches come first: initials that start every word before those that skip one or stop short, and an app's own name a little before its other names. Usage moves up the apps you open most and those you opened for the same query, but only within a tier: however often you opened a looser match, it never hides a better one, such as an app whose name starts with what you typed. What you opened for a query counts in full for a few days, then less as it ages, with the same age steps as how often you open an app: an app you once opened for `ar` by mistake gives way to the one you open for it now.
 
+[System commands](./system-commands.md), scripts, System Settings panes and extension catalogues are ranked with apps in these tiers, and learn from your picks the same way: `lock` puts Lock Screen, which it starts, above Clock, which only holds it. Between equal matches apps come first. An apps [matcher](./advanced.md#sources) other than `builtin.fuzzy` scores on a scale of its own, so apps are then listed before the others instead.
+
 </details>
 
 [Recent items](./recent-items.md) · [Keywords](./keywords.md)

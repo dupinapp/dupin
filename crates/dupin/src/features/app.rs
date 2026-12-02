@@ -16,11 +16,14 @@ pub(super) const FEATURE: Feature = Feature {
 
 fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     let command = id(APP);
-    commands.registry.register(CommandSpec::new(
-        command.clone(),
-        2,
-        presentation("Search Dupin commands", None, None, None, false, 0.0),
-    ))?;
+    commands.registry.register(
+        CommandSpec::new(
+            command.clone(),
+            2,
+            presentation("Search Dupin commands", None, None, None, false, 0.0),
+        )
+        .blended(),
+    )?;
     commands.defaults.push(command);
     Ok(())
 }
@@ -68,12 +71,12 @@ impl Provider for AppProvider {
                 let action = ItemAction::new("run", title, Action::App(command));
                 Some(Item {
                     payload: Default::default(),
-                    id: title.into(),
+                    id: format!("system:{title}"),
                     view: View::Text {
                         title: title.into(),
                         subtitle: subtitle.into(),
                     },
-                    record_usage: false,
+                    record_usage: true,
                     icon: Icon::symbol(symbol),
                     matched: found.positions,
                     completion: None,

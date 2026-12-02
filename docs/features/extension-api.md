@@ -279,12 +279,12 @@ Matching ignores case and looks anywhere in an item's title, keywords or `matchT
 
 ### The main search
 
-With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, after apps, with up to eight rows. The package never sees what you type there.
+With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, ranked among apps, with up to eight rows. The package never sees what you type there.
 
 <details>
 <summary>How it is matched and loaded</summary>
 
-Rows come after apps and in the order of the extension folders, ranked by the same matcher. Dupin matches the catalogue it holds, so `search` is never called for it.
+Rows are ranked by the same matcher and usage as apps, among them; between equal matches, apps come first, then extensions in the order of their folders. A catalogue matched by [words](#matching-words) keeps its own order, so its rows come after the apps instead. Dupin matches the catalogue it holds, so `search` is never called for it.
 
 Loading the catalogue from the main search reaches host services as it does under the keyword, but the main search never asks for consent: a catalogue that fails to load, for want of consent or otherwise, stays out of it and shows its failure, and any question, under its own keyword. The main search doesn't ask a failed catalogue again until its access changes, something invalidates it or its keyword loads it, so it costs no call per keystroke.
 
@@ -399,14 +399,14 @@ export const actions = {
 
 Each action has a one-line `title` of up to 512 bytes and exactly one of:
 
-| Action   | Does                                                                                                                                                                                                                                                              |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                                                                                                                                |
-| `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                         |
-| `open`   | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`. |
-| `reveal` | Shows the file at the absolute path selected in Finder; it opens nothing.                                                                                                                                                                                         |
-| `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                   |
-| `push`   | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                                                                                                                            |
+| Action   | Does                                                                                                                                                                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                                                                                                                                                                                   |
+| `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                                                                            |
+| `open`   | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar), [reminders](./extension-permissions.md#reminders) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`. |
+| `reveal` | Shows the file at the absolute path selected in Finder; it opens nothing.                                                                                                                                                                                                                                            |
+| `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                                                                      |
+| `push`   | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                                                                                                                                                                               |
 
 | Option      | On              | Does                                                                                    |
 | ----------- | --------------- | --------------------------------------------------------------------------------------- |

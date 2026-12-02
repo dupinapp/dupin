@@ -199,14 +199,16 @@ impl History {
         if items.is_empty() || items.iter().any(|item| item.score.is_none()) {
             return;
         }
-        items.sort_by_cached_key(|item| {
-            let boost = if item.record_usage {
-                self.boost(&item.id, query, now)
-            } else {
-                0
-            };
-            std::cmp::Reverse(item.score.unwrap_or(0) + boost)
-        });
+        items.sort_by_cached_key(|item| std::cmp::Reverse(self.rank(item, query, now)));
+    }
+
+    pub(crate) fn rank(&self, item: &Item, query: &str, now: u64) -> i32 {
+        let boost = if item.record_usage {
+            self.boost(&item.id, query, now)
+        } else {
+            0
+        };
+        item.score.unwrap_or(0) + boost
     }
 }
 
