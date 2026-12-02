@@ -411,7 +411,8 @@ impl Ui {
         listed: std::collections::HashSet<PackageId>,
         tx: &mut Tx,
     ) -> bool {
-        let ids = take_search_on_change(&mut self.extensions.search_on_change, self.on_screen(), &listed);
+        let on_screen = self.on_screen();
+        let ids = take_search_on_change(&mut self.extensions.search_on_change, on_screen, &listed);
         let retried = !ids.is_empty();
         for id in ids {
             self.search_again_if_listed(&id, true, tx);
