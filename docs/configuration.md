@@ -38,7 +38,7 @@ Each feature's keys are on its own page; see [Feature configuration](#feature-co
 <details>
 <summary>Errors and reloads</summary>
 
-At launch, a parse error makes Dupin report the problem and use the defaults for what it can't read: each top-level key or table that is unknown or invalid falls back on its own, and the rest of the file still applies, so a key from a newer Dupin doesn't cost your hotkey. The file stays invalid until it's fixed. When its only problems are unknown fields, Settings still saves your changes and keeps those fields and the rest of the file; any other parse error leaves saves refused. During a reload, a parse error or unavailable new hotkey keeps the previous configuration. The error appears in Settings and the next time the panel is shown; a reload never opens the panel itself. Fixing the file clears the error.
+A key Dupin doesn't know, at any depth, such as one from a newer Dupin, is reported as an error and otherwise ignored: the rest of the file applies at launch and on reload, and Settings saves changes while keeping that key and the rest of the file. At launch, any other parse error makes Dupin report the problem and use the defaults for what it can't read: each top-level key or table that is invalid falls back on its own, and the rest of the file still applies. The file stays invalid until it's fixed, and Settings saves nothing to it meanwhile. During a reload, such an error or an unavailable new hotkey keeps the previous configuration. The error appears in Settings and the next time the panel is shown; a reload never opens the panel itself. Fixing the file clears the error.
 
 Dupin reloads changes while it runs, including atomic replacements and symlink retargets.
 

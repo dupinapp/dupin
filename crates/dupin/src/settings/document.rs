@@ -17,28 +17,10 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         in_declaration_order.as_table(),
     );
     let edited = document.to_string();
-    if !matches_readable_config(&edited, after) {
+    if !super::layers::known(&edited).is_ok_and(|known| known.config == *after) {
         return Err(ENCODE.into());
     }
     Ok(edited)
-}
-
-fn matches_readable_config(source: &str, after: &Config) -> bool {
-    use super::layers::{alone, unknown_field};
-    let (Ok(source), Ok(after)) = (source.parse::<toml::Table>(), toml::Table::try_from(after)) else {
-        return false;
-    };
-    let read = |table: &toml::Table, key: &str| match table.get(key) {
-        Some(value) => alone(key, value),
-        None => Ok(Config::default()),
-    };
-    source
-        .keys()
-        .chain(after.keys())
-        .all(|key| match read(&source, key) {
-            Ok(written) => read(&after, key).is_ok_and(|expected| written == expected),
-            Err(error) => unknown_field(&error),
-        })
 }
 
 fn apply(

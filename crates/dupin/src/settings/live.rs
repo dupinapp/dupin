@@ -16,6 +16,7 @@ pub struct Update {
     pub revision: u64,
     pub locked_keys: Option<LockedKeys>,
     pub result: Result<Config, String>,
+    pub unknown_fields: Option<String>,
     pub watch_problem: Option<String>,
     pub save_problem: Option<String>,
     pub save_notice: Option<String>,
@@ -257,14 +258,20 @@ where
 
     fn emit_snapshot(&mut self, revision: u64) {
         let layers = self.paths.read();
-        let (result, locked_keys) = match layers.as_ref().map_err(String::clone).and_then(Layers::effective) {
-            Ok(effective) => (Ok(effective.config), Some(effective.locked_keys)),
-            Err(error) => (Err(error), None),
-        };
+        let (result, locked_keys, unknown_fields) =
+            match layers.as_ref().map_err(String::clone).and_then(Layers::effective) {
+                Ok(effective) => (
+                    Ok(effective.config),
+                    Some(effective.locked_keys),
+                    effective.unknown_fields,
+                ),
+                Err(error) => (Err(error), None, None),
+            };
         let update = Update {
             revision,
             locked_keys,
             result,
+            unknown_fields,
             watch_problem: self.watch_problem.clone(),
             save_problem: self.save_problem.clone(),
             save_notice: self.save_notice.clone(),
@@ -377,7 +384,7 @@ fn save_to_disk(
     write: fn(&Path, &str) -> io::Result<()>,
 ) -> Result<Option<String>, String> {
     let layers = paths.read()?;
-    let effective = layers.editable()?;
+    let effective = layers.effective()?;
     let mut current = effective.config.clone();
     for (index, save) in saves.iter().enumerate() {
         current = merge(
@@ -1267,6 +1274,37 @@ script = "missing.sh"
         assert!(saved.contains("background_opacity = 100"));
         assert!(saved.contains("panel_width = 700"));
         assert!(saved.starts_with("future_key = 1\n"));
+    }
+
+    #[test]
+    fn a_save_beside_unknown_fields_is_applied_and_they_stay_reported() {
+        let root = TempDir::new();
+        let path = root.path().join("config.toml");
+        let source = "file_limit = 20\n\n[theme]\npanel_width = 700\nfuture_background = true\n";
+        fs::write(&path, source).unwrap();
+        let paths = base_only(path.clone());
+        let (base, _, problem) = super::super::layers::load(&paths);
+        assert_eq!((base.file_limit, base.theme.panel_width), (20, 700));
+        assert!(
+            problem
+                .as_deref()
+                .is_some_and(|problem| problem.contains("line 5, column 1")),
+            "{problem:?}"
+        );
+        let (updates, receiver) = mpsc::channel();
+        let service = Service::told(paths, move |update| updates.send(update).unwrap());
+
+        let mut desired = base.clone();
+        desired.theme.background_opacity = 100;
+        let saved = receive_revision(&receiver, service.save(&base, &desired).unwrap());
+        assert!(saved.save_problem.is_none(), "{:?}", saved.save_problem);
+        assert_eq!(saved.result.unwrap(), desired);
+        assert_eq!(saved.unknown_fields, problem);
+        assert!(
+            fs::read_to_string(path)
+                .unwrap()
+                .contains("future_background = true")
+        );
     }
 
     #[test]
