@@ -10,38 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Hestia's anonymous attestation lookup can return a transient 403 on shared
-    # runners. Retry setup with backoff; every attempt still verifies the binary,
-    # and a persistent failure leaves this action failed.
-    - id: setup-first
-      continue-on-error: true
-      uses: x-ryoppippi/setup-nix@2b47573374b517ae165cba29a8cb83e20d9102dc # v0.0.9
-      with:
-        cache: auto
-        cache-scope: ${{ inputs.cache-scope }}
-        save: ${{ inputs.save }}
-        extra-conf: |
-          keep-derivations = true
-          keep-outputs = true
-    - if: steps.setup-first.outcome == 'failure'
-      shell: bash
-      run: sleep 10
-    - id: setup-second
-      if: steps.setup-first.outcome == 'failure'
-      continue-on-error: true
-      uses: x-ryoppippi/setup-nix@2b47573374b517ae165cba29a8cb83e20d9102dc # v0.0.9
-      with:
-        cache: auto
-        cache-scope: ${{ inputs.cache-scope }}
-        save: ${{ inputs.save }}
-        extra-conf: |
-          keep-derivations = true
-          keep-outputs = true
-    - if: steps.setup-second.outcome == 'failure'
-      shell: bash
-      run: sleep 30
-    - if: steps.setup-second.outcome == 'failure'
-      uses: x-ryoppippi/setup-nix@2b47573374b517ae165cba29a8cb83e20d9102dc # v0.0.9
+    - uses: x-ryoppippi/setup-nix@9f30dd63c08441e10c66802d113fd48d498b5b4c # v0.0.10
       with:
         cache: auto
         cache-scope: ${{ inputs.cache-scope }}
