@@ -7,12 +7,13 @@ use driver.nu [
     press
     evidence
     type-text
+    wait-condition
     wait-for-log
     wait-frontmost
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-export def settings-stage [out: path] {
+export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
     wait-frontmost Calculator
@@ -139,25 +140,71 @@ export def settings-stage [out: path] {
     )
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
-    for opacity in [0 25 50 75 100] {
-        let slider = (poll
-            $out
-            $'appearance-opacity-slider-($opacity)'
-            {|r| $r.ok and $r.data?.match?.ref_id? != null }
-            find
-            --app
-            $DUPIN
-            --role
-            slider
-            --name
-            'Background opacity'
-            --exact
-            --first
-        )
-        let value = $opacity | into string
-        ad $out $'appearance-opacity-set-($opacity)' set-value $slider.data.match.ref_id $value | ignore
-        evidence $out $'appearance-opacity-($opacity)'
+    let config = $out | path join config dupin config.toml
+    "\n[theme]\nfuture_background = true\n" | save --append $config
+    let slider = (poll
+        $out
+        appearance-opacity-slider
+        {|r| $r.ok and $r.data?.match?.ref_id? != null }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --first
+    )
+    ad $out appearance-opacity-focus focus $slider.data.match.ref_id | ignore
+    press $out appearance-opacity-max end | ignore
+    (poll
+        $out
+        appearance-opacity-100
+        {|r| $r.ok and $r.data?.match?.value? == '100%' }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
+    evidence $out appearance-opacity-100
+    wait-condition 'the background opacity save' {
+        open --raw $config | str contains 'background_opacity = 100'
     }
+    if not (open --raw $config | str contains 'future_background = true') {
+        error make {
+            msg: 'Saving a supported appearance setting removed the unknown theme key'
+        }
+    }
+    wait-condition 'Dupin to apply the saved background opacity' {
+        let applied = with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} {
+            ^$cli.binary config get --json | complete
+        }
+        $applied.exit_code == 0 and ($applied.stdout | from json | get theme.background_opacity) == 100
+    }
+    (poll
+        $out
+        appearance-opacity-kept
+        {|r| $r.ok and $r.data?.match?.value? == '100%' }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
 
     press $out settings-find cmd+f | ignore
     (poll

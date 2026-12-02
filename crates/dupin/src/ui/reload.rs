@@ -109,6 +109,7 @@ impl Ui {
         let problems: Vec<_> = [
             problem,
             read_problem,
+            update.unknown_fields,
             update.save_problem,
             update.watch_problem,
             update.save_notice,

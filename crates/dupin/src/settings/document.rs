@@ -17,7 +17,7 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         in_declaration_order.as_table(),
     );
     let edited = document.to_string();
-    if Config::parse(&edited).as_ref() != Ok(after) {
+    if !super::layers::known(&edited).is_ok_and(|known| known.config == *after) {
         return Err(ENCODE.into());
     }
     Ok(edited)

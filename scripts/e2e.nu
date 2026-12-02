@@ -26,7 +26,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         bottom-stage $out
         snapshot-stage $out
         calculator-stage $out
-        settings-stage $out
+        settings-stage $out $cli
         system-commands-stage $out
         system-pane $out
         file-actions-stage $out
