@@ -1,12 +1,11 @@
 import { exec, items as catalogue } from 'dupin';
 import type { Action, Actions, CatalogueItem, ItemsResult } from 'dupin';
 
-/** Asked again this often while the keyword shows the list. */
 const TTL_SECONDS = 2;
-/** Rows Dupin takes in one answer; a Mac rarely listens on more. */
-const MAX_ROWS = 500;
+const MAX_ROWS_PER_ANSWER = 500;
+const LSOF_NONE_FOUND = 1;
+const CONNECTED = '->';
 
-/** One port a process listens on, over one protocol, at every address it does. */
 interface Listener {
 	protocol: 'TCP' | 'UDP';
 	port: number;
@@ -20,17 +19,14 @@ interface Target {
 	name: string;
 }
 
-/** The address and port of an lsof `n` field, such as `*:3000`, `127.0.0.1:53` or `[::1]:8080`. */
 function endpoint(name: string): { address: string; port: number } | null {
-	// A connected or unbound socket listens on nothing.
-	if (name.includes('->')) return null;
+	if (name.includes(CONNECTED)) return null;
 	const colon = name.lastIndexOf(':');
 	const port = Number(name.slice(colon + 1));
 	if (colon < 0 || !Number.isInteger(port) || port <= 0) return null;
 	return { address: name.slice(0, colon), port };
 }
 
-/** Listening sockets from `lsof -F cnPpu`, merged by protocol, port and process. */
 export function parseListeners(stdout: string): Listener[] {
 	const listeners = new Map<string, Listener>();
 	let pid = 0;
@@ -89,15 +85,13 @@ function row(listener: Listener, read: number): CatalogueItem {
 	};
 }
 
-/** Every port a process of the user's listens on. */
 export async function items(): Promise<ItemsResult> {
 	const listed = await exec.run('sockets');
 	const read = Date.now();
-	// lsof exits 1 when it finds no socket at all.
-	if (listed.code !== 0 && listed.code !== 1)
+	if (listed.code !== 0 && listed.code !== LSOF_NONE_FOUND)
 		throw new Error(`lsof exited ${listed.code ?? 'on a signal'}`);
 	const rows = parseListeners(listed.stdout ?? '')
-		.slice(0, MAX_ROWS)
+		.slice(0, MAX_ROWS_PER_ANSWER)
 		.map((listener) => row(listener, read));
 	return { items: rows, ttl: TTL_SECONDS };
 }

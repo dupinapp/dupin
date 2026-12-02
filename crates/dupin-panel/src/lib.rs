@@ -1,6 +1,3 @@
-//! The launcher's frame, query field and text results. The host supplies the session, input
-//! handlers and platform artwork.
-
 mod header;
 mod results;
 mod theme;
@@ -15,7 +12,6 @@ pub use results::{
 pub use theme::{INLINE, Icons, ResolvedTheme, SymbolSize, divider};
 
 pub fn panel(radius: f32, theme: &ResolvedTheme, content: El) -> El {
-    // Headless and opaque windows draw the same card in place of Liquid Glass.
     col().w_full().child(
         col()
             .key("panel")
@@ -29,7 +25,6 @@ pub fn panel(radius: f32, theme: &ResolvedTheme, content: El) -> El {
 }
 
 pub fn launcher(radius: f32, theme: &ResolvedTheme, dark: bool, backdrop: Option<u32>, parts: Vec<El>) -> El {
-    // A light frost over the glass keeps text readable over whatever is behind the panel.
     let ink = if dark { Color::WHITE } else { Color::BLACK };
     let mut panel = col()
         .key("frost")
