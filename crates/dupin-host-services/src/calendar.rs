@@ -15,6 +15,7 @@ pub const MAX_CALENDAR_NAME_BYTES: usize = 256;
 pub const MAX_TEXT_BYTES: usize = 1024;
 pub const MAX_TITLE_BYTES: usize = 512;
 pub const MAX_URL_BYTES: usize = 2048;
+const MAX_REDACTED_BYTES: usize = 4 * MAX_TEXT_BYTES;
 
 pub const PERMISSION: OsPermission = OsPermission::Calendars;
 
@@ -243,9 +244,15 @@ impl<C: Calendars> Calendar<C> {
 
 impl Event {
     pub fn without_meeting_links(self) -> Self {
-        let removed = |text: String| match Meeting::removed_from(&text) {
-            std::borrow::Cow::Borrowed(_) => text,
-            std::borrow::Cow::Owned(text) => text,
+        let removed = |mut text: String| {
+            if text.len() > MAX_REDACTED_BYTES {
+                let keep = Meeting::cut_whole(&text, MAX_REDACTED_BYTES).len();
+                text.truncate(keep);
+            }
+            match Meeting::removed_from(&text) {
+                std::borrow::Cow::Borrowed(_) => text,
+                std::borrow::Cow::Owned(text) => text,
+            }
         };
         Self {
             title: removed(self.title),
