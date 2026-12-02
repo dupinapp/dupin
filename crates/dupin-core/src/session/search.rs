@@ -245,6 +245,7 @@ impl Session {
         } else {
             Results::Done
         };
+        self.settle_awaited_row();
         true
     }
 
@@ -443,6 +444,7 @@ impl Session {
     pub(super) fn search(&mut self) -> Vec<Effect> {
         self.search.refresh_selection = None;
         self.search.selection_held = false;
+        self.search.awaited = None;
         let provider_ids = self.provider_ids();
         if provider_ids.is_empty() {
             let was_searching = matches!(self.search.results, Results::Searching { .. });
@@ -519,6 +521,7 @@ impl Session {
 
     pub(super) fn clear_results(&mut self) {
         self.search.selection_held = false;
+        self.search.awaited = None;
         self.advance_generation();
         self.search.items.clear();
         self.search.origins.clear();

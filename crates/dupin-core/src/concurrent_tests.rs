@@ -889,15 +889,32 @@ fn searching_main_for_a_named_row_selects_it_over_a_picked_equal() {
     let mut history = History::default();
     history.record("script:Restart", "Restart", 0);
     let mut session = Session::new(history, commands).unwrap();
-    let effects = session.search_main_selecting("Restart", system.clone(), "system:Restart".into());
-    let generation = effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Search { generation, .. } => Some(*generation),
-            _ => None,
-        })
-        .unwrap();
-    session.deliver_from(scripts, scored_batch(generation, &[("script:Restart", 6144)]));
+    let generation_of = |effects: Vec<Effect>| {
+        effects
+            .into_iter()
+            .find_map(|effect| match effect {
+                Effect::Search { generation, .. } => Some(generation),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let script = |generation| {
+        let mut row = item("script:Restart");
+        row.score = Some(6144);
+        row.actions = vec![ItemAction::new("run", "Run", Action::Open("/script".into()))];
+        row.primary = Some("run".into());
+        Delivery::Batch {
+            generation,
+            items: vec![row],
+        }
+    };
+    let generation =
+        generation_of(session.search_main_selecting("Restart", system.clone(), "system:Restart".into()));
+    session.deliver_from(scripts.clone(), script(generation));
+    assert_eq!(session.intent(Intent::Open), Some(Vec::new()));
+    let generation = generation_of(session.refresh());
+    session.deliver_from(scripts, script(generation));
+    assert_eq!(session.intent(Intent::Open), Some(Vec::new()));
     session.deliver_from(system, scored_batch(generation, &[("system:Restart", 6144)]));
     assert_eq!(visible_ids(&session), ["script:Restart", "system:Restart"]);
     assert_eq!(session.selected_item().unwrap().id, "system:Restart");

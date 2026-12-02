@@ -149,6 +149,7 @@ struct SearchState {
     selection_held: bool,
     results: Results,
     refresh_selection: Option<(CommandId, String)>,
+    awaited: Option<(CommandId, String)>,
     recalled: Option<Recall>,
     deleting: bool,
     before_deletion: Option<String>,
@@ -209,6 +210,7 @@ impl SearchState {
             selection_held: false,
             results: Results::Idle,
             refresh_selection: None,
+            awaited: None,
             recalled: None,
             deleting: false,
             before_deletion: None,
@@ -453,8 +455,7 @@ impl Session {
 
     pub fn search_main_selecting(&mut self, query: &str, origin: CommandId, id: String) -> Vec<Effect> {
         let effects = self.search_main(query);
-        self.search.selection_held = true;
-        self.search.refresh_selection = Some((origin, id));
+        self.await_row((origin, id));
         effects
     }
 
