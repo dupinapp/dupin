@@ -106,8 +106,9 @@ pub fn invoke(code: &Code, query: &str) -> Report {
     let result = context.with(|ctx| {
         let started = Instant::now();
         let declared = match code {
-            // SAFETY: the bytecode is the benchmark's own compile of trusted source, in this process or
-            // cached to a file by the parent for a cold child.
+            // SAFETY: the caller must pass bytecode this binary compiled from trusted source. The benchmark
+            // compiles it in this process, or `cold` compiles it and spawns `cold-child` on the cache file it
+            // just wrote; running `cold-child` by hand on another build's file is unsound.
             Code::Bytecode(bytes) => unsafe { Module::load(ctx.clone(), bytes) },
             Code::Source(source) => Module::declare(ctx.clone(), "main.js", *source),
         }
