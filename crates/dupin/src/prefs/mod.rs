@@ -125,6 +125,7 @@ pub struct Prefs {
     login: Option<LoginPreference>,
     permissions: Vec<PermissionStatus>,
     prompts: Prompts,
+    restore_settings_after_permission: bool,
     advanced: bool,
     welcome: Option<welcome::Step>,
     pub(crate) hotkey_problem: Option<String>,
@@ -208,6 +209,7 @@ impl Prefs {
             login: LoginPreference::current(),
             permissions: Vec::new(),
             prompts,
+            restore_settings_after_permission: false,
             advanced: false,
             welcome: welcome.then_some(welcome::Step::Hotkey),
         }
@@ -219,6 +221,13 @@ impl Prefs {
             if let Some(bridge) = &self.access {
                 crate::extensions::access::refresh_os_access(bridge, &self.prompts);
             }
+        }
+    }
+
+    pub(crate) fn permission_request_completed(&mut self) {
+        self.refresh_permissions();
+        if std::mem::take(&mut self.restore_settings_after_permission) {
+            self.open_settings();
         }
     }
 

@@ -39,6 +39,61 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-window $settings list-windows --app $DUPIN
     evidence $out settings-created
+    press $out permissions-search cmd+f | ignore
+    type-text $out permissions-search-query Calendars | ignore
+    let calendar_permission = (poll
+        $out
+        permissions-search-result
+        $page
+        find
+        --app
+        $DUPIN
+        --name
+        'Calendars, Permissions'
+        --exact
+        --first
+    )
+    ad $out permissions-open-page click $calendar_permission.data.match.ref_id | ignore
+    let request = (poll
+        $out
+        permissions-request
+        $page
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        'Request Access'
+        --exact
+        --first
+    )
+    ad $out permissions-request-calendar click $request.data.match.ref_id | ignore
+    let allow = (poll
+        $out
+        permissions-allow-prompt
+        $page
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        Allow
+        --exact
+        --first
+    )
+    ad $out permissions-allow click $allow.data.match.ref_id | ignore
+    (poll
+        $out
+        permissions-window-after-request
+        $settings
+        list-windows
+        --app
+        $DUPIN
+    )
+    poll $out permissions-allowed {|r| $r.ok and $r.data?.match? != null } find --app $DUPIN --role statictext --name Allowed --exact --first
+    evidence $out permissions-after-request
     (poll
         $out
         acknowledgements

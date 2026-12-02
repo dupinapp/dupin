@@ -94,7 +94,7 @@ pub(crate) fn run() {
         let prefs = prefs_handle.clone();
         move |permission| {
             panel.update(move |ui, tx| ui.os_access_changed(permission, tx));
-            prefs.update(|s, _| s.refresh_permissions());
+            prefs.update(|s, _| s.permission_request_completed());
         }
     });
     let running = Arc::new(std::sync::atomic::AtomicUsize::new(0));

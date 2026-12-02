@@ -114,6 +114,14 @@ fn request_access(prompts: &Prompts, capability: Capability) {
     }
 }
 
+fn request_access_from_settings(s: &mut Prefs, capability: Capability) {
+    s.restore_settings_after_permission |= matches!(
+        capability,
+        Capability::Permission(Permission::Calendars | Permission::Contacts)
+    );
+    request_access(&s.prompts, capability);
+}
+
 fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capability)) {
     for capability in REQUEST_ORDER {
         if permission_uses().any(|usage| {
@@ -128,9 +136,8 @@ fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capa
 }
 
 pub(super) fn settings_changed(s: &mut Prefs, before: &Config) {
-    request_enabled(before, &s.config, |request| {
-        request_access(&s.prompts, request);
-    });
+    let after = s.config.clone();
+    request_enabled(before, &after, |request| request_access_from_settings(s, request));
     s.refresh_permissions();
 }
 
@@ -147,7 +154,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
             Button::new("Request Access")
                 .on_press(move |s: &mut Prefs| {
-                    request_access(&s.prompts, Capability::Permission(permission));
+                    request_access_from_settings(s, Capability::Permission(permission));
                     s.refresh_permissions();
                 })
                 .build(k)

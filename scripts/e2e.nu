@@ -21,6 +21,7 @@ use e2e/calendar.nu calendar-stage
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
 def "main run" [app: path, --out: path = 'target/e2e', --record] {
+    ^tccutil reset Calendar app.dupin.Dupin
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
         bottom-stage $out
