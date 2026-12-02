@@ -7,6 +7,7 @@ use driver.nu [
     press
     evidence
     type-text
+    wait-condition
     wait-for-log
     wait-frontmost
 ]
@@ -174,14 +175,13 @@ export def settings-stage [out: path] {
         --first
     )
     evidence $out appearance-opacity-100
-    let saved_config = open --raw $config
-    if not ($saved_config | str contains 'future_background = true') {
+    wait-condition 'the background opacity save' {
+        open --raw $config | str contains 'background_opacity = 100'
+    }
+    if not (open --raw $config | str contains 'future_background = true') {
         error make {
             msg: 'Saving a supported appearance setting removed the unknown theme key'
         }
-    }
-    if not ($saved_config | str contains 'background_opacity = 100') {
-        error make {msg: 'Saving a supported appearance setting did not write its value'}
     }
 
     press $out settings-find cmd+f | ignore
