@@ -4,8 +4,9 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::scope::{
-    AppsAccess, BluetoothAccess, ClipboardAccess, ContextAccess, DeclaredPath, FilesAccess, FilesKind,
-    MAX_EXEC_OUTPUT_BYTES, Method, Origin, RowKind, Scope, ScopeKey, ScopeName, WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, DeclaredPath,
+    FilesAccess, FilesKind, MAX_EXEC_OUTPUT_BYTES, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey,
+    ScopeName, WindowsAccess,
 };
 
 const MAX_HTTP: usize = 32;
@@ -15,28 +16,22 @@ const MAX_ARG_BYTES: usize = 1024;
 const MAX_QUOTA_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RETENTION_DAYS: u64 = 3650;
 const MAX_CALENDAR_DAYS: u64 = 366;
+const MAX_COMPLETED_REMINDER_DAYS: u64 = 366;
 const SCRIPT_PREFIX: &str = "@script:";
 
-/// One problem in a capability declaration, in the shape the extension runtime reports.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {
-    /// A stable, kebab-case name for the kind of problem.
     pub code: &'static str,
-    /// The manifest path at fault, such as `capabilities.http[0].origin`.
     pub field: String,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<&'static str>,
 }
 
-/// What a package declares it may do: the most the user can grant it. Each scope is granted
-/// or revoked on its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Capabilities(BTreeMap<ScopeKey, Scope>);
 
 impl Capabilities {
-    /// Validates the `capabilities` value of a package's `dupin` manifest. Every problem is
-    /// reported, not just the first; any problem rejects the whole declaration.
     pub fn parse(value: &Value) -> Result<Self, Vec<Diagnostic>> {
         let mut parser = Parser::default();
         let mut scopes = BTreeMap::new();
@@ -56,7 +51,10 @@ impl Capabilities {
                     "windows" => parser.windows(value, &field),
                     "context" => parser.context(value, &field),
                     "apps" => parser.apps(value, &field),
+                    "audio" => parser.audio(value, &field),
+                    "contacts" => parser.contacts(value, &field),
                     "bluetooth" => parser.bluetooth(value, &field),
+                    "reminders" => parser.reminders(value, &field),
                     "rows" => parser.rows(value, &field),
                     "query" => parser.query(value, &field),
                     _ => {
@@ -65,7 +63,7 @@ impl Capabilities {
                             field,
                             format!("`{name}` isn't a capability"),
                             Some(
-                                "Use http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, bluetooth, rows or query.",
+                                "Use http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts, reminders, rows or query.",
                             ),
                         );
                         Vec::new()
@@ -144,7 +142,6 @@ impl Parser {
         }
     }
 
-    /// The object's fields, after reporting any not in `allowed` and any of `required` missing.
     fn fields<'a>(
         &mut self,
         value: &'a Value,
@@ -206,7 +203,6 @@ impl Parser {
         }
     }
 
-    /// A non-empty array of distinct strings, each mapped by `item`.
     fn set<T: Ord>(
         &mut self,
         value: &Value,
@@ -272,8 +268,6 @@ impl Parser {
         object.iter().map(|(name, value)| (name.clone(), value)).collect()
     }
 
-    /// A path the package names for a scope: absolute, or under the home folder when
-    /// `under_home` allows it.
     fn declared_path(&mut self, value: &Value, field: &str, under_home: bool) -> Option<DeclaredPath> {
         let Value::String(text) = value else {
             self.wrong_type(field, "a string", value);
@@ -644,8 +638,6 @@ impl Parser {
         .collect()
     }
 
-    /// `{ "<kind>": ["<field>", …] }`: the fields of each kind of row the package's filters
-    /// and kind actions may receive.
     fn rows(&mut self, value: &Value, field: &str) -> Vec<Scope> {
         let Some(object) = self.object(value, field) else {
             return Vec::new();
@@ -694,7 +686,6 @@ impl Parser {
         scopes
     }
 
-    /// `["read"]`: what the user types where the package's matchers are composed.
     fn query(&mut self, value: &Value, field: &str) -> Vec<Scope> {
         self.set(value, field, |parser, text, field| {
             (text == "read").then_some(()).or_else(|| {
@@ -837,6 +828,45 @@ impl Parser {
         .collect()
     }
 
+    fn audio(&mut self, value: &Value, field: &str) -> Vec<Scope> {
+        self.set(value, field, |parser, text, field| match text {
+            "read" => Some(AudioAccess::Read),
+            "control" => Some(AudioAccess::Control),
+            _ => {
+                parser.report(
+                    "invalid-value",
+                    field,
+                    format!("`{text}` isn't an audio access"),
+                    Some("Use read or control."),
+                );
+                None
+            }
+        })
+        .into_iter()
+        .flatten()
+        .map(|access| Scope::Audio { access })
+        .collect()
+    }
+
+    fn contacts(&mut self, value: &Value, field: &str) -> Vec<Scope> {
+        self.set(value, field, |parser, text, field| match text {
+            "read" => Some(ContactsAccess::Read),
+            _ => {
+                parser.report(
+                    "invalid-value",
+                    field,
+                    format!("`{text}` isn't a contacts access"),
+                    Some("Use read."),
+                );
+                None
+            }
+        })
+        .into_iter()
+        .flatten()
+        .map(|access| Scope::Contacts { access })
+        .collect()
+    }
+
     fn bluetooth(&mut self, value: &Value, field: &str) -> Vec<Scope> {
         self.set(value, field, |parser, text, field| match text {
             "read" => Some(BluetoothAccess::Read),
@@ -855,6 +885,60 @@ impl Parser {
         .flatten()
         .map(|access| Scope::Bluetooth { access })
         .collect()
+    }
+
+    fn reminders(&mut self, value: &Value, field: &str) -> Vec<Scope> {
+        let Some(object) = self.fields(value, field, &["access", "completedDays"], &["access"]) else {
+            return Vec::new();
+        };
+        let access = object.get("access").and_then(|access| {
+            self.set(
+                access,
+                &format!("{field}.access"),
+                |parser, text, field| match text {
+                    "read" => Some(RemindersAccess::Read),
+                    "complete" => Some(RemindersAccess::Complete),
+                    _ => {
+                        parser.report(
+                            "invalid-value",
+                            field,
+                            format!("`{text}` isn't a reminders access"),
+                            Some("Use read or complete."),
+                        );
+                        None
+                    }
+                },
+            )
+        });
+        let completed_days = match object.get("completedDays") {
+            None => Some(0),
+            Some(days) => self
+                .integer(
+                    days,
+                    &format!("{field}.completedDays"),
+                    0..=MAX_COMPLETED_REMINDER_DAYS,
+                )
+                .map(|days| days as u32),
+        };
+        let (Some(access), Some(completed_days)) = (access, completed_days) else {
+            return Vec::new();
+        };
+        if completed_days > 0 && !access.contains(&RemindersAccess::Read) {
+            self.report(
+                "invalid-value",
+                format!("{field}.completedDays"),
+                "`completedDays` bounds `read`, which isn't declared",
+                Some("Declare read, or remove completedDays."),
+            );
+            return Vec::new();
+        }
+        access
+            .into_iter()
+            .map(|access| match access {
+                RemindersAccess::Read => Scope::Reminders { completed_days },
+                RemindersAccess::Complete => Scope::RemindersComplete,
+            })
+            .collect()
     }
 
     fn context(&mut self, value: &Value, field: &str) -> Vec<Scope> {
@@ -878,7 +962,6 @@ impl Parser {
     }
 }
 
-/// Checks that every brace in an argument template opens a `{name}` input.
 fn placeholders(arg: &str) -> Result<(), String> {
     let mut rest = arg;
     while let Some(start) = rest.find(['{', '}']) {

@@ -28,6 +28,7 @@
 		"panel_width": 680,
 		"row_height": 52,
 		"corner_radius": 14,
+		"background_opacity": 45,
 		"font_size": 15,
 		"font_family": "system",
 		"search_icon": "sf:magnifyingglass",
@@ -60,13 +61,6 @@
 		"retention": "7d",
 		"include_images": true,
 		"include_files": true,
-		"max_image_bytes": 4194304,
-		"ignored_apps": [
-			"com.apple.keychainaccess",
-			"com.apple.Passwords",
-			"com.1password.1password",
-			"com.agilebits.onepassword7",
-			"com.bitwarden.desktop"
-		]
+		"max_image_bytes": 4194304
 	}
 }

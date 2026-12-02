@@ -103,7 +103,6 @@ string_type!(DeclaredPath, |value| {
 });
 
 impl DeclaredPath {
-    /// The absolute path, with a leading `~/` under `home`.
     pub fn resolve(&self, home: &std::path::Path) -> std::path::PathBuf {
         match self.0.strip_prefix("~/") {
             Some(rest) => home.join(rest),
@@ -116,7 +115,6 @@ impl DeclaredPath {
     }
 }
 
-/// An HTTPS origin: a lowercase DNS host and an optional port other than 443.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Origin {
@@ -125,7 +123,6 @@ pub struct Origin {
 }
 
 impl Origin {
-    /// Parses a manifest origin, which must already be in canonical form.
     pub fn parse(value: &str) -> Result<Self, String> {
         let origin = Self::of_url(value)?;
         if origin.to_string() != value {
@@ -134,8 +131,6 @@ impl Origin {
         Ok(origin)
     }
 
-    /// The canonical origin of a request URL: the scheme and host are case-insensitive and
-    /// port 443 is implied.
     pub fn of_url(url: &str) -> Result<Self, String> {
         let Some(rest) = url
             .get(..8)
@@ -230,7 +225,6 @@ impl Method {
         Self::Delete,
     ];
 
-    /// Methods that change something on the server, so they need a user activation.
     pub fn mutates(self) -> bool {
         !matches!(self, Self::Get | Self::Head)
     }
@@ -267,7 +261,6 @@ pub enum ClipboardAccess {
     Read,
     Write,
     Watch,
-    /// Pasting a row's text into the app in front of Dupin, which Dupin does by posting ⌘V.
     Paste,
 }
 
@@ -285,9 +278,7 @@ impl ClipboardAccess {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowsAccess {
-    /// Listing displays and reading the focused window's frame and app.
     Read,
-    /// Moving and resizing the focused window.
     Arrange,
 }
 
@@ -300,13 +291,10 @@ impl WindowsAccess {
     }
 }
 
-/// The apps that run now with a place in the Dock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AppsAccess {
-    /// Listing them: name, bundle ID, process, path, whether in front or hidden.
     Read,
-    /// Hiding, quitting and force quitting one of them.
     Control,
 }
 
@@ -319,13 +307,40 @@ impl AppsAccess {
     }
 }
 
-/// The Mac's paired Bluetooth devices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioAccess {
+    Read,
+    Control,
+}
+
+impl AudioAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Control => "control",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContactsAccess {
+    Read,
+}
+
+impl ContactsAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BluetoothAccess {
-    /// Listing them: name, address, kind, whether connected.
     Read,
-    /// Connecting and disconnecting one of them.
     Connect,
 }
 
@@ -338,13 +353,26 @@ impl BluetoothAccess {
     }
 }
 
-/// What Dupin noted about where the user was when the panel opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RemindersAccess {
+    Read,
+    Complete,
+}
+
+impl RemindersAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Complete => "complete",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ContextAccess {
-    /// The app that was in front: its name, bundle ID and process.
     Frontmost,
-    /// The file the front app's focused window shows.
     Document,
 }
 
@@ -357,7 +385,6 @@ impl ContextAccess {
     }
 }
 
-/// A kind of row Dupin's own sources show, whose fields a package may be let see.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RowKind {
@@ -379,7 +406,6 @@ impl RowKind {
         }
     }
 
-    /// The fields a row of this kind has: its title, and the value it stands for.
     pub fn fields(self) -> &'static [RowField] {
         match self {
             Self::Text => &[RowField::Title, RowField::Text],
@@ -398,16 +424,13 @@ impl RowKind {
     }
 }
 
-/// One field of a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RowField {
     Title,
     Text,
     Url,
-    /// A file's or app's name in its folder.
     Name,
-    /// A file's or app's full path.
     Path,
 }
 
@@ -440,52 +463,45 @@ pub enum StorageOp {
     Delete,
 }
 
-/// An OS-level grant a scope also needs, which macOS (or another platform) decides for the
-/// whole app. Settings → Permissions lists the packages that declare it beside the built-in
-/// features that use it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OsPermission {
-    /// Full access to calendar events.
     Calendars,
-    /// Reading the general pasteboard without the system's paste prompt.
+    Reminders,
     Pasteboard,
-    /// Posting key events, such as ⌘V into the front app, and reading and moving other apps'
-    /// windows.
     Accessibility,
-    /// Listing, connecting and disconnecting Bluetooth devices.
+    Contacts,
     Bluetooth,
 }
 
 impl OsPermission {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::Calendars,
+        Self::Reminders,
         Self::Pasteboard,
         Self::Accessibility,
+        Self::Contacts,
         Self::Bluetooth,
     ];
 
-    /// The name System Settings lists it under.
     pub fn name(self) -> &'static str {
         match self {
             Self::Calendars => "Calendars",
+            Self::Reminders => "Reminders",
             Self::Pasteboard => "Paste from Other Apps",
             Self::Accessibility => "Accessibility",
+            Self::Contacts => "Contacts",
             Self::Bluetooth => "Bluetooth",
         }
     }
 }
 
-/// The most output an executable profile hands back per stream unless it declares more: the
-/// exec service's own default.
 pub const EXEC_OUTPUT_BYTES: u32 = 64 * 1024;
-/// The most output a profile may declare, the exec service's own limit.
 pub const MAX_EXEC_OUTPUT_BYTES: u32 = 1024 * 1024;
 
 fn output_limit(declared: Option<u32>) -> u32 {
     declared.unwrap_or(EXEC_OUTPUT_BYTES)
 }
 
-/// One grantable unit of a declaration. A [`ScopeKey`] names it; the rest bounds it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Scope {
@@ -497,8 +513,6 @@ pub enum Scope {
         name: ScopeName,
         kind: FilesKind,
         access: BTreeSet<FilesAccess>,
-        /// The file or folder the package names, absolute or under `~/`, which Dupin binds the
-        /// scope to when the user allows it instead of asking them to pick one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<DeclaredPath>,
     },
@@ -506,19 +520,12 @@ pub enum Scope {
         name: ScopeName,
         args: Vec<String>,
         output: bool,
-        /// The absolute path of the program the package names, which Dupin binds the profile
-        /// to when the user allows it instead of asking them to pick one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         program: Option<DeclaredPath>,
-        /// The profile may run without an action the user chose: while they type, in
-        /// `items()` and in event handlers.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         background: bool,
-        /// The program also receives `SSH_AUTH_SOCK`, so it can use the keys the user's SSH agent
-        /// holds.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ssh_agent: bool,
-        /// The most output it hands back per stream, when that is more than the default.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output_bytes: Option<u32>,
     },
@@ -530,15 +537,12 @@ pub enum Scope {
         quota_bytes: u64,
         retention_days: Option<u32>,
     },
-    /// Copying what the package stores, encrypted, to the sync folder and the user's other
-    /// Macs. Granted on each Mac.
     StorageSync,
     Clipboard {
         access: ClipboardAccess,
     },
     Dictionary,
     Calculator,
-    /// Adding, changing and deleting the snippets the user stores in Dupin.
     Snippets,
     Calendar {
         past_days: u32,
@@ -553,17 +557,23 @@ pub enum Scope {
     Apps {
         access: AppsAccess,
     },
+    Audio {
+        access: AudioAccess,
+    },
+    Contacts {
+        access: ContactsAccess,
+    },
     Bluetooth {
         access: BluetoothAccess,
     },
-    /// Fields of the rows of one kind that Dupin's own sources show, which the package's
-    /// filters and kind actions receive. Another package's rows never reach it.
+    Reminders {
+        completed_days: u32,
+    },
+    RemindersComplete,
     Rows {
         kind: RowKind,
         fields: BTreeSet<RowField>,
     },
-    /// What the user types beyond the package's own keyword: in the searches its matchers are
-    /// composed into, and in the main search for the built-in it answers there.
     Query,
 }
 
@@ -584,14 +594,16 @@ impl Scope {
             Self::Windows { access } => ScopeKey::Windows(*access),
             Self::Context { access } => ScopeKey::Context(*access),
             Self::Apps { access } => ScopeKey::Apps(*access),
+            Self::Audio { access } => ScopeKey::Audio(*access),
+            Self::Contacts { access } => ScopeKey::Contacts(*access),
             Self::Bluetooth { access } => ScopeKey::Bluetooth(*access),
+            Self::Reminders { .. } => ScopeKey::Reminders(RemindersAccess::Read),
+            Self::RemindersComplete => ScopeKey::Reminders(RemindersAccess::Complete),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         }
     }
 
-    /// Whether an approval of `self` also approves `other`, so a revision that declares
-    /// `other` keeps the grant without asking again.
     pub fn covers(&self, other: &Scope) -> bool {
         match (self, other) {
             (
@@ -667,7 +679,8 @@ impl Scope {
             (Self::Dictionary, Self::Dictionary)
             | (Self::StorageSync, Self::StorageSync)
             | (Self::Calculator, Self::Calculator)
-            | (Self::Snippets, Self::Snippets) => true,
+            | (Self::Snippets, Self::Snippets)
+            | (Self::RemindersComplete, Self::RemindersComplete) => true,
             (
                 Self::Calendar {
                     past_days,
@@ -681,7 +694,12 @@ impl Scope {
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
+            (Self::Audio { access }, Self::Audio { access: a }) => access == a,
+            (Self::Contacts { access }, Self::Contacts { access: a }) => access == a,
             (Self::Bluetooth { access }, Self::Bluetooth { access: a }) => access == a,
+            (Self::Reminders { completed_days }, Self::Reminders { completed_days: c }) => {
+                completed_days >= c
+            }
             (Self::Rows { kind, fields }, Self::Rows { kind: k, fields: f }) => {
                 kind == k && fields.is_superset(f)
             }
@@ -693,6 +711,8 @@ impl Scope {
     pub fn os_permission(&self) -> Option<OsPermission> {
         match self {
             Self::Calendar { .. } => Some(OsPermission::Calendars),
+            Self::Contacts { .. } => Some(OsPermission::Contacts),
+            Self::Reminders { .. } | Self::RemindersComplete => Some(OsPermission::Reminders),
             Self::Clipboard {
                 access: ClipboardAccess::Read | ClipboardAccess::Watch,
             } => Some(OsPermission::Pasteboard),
@@ -705,14 +725,10 @@ impl Scope {
         }
     }
 
-    /// Files and executable profiles are bound, at consent, to a path: the one the package
-    /// declares, or one the user picks.
     pub fn needs_binding(&self) -> bool {
         matches!(self, Self::Files { .. } | Self::Exec { .. })
     }
 
-    /// The path the package declares for a files scope or an executable profile, which the
-    /// scope is bound to without a pick.
     pub fn declared_path(&self) -> Option<&DeclaredPath> {
         match self {
             Self::Files { path, .. } => path.as_ref(),
@@ -721,7 +737,6 @@ impl Scope {
         }
     }
 
-    /// Whether the user must pick the path the scope is bound to.
     pub fn needs_pick(&self) -> bool {
         self.needs_binding() && self.declared_path().is_none()
     }
@@ -846,6 +861,17 @@ impl fmt::Display for Scope {
                 AppsAccess::Read => f.write_str("see which apps are running"),
                 AppsAccess::Control => f.write_str("hide, quit and force quit running apps"),
             },
+            Self::Audio { access } => match access {
+                AudioAccess::Read => f.write_str("see your sound devices and their volume"),
+                AudioAccess::Control => {
+                    f.write_str("choose your sound output and input, and change the volume")
+                }
+            },
+            Self::Contacts { access } => match access {
+                ContactsAccess::Read => {
+                    f.write_str("read your contacts' names, companies, emails and phone numbers")
+                }
+            },
             Self::Bluetooth { access } => match access {
                 BluetoothAccess::Read => {
                     f.write_str("see your paired Bluetooth devices and whether each is connected")
@@ -854,6 +880,13 @@ impl fmt::Display for Scope {
                     f.write_str("connect and disconnect your paired Bluetooth devices")
                 }
             },
+            Self::Reminders { completed_days: 0 } => f.write_str("read your reminders that aren't completed"),
+            Self::Reminders { completed_days } => write!(
+                f,
+                "read your reminders that aren't completed and those completed in the last {}",
+                days(*completed_days)
+            ),
+            Self::RemindersComplete => f.write_str("mark your reminders as completed"),
             Self::Rows { kind, fields } => write!(
                 f,
                 "see the {} of {} Dupin finds, where you compose its filters or actions",
@@ -865,10 +898,6 @@ impl fmt::Display for Scope {
     }
 }
 
-/// The name of one grant: an HTTP origin, a named files or exec scope, a script target, or a
-/// single-valued capability. Written as `http:https://example.com`, `files:notes`,
-/// `exec:git-status`, `script:open-in-zed`, `storage`, `clipboard:read`, `dictionary`, `calculator`, `snippets`,
-/// `calendar` or `windows:arrange` in grant files.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum ScopeKey {
@@ -881,13 +910,15 @@ pub enum ScopeKey {
     Clipboard(ClipboardAccess),
     Dictionary,
     Calculator,
-    /// Adding, changing and deleting the snippets the user stores in Dupin.
     Snippets,
     Calendar,
     Windows(WindowsAccess),
     Context(ContextAccess),
     Apps(AppsAccess),
+    Audio(AudioAccess),
+    Contacts(ContactsAccess),
     Bluetooth(BluetoothAccess),
+    Reminders(RemindersAccess),
     Rows(RowKind),
     Query,
 }
@@ -909,7 +940,10 @@ impl fmt::Display for ScopeKey {
             Self::Windows(access) => write!(f, "windows:{}", access.as_str()),
             Self::Context(access) => write!(f, "context:{}", access.as_str()),
             Self::Apps(access) => write!(f, "apps:{}", access.as_str()),
+            Self::Audio(access) => write!(f, "audio:{}", access.as_str()),
+            Self::Contacts(access) => write!(f, "contacts:{}", access.as_str()),
             Self::Bluetooth(access) => write!(f, "bluetooth:{}", access.as_str()),
+            Self::Reminders(access) => write!(f, "reminders:{}", access.as_str()),
             Self::Rows(kind) => write!(f, "rows:{}", kind.as_str()),
             Self::Query => f.write_str("query"),
         }
@@ -946,8 +980,13 @@ impl FromStr for ScopeKey {
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),
             Some(("apps", "control")) => Self::Apps(AppsAccess::Control),
+            Some(("audio", "read")) => Self::Audio(AudioAccess::Read),
+            Some(("audio", "control")) => Self::Audio(AudioAccess::Control),
+            Some(("contacts", "read")) => Self::Contacts(ContactsAccess::Read),
             Some(("bluetooth", "read")) => Self::Bluetooth(BluetoothAccess::Read),
             Some(("bluetooth", "connect")) => Self::Bluetooth(BluetoothAccess::Connect),
+            Some(("reminders", "read")) => Self::Reminders(RemindersAccess::Read),
+            Some(("reminders", "complete")) => Self::Reminders(RemindersAccess::Complete),
             Some(("rows", kind)) => Self::Rows(
                 RowKind::ALL
                     .into_iter()
@@ -972,8 +1011,6 @@ impl From<ScopeKey> for String {
     }
 }
 
-/// Whether `text` shows as itself in the consent text: control, line-separator and invisible
-/// formatting characters such as bidi overrides could forge or reorder the lines a user approves.
 pub fn displayable(text: &str) -> bool {
     !text.chars().any(|ch| {
         ch.is_control()

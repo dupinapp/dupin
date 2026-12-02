@@ -1,6 +1,3 @@
-//! `items()` packages through the provider: the catalogue, its sections and details, actions
-//! that invalidate it, the main search and parity with a native catalogue.
-
 use std::assert_matches;
 use std::path::Path;
 use std::sync::Arc;
@@ -116,7 +113,6 @@ fn the_catalogue_lists_its_sections_and_typing_ranks_it_natively() {
         assert_eq!(subtitle, "load after null");
     }
 
-    // The handler invalidates the catalogue; the next search asks again with the cursor.
     let acted = extension
         .act(
             "forget",
@@ -151,11 +147,9 @@ fn search_answers_come_first_and_the_catalogue_fills_the_rest() {
         .flat_map(|batch| batch.items)
         .collect();
     let titles: Vec<_> = rows.iter().map(Item::display_title).collect();
-    // The shorter title wins an equal match, as it does among apps.
     assert_eq!(titles, ["Search the web for docs", "Beta docs", "Alpha docs"]);
     assert!(rows[0].score > rows[1].score);
     assert!(!rows[0].record_usage && rows[1].record_usage);
-    // An empty query asks `search` nothing and lists the catalogue.
     assert_eq!(titles_of(&provider, ""), ["Alpha docs", "Beta docs"]);
 }
 
@@ -377,8 +371,6 @@ fn an_event_that_invalidates_the_catalogue_updates_it_incrementally() {
     assert_eq!(titles_of(&keyword, ""), ["First copy", "invalidated after 1"]);
 }
 
-/// A provider for `extension` whose guest's requests go through an in-memory bridge that holds
-/// the package's declaration, with no grant yet.
 fn bridged(extension: &Arc<Extension>, role: Role) -> (ExtensionProvider, dupin_extension_bridge::Bridge) {
     let bridge = dupin_extension_bridge::Bridge::new(
         dupin_extension_bridge::Broker::new(Default::default(), Default::default()),
@@ -432,12 +424,9 @@ fn a_catalogue_asks_the_broker_as_a_search_does_and_never_with_an_activation() {
 
     let request = &bridge.pending(Some(id))[0];
     bridge.allow(id, &request.revision, &request.scope, None).unwrap();
-    // The app forgets the catalogue when grants change; the bridge here has no app to tell.
     extension.forget_catalogue();
     assert_eq!(
         titles_of(&keyword, ""),
-        // The in-memory bridge has no storage service, so the granted request reaches it and
-        // fails there; reading the clipboard needs an action you chose.
         ["storage unavailable", "clipboard needs-activation"]
     );
     assert_eq!(titles_of(&main, "clip"), ["clipboard needs-activation"]);
@@ -454,7 +443,6 @@ fn a_catalogue_asks_the_broker_as_a_search_does_and_never_with_an_activation() {
 #[test]
 fn every_part_of_a_catalogue_shares_one_deadline() {
     dupin_extension_host::skip_inside_a_sandbox!();
-    // Each part does the same work, which `search` does once to measure it.
     let (_folder, extension) = package(
         "",
         &[(
@@ -485,14 +473,19 @@ fn every_part_of_a_catalogue_shares_one_deadline() {
             .unwrap();
         super::host_now() - started
     };
-    // The first call also starts and links the helper.
     part();
     let part = part();
-    // Three parts' worth, which the ten parts outrun only if they share it.
     let deadline = part * 3;
     let started = super::host_now();
     let error = extension
-        .catalogue("", 10, started + deadline, &Call::none(), Role::Keyword, None)
+        .catalogue(
+            "",
+            10,
+            started + deadline,
+            &Call::none(),
+            Role::DefaultSearch,
+            None,
+        )
         .unwrap_err();
     let elapsed = super::host_now() - started;
     assert_matches!(
@@ -503,7 +496,6 @@ fn every_part_of_a_catalogue_shares_one_deadline() {
     assert_eq!(extension.catalogue.len(), 0);
 }
 
-/// A native provider over a catalogue, as a built-in port's baseline would be.
 struct NativeCatalogue(Catalogue);
 
 impl Provider for NativeCatalogue {
@@ -610,8 +602,6 @@ fn the_latency_fixture_lists_five_thousand_rows() {
     assert!(!titles_of(&provider, "term").is_empty());
 }
 
-/// The bundled clipboard history in `folder`, granted what it declares as a bundled package is,
-/// over scratch storage that starts with `seeded` records, oldest first.
 struct History {
     _storage: tempfile::TempDir,
     extension: Arc<Extension>,
@@ -660,8 +650,6 @@ impl History {
         }
     }
 
-    /// The titles of the newest rows matching `query`, with time enough for a debug build to
-    /// read and decrypt a large history.
     fn titles(&self, query: &str) -> Vec<String> {
         let call = self
             .bridge
@@ -751,6 +739,24 @@ fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carrie
 }
 
 #[test]
+fn a_permission_macos_refuses_only_shows_a_row_once_a_request_needed_it() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    use dupin_extension_bridge::{OsAccess, OsPermission};
+
+    let history = History::new(&clipboard_history(), Vec::new());
+    history.copy("foo");
+    history
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Denied);
+    history
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Restricted);
+    let keyword =
+        ExtensionProvider::with_bridge(history.extension.clone(), Role::Keyword, history.bridge.clone());
+    assert_eq!(titles_of(&keyword, ""), ["foo"]);
+}
+
+#[test]
 fn copying_back_and_forth_keeps_both_copies_in_the_clipboard_history() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let history = History::new(&clipboard_history(), Vec::new());
@@ -772,7 +778,9 @@ fn a_full_clipboard_history_gives_up_its_oldest_copies_for_new_text() {
         serde_json::from_str(&std::fs::read_to_string(source.join("package.json")).unwrap()).unwrap();
     manifest["dupin"]["capabilities"]["storage"]["quotaBytes"] = serde_json::json!(16 * 1024);
     std::fs::write(folder.path().join("package.json"), manifest.to_string()).unwrap();
-    std::fs::copy(source.join("main.ts"), folder.path().join("main.ts")).unwrap();
+    for (name, path) in dupin_js_runtime::source_files(&source, "main.ts").unwrap() {
+        std::fs::copy(path, folder.path().join(name)).unwrap();
+    }
     let history = History::new(folder.path(), Vec::new());
     for index in 0..20 {
         history.copy(&format!("copy{index} {}", "lorem ipsum ".repeat(250)));
@@ -853,5 +861,164 @@ fn a_binding_finds_one_catalogue_row_by_its_id() {
             .unwrap()
             .is_none(),
         "a package without a catalogue lists no row"
+    );
+}
+
+#[test]
+fn a_keyword_catalogue_loads_outside_the_helper_the_main_search_waits_for() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (folder, _) = package(
+        "",
+        &[(
+            "main.js",
+            r#"export function items() {
+                 const until = Date.now() + 300;
+                 while (Date.now() < until) {}
+                 return [{ id: 'slow', title: 'Slow' }];
+               }"#,
+        )],
+    );
+    let slow = super::load_bundled(folder.path()).unwrap();
+    let rows = |role| {
+        slow.forget_catalogue();
+        slow.catalogue(
+            "",
+            10,
+            super::deadline_in(QUERY_DEADLINE),
+            &Call::none(),
+            role,
+            None,
+        )
+        .unwrap()
+        .iter()
+        .map(|batch| batch.items.len())
+        .sum::<usize>()
+    };
+    assert_eq!(rows(Role::Keyword), 1);
+    assert_eq!(
+        super::host().helper_pid(&slow.compiled),
+        None,
+        "the keyword's load held no resident helper, so a calculation in the main search never waits for it"
+    );
+    assert_eq!(rows(Role::DefaultSearch), 1);
+    assert!(super::host().helper_pid(&slow.compiled).is_some());
+}
+
+#[test]
+fn a_refusal_from_macos_shows_where_to_change_it_instead_of_a_request() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "capabilities": { "contacts": ["read"] }"#,
+        &[(
+            "main.js",
+            r#"import { contacts } from 'dupin';
+               export async function items() {
+                 return (await contacts.list().catch(() => ({ contacts: [] }))).contacts
+                   .map((contact) => ({ id: contact.id, title: contact.name }));
+               }"#,
+        )],
+    );
+    let (keyword, bridge) = bridged(&extension, Role::Keyword);
+    let id = &extension.package;
+    bridge.set_enabled(id, true).unwrap();
+    titles_of(&keyword, "");
+    let request = &bridge.pending(Some(id))[0];
+    bridge.allow(id, &request.revision, &request.scope, None).unwrap();
+    use dupin_extension_bridge::{OsAccess, OsPermission};
+
+    let shown = |access| {
+        bridge.set_os_access(OsPermission::Contacts, access);
+        extension.forget_catalogue();
+        batches(&keyword, "")
+            .into_iter()
+            .flat_map(|batch| batch.items)
+            .map(|item| {
+                let actions: Vec<_> = item.actions.iter().map(|action| action.title.clone()).collect();
+                (item.display_title().to_owned(), actions)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown(OsAccess::NotDetermined)[0].1,
+        ["Request Access", "Open Settings", "Deny"],
+        "macOS hasn't been asked"
+    );
+    assert_eq!(
+        shown(OsAccess::Denied),
+        [(
+            "macOS doesn't allow Dupin Contacts access".to_owned(),
+            vec!["Open System Settings".to_owned()]
+        )],
+        "the request is answered, and the row says where to change it"
+    );
+    assert_eq!(
+        shown(OsAccess::Restricted),
+        [("macOS doesn't allow Dupin Contacts access".to_owned(), vec![])]
+    );
+    assert!(shown(OsAccess::Allowed).is_empty());
+}
+
+#[test]
+fn a_refusal_explains_only_the_failure_of_a_query_that_met_it() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "capabilities": { "contacts": ["read"] }"#,
+        &[(
+            "main.js",
+            r#"import { contacts } from 'dupin';
+               export async function search(query) {
+                 if (query === 'boom') throw new Error('boom');
+                 if (query === 'read') await contacts.list();
+                 if (query === 'caught') {
+                   await contacts.list().catch(() => null);
+                   throw new Error('boom');
+                 }
+                 if (query === 'fallback') {
+                   await contacts.list().catch((error) => {
+                     throw new Error(`cache unavailable after ${error.message}`);
+                   });
+                 }
+                 return [];
+               }
+               export async function items() {
+                 return (await contacts.list().catch(() => ({ contacts: [] }))).contacts
+                   .map((contact) => ({ id: contact.id, title: contact.name }));
+               }"#,
+        )],
+    );
+    let (keyword, bridge) = bridged(&extension, Role::Keyword);
+    let id = &extension.package;
+    bridge.set_enabled(id, true).unwrap();
+    titles_of(&keyword, "");
+    let request = &bridge.pending(Some(id))[0];
+    bridge.allow(id, &request.revision, &request.scope, None).unwrap();
+    bridge.set_os_access(
+        dupin_extension_bridge::OsPermission::Contacts,
+        dupin_extension_bridge::OsAccess::Denied,
+    );
+    extension.forget_catalogue();
+    assert_eq!(
+        titles_of(&keyword, ""),
+        ["macOS doesn't allow Dupin Contacts access"]
+    );
+    assert_eq!(
+        titles_of(&keyword, "boom"),
+        ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
+        "the refusal explains the read it met, not a failure of a later query"
+    );
+    assert_eq!(
+        titles_of(&keyword, "read"),
+        ["macOS doesn't allow Dupin Contacts access"],
+        "a query whose own read meets the refusal fails for the reason the row gives"
+    );
+    assert_eq!(
+        titles_of(&keyword, "caught"),
+        ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
+        "a refusal the package caught didn't end the query"
+    );
+    assert_eq!(
+        titles_of(&keyword, "fallback"),
+        ["macOS doesn't allow Dupin Contacts access", "Marks failed"],
+        "nor did one it turned into a failure of its own"
     );
 }

@@ -376,6 +376,53 @@ fn apps_declares_read_and_control_only() {
 }
 
 #[test]
+fn audio_declares_read_and_control_only() {
+    for (declared, expected) in [
+        (
+            json!({ "audio": ["volume"] }),
+            ("invalid-value", "capabilities.audio[0]"),
+        ),
+        (json!({ "audio": [] }), ("empty", "capabilities.audio")),
+        (
+            json!({ "audio": ["control", "control"] }),
+            ("duplicate", "capabilities.audio[1]"),
+        ),
+        (json!({ "audio": "read" }), ("invalid-type", "capabilities.audio")),
+    ] {
+        assert_eq!(
+            problem(declared.clone()),
+            (expected.0, expected.1.into()),
+            "{declared}"
+        );
+    }
+}
+
+#[test]
+fn contacts_declares_read_only() {
+    for (declared, expected) in [
+        (
+            json!({ "contacts": ["write"] }),
+            ("invalid-value", "capabilities.contacts[0]"),
+        ),
+        (json!({ "contacts": [] }), ("empty", "capabilities.contacts")),
+        (
+            json!({ "contacts": ["read", "read"] }),
+            ("duplicate", "capabilities.contacts[1]"),
+        ),
+        (
+            json!({ "contacts": "read" }),
+            ("invalid-type", "capabilities.contacts"),
+        ),
+    ] {
+        assert_eq!(
+            problem(declared.clone()),
+            (expected.0, expected.1.into()),
+            "{declared}"
+        );
+    }
+}
+
+#[test]
 fn bluetooth_declares_read_and_connect_only() {
     for (declared, expected) in [
         (
@@ -588,4 +635,56 @@ fn a_named_path_stays_where_it_says() {
         problem(json!({ "exec": { "git": { "background": "yes", "args": [] } } })),
         ("invalid-type", "capabilities.exec.git.background".into())
     );
+}
+
+#[test]
+fn reminders_declare_read_and_complete_within_a_bounded_window() {
+    assert_eq!(
+        caps(json!({ "reminders": { "access": ["complete", "read"] } }))
+            .scopes()
+            .cloned()
+            .collect::<Vec<_>>(),
+        [Scope::Reminders { completed_days: 0 }, Scope::RemindersComplete],
+        "without completedDays, only reminders not yet completed are read"
+    );
+    for (declared, expected) in [
+        (
+            json!({ "reminders": { "access": ["write"] } }),
+            ("invalid-value", "capabilities.reminders.access[0]"),
+        ),
+        (
+            json!({ "reminders": { "access": [] } }),
+            ("empty", "capabilities.reminders.access"),
+        ),
+        (
+            json!({ "reminders": { "access": ["read", "read"] } }),
+            ("duplicate", "capabilities.reminders.access[1]"),
+        ),
+        (
+            json!({ "reminders": ["read"] }),
+            ("invalid-type", "capabilities.reminders"),
+        ),
+        (
+            json!({ "reminders": { "completedDays": 1 } }),
+            ("missing-field", "capabilities.reminders.access"),
+        ),
+        (
+            json!({ "reminders": { "access": ["read"], "completedDays": 367 } }),
+            ("out-of-range", "capabilities.reminders.completedDays"),
+        ),
+        (
+            json!({ "reminders": { "access": ["complete"], "completedDays": 7 } }),
+            ("invalid-value", "capabilities.reminders.completedDays"),
+        ),
+        (
+            json!({ "reminders": { "access": ["read"], "dueDays": 7 } }),
+            ("unknown-field", "capabilities.reminders.dueDays"),
+        ),
+    ] {
+        assert_eq!(
+            problem(declared.clone()),
+            (expected.0, expected.1.into()),
+            "{declared}"
+        );
+    }
 }

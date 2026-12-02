@@ -4,7 +4,7 @@ use rune_kit::{Kit, Switch};
 
 use super::Prefs;
 use super::controls::{
-    DESCRIPTION, ROW_PX, card, choose, menu_value, setting, setting_with_lock, value_button,
+    DESCRIPTION, ROW_PX, card, choose, menu_value, searchable_setting_with_lock, setting, value_button,
 };
 use crate::icons;
 
@@ -26,7 +26,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         snippet_paste_setting(s, k),
     ];
     rows.extend(snippet_accessibility(s, k));
-    let mut body = vec![card(k, rows)];
+    let mut body = vec![card(k, rows), super::clipboard_apps::exclusions(s, k)];
     body.extend(
         s.scripts_notice
             .as_deref()
@@ -39,7 +39,6 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     body
 }
 
-/// What `[advanced]` composes, shown and not edited here: it is written in config.toml.
 fn advanced_composition(k: &Kit, lines: &[String]) -> El {
     let mut block = col().key("advanced-composition").mx(ROW_PX).gap(4.0).child(
         text("Advanced composition")
@@ -65,7 +64,7 @@ fn calculator_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.calculator = next_calculator))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::CALCULATOR,
         "Calculator",
@@ -84,7 +83,7 @@ fn currency_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked || !s.config.calculator)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.calculator_currency = next_currency))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::CALCULATOR,
         "Currency conversion",
@@ -103,7 +102,7 @@ fn recent_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.show_recent = show_recent))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::PANEL,
         "Show recent items",
@@ -123,7 +122,7 @@ fn file_limit_setting(s: &Prefs, k: &Kit) -> El {
         &s.config.file_limit.to_string(),
         pick_file_limit,
     );
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::FILES,
         "Files shown",
@@ -139,7 +138,7 @@ fn pick_file_limit(s: &mut Prefs, tx: &mut Tx) {
         .map(|n| (n.to_string(), n.to_string()))
         .collect();
     let selected = s.config.file_limit.to_string();
-    choose(tx, FILE_LIMIT, options, &selected, |s, id| {
+    choose(tx, FILE_LIMIT, options, &selected, |s: &mut Prefs, id| {
         if let Ok(n) = id.parse() {
             s.set(|c| c.file_limit = n);
         }
@@ -155,7 +154,7 @@ fn calendar_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.calendar.enabled = calendar_enabled))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::SEARCH,
         "Calendar search",
@@ -174,7 +173,7 @@ fn clipboard_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.clipboard.enabled = next_clipboard))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::CLIPBOARD,
         "Clipboard history",
@@ -194,7 +193,7 @@ fn clipboard_retention_setting(s: &Prefs, k: &Kit) -> El {
         s.config.clipboard.retention.label(),
         pick_clipboard_retention,
     );
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::CLOCK,
         "Keep copies for",
@@ -210,7 +209,7 @@ fn pick_clipboard_retention(s: &mut Prefs, tx: &mut Tx) {
         .map(|retention| (retention.label().to_owned(), retention.label().to_owned()))
         .collect();
     let selected = s.config.clipboard.retention.label();
-    choose(tx, CLIPBOARD_RETENTION, options, selected, |s, id| {
+    choose(tx, CLIPBOARD_RETENTION, options, selected, |s: &mut Prefs, id| {
         if let Some(retention) = Retention::ALL
             .into_iter()
             .find(|retention| retention.label() == id)
@@ -229,7 +228,7 @@ fn clipboard_images_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked || !s.config.clipboard.enabled)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.clipboard.include_images = next))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::IMAGE,
         "Clipboard images",
@@ -248,7 +247,7 @@ fn clipboard_files_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked || !s.config.clipboard.enabled)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.clipboard.include_files = next))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::FILES,
         "Clipboard files",
@@ -267,7 +266,7 @@ fn snippet_paste_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.snippet_paste = next_paste))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::KEYBOARD,
         "Paste snippets",

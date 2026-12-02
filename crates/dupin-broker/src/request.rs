@@ -1,18 +1,16 @@
 use std::path::{Component, Path};
 
 use crate::scope::{
-    AppsAccess, BluetoothAccess, ClipboardAccess, ContextAccess, FilesAccess, Method, Origin, RowField,
-    RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, FilesAccess,
+    Method, Origin, RemindersAccess, RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
 };
 
-/// One operation a host service is about to perform for a package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     Http {
         url: String,
         method: Method,
     },
-    /// `path` is relative to the root the user picked for the scope; empty means the root.
     Files {
         scope: ScopeName,
         access: FilesAccess,
@@ -25,36 +23,32 @@ pub enum Request {
         name: ScopeName,
         output: bool,
     },
-    /// Its quota isn't checked here: only the store can check it and write in one step, so
-    /// the service applies the quota the permit's scope names.
     Storage {
         op: StorageOp,
     },
-    /// Keeping the package's namespace in the sync folder while sync is on.
     StorageSync,
     Clipboard(ClipboardAccess),
     DictionaryLookup,
     CalculatorEvaluate,
-    /// Adding, changing or deleting one of the snippets the user stores in Dupin.
     SnippetsWrite,
-    /// The window, in whole days around today, the read covers.
     CalendarRead {
         past_days: u32,
         future_days: u32,
     },
     Windows(WindowsAccess),
-    /// Handing the package what Dupin noted about where the user was when the panel opened.
     Context(ContextAccess),
-    /// Listing the running apps, or hiding or quitting one.
     Apps(AppsAccess),
-    /// Listing the paired Bluetooth devices, or connecting or disconnecting one.
+    Audio(AudioAccess),
+    Contacts(ContactsAccess),
     Bluetooth(BluetoothAccess),
-    /// Handing the package `field` of rows of `kind` that Dupin's own sources found.
+    RemindersRead {
+        completed_days: u32,
+    },
+    RemindersComplete,
     Rows {
         kind: RowKind,
         field: RowField,
     },
-    /// Handing the package what the user typed.
     Query,
 }
 
@@ -88,22 +82,25 @@ impl Request {
             Self::Windows(access) => ScopeKey::Windows(*access),
             Self::Context(access) => ScopeKey::Context(*access),
             Self::Apps(access) => ScopeKey::Apps(*access),
+            Self::Audio(access) => ScopeKey::Audio(*access),
+            Self::Contacts(access) => ScopeKey::Contacts(*access),
             Self::Bluetooth(access) => ScopeKey::Bluetooth(*access),
+            Self::RemindersRead { .. } => ScopeKey::Reminders(RemindersAccess::Read),
+            Self::RemindersComplete => ScopeKey::Reminders(RemindersAccess::Complete),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
             Self::Query => ScopeKey::Query,
         })
     }
 
-    /// Mutations and runs of native programs need a host-verified user activation, except a
-    /// profile `declared` to run in the background, which the user allowed as such.
     pub(crate) fn needs_activation(&self, declared: &Scope) -> bool {
         match self {
             Self::Http { method, .. } => method.mutates(),
             Self::Exec { .. } => !matches!(declared, Scope::Exec { background: true, .. }),
-            Self::Script { .. } | Self::SnippetsWrite => true,
+            Self::Script { .. } | Self::SnippetsWrite | Self::RemindersComplete => true,
             Self::Clipboard(access) => *access != ClipboardAccess::Watch,
             Self::Windows(access) => *access == WindowsAccess::Arrange,
             Self::Apps(access) => *access == AppsAccess::Control,
+            Self::Audio(access) => *access == AudioAccess::Control,
             Self::Bluetooth(access) => *access == BluetoothAccess::Connect,
             Self::Files { .. }
             | Self::Storage { .. }
@@ -111,13 +108,14 @@ impl Request {
             | Self::DictionaryLookup
             | Self::CalculatorEvaluate
             | Self::CalendarRead { .. }
+            | Self::RemindersRead { .. }
             | Self::Context(_)
+            | Self::Contacts(_)
             | Self::Rows { .. }
             | Self::Query => false,
         }
     }
 
-    /// Why the request goes beyond the declared scope its key names, if it does.
     pub(crate) fn exceeds(&self, declared: &Scope) -> Option<String> {
         match (self, declared) {
             (Self::Http { method, .. }, Scope::Http { methods, origin }) => (!methods.contains(method))
@@ -154,6 +152,13 @@ impl Request {
                 },
             ) => (past_days > past || future_days > future)
                 .then(|| format!("calendar reads are limited to {past} days back and {future} days ahead")),
+            (
+                Self::RemindersRead { completed_days },
+                Scope::Reminders {
+                    completed_days: declared,
+                },
+            ) => (completed_days > declared)
+                .then(|| format!("reminders completed more than {declared} days ago aren't declared")),
             (Self::Rows { field, .. }, Scope::Rows { kind, fields }) => (!fields.contains(field))
                 .then(|| format!("the {} of {} rows isn't declared", field.as_str(), kind.as_str())),
             _ => None,
@@ -161,8 +166,6 @@ impl Request {
     }
 }
 
-/// A lexical check only: the files service still resolves symlinks against the picked root
-/// when it opens the path.
 fn relative(path: &str) -> Result<(), String> {
     if path.contains('\0') {
         return Err("a path can't contain NUL".into());

@@ -22,23 +22,16 @@ interface Preferences {
 	checks: number;
 }
 
-/** What the last `git` reads found of a repository, and when. */
 interface Status {
-	/** When Dupin last read it, in milliseconds since the epoch. */
 	at: number;
-	/** The branch, or `null` when HEAD is detached. */
 	branch: string | null;
-	/** Changed, staged and untracked files. */
 	changes: number;
 	ahead: number;
 	behind: number;
-	/** The last commit's time, in milliseconds since the epoch. */
 	commit?: number;
-	/** `origin`'s URL, without credentials. */
 	remote?: string;
 }
 
-/** What `items` keeps between refreshes: every repository it listed, by path, and what it read of each. */
 interface State {
 	repos: string[];
 	status: Record<string, Status>;
@@ -61,7 +54,6 @@ const TERMINALS = {
 	WezTerm: 'com.github.wez.wezterm',
 };
 
-/** Each files scope, the folder it declares and the preference that turns it on. */
 const ROOTS = [
 	{ scope: 'ghq', preference: 'scanGhq' },
 	{ scope: 'src', preference: 'scanSrc' },
@@ -72,16 +64,11 @@ const ROOTS = [
 const STATE_KEY = 'state';
 const TTL_SECONDS = 300;
 const PAGE = 500;
-/**
- * Host requests one refresh makes, of the 256 a call may: three `git` reads for each
- * repository it checks, ghq, storage and each folder's root, and folder listings with the rest.
- */
-const MAX_REQUESTS = 240;
+const REQUEST_BUDGET = 240;
+const FIXED_REQUESTS = 8;
 const GIT_READS = 3;
-/** `git` reads run at once; Dupin runs four extension commands at a time. */
-const PARALLEL = 4;
-/** No new `git` read starts after this much of the 2 seconds a refresh has. */
-const CHECK_BUDGET_MS = 1200;
+const CONCURRENT_COMMANDS = 4;
+const GIT_READ_DEADLINE_MS = 1200;
 const SKIPPED = new Set(['node_modules', 'Library', 'vendor']);
 
 export async function items(ctx: ItemsContext): Promise<ItemsResult> {
@@ -93,7 +80,7 @@ export async function items(ctx: ItemsContext): Promise<ItemsResult> {
 	const started = Date.now();
 	const known = await load();
 	const checks = Math.max(0, Math.min(32, Math.floor(preferences.checks)));
-	const repos = await discover(preferences, MAX_REQUESTS - 8 - GIT_READS * checks);
+	const repos = await discover(preferences, REQUEST_BUDGET - FIXED_REQUESTS - GIT_READS * checks);
 	const status: Record<string, Status> = {};
 	for (const path of repos) {
 		const kept = known.status[path];
@@ -105,19 +92,16 @@ export async function items(ctx: ItemsContext): Promise<ItemsResult> {
 	return page(state, 0);
 }
 
-/** One part of the catalogue, from `offset`, asking for the next while repositories remain. */
 function page(state: State, offset: number): ItemsResult {
 	const rows = state.repos
 		.slice(offset, offset + PAGE)
 		.map((path) => row(path, state.status[path]));
 	const next = offset + PAGE;
 	const rest = next < state.repos.length ? { more: true, cursor: String(next) } : {};
-	// Each part after the first adds to the ones before it.
 	if (offset > 0) return { type: 'update', append: rows, ttl: TTL_SECONDS, ...rest };
 	return { items: rows, ttl: TTL_SECONDS, ...rest };
 }
 
-/** Every repository ghq lists and the folders hold, each once, by absolute path. */
 async function discover(preferences: Preferences, allowance: number): Promise<string[]> {
 	const found = new Set<string>();
 	if (preferences.ghq) {
@@ -133,20 +117,14 @@ async function discover(preferences: Preferences, allowance: number): Promise<st
 	return [...found];
 }
 
-/** The repositories `ghq list -p` prints, or none when ghq isn't allowed or fails. */
 async function ghq(): Promise<string[]> {
 	const result = await quietly(() => exec.run('ghq-list'));
 	if (!result || result.code !== 0 || !result.stdout) return [];
 	const lines = result.stdout.split('\n');
-	// A cut-off last line names a path that may not be the one ghq meant.
 	if (result.truncated) lines.pop();
 	return lines.map((line) => line.trim()).filter(isAbsolute);
 }
 
-/**
- * The repositories under a files scope, `depth` folders down at most: a folder holding `.git`
- * is one, and nothing inside it is looked at.
- */
 async function scan(
 	scope: string,
 	depth: number,
@@ -182,10 +160,6 @@ async function scan(
 	return { repos, listings };
 }
 
-/**
- * Reads the Git status of up to `count` repositories, those never read first and then those
- * read longest ago, until the refresh has used its share of time.
- */
 async function check(
 	repos: string[],
 	status: Record<string, Status>,
@@ -195,9 +169,9 @@ async function check(
 	const due = [...repos]
 		.sort((a, b) => (status[a]?.at ?? 0) - (status[b]?.at ?? 0))
 		.slice(0, Math.max(0, count));
-	for (let index = 0; index < due.length; index += PARALLEL) {
-		if (Date.now() - started > CHECK_BUDGET_MS) return;
-		const batch = due.slice(index, index + PARALLEL);
+	for (let index = 0; index < due.length; index += CONCURRENT_COMMANDS) {
+		if (Date.now() - started > GIT_READ_DEADLINE_MS) return;
+		const batch = due.slice(index, index + CONCURRENT_COMMANDS);
 		const read = await Promise.all(batch.map((path) => readStatus(path, status[path])));
 		batch.forEach((path, at) => {
 			const fresh = read[at];
@@ -220,7 +194,6 @@ async function readStatus(path: string, previous: Status | undefined): Promise<S
 	return status;
 }
 
-/** What `git status --porcelain=v2 --branch` says of the branch and the working tree. */
 function parseStatus(output: string): Omit<Status, 'at'> {
 	const parsed: Omit<Status, 'at'> = { branch: null, changes: 0, ahead: 0, behind: 0 };
 	for (const line of output.split('\n')) {
@@ -239,7 +212,6 @@ function parseStatus(output: string): Omit<Status, 'at'> {
 	return parsed;
 }
 
-/** Repositories with a known last commit, newest first, then the rest by name. */
 function order(repos: string[], status: Record<string, Status>): string[] {
 	return [...repos].sort((a, b) => {
 		const byCommit = (status[b]?.commit ?? 0) - (status[a]?.commit ?? 0);
@@ -249,7 +221,6 @@ function order(repos: string[], status: Record<string, Status>): string[] {
 	});
 }
 
-/** Where a repository is from: `owner` and `host` from a ghq-style path or its remote. */
 function origin(path: string, remote: string | undefined): { owner: string; host: string } {
 	const parts = path.split('/').filter(Boolean);
 	const host = parts.at(-3);
@@ -277,7 +248,6 @@ function row(path: string, status: Status | undefined): CatalogueItem {
 	if (web) actions.push({ title: `Open on ${siteName(web)}`, open: web });
 	actions.push({ title: 'Copy Path', copy: path });
 	if (status?.remote) actions.push({ title: 'Copy Remote URL', copy: status.remote });
-	// The folders above a repository may include the home folder, whose name would find every one.
 	const keywords = [...new Set([owner && `${owner}/${name}`, owner, host])]
 		.filter((word): word is string => Boolean(word) && bytes(word) <= 64 && word !== name)
 		.slice(0, 16);
@@ -333,11 +303,6 @@ function metadata(path: string, status: Status | undefined): Metadata[] {
 	return entries;
 }
 
-/**
- * `remote` without a user name or password where one could hide a token: an `http(s)` URL
- * loses its user information and an `ssh` URL its password. Anything else, such as a local
- * path, is left out.
- */
 function withoutCredentials(remote: string): string | undefined {
 	if (!remote || /[\s\u0000-\u001f\u007f]/u.test(remote)) return undefined;
 	const url = /^(https?|ssh|git):\/\/(?:([^@/]*)@)?([^/]+)(\/.*)?$/iu.exec(remote);
@@ -350,10 +315,6 @@ function withoutCredentials(remote: string): string | undefined {
 	return undefined;
 }
 
-/**
- * The HTTPS page of a remote on a host, such as `https://github.com/owner/name` for
- * `git@github.com:owner/name.git`, or `undefined` for one that isn't on a host.
- */
 function webPage(remote: string): string | undefined {
 	let host: string;
 	let path: string;
@@ -397,7 +358,6 @@ export const actions = {
 	},
 };
 
-/** Opens the repository in the app `bundle`, once it is one the last refresh listed. */
 async function openIn(data: unknown, bundle: string, title: string): Promise<ActionEffect> {
 	const path =
 		typeof data === 'object' && data !== null ? (data as { path?: unknown }).path : undefined;
@@ -439,11 +399,6 @@ async function save(state: State): Promise<void> {
 	);
 }
 
-/**
- * `run`'s result, or `undefined` when Dupin refused or the request failed: a scope the user
- * hasn't allowed or a folder they don't have leaves that source out, and Dupin shows any
- * question about it under the keyword.
- */
 async function quietly<T>(run: () => Promise<T>): Promise<T | undefined> {
 	try {
 		return await run();
@@ -469,7 +424,6 @@ function parent(path: string): string {
 	return path.split('/').filter(Boolean).at(-2) ?? '';
 }
 
-/** `text` as UTF-8, a lone surrogate as U+FFFD, as it reaches Dupin. */
 function utf8(text: string): number[] {
 	const out: number[] = [];
 	for (const char of text) {
@@ -495,7 +449,6 @@ function bytes(text: string): number {
 	return utf8(text).length;
 }
 
-/** `text` cut to `limit` UTF-8 bytes, ending with `…` when cut. */
 function fit(text: string, limit: number): string {
 	if (bytes(text) <= limit) return text;
 	let cut = text;
@@ -503,14 +456,13 @@ function fit(text: string, limit: number): string {
 	return `${cut}…`;
 }
 
-/** Two FNV-1a hashes as hex: an ID that stays with the path and fits the 128 bytes an ID may have. */
 function hash(text: string): string {
-	const fnv = (seed: number) => {
+	const fnv1a = (seed: number) => {
 		let value = seed;
 		for (const byte of utf8(text)) value = Math.imul(value ^ byte, 0x01000193);
 		return (value >>> 0).toString(16).padStart(8, '0');
 	};
-	return fnv(0x811c9dc5) + fnv(0x050c5d1f);
+	return fnv1a(0x811c9dc5) + fnv1a(0x050c5d1f);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -519,7 +471,6 @@ function two(value: number): string {
 	return String(value).padStart(2, '0');
 }
 
-/** `25 Nov 2026, 14:05`. */
 function date(ms: number): string {
 	const when = new Date(ms);
 	return `${when.getDate()} ${MONTHS[when.getMonth()]} ${when.getFullYear()}, ${two(when.getHours())}:${two(when.getMinutes())}`;

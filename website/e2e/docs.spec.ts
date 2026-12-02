@@ -1,15 +1,18 @@
 import { expect, test, type Page } from 'playwright/test';
 import { docPaths, docRoute } from '../src/docs/pages.ts';
 
-async function resize(page: Page, width: number) {
-	await page.setViewportSize({ width, height: 900 });
-	// Let media-query events and ResizeObserver settle before the next breakpoint change.
+async function nextFrames(page: Page) {
 	await page.evaluate(
 		() =>
 			new Promise<void>((resolve) => {
 				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
 			}),
 	);
+}
+
+async function resize(page: Page, width: number) {
+	await page.setViewportSize({ width, height: 900 });
+	await nextFrames(page);
 }
 
 async function expectContained(page: Page) {
@@ -36,9 +39,7 @@ async function expectContained(page: Page) {
 	).toBeLessThanOrEqual(1);
 }
 
-// Exercise the language change and nested inline wrappers used by browser translation. This
-// deliberately avoids a live translation service: its output and availability are not stable.
-async function translate(page: Page, lang: string) {
+async function fakeTranslation(page: Page, lang: string) {
 	await page.evaluate((language) => {
 		document.documentElement.lang = language;
 		const walker = document.createTreeWalker(
@@ -108,7 +109,7 @@ for (const route of [
 			);
 		const original = await typography();
 		for (const lang of ['ja', 'ja-JP', 'de']) {
-			await translate(page, lang);
+			await fakeTranslation(page, lang);
 			expect(await typography()).toEqual(original);
 			const paragraph = page.locator('.docs-content > p').first();
 			if (await paragraph.count()) {
@@ -187,7 +188,6 @@ test('the contents list works from the keyboard across breakpoints', async ({
 	await page.keyboard.press('Enter');
 	await expect(toc).toHaveAttribute('open');
 	await page.keyboard.press('Tab');
-	// Safari's default macOS setting skips links with Tab; Option-Tab reaches every item.
 	if (
 		browserName === 'webkit' &&
 		!(await toc
@@ -226,6 +226,64 @@ test('the contents list remains available without JavaScript', async ({ browser,
 	} finally {
 		await context.close();
 	}
+});
+
+test('the Appearance page shows the Settings screenshot without JavaScript', async ({
+	browser,
+	baseURL,
+}) => {
+	const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+	try {
+		const page = await context.newPage();
+		await page.goto('/docs/features/appearance/');
+		const demo = page.locator('[data-appearance-demo]');
+		await expect(demo.locator('img')).toBeVisible();
+		await expect(demo.locator('[data-caption="still"]')).toBeVisible();
+		await expect(demo.locator('[data-caption="live"]')).toBeHidden();
+		await expect(demo.locator('canvas')).toHaveCSS('opacity', '0');
+	} finally {
+		await context.close();
+	}
+});
+
+test('narrower than Settings, the Appearance demo scrolls inside its stage', async ({ page }) => {
+	await page.goto('/docs/features/appearance/');
+	const stage = page.locator('[data-appearance-demo] .stage');
+	for (const width of [320, 1440]) {
+		await resize(page, width);
+		await expectContained(page);
+	}
+	await resize(page, 320);
+	expect(await stage.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});
+
+test('the Appearance demo animates only while it is in view', async ({ page }) => {
+	await page.route('**/demo/appearance/app.js', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `
+				window.onScreen = [];
+				export default async function () {}
+				export function enter() {}
+				export function set_on_screen(onScreen) { window.onScreen.push(onScreen); }
+			`,
+		}),
+	);
+	await page.goto('/docs/features/appearance/');
+	const last = () =>
+		page.evaluate(() => (window as unknown as { onScreen?: boolean[] }).onScreen?.at(-1));
+	const demo = page.locator('[data-appearance-demo]');
+	await demo.scrollIntoViewIfNeeded();
+	await expect.poll(last).toBe(true);
+	await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+	await demo.evaluate((el) => {
+		const spacer = document.createElement('div');
+		spacer.style.height = '300vh';
+		el.before(spacer);
+	});
+	await expect.poll(last).toBe(false);
+	await demo.scrollIntoViewIfNeeded();
+	await expect.poll(last).toBe(true);
 });
 
 test('print uses the page width and wraps code and tables', async ({ page }) => {

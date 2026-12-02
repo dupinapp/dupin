@@ -17,8 +17,6 @@ fn clipboard(access: OsAccess) -> (Arc<Fixture>, Clipboard<Arc<Fixture>>) {
     (board, clipboard)
 }
 
-/// A clipboard that follows the policy the returned cell holds, as Dupin's follows clipboard
-/// history's.
 fn following(access: OsAccess) -> (Arc<Fixture>, Clipboard<Arc<Fixture>>, Arc<Mutex<Policy>>) {
     let board = Arc::new(Fixture::new(access));
     let policy = Arc::new(Mutex::new(Policy {
@@ -67,12 +65,29 @@ fn a_copy_names_the_app_it_declares_before_the_one_in_front() {
 }
 
 #[test]
-fn only_a_png_and_files_still_there_are_written_back() {
-    assert!(Write::image(b"GIF89a".to_vec()).is_err());
+fn supported_images_and_files_still_there_are_written_back() {
     assert_eq!(
         Write::image(b"\x89PNG\r\n\x1a\nrest".to_vec()),
-        Ok(Write::Image(b"\x89PNG\r\n\x1a\nrest".to_vec()))
+        Ok(Write::Image(Image {
+            format: ImageFormat::Png,
+            bytes: b"\x89PNG\r\n\x1a\nrest".to_vec(),
+        }))
     );
+    assert_eq!(
+        Write::image(b"\xff\xd8\xffrest".to_vec()),
+        Ok(Write::Image(Image {
+            format: ImageFormat::Jpeg,
+            bytes: b"\xff\xd8\xffrest".to_vec(),
+        }))
+    );
+    assert_eq!(
+        Write::image(b"GIF89arest".to_vec()),
+        Ok(Write::Image(Image {
+            format: ImageFormat::Gif,
+            bytes: b"GIF89arest".to_vec(),
+        }))
+    );
+    assert!(Write::image(b"not an image".to_vec()).is_err());
     let folder = tempfile::tempdir().unwrap();
     let kept = folder.path().join("kept.txt");
     std::fs::write(&kept, "x").unwrap();
@@ -214,7 +229,6 @@ fn invalid_writes_are_refused() {
     );
 }
 
-/// A folder granted as the `notes` scope, and a handle to `a.txt` inside it.
 fn scoped_file() -> (tempfile::TempDir, Files, Handle) {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("a.txt"), "a").unwrap();

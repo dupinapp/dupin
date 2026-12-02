@@ -1,15 +1,14 @@
-//! The macOS side of Dupin: the providers that need the system (installed apps, Spotlight)
-//! and the actions that hand results to it (NSWorkspace).
-
 pub mod accessibility;
 mod accessibility_window;
 pub mod apps;
+pub mod audio;
 pub mod bluetooth;
 pub mod bundle;
 mod bundle_names;
 mod calendar;
 pub mod clipboard;
 pub mod clock;
+mod contacts;
 pub mod dictionary;
 pub mod file_ops;
 mod folder;
@@ -24,6 +23,7 @@ pub mod pick;
 pub mod privacy;
 pub mod quick_look;
 mod recent;
+mod reminders;
 pub mod running_apps;
 pub mod secret_prompt;
 pub mod selection;
@@ -41,9 +41,11 @@ pub mod workspace;
 
 pub use apps::{AppsProvider, AppsWatcher};
 pub use calendar::{EventStore, FIXTURE_CLOCK};
+pub use contacts::ContactStore;
 pub use dictionary::SystemDictionary;
 pub use folder::{FolderProvider, browsable};
 pub use recent::RecentProvider;
+pub use reminders::ReminderStore;
 pub use settings_search::{SNAPSHOTS_SYMBOL, SettingsProvider};
 pub use spotlight::{SpotlightProvider, Target};
 pub use watcher::PathWatcher;

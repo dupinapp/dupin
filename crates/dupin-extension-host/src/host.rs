@@ -1,8 +1,3 @@
-//! Dupin's side: starts a resident helper, on first use, for the searches of each trust domain,
-//! and a helper of its own for each compile, action and event, and stops a helper when a call
-//! outlives its deadline, ignores a cancellation, outgrows its memory or dies, or when it works
-//! or grows while it waits for a call.
-
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -23,48 +18,27 @@ use dupin_spawn::{Child, Command, Stdio};
 
 use crate::wire::{self, Answer, Call, FromHelper, Preferences, ToHelper};
 
-/// How long a call may run past its deadline, or past a cancellation, before the helper is
-/// stopped. The helper's own interrupt normally ends it well inside this. Past a cancellation
-/// it is the helper's processor time, so a helper that is only waiting for a processor on a busy
-/// machine isn't taken for one that ignores the cancel; the deadline still bounds the call.
 const GRACE: Duration = Duration::from_millis(150);
-/// How often a running call is checked for cancellation, its deadline and memory.
 const TICK: Duration = Duration::from_millis(5);
 const HANDSHAKE: Duration = Duration::from_secs(5);
-/// Calls waiting for the helper while another runs. One query per extension can wait, since a
-/// provider's newer query replaces its older one.
 const MAX_WAITING: usize = 64;
 const IDLE: Duration = Duration::from_secs(120);
-/// How often the helpers waiting for a call are checked.
 const WATCH: Duration = Duration::from_secs(1);
-/// The processor time a helper may use between answering one call and being sent the next:
-/// enough to make the next call's engine and drop the last one's. A helper runs nothing else
-/// while it waits, so one that spends more is doing work nobody asked for.
 const RESTING_CPU: Duration = Duration::from_millis(250);
-/// Resident helpers kept at once; the one idle longest is stopped to make room.
 const MAX_RESIDENT: usize = 8;
-/// The helper's footprint beyond the package a call carries: the engine's 16 MiB heap,
-/// allocator overhead past it, the stack and the process itself.
 const FOOTPRINT_ALLOWANCE: u64 = 64 * 1024 * 1024;
+const SOURCE_COPIES_WHILE_COMPILING: u64 = 4;
+const BYTECODE_COPIES_WHILE_RUNNING: u64 = 2;
 
-/// Makes the command that starts a helper; the host connects its standard streams.
 pub type Launcher = Box<dyn Fn() -> io::Result<Command> + Send + Sync>;
 
-/// One host request: the run that made it, named uniquely in this process, and its number in
-/// that run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct HostRequest {
     pub run: u64,
     pub call: u32,
 }
 
-/// Dupin's host services as one call sees them. The caller builds one per call, for the package
-/// and the reason it runs (typing, a chosen action, a watched event), so the helper can't claim
-/// either.
 pub trait Services: Send + Sync {
-    /// Answers `request`, operation `op` with `args` as the guest sent them, with JSON
-    /// `{"ok": value}` or `{"error": {"code", "message", …}}`. Runs on a thread of its own.
-    /// `cancelled` is set once the run has ended, after which the reply is dropped.
     fn call(
         &self,
         request: HostRequest,
@@ -73,21 +47,15 @@ pub trait Services: Send + Sync {
         deadline: Instant,
         cancelled: &AtomicBool,
     ) -> Vec<u8>;
-    /// Run `run` has ended, however it ended, with `cancelled` set for each of its requests.
-    /// The guest took the replies to the requests numbered in `answered` and to no others, so
-    /// whatever another request of the run left for the user to answer is withdrawn.
     fn ended(&self, run: u64, answered: &[u32]) {
         let _ = (run, answered);
     }
-    /// Whether one of this call's replies gave the guest `url`, a link not on the web such as
-    /// a calendar event's, which its rows may then open.
     fn opens(&self, url: &str) -> bool {
         let _ = url;
         false
     }
 }
 
-/// No host services: every request fails as unavailable.
 pub struct NoServices;
 
 impl Services for NoServices {
@@ -103,35 +71,22 @@ impl Services for NoServices {
     }
 }
 
-/// A package's bytecode, as the extension host compiled it. Dupin keeps it as opaque bytes and
-/// only ever sends it back to the host, since QuickJS doesn't validate bytecode it loads.
 #[derive(Clone)]
 pub struct Compiled {
     entry: String,
     modules: Arc<[(String, Box<[u8]>)]>,
-    /// What Dupin calls this compile in every run of it, so a helper that holds its bytecode is
-    /// sent only this. No other compile in this process has it.
     name: u64,
-    /// The resident helper its calls run in, shared only by compiles of the same domain.
     domain: u64,
 }
 
-/// Whose code a package's calls may share a resident helper with. A helper answers each call's
-/// host requests with the authority of the package the call runs, so code that subverts a
-/// helper acts as every package that helper runs later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trust {
-    /// Ships with Dupin, sealed by its build: shares a helper with the other bundled packages.
     Bundled,
-    /// Any other package: its calls run in a helper no other package's code reaches.
     Own,
 }
 
-/// The name of the next compile. Names start above [`BUNDLED`], so no compile's own domain is
-/// the bundled packages'.
 static NEXT_COMPILE: AtomicU64 = AtomicU64::new(1);
 
-/// The domain of every bundled package.
 const BUNDLED: u64 = 0;
 
 impl std::fmt::Debug for Compiled {
@@ -143,7 +98,6 @@ impl std::fmt::Debug for Compiled {
 }
 
 impl Compiled {
-    /// A package with no bytecode, for tests that route or list extensions without running one.
     #[cfg(feature = "testing")]
     pub fn empty() -> Self {
         let name = NEXT_COMPILE.fetch_add(1, Ordering::Relaxed);
@@ -155,7 +109,6 @@ impl Compiled {
         }
     }
 
-    /// The module the package's calls start from, as diagnostics name it.
     pub fn entry(&self) -> &str {
         &self.entry
     }
@@ -167,8 +120,6 @@ impl Compiled {
     }
 }
 
-/// A resident helper process for the searches and catalogues of each trust domain, used by one
-/// call at a time, and a helper of its own for each compile, action and event.
 pub struct Host {
     shared: Arc<Shared>,
 }
@@ -177,7 +128,6 @@ struct Shared {
     launch: Launcher,
     environment: Option<Environment>,
     clock: Clock,
-    /// [`TICK`], unless a test checks that nothing waits for it.
     tick: Duration,
     workers: Arc<Workers>,
     state: Mutex<State>,
@@ -187,7 +137,6 @@ struct Shared {
 
 #[derive(Default)]
 struct State {
-    /// The resident helper of each trust domain.
     slots: HashMap<u64, Slot>,
     reaping: bool,
 }
@@ -206,7 +155,6 @@ impl Slot {
     }
 }
 
-/// What a call does, for the diagnostics that name it.
 #[derive(Clone, Copy)]
 enum Work {
     Compile,
@@ -249,16 +197,10 @@ impl Host {
         Self::fixed(launch, None)
     }
 
-    /// A host whose guests see the clock and `Math.random` `environment` fixes, as a fixture
-    /// replays them; with none, the real ones.
-    pub(crate) fn fixed(launch: Launcher, environment: Option<Environment>) -> Self {
+    pub fn fixed(launch: Launcher, environment: Option<Environment>) -> Self {
         Self::ticking(launch, environment, TICK)
     }
 
-    /// A host for a fixture's replay, as [`Host::fixed`] but measuring its calls' deadlines in
-    /// the processor time its helpers spend on them, from [`Host::now`]: a replay checks what
-    /// the guest does in the time the launcher gives it, which a busy machine's wait for a
-    /// processor isn't part of.
     pub fn replaying(launch: Launcher, environment: Option<Environment>) -> Self {
         Self::build(
             launch,
@@ -290,21 +232,10 @@ impl Host {
         }
     }
 
-    /// The moment on this host's clock, which every deadline handed to it is measured against:
-    /// the wall clock's, or for a [`Host::replaying`] host, a moment its helpers' work advances.
     pub fn now(&self) -> Instant {
         self.shared.clock.now()
     }
 
-    /// Compiles every module of `sources` in a helper started for this compile alone, which
-    /// reports syntax errors and imports that leave the package or name a missing file.
-    /// `limit` is how long compiling may take once that helper is ready. `trust` decides which
-    /// other packages' calls may share a resident helper with this package's.
-    ///
-    /// Every later helper loads the bytecode unvalidated, so no other package's code may have
-    /// reached the helper that writes it, and what a subverted compile wrote reaches only
-    /// helpers of its own domain. Not waiting for a resident helper also keeps a busy extension
-    /// from failing another's load.
     pub fn compile(
         &self,
         sources: &Sources,
@@ -314,8 +245,7 @@ impl Host {
     ) -> Result<Compiled, RunError> {
         let (modules, tail) = wire::spans(sources.files().map(|(name, source)| (name, source.as_bytes())));
         let bytes: u64 = tail.iter().map(|part| part.len() as u64).sum();
-        // The compiler's own heap, then the source, its copies and the bytecode written from it.
-        let allowance = dupin_js_runtime::COMPILE_HEAP_BYTES as u64 + 4 * bytes;
+        let allowance = dupin_js_runtime::COMPILE_HEAP_BYTES as u64 + SOURCE_COPIES_WHILE_COMPILING * bytes;
         let request = Request {
             entry: sources.entry(),
             package: None,
@@ -349,8 +279,6 @@ impl Host {
         })
     }
 
-    /// Links and evaluates `package`'s entry and reports which of `search` and `items` it
-    /// exports.
     pub fn check(
         &self,
         package: &Compiled,
@@ -364,8 +292,6 @@ impl Host {
         }
     }
 
-    /// Calls `items({ cursor, reason, preferences })` in `package` for the next part of its
-    /// catalogue, answering its host requests with `services`.
     #[allow(clippy::too_many_arguments)]
     pub fn items(
         &self,
@@ -389,12 +315,10 @@ impl Host {
         )
     }
 
-    /// As [`Host::items`], in a helper of its own, as Dupin refreshing a catalogue nobody is
-    /// waiting for does: however long the package's programs take, it never holds up the
-    /// searches of the resident helper.
     #[allow(clippy::too_many_arguments)]
     pub fn items_alone(
         &self,
+        solo: &mut Solo,
         package: &Compiled,
         cursor: Option<&str>,
         reason: Reason,
@@ -410,13 +334,18 @@ impl Host {
         };
         let request = Request::run(package, call, Work::Items);
         catalogue_page(
-            self.alone(request, Some(deadline), |_| deadline, is_cancelled, services)?,
+            self.solo(
+                solo,
+                request,
+                Some(deadline),
+                |_| deadline,
+                is_cancelled,
+                services,
+            )?,
             package,
         )
     }
 
-    /// Calls `search(query, { limit })` in `package`, answering its host requests with
-    /// `services`.
     pub fn search(
         &self,
         package: &Compiled,
@@ -451,9 +380,6 @@ impl Host {
         }
     }
 
-    /// Calls `views[name]({ query, state, preferences })` in `package` for a page the user
-    /// opened, answering its host requests with `services`. A page is searched as the keyword
-    /// is, so it runs in the resident helper as a search does.
     #[allow(clippy::too_many_arguments)]
     pub fn view(
         &self,
@@ -492,10 +418,6 @@ impl Host {
         }
     }
 
-    /// Calls `actions[name](data, { query, state, preferences })` in `package`, which the user
-    /// chose on `page`, answering its host requests with `services`. An action may wait on the
-    /// network or a program for far longer than a search may wait for the shared helper, so it
-    /// runs in a helper of its own.
     #[allow(clippy::too_many_arguments)]
     pub fn action(
         &self,
@@ -538,8 +460,6 @@ impl Host {
         }
     }
 
-    /// Calls `events[name](event, { preferences })` in `package`, answering its host requests
-    /// with `services`, in a helper of its own so that background work never holds up typing.
     #[allow(clippy::too_many_arguments)]
     pub fn event(
         &self,
@@ -568,9 +488,6 @@ impl Host {
         }
     }
 
-    /// Calls `filters[name](input)` in `package` for one batch of a source it is composed onto.
-    /// It runs as the user types, so in the resident helper as a search does, and with
-    /// `services` answering nothing: a filter has no external effects or persistent state.
     #[allow(clippy::too_many_arguments)]
     pub fn filter(
         &self,
@@ -599,16 +516,12 @@ impl Host {
         }
     }
 
-    /// The process ID of the resident helper that runs `package`'s calls, for tests and
-    /// measurements.
     pub fn helper_pid(&self, package: &Compiled) -> Option<u32> {
         let state = self.shared.lock();
         let helper = state.slots.get(&package.domain)?.helper.as_ref()?;
         Some(helper.child.id())
     }
 
-    /// The process ID of the resident helper that runs `package`'s calls and the processor time
-    /// it has used, for tests and measurements that mean the guest's work, not the wall clock.
     pub fn helper_processor_time(&self, package: &Compiled) -> Option<(u32, Duration)> {
         let pid = self.helper_pid(package)?;
         Some((pid, processor_time(pid)?))
@@ -637,7 +550,6 @@ impl Host {
         let meter = Meter::start(&self.shared.clock, helper, Some(deadline));
         match helper.greet(&request, &meter, self.shared.tick, is_cancelled) {
             Greeting::Ready => {}
-            // A helper still starting is kept, so the next call doesn't pay for another start.
             Greeting::Waiting(error) => return Err(error),
             Greeting::Failed(error) => {
                 drop(meter);
@@ -653,9 +565,6 @@ impl Host {
         settle(answer)
     }
 
-    /// Runs `request` in a helper started for it alone and stopped when it ends, which neither
-    /// waits for nor holds a resident helper. The helper must be ready by `greet_by`, or within
-    /// the handshake without one, and `deadline` is read, given the clock's moment, once it is.
     fn alone(
         &self,
         request: Request<'_>,
@@ -664,20 +573,44 @@ impl Host {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<(Answer, Vec<u8>), RunError> {
-        let mut helper = Helper::start(&self.shared.launch)?;
-        let mut meter = Meter::start(&self.shared.clock, &helper, greet_by);
+        self.solo(
+            &mut Solo::default(),
+            request,
+            greet_by,
+            deadline,
+            is_cancelled,
+            services,
+        )
+    }
+
+    fn solo(
+        &self,
+        solo: &mut Solo,
+        request: Request<'_>,
+        greet_by: Option<Instant>,
+        deadline: impl FnOnce(Instant) -> Instant,
+        is_cancelled: &dyn Fn() -> bool,
+        services: &Arc<dyn Services>,
+    ) -> Result<(Answer, Vec<u8>), RunError> {
+        let helper = solo.helper_for(request.package, &self.shared.launch)?;
+        let mut meter = Meter::start(&self.shared.clock, helper, greet_by);
         match helper.greet(&request, &meter, self.shared.tick, is_cancelled) {
             Greeting::Ready => {}
-            Greeting::Waiting(error) | Greeting::Failed(error) => return Err(error),
+            Greeting::Waiting(error) | Greeting::Failed(error) => {
+                drop(meter);
+                solo.helper = None;
+                return Err(error);
+            }
         }
         let id = self.shared.next_call.fetch_add(1, Ordering::Relaxed);
         meter.deadline = Some(deadline(meter.now()));
         let answer = helper.run(id, request, &self.shared, &meter, is_cancelled, services);
         drop(meter);
-        settle(answer)
+        let answer = settle(answer);
+        solo.helper = solo.helper.take().filter(|_| answer.is_ok()).map(Helper::rest);
+        answer
     }
 
-    /// Waits for `domain`'s helper to be free, unless the caller gives up first.
     fn lease(
         &self,
         domain: u64,
@@ -724,16 +657,13 @@ impl Host {
     }
 }
 
-/// One call to the helper, with the package it carries.
 struct Request<'a> {
     entry: &'a str,
-    /// The compile it runs, which the helper may hold; none for a compile.
     package: Option<u64>,
     modules: Vec<wire::ModuleSpan>,
     tail: Vec<&'a [u8]>,
     call: Call,
     work: Work,
-    /// Bytes the helper may grow past [`FOOTPRINT_ALLOWANCE`] for this call.
     allowance: u64,
 }
 
@@ -748,8 +678,7 @@ impl<'a> Request<'a> {
             tail,
             call,
             work,
-            // The bytecode as read from the socket and as the package the helper rebuilds.
-            allowance: 2 * bytes,
+            allowance: BYTECODE_COPIES_WHILE_RUNNING * bytes,
         }
     }
 }
@@ -760,7 +689,6 @@ impl Shared {
     }
 }
 
-/// A domain's helper, held by one call; it goes back to the host when the call ends.
 struct Lease<'a> {
     helper: Option<Helper>,
     domain: u64,
@@ -794,8 +722,6 @@ impl Drop for Lease<'_> {
     }
 }
 
-/// Stops a helper nobody has used for [`IDLE`], so an unused extension costs no process, and
-/// one that is no longer idle while it waits for a call.
 fn spawn_reaper(shared: Weak<Shared>) -> bool {
     std::thread::Builder::new()
         .name("extension-host-reaper".into())
@@ -820,20 +746,44 @@ fn spawn_reaper(shared: Weak<Shared>) -> bool {
         .is_ok()
 }
 
+#[derive(Default)]
+pub struct Solo {
+    package: Option<u64>,
+    helper: Option<Helper>,
+}
+
+impl Solo {
+    fn helper_for(&mut self, package: Option<u64>, launch: &Launcher) -> Result<&mut Helper, RunError> {
+        let started_for_another = self.package != package;
+        if self
+            .helper
+            .as_mut()
+            .is_some_and(|helper| started_for_another || !helper.is_idle())
+        {
+            self.helper = None;
+        }
+        self.package = package;
+        let helper = match self.helper.take() {
+            Some(helper) => helper,
+            None => Helper::start(launch)?,
+        };
+        Ok(self.helper.insert(helper))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.helper.as_ref().map(|helper| helper.child.id())
+    }
+}
+
 struct Helper {
     child: Child,
-    /// Shared with the threads that answer host requests, which reply as soon as they finish.
     socket: Arc<Mutex<UnixStream>>,
-    /// Bounded, so a helper that writes without being asked stalls on its own socket instead
-    /// of growing Dupin's memory.
     replies: mpsc::Receiver<(FromHelper, Vec<u8>)>,
     started: Instant,
     greeted: bool,
-    /// What this helper holds of the compiles it was sent: it holds them by the same rules.
     held: wire::Held<()>,
-    /// The footprint its last call was allowed, which it keeps to while it waits for the next.
     footprint_limit: u64,
-    /// Its processor time when it answered its last call.
     resting_since: Option<Duration>,
 }
 
@@ -887,7 +837,6 @@ impl Helper {
         })
     }
 
-    /// Waits for the helper's hello, but no longer than the call may wait, if it has a deadline.
     fn greet(
         &mut self,
         request: &Request<'_>,
@@ -950,17 +899,11 @@ impl Helper {
         Greeting::Ready
     }
 
-    /// Marks the helper as waiting for its next call from now.
     fn rest(mut self) -> Self {
         self.resting_since = processor_time(self.child.id());
         self
     }
 
-    /// Whether the helper is alive and, once greeted, has sent nothing since its last answer,
-    /// used no more than [`RESTING_CPU`] and kept to its last call's footprint. It speaks and
-    /// works only to answer a call, so anything sent or done between calls, such as a reply
-    /// forged for a later call or threads it started itself, means it can't be trusted with
-    /// another.
     fn is_idle(&mut self) -> bool {
         let quiet = !self.greeted || matches!(self.replies.try_recv(), Err(mpsc::TryRecvError::Empty));
         let pid = self.child.id();
@@ -985,7 +928,6 @@ impl Helper {
         })
     }
 
-    /// Runs `request`, sending its package's bytecode unless this helper holds it.
     fn run(
         &mut self,
         id: u64,
@@ -1060,7 +1002,6 @@ impl Helper {
                         )))
                     })?;
                 }
-                // Every call given up on stops the helper, so no other reply is ever due.
                 Ok(_) => {
                     return Err(RunError::Failed(host_error(
                         "the extension host answered out of turn",
@@ -1099,27 +1040,18 @@ impl Helper {
     }
 }
 
-/// Names each run for its services, uniquely across every host in the process.
 static NEXT_RUN: AtomicU64 = AtomicU64::new(1);
 
-/// The host requests of one run: each runs on a worker thread of its own, which writes its
-/// reply to the helper the moment it has one, so a guest awaiting it never waits for the run's
-/// next check. A reply that comes after the run ends is dropped, and when the run ends its
-/// services learn which replies the guest took.
 struct Requests {
     services: Arc<dyn Services>,
     cancelled: Arc<AtomicBool>,
-    /// The helper's id for the run.
     run: u64,
-    /// The services' name for the run.
     token: u64,
     socket: Arc<Mutex<UnixStream>>,
     workers: Arc<Workers>,
     last: u32,
     waiting: Arc<AtomicUsize>,
-    /// The requests whose replies were written to the helper.
     sent: Arc<Mutex<HashSet<u32>>>,
-    /// The requests whose replies the helper says the guest took, once it has answered.
     answered: Vec<u32>,
 }
 
@@ -1144,8 +1076,6 @@ impl Requests {
         }
     }
 
-    /// Starts request `call`, due as `due` says. The guest runtime keeps to these bounds itself,
-    /// so a helper that breaks one has been subverted and is stopped.
     fn start(&mut self, call: u32, op: String, args: Vec<u8>, due: Due) -> Result<(), &'static str> {
         if call != self.last + 1 || call > dupin_js_runtime::MAX_CALLS {
             return Err("a request out of sequence");
@@ -1189,19 +1119,14 @@ impl Requests {
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// Idle workers kept for the next requests.
 const MAX_IDLE_WORKERS: usize = 4;
 
-/// The threads host requests run on, kept between requests: starting a thread takes about as
-/// long as answering a request, and a service may keep per-thread state that outlives one,
-/// such as EventKit's store and the date formatters the calendar builds.
 #[derive(Default)]
 struct Workers {
     idle: Mutex<Vec<mpsc::Sender<Job>>>,
 }
 
 impl Workers {
-    /// Hands `job` to an idle worker, or to a new one when every worker is busy.
     fn run(self: &Arc<Self>, job: Job) -> io::Result<()> {
         let mut job = job;
         loop {
@@ -1223,7 +1148,6 @@ impl Workers {
                 let mut next = Some(job);
                 while let Some(job) = next.take() {
                     job();
-                    // Only the idle list holds the sender, so the worker ends with the host.
                     let (worker, jobs) = mpsc::channel::<Job>();
                     let Some(workers) = workers.upgrade() else { return };
                     {
@@ -1244,7 +1168,6 @@ impl Workers {
     }
 }
 
-/// Where one host request's answer goes.
 struct Reply {
     run: u64,
     call: u32,
@@ -1255,11 +1178,8 @@ struct Reply {
 }
 
 impl Reply {
-    /// A helper that can't take the reply has died, which the run notices as its replies
-    /// channel closing.
     fn send(self, json: &[u8]) {
         if !self.cancelled.load(Ordering::Relaxed) {
-            // Noted before it is written, so any reply the guest can have taken is noted.
             self.sent
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1277,7 +1197,6 @@ impl Reply {
     }
 }
 
-/// Writes one message whole, so concurrent replies and the run's own messages never interleave.
 fn write(socket: &Mutex<UnixStream>, message: &ToHelper, tail: &[&[u8]]) -> io::Result<()> {
     let mut socket = socket.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     wire::write(&mut *socket, message, tail)
@@ -1286,8 +1205,7 @@ fn write(socket: &Mutex<UnixStream>, message: &ToHelper, tail: &[&[u8]]) -> io::
 impl Drop for Requests {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Relaxed);
-        // A helper may claim to have taken only replies it was sent.
-        let answered: Vec<u32> = {
+        let sent_and_taken: Vec<u32> = {
             let sent = self.sent.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             self.answered
                 .iter()
@@ -1295,7 +1213,7 @@ impl Drop for Requests {
                 .filter(|call| sent.contains(call))
                 .collect()
         };
-        self.services.ended(self.token, &answered);
+        self.services.ended(self.token, &sent_and_taken);
     }
 }
 
@@ -1305,12 +1223,10 @@ fn no_services() -> Arc<dyn Services> {
 
 enum Greeting {
     Ready,
-    /// The call gave up while the helper was still starting.
     Waiting(RunError),
     Failed(RunError),
 }
 
-/// The helper's physical footprint, the figure macOS itself charges a process for.
 #[cfg(target_os = "macos")]
 fn footprint(pid: u32) -> Option<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
@@ -1321,11 +1237,9 @@ fn footprint(pid: u32) -> Option<u64> {
     (status == 0).then(|| unsafe { usage.assume_init() }.ri_phys_footprint)
 }
 
-/// When a host request must be answered by, on the wall clock its services keep to.
 #[derive(Clone, Copy)]
 enum Due {
     At(Instant),
-    /// This long after the request starts.
     Left(Duration),
 }
 
@@ -1338,11 +1252,8 @@ impl Due {
     }
 }
 
-/// What a host measures its calls' deadlines on.
 enum Clock {
-    /// The wall clock: the launcher answers a person, who waits however busy the Mac is.
     Wall,
-    /// The processor time its helpers spent on its calls, as a moment after `origin`.
     Processor { origin: Instant, spent: Mutex<Duration> },
 }
 
@@ -1357,16 +1268,11 @@ impl Clock {
     }
 }
 
-/// A call's deadline, if it has one yet, read on its host's clock while one helper works on it.
-/// On a processor clock the moment moves with the helper's processor time, and what the helper
-/// spent is added to the clock once the reading ends.
 struct Meter<'a> {
     clock: &'a Clock,
     deadline: Option<Instant>,
     pid: u32,
     from: Instant,
-    /// The helper's processor time when the reading began, and when it was last read; the last
-    /// stands once the helper has exited.
     used: Duration,
     last: std::cell::Cell<Duration>,
 }
@@ -1392,9 +1298,6 @@ impl<'a> Meter<'a> {
         }
     }
 
-    /// When a host request asked for now is due. Services keep to the wall clock: on it the
-    /// call's deadline itself, and on a processor clock the time the call has left, from when
-    /// the request starts on its worker, since waiting for one takes none of the guest's time.
     fn due(&self) -> Due {
         match (self.clock, self.deadline) {
             (Clock::Wall, Some(deadline)) => Due::At(deadline),
@@ -1402,7 +1305,6 @@ impl<'a> Meter<'a> {
         }
     }
 
-    /// Whether the deadline passed `grace` ago.
     fn passed(&self, grace: Duration) -> bool {
         self.deadline
             .is_some_and(|deadline| self.now() >= deadline + grace)
@@ -1414,7 +1316,6 @@ impl<'a> Meter<'a> {
         })
     }
 
-    /// How long ago the helper started at `started` on the wall clock, measured on this clock.
     fn since(&self, started: Instant) -> Duration {
         match self.clock {
             Clock::Wall => started.elapsed(),
@@ -1439,7 +1340,6 @@ impl Drop for Meter<'_> {
     }
 }
 
-/// A moment in a helper's processor time, or on the wall clock where that can't be read.
 #[derive(Clone, Copy)]
 enum Since {
     Processor(Duration),
@@ -1453,16 +1353,15 @@ impl Since {
 
     fn elapsed(self, pid: u32, now: Instant) -> Duration {
         match self {
-            // A helper whose time can no longer be read has exited.
             Self::Processor(since) => {
-                processor_time(pid).map_or(Duration::MAX, |time| time.saturating_sub(since))
+                const EXITED: Duration = Duration::MAX;
+                processor_time(pid).map_or(EXITED, |time| time.saturating_sub(since))
             }
             Self::Wall(since) => now.saturating_duration_since(since),
         }
     }
 }
 
-/// The processor time the helper has used, user and system, across all its threads.
 #[cfg(target_os = "macos")]
 pub(crate) fn processor_time(pid: u32) -> Option<Duration> {
     #[repr(C)]
@@ -1490,9 +1389,8 @@ pub(crate) fn processor_time(pid: u32) -> Option<Duration> {
     if unsafe { mach_timebase_info(&mut timebase) } != 0 || timebase.denominator == 0 {
         return None;
     }
-    // Mach absolute time units, which are nanoseconds only on Intel.
-    let ticks = u128::from(usage.ri_user_time) + u128::from(usage.ri_system_time);
-    let nanos = ticks * u128::from(timebase.numerator) / u128::from(timebase.denominator);
+    let mach_ticks = u128::from(usage.ri_user_time) + u128::from(usage.ri_system_time);
+    let nanos = mach_ticks * u128::from(timebase.numerator) / u128::from(timebase.denominator);
     Some(Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX)))
 }
 
@@ -1506,8 +1404,6 @@ fn footprint(_pid: u32) -> Option<u64> {
     None
 }
 
-/// The helper is another process, so its rows are checked again here, against the limits the
-/// reader in the helper applied.
 fn validate(items: &[Row], limit: usize) -> Result<(), String> {
     if items.len() > limit {
         return Err(format!("{} rows where {limit} were asked for", items.len()));
@@ -1527,9 +1423,6 @@ fn validate(items: &[Row], limit: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Fails unless every link that `items` open, other than a web URL or a Dictionary word, came
-/// from one of the call's own replies, so only a package that read an event can show it in
-/// Calendar, and only that one.
 fn issued<'a>(
     actions: impl IntoIterator<Item = &'a RowAction>,
     services: &dyn Services,
@@ -1545,10 +1438,12 @@ fn issued<'a>(
     Err(RunError::Failed(
         Diagnostic::new(
             "invalid-url",
-            "an `open` action names a calendar link that no `calendar.events` reply in this search gave",
+            "an `open` action names a link that no reply to this call gave",
         )
         .file(package.entry())
-        .hint("Open the `link` of an event `calendar.events` returned while answering this query."),
+        .hint(
+            "Open the `link` of an event `calendar.events` or a reminder `reminders.list` returned, or a link of a contact `contacts.list` or `contacts.get` returned, while answering this query.",
+        ),
     ))
 }
 
@@ -1561,7 +1456,6 @@ fn unshowable(problem: String, package: &Compiled) -> RunError {
     )
 }
 
-/// A helper's answer as the call's result: its own failure or cancellation becomes the error.
 fn settle(answer: Result<(Answer, Vec<u8>), RunError>) -> Result<(Answer, Vec<u8>), RunError> {
     match answer? {
         (Answer::Cancelled, _) => Err(RunError::Cancelled),

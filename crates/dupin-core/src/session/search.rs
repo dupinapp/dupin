@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::file_query::{FileKind, FileQuery};
 use crate::form::Form;
 use crate::searcher::Delivery;
-use crate::{Accessory, Batch, CommandId, Detail, Item};
+use crate::{Accessory, Batch, CommandId, CommandSpec, Detail, Item};
 
 use super::{Effect, Results, SearchState, Session, keywords};
 
@@ -17,7 +17,6 @@ pub(super) struct ProviderState {
     pub(super) fallback: bool,
     candidate_limit: usize,
     pub(super) result_limit: usize,
-    /// What the provider said to show when it finds nothing.
     pub(super) empty_text: Option<String>,
 }
 
@@ -39,7 +38,6 @@ pub(super) enum ProviderPhase {
 }
 
 impl SearchState {
-    /// The provider and item ID behind a key of the current candidates, shown or not.
     fn locate(&self, matches: impl Fn(&CommandId, &Item) -> bool) -> Option<(CommandId, String)> {
         self.providers.iter().find_map(|(origin, state)| {
             state
@@ -50,9 +48,6 @@ impl SearchState {
         })
     }
 
-    /// Put `item` where the row with layout key `row` was, as after the entry it showed was
-    /// renamed. The row keeps its place and rank; when `item` is already a candidate, the old
-    /// row just goes.
     fn replace(&mut self, row: &str, mut item: Item) -> bool {
         let matches = |origin: &CommandId, item: &Item| format!("{origin}:{}", item.id) == row;
         let visible = self
@@ -78,7 +73,6 @@ impl SearchState {
             item.score = self.items[index].score;
         }
         if let Some(provider) = self.providers.get_mut(&origin) {
-            // A refresh may have cleared the candidates while keeping the old rows on screen.
             provider.ids.insert(id.clone());
             if id != item.id && provider.items.iter().any(|row| row.id == item.id) {
                 self.remove(&origin, &id);
@@ -139,7 +133,6 @@ impl SearchState {
     fn forget_path(&mut self, id: &str) {
         for provider in self.providers.values_mut() {
             provider.items.retain(|row| row.id != id);
-            // A batch already on its way may still contain the old path.
             provider.ids.insert(id.to_owned());
         }
         self.remove_visible(id, |_| true);
@@ -186,7 +179,6 @@ impl Session {
                 .is_some_and(|s| s.phase == ProviderPhase::Pending)
     }
 
-    /// Update the search where a rename completed, including one covered by the destination picker.
     pub fn replace(&mut self, row: &str, item: Item) -> bool {
         let search = self
             .destination
@@ -203,7 +195,6 @@ impl Session {
         search.forget(key)
     }
 
-    /// Remove `origin`'s rows that `forget` picks, shown or not, without searching again.
     pub fn forget_rows(&mut self, origin: &CommandId, forget: impl Fn(&Item) -> bool) {
         self.search.forget_rows(origin, &forget);
         if let Some(destination) = &mut self.destination {
@@ -211,7 +202,6 @@ impl Session {
         }
     }
 
-    /// Remove a moved path even if the search changed while the operation ran.
     pub fn forget_path(&mut self, path: &Path) {
         let id = path.to_string_lossy();
         self.search.forget_path(&id);
@@ -225,7 +215,41 @@ impl Session {
             return false;
         }
         let selected = self.held_selection();
-        let state = self.search.providers.get_mut(&origin).unwrap();
+        self.take_delivery(&origin, delivery);
+        let pending = self
+            .search
+            .providers
+            .values()
+            .any(|s| s.phase == ProviderPhase::Pending);
+        let show_fallback = self
+            .search
+            .providers
+            .values()
+            .filter(|state| !state.fallback)
+            .all(|state| state.phase != ProviderPhase::Pending && state.items.is_empty());
+        let (items, origins) = self.merged_rows(show_fallback);
+        if items.is_empty()
+            && pending
+            && matches!(self.search.results, Results::Searching { replaced: false })
+        {
+            self.keep_rows_still_pending();
+            return true;
+        }
+        let (items, origins) = self.move_providers_own_rows_into_the_suggestion_slots(items, origins);
+        self.search.items = items;
+        self.search.origins = origins;
+        self.prune_presentations();
+        self.restore_selection(selected, show_fallback);
+        self.search.results = if pending {
+            Results::Searching { replaced: true }
+        } else {
+            Results::Done
+        };
+        true
+    }
+
+    fn take_delivery(&mut self, origin: &CommandId, delivery: Delivery) {
+        let state = self.search.providers.get_mut(origin).unwrap();
         let limit = state.candidate_limit;
         let batch = match delivery {
             Delivery::Batch { items, .. } => Batch::from(items),
@@ -288,34 +312,38 @@ impl Session {
                 .unwrap()
                 .rerank(&mut state.items, &self.search.query, (self.clock)());
         }
-        let pending = self
-            .search
-            .providers
-            .values()
-            .any(|s| s.phase == ProviderPhase::Pending);
-        let show_fallback = self
-            .search
-            .providers
-            .values()
-            .filter(|state| !state.fallback)
-            .all(|state| state.phase != ProviderPhase::Pending && state.items.is_empty());
+    }
+
+    fn merged_rows(&self, show_fallback: bool) -> (Vec<Item>, Vec<CommandId>) {
         let mut items = Vec::new();
         let mut origins = Vec::new();
         let mut order = self.search.active_order.clone();
         if let Some(pin) = &self.search.active_pin {
             order.sort_by_key(|id| id != pin);
         }
+        let mut blended_at = None;
+        let mut blended = Vec::new();
         for id in order {
             let state = &self.search.providers[&id];
             if state.fallback && !show_fallback {
                 continue;
             }
-            let count = if self.search.active_pin.as_ref() == Some(&id) {
+            let pinned = self.search.active_pin.as_ref() == Some(&id);
+            let count = if pinned {
                 state.result_limit.min(1)
             } else {
                 state.result_limit
             };
-            for item in state.items.iter().take(count) {
+            let rows = state.items.iter().take(count);
+            if !pinned
+                && self.commands.command(&id).is_some_and(CommandSpec::is_blended)
+                && rows.clone().all(|item| item.score.is_some())
+            {
+                blended_at.get_or_insert(items.len());
+                blended.extend(rows.map(|item| (item.clone(), id.clone())));
+                continue;
+            }
+            for item in rows {
                 if items.len() >= self.search.active_limit {
                     break;
                 }
@@ -323,39 +351,55 @@ impl Session {
                 origins.push(id.clone());
             }
         }
-        if items.is_empty()
-            && pending
-            && matches!(self.search.results, Results::Searching { replaced: false })
-        {
-            let previous_items = std::mem::take(&mut self.search.items);
-            let previous_origins = std::mem::take(&mut self.search.origins);
-            let previous_selection = self.search.selected;
-            self.search.selected = 0;
-            for (index, (item, origin)) in previous_items.into_iter().zip(previous_origins).enumerate() {
-                if self
-                    .search
-                    .providers
-                    .get(&origin)
-                    .is_some_and(|state| state.phase == ProviderPhase::Pending)
-                {
-                    if index == previous_selection {
-                        self.search.selected = self.search.items.len();
-                    }
-                    self.search.items.push(item);
-                    self.search.origins.push(origin);
-                }
-            }
-            return true;
+        if let Some(at) = blended_at {
+            let history = self.history.read().unwrap();
+            let now = (self.clock)();
+            blended.sort_by_cached_key(|(item, _)| {
+                std::cmp::Reverse(history.rank(item, &self.search.query, now))
+            });
+            drop(history);
+            let (blended_items, blended_origins): (Vec<_>, Vec<_>) = blended.into_iter().unzip();
+            items.splice(at..at, blended_items);
+            origins.splice(at..at, blended_origins);
+            items.truncate(self.search.active_limit);
+            origins.truncate(self.search.active_limit);
         }
-        // An alias's app or file is shown once, where the alias puts it, as the row a provider
-        // found for it when one did, so it keeps that row's actions.
-        let mut found = HashMap::new();
+        (items, origins)
+    }
+
+    fn keep_rows_still_pending(&mut self) {
+        let previous_items = std::mem::take(&mut self.search.items);
+        let previous_origins = std::mem::take(&mut self.search.origins);
+        let previous_selection = self.search.selected;
+        self.search.selected = 0;
+        for (index, (item, origin)) in previous_items.into_iter().zip(previous_origins).enumerate() {
+            if self
+                .search
+                .providers
+                .get(&origin)
+                .is_some_and(|state| state.phase == ProviderPhase::Pending)
+            {
+                if index == previous_selection {
+                    self.search.selected = self.search.items.len();
+                }
+                self.search.items.push(item);
+                self.search.origins.push(origin);
+            }
+        }
+    }
+
+    fn move_providers_own_rows_into_the_suggestion_slots(
+        &self,
+        items: Vec<Item>,
+        origins: Vec<CommandId>,
+    ) -> (Vec<Item>, Vec<CommandId>) {
+        let mut providers_own_rows = HashMap::new();
         let (kept_items, kept_origins): (Vec<_>, Vec<_>) = items
             .into_iter()
             .zip(origins)
             .filter_map(|(item, origin)| {
                 if self.search.suggestions.iter().any(|row| row.id == item.id) {
-                    found.insert(item.id.clone(), item);
+                    providers_own_rows.insert(item.id.clone(), item);
                     None
                 } else {
                     Some((item, origin))
@@ -370,14 +414,18 @@ impl Session {
             } else {
                 after + index - self.search.leading
             };
-            let item = found.remove(&item.id).unwrap_or_else(|| item.clone());
+            let item = providers_own_rows
+                .remove(&item.id)
+                .unwrap_or_else(|| item.clone());
             items.insert(at.min(items.len()), item);
             origins.insert(at.min(origins.len()), keywords::origin());
         }
         items.truncate(self.search.active_limit);
         origins.truncate(self.search.active_limit);
-        self.search.items = items;
-        self.search.origins = origins;
+        (items, origins)
+    }
+
+    fn prune_presentations(&mut self) {
         let providers = &self.search.providers;
         let suggestions = &self.search.suggestions;
         self.search.presentations.retain(|origin, rows| {
@@ -390,13 +438,6 @@ impl Session {
                 !rows.is_empty()
             })
         });
-        self.restore_selection(selected, show_fallback);
-        self.search.results = if pending {
-            Results::Searching { replaced: true }
-        } else {
-            Results::Done
-        };
-        true
     }
 
     pub(super) fn search(&mut self) -> Vec<Effect> {
@@ -478,7 +519,6 @@ impl Session {
 
     pub(super) fn clear_results(&mut self) {
         self.search.selection_held = false;
-        // Bump the generation so answers still in flight are recognized as stale.
         self.advance_generation();
         self.search.items.clear();
         self.search.origins.clear();

@@ -1,11 +1,12 @@
 use std::time::{Duration, SystemTime};
 
+const SLEEP_RECHECK: Duration = Duration::from_secs(60);
+
 pub(crate) fn wait_slice(deadline: SystemTime, now: SystemTime) -> Duration {
-    // macOS timeout clocks can stop during sleep, so recheck the wall clock after a short wait.
     deadline
         .duration_since(now)
         .unwrap_or_default()
-        .min(Duration::from_secs(60))
+        .min(SLEEP_RECHECK)
 }
 
 #[cfg(test)]

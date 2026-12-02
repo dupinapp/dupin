@@ -1,17 +1,11 @@
-//! Edits config.toml in place: a save rewrites only the keys whose value changed, so the
-//! comments, order and layout the user gave the rest of the file stay as they wrote them.
-
 use dupin_core::Config;
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value};
 
-/// `source` with the keys that differ between `before`, which `source` reads as, and `after`
-/// set to their new values, and the keys `after` leaves out removed.
 pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<String, String> {
     const ENCODE: &str = "could not encode config.toml";
     let mut document: DocumentMut = source.parse().map_err(|_| "could not edit config.toml")?;
     let values = |config: &Config| toml::Table::try_from(config).map_err(|_| ENCODE);
-    // `toml::Table` sorts its keys; this keeps a new key's fields in the order Config declares.
-    let written: DocumentMut = toml::to_string(after)
+    let in_declaration_order: DocumentMut = toml::to_string(after)
         .ok()
         .and_then(|source| source.parse().ok())
         .ok_or(ENCODE)?;
@@ -20,17 +14,15 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         true,
         &values(before)?,
         &values(after)?,
-        written.as_table(),
+        in_declaration_order.as_table(),
     );
     let edited = document.to_string();
-    if Config::parse(&edited).as_ref() != Ok(after) {
+    if !super::layers::known(&edited).is_ok_and(|known| known.config == *after) {
         return Err(ENCODE.into());
     }
     Ok(edited)
 }
 
-/// `standard` says whether `table` is written with its own header, so a table added to it can
-/// take one too rather than being written inline. `written` is `after` as TOML.
 fn apply(
     table: &mut dyn TableLike,
     standard: bool,
@@ -82,14 +74,11 @@ fn apply(
     }
 }
 
-/// The last key of an inline table and the space after its value, before the closing brace.
 fn last_suffix(table: &InlineTable) -> Option<(String, RawString)> {
     let (key, value) = table.iter().last()?;
     Some((key.to_owned(), value.decor().suffix()?.clone()))
 }
 
-/// Keep the space before an inline table's closing brace after a key is added or removed at
-/// its end, so `{ a = 1 }` gains `b` as `{ a = 1, b = 2 }`.
 fn move_suffix(table: &mut InlineTable, closing: Option<(String, RawString)>) {
     let Some((last, suffix)) = closing else {
         return;
@@ -115,8 +104,6 @@ fn empty(standard: bool) -> Item {
     }
 }
 
-/// `written` as a new item of a table that has a header when `standard` is set, free of
-/// the layout of the document it was written in.
 fn fresh(written: &Item, standard: bool) -> Item {
     if !standard {
         return Item::Value(inline(written));
@@ -303,6 +290,34 @@ max_entries = 900
         assert_eq!(
             edited,
             "file_limit = 50\n\n[bindings.\"alt+cmd+t\"]\ntarget = \"script\"\nscript = \"todo.sh\"\n"
+        );
+    }
+
+    #[test]
+    fn clipboard_exclusions_save_only_their_changes_to_the_defaults() {
+        let edited = save("", |config| {
+            config.clipboard.set_app_ignored("org.example.vault", true);
+            config.clipboard.set_app_ignored("com.apple.Passwords", false);
+        });
+        assert_eq!(
+            edited,
+            "[clipboard]\nadd_ignored_apps = [\"org.example.vault\"]\nremove_ignored_apps = [\"com.apple.Passwords\"]\n"
+        );
+        assert_eq!(
+            save(&edited, |config| {
+                config.clipboard.set_app_ignored("org.example.vault", false);
+                config.clipboard.set_app_ignored("com.apple.Passwords", true);
+            }),
+            "[clipboard]\n"
+        );
+
+        let listed = "[clipboard]\nignored_apps = [\"com.apple.keychainaccess\", \"org.example.vault\"]\n";
+        let edited = save(listed, |config| {
+            config.clipboard.set_app_ignored("org.example.notes", true)
+        });
+        assert_eq!(
+            edited,
+            "[clipboard]\nadd_ignored_apps = [\"org.example.vault\", \"org.example.notes\"]\nremove_ignored_apps = [\"com.apple.Passwords\", \"com.1password.1password\", \"com.agilebits.onepassword7\", \"com.bitwarden.desktop\"]\n"
         );
     }
 }

@@ -86,7 +86,7 @@ E2E is the evidence that counts. Extend it first, and add a unit test only for w
 
 ## Remote development with Testbox
 
-The development shell includes Blacksmith CLI 0.5.3. The manually dispatched
+The development shell includes Blacksmith CLI 0.7.54. The manually dispatched
 `testbox-dev.yml` workflow compiles native test dependencies on a disposable Apple
 silicon runner, then keeps it available for commands. It follows ccusage's
 Testbox setup and uses the same macOS runner and Nix setup as CI.
@@ -142,7 +142,7 @@ four-hour limit.
 
 ## Dependency builds
 
-The version lives in `VERSION` (see [releasing](./releasing.md)). `nix/cargo-vendor.nix` vendors the Cargo dependencies from `Cargo.lock`. crates.io packages come by their lock checksums, so a lock change needs no hash update. Git packages (only Rune) come by a hash per locked rev in that file, so a fully cached build evaluates without cloning them; evaluation fails with how to get the new hash when a locked rev has none. Every Nix build of the workspace uses that one vendor tree.
+The version lives in `VERSION` (see [releasing](./releasing.md)). `nix/cargo-vendor.nix` vendors the Cargo dependencies from `Cargo.lock`. crates.io packages come by their lock checksums, so a lock change needs no hash update. Git packages come by a hash per locked rev in that file, so a fully cached build evaluates without cloning them; evaluation fails with how to get the new hash when a locked rev has none. Every Nix build of the workspace uses that one vendor tree.
 
 Flake builds keep compiled dependencies in four outputs, one each for the
 release binary, Clippy and the tests, Hawk, whose toolchain differs, and the
@@ -166,7 +166,7 @@ Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Run
 2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. `.cargo/config.toml` holds `cargo update` and `cargo add` to the same three-day release age Renovate waits for (versions already in `Cargo.lock` are exempt); the script lifts that for its relock, so a rev that needs a crate published since still relocks. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
 3. CI builds and tests the result like any other change.
 
-Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
+Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev that points at Rune and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
 
 ```sh
 nix shell --inputs-from . nixpkgs#nushell .#rust-toolchain --command nu scripts/update-rune.nu
@@ -187,7 +187,9 @@ should stay leaves that depend on `serde` and `libc`, as the extension crates
 do, rather than on `dupin-core`, `dupin-mac` or Rune. The exception is code a
 second target needs. The website's [launcher and backdrop demos](#backdrop-demo)
 reuse `dupin-shader` and `dupin-backdrop`, which depend on Rune, and
-`dupin-panel`, which depends on Rune and `dupin-core`. These crates build for
+`dupin-panel`, which depends on Rune and `dupin-core`. The website's
+[Appearance demo](#appearance-demo) reuses `dupin-settings`, which depends on
+Rune and `dupin-core`, to draw Settings' own page. These crates build for
 the browser without `dupin-mac`. The browser supplies its own session clock and
 answers searches synchronously, since wasm has neither the desktop wall clock
 nor the searcher's threads.
@@ -223,11 +225,17 @@ RUSTC_WRAPPER="$PWD/target/sccache/bin/sccache" cargo build
 
 ## Formatting
 
-`nix fmt` runs treefmt with nixfmt, deadnix and statix for Nix, rustfmt, oxfmt (configured in `.oxfmtrc.json`) for JSON, YAML, TOML and Markdown, nufmt for Nushell, typos (`typos.toml`; it only reports, since a typo's fix needs a person), and actionlint and zizmor for the workflows. `nix flake check` fails on anything left unformatted.
+`nix fmt` runs treefmt with nixfmt, deadnix and statix for Nix, rustfmt, oxfmt (configured in `.oxfmtrc.json`) for JSON, YAML, TOML and Markdown, nufmt for Nushell, typos (`typos.toml`; it only reports, since a typo's fix needs a person), the [comment lint](#comments) and actionlint and zizmor for the workflows. `nix flake check` fails on anything left unformatted.
 
 Entering the development shell installs Git hooks (`nix/git-hooks.nix`, run by prek): treefmt and `gitleaks protect` on each commit, the [commit subject check](#commits-and-pull-requests) on each commit message, and `treefmt --fail-on-change` and `gitleaks detect` on each push. The hooks and their config live in the repository's common Git directory, so one shell entry from any worktree covers every worktree of the clone, including those created later with `git worktree add`. Never skip them with `PREK_ALLOW_NO_CONFIG` or `--no-verify`; if a commit reports a missing config, enter the development shell once.
 
-On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune step](#rune-updates), and autofix.ci commits both fixes in one commit, so unformatted files come back formatted instead of failing CI. The flake targets only aarch64-darwin, but it exports the same treefmt configuration as `formatter.x86_64-linux`, so the workflow runs on a cheap Linux runner. The `treefmt` check in CI still fails where autofix.ci can't commit, such as a pull request from a fork that hasn't installed the app, and on what the formatters report but can't fix, such as a typo, an actionlint error or a zizmor finding. The workflow also runs on every push to `main`, without formatting or committing anything, because Blacksmith saves the job's Nix store only from `main`; without it, every pull request would download the formatter, Nushell and cargo again.
+On every pull request, the `autofix.ci` workflow runs `nix fmt` after the [Rune step](#rune-updates), and autofix.ci commits both fixes in one commit, so unformatted files come back formatted instead of failing CI. The flake targets only aarch64-darwin, but it exports the same treefmt configuration as `formatter.x86_64-linux`, so the workflow runs on a cheap Linux runner. The `treefmt` check in CI still fails where autofix.ci can't commit, such as a pull request from a fork that hasn't installed the app, and on what the formatters report but can't fix, such as a typo, a [comment](#comments), an actionlint error or a zizmor finding. The workflow also runs on every push to `main`, without formatting or committing anything, because Blacksmith saves the job's Nix store only from `main`; without it, every pull request would download the formatter, Nushell and cargo again.
+
+## Comments
+
+Code has no comments: they go stale, and they excuse code that should be fixed. Say it in names, types and tests, or in the commit message; what a reader needs across changes goes in `docs/`. treefmt fails on one, doc comments included, with [ast-grep](https://ast-grep.github.io) and the rules in `nix/comment-lint.nix`. It cannot be suppressed and only reports, so a comment's content is moved or dropped by a person. Shell inside another language's string, such as a workflow's `run` or a `just` recipe's body, is not checked.
+
+It allows only what a program or a licence needs: `// SAFETY:` and `/// # Safety`, copyright and SPDX notices, shebangs, `@ts-expect-error`, `oxlint-disable`, `@vite-ignore`, `svelte-ignore` and similar directives, JSDoc types in JavaScript, an action's version beside its pinned SHA, the help text of a Nushell `main` and of a `just` recipe, and `spellchecker:` markers. The extension SDK's `dupin.d.ts` and templates keep their comments, since extension authors read them in their editors.
 
 ## Headless renders
 
@@ -251,7 +259,15 @@ dupin.app/docs is this folder, rendered when the website builds (`just website::
 
 The home page's Try it live tab runs the launcher's query field and results over the app names in `scripts/search-quality/corpus.toml`. The [Shaders page](./features/shaders.md) starts the same panel in a search over the built-in and example backdrops. `dupin-web` hosts both with Rune's web target, using the same Rust views and session as the Mac app. The browser uses a plain card and illustrates what Return would open with a message in the page. Desktop services, detail cards, forms and the action screen belong to the Mac app.
 
-`just web-demo` builds the demos for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo/launcher`; `website/public/demo` holds one folder per demo, which the site serves and git ignores. The Website workflow runs it before `website::check`. Without the build, the page still works and reports that the demo couldn't start.
+`just web-demo` builds the demos for `wasm32-unknown-unknown` with the `web` profile and writes the wasm, its bindings and the Inter faces Rune fetches into `website/public/demo/launcher`, and the [Appearance demo](#appearance-demo) into `website/public/demo/appearance`; `website/public/demo` holds one folder per demo, which the site serves and git ignores. The Website workflow runs it before `website::check`. Without the build, the page still works and reports that the demo couldn't start.
+
+## Appearance demo
+
+The [Appearance](./features/appearance.md) page on dupin.app runs Settings → Appearance in the browser. The page is not a copy: `crates/dupin-settings` holds Settings' page frame, the rows its cards are made of and the Appearance page, written against `appearance::Host`, and the app's Settings (`crates/dupin/src/prefs`) and the demo (`crates/dupin-web-appearance`) each implement it. The app answers from config.toml and the Mac; the demo keeps a theme and a backdrop in memory, offers the two font families Rune's web build embeds, and lists Flow, Off and the example shaders. So a change to the Appearance page reaches both, and a change that needs something new from its host is a new `Host` method both implement.
+
+Two things in the demo are not the app's. Its preview is a stand-in (`crates/dupin-web-appearance/src/preview.rs`) for the app's miniature panel (`theme_preview` in `crates/dupin/src/view/theme.rs`), which is still in the app's crate; it runs the picked backdrop inside the miniature, where the app's preview is still. And Settings' sidebar stays in the app, since the demo has one page.
+
+One Rune app runs per page, so each demo is its own wasm with its own `app.js`, on its own docs page. The site shows the Settings screenshot until the demo's first frame is drawn, and keeps it where there is no JavaScript or no GPU. Rune wraps <kbd>Tab</kbd> inside its app, so the demo hands it to the page past its first and last controls (`leave_on_tab`), and the page tells it which end focus came in at (`website/src/client/appearance-demo.ts`); a test holds the two stops it names to the ends of the real Tab order. Like the launcher demo's, its backdrop animates only while the page shows it: `website/src/client/on-screen.ts` tells either demo's `set_on_screen` when it leaves the view or lands in an inert tab.
 
 ## Documentation images
 
@@ -291,7 +307,7 @@ The website's home page plays clips of its own, on page `home`: one per tab of i
 
 ### Liquid Glass clips
 
-A headless render draws Liquid Glass as an opaque fallback, since there is no desktop behind it to refract, so the clips marked `glass = true` are recorded from the real app instead. `just docs-glass` (`nu scripts/docs-glass.nu --app result/Applications/Dupin.app` after `nix build .#dupin`) needs macOS 26 or later in Dark mode, and a terminal already allowed Screen Recording and Accessibility; it never asks for either. For each clip it starts the bundle's `dupin` as an instance of its own, with the scratch home and configuration the headless clips use, `DUPIN_RECORDING=1`, no hotkey (so a Dupin already running keeps its own), its own `XDG_RUNTIME_DIR` and telemetry off, and nothing else of the shell's environment; covers the screens with a borderless window showing the wallpaper, so the desktop picture is never changed; records the screen with ffmpeg; opens the panel with `dupin open`; presses the clip's steps at their times through System Events; and cuts the recording to the panel and the wallpaper around it, with the same captions below, to the files `just docs-clips` would render. Its log, scratch home and raw recording stay in `target/docs-glass` until the next run. `DUPIN_RECORDING=1` makes the real app draw on fixtures as a headless run does: it scans only the folders `DUPIN_HEADLESS_APPS` names, and opens its storage, where the scratch home's usage history is migrated to, under a throwaway key instead of the Keychain, which a scratch home has no item in. It takes effect only when the launch's `HOME` is not the account's own, so a normal launch, whose `HOME` is, ignores a stray variable and never hides the user's apps or history. Its clipboard history is the fixture's, seeded into the scratch storage, and it never watches the real pasteboard, which a recording must not be allowed to read.
+A headless render draws Liquid Glass as an opaque fallback, since there is no desktop behind it to refract, so the clips marked `glass = true` are recorded from the real app instead. `just docs-glass` (`nu scripts/docs-glass.nu --app result/Applications/Dupin.app` after `nix build .#dupin`) needs macOS 26 or later in Dark mode, and a terminal already allowed Screen Recording and Accessibility; it never asks for either. For each clip it starts the bundle's `dupin` as an instance of its own, with the scratch home and configuration the headless clips use, `DUPIN_RECORDING=1`, no hotkey (so a Dupin already running keeps its own), its own `XDG_RUNTIME_DIR` and telemetry off, and nothing else of the shell's environment; covers the screens with a borderless window showing the wallpaper, so the desktop picture is never changed; records the screen with ffmpeg; opens the panel with `dupin open`; presses the clip's steps at their times through System Events; and cuts the recording to the panel and the wallpaper around it, with the same captions below, to the files `just docs-clips` would render. Its log, scratch home and raw recording stay in `target/docs-glass` until the next run. `DUPIN_RECORDING=1` makes the real app draw on fixtures as a headless run does: it scans only the folders `DUPIN_HEADLESS_APPS` names, and opens its storage, where the scratch home's usage history is migrated to, under a throwaway key instead of the Keychain, which a scratch home has no item in. It takes effect only when the launch's `HOME` is not the account's own, so a normal launch, whose `HOME` is, ignores a stray variable and never hides the user's apps or history. Its clipboard history is the fixture's, seeded into the scratch storage, and it never watches the real pasteboard, which a recording must not be allowed to read. Calendar search shows the headless calendar fixtures, on the day they are laid out around, and it never reads the Mac's calendars or asks for access to them.
 
 The wallpaper is the manifest's `wallpaper`, a clip's own `wallpaper`, or `--wallpaper` for every clip: a preset drawn by ImageMagick, each a landscape of a sky, a sun or moon, layered mountain ridges, a treeline and a lake (`dusk`, the default, `lagoon` for a day and `night`), whose edges and contrasts the glass visibly blurs and bends or the path to an image. Only wallpapers made here are published; macOS's own are Apple's.
 
@@ -300,6 +316,8 @@ The wallpaper is the manifest's `wallpaper`, a clip's own `wallpaper`, or `--wal
 The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on a `blacksmith-6vcpu-macos-latest` runner, which runs macOS 26 with a GUI session and grants its runner Screen Recording and Accessibility, as the E2E job relies on. Dispatch it (optionally with `only` or `wallpaper`), then `gh run download <run> --name docs-glass --dir docs/images`, run `just docs-composites` and commit the result. A pull request that changes the recorder runs it too. The runner's own display is a 1920×1200 framebuffer at 1× with no 2× mode, so on CI the recorder adds a 1440×1000 virtual display, tall enough for every clip to be cut to the demo frame's shape, at 2× (the private `CGVirtualDisplay`, which needs no permission), makes it the main display and mirrors the runner's to it, so the clips are as sharp as a Retina Mac's. It does this only when `CI` is `true`, never on a Mac in use. The runner also has Reduce Transparency on (`defaults read com.apple.universalaccess reduceTransparency` prints `1`), which makes Liquid Glass a solid panel, so on CI the recorder turns it and Increase Contrast off for the job; on a Mac in use it only reports them.
 
 ## Native E2E evidence
+
+The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show, by host alone, that macOS took the held link to `meet.google.com`. A recording alone traces that host, since elsewhere even a host such as a company's own `acme.zoom.us` is the user's. Which app then opens the link is the Mac's choice, so the stage only screenshots what came to the front. Its screenshots and video sit beside the first launch's under `calendar-` names.
 
 CI collects screenshots and any MP4, MOV or WebM recordings in `e2e-media`, with
 logs and detailed replies in `e2e`. The reporting workflow uses the same body
@@ -360,7 +378,7 @@ nu scripts/footprint.nu
 
 ## Timing a summon
 
-`DUPIN_TRACE=1` prints when the launch hotkey is registered and, for each summon, when the hotkey handler ran and when the next frame was drawn, with wall-clock times to line up with an outside measurement of when the window reached the screen.
+`DUPIN_TRACE=1` prints when the launch hotkey is registered and, for each summon, when the hotkey handler ran and when the next frame was drawn, with wall-clock times to line up with an outside measurement of when the window reached the screen. In a recording it also prints the host of each held link macOS took.
 
 ## Keypress latency
 
@@ -426,7 +444,7 @@ The latency gate has a behavioral twin in the `dupin` crate's tests: `extensions
 
 Once a port lands and its native implementation is deleted, CI has no native run to hold it to. `parity` then holds each scenario to the native results recorded in `scripts/latency/native-baseline.json`, which come from the last commit that had the native implementation, with the same tolerance. A scenario recorded there that the run doesn't measure fails the check, so a port can't go unmeasured by dropping or renaming its scenario. Likewise an implementation besides native with no native result in the run, no recorded baseline and no `budget_ms` fails it, so deleting a native implementation without recording its baseline can't take the port out of the gate.
 
-Each recorded result also carries the `benchmark` fingerprint of what measured it: `scripts/latency/measure.nu` (its code, not its comments), the shared clipboard fixture, the scenario's `prefix` and `typed`, and the run's settings. Every `run` result carries the fingerprint of the benchmark it ran, and `parity` refuses a recorded baseline whose fingerprint differs from the port's, so changing how scenarios are measured can't leave a port held to a figure the new benchmark would not reproduce. Each implementation's own config is not part of it, since that is what parity compares.
+Each recorded result also carries the `benchmark` fingerprint of what measured it: `scripts/latency/measure.nu` (its code, not its blank lines), the shared clipboard fixture, the scenario's `prefix` and `typed`, and the run's settings. Every `run` result carries the fingerprint of the benchmark it ran, and `parity` refuses a recorded baseline whose fingerprint differs from the port's, so changing how scenarios are measured can't leave a port held to a figure the new benchmark would not reproduce. Each implementation's own config is not part of it, since that is what parity compares.
 
 A recorded figure comes from another run, and machines of one runner class differ in speed by more than the tolerance: the same native scenario's p95 has differed by a quarter between runs, which on its own decides whether a port passes. So each entry also records its `control`: the p95 of each native `search` scenario (`CONTROL` in `scripts/latency.nu`) in the same results, and the median of those. `parity` multiplies the recorded p95 by this run's median control p95 over the recorded one before applying the tolerance, and its table shows the recorded p95, that `scale` and the resulting `limit_ms`. The control is the median of every `search` scenario rather than one, since each has its own noise. An entry recorded without a control, or a run missing one of its control scenarios, fails `parity`, as does a control scenario measured by another benchmark than the recorded one. A pair held to its run's own native result is not scaled.
 
@@ -521,6 +539,9 @@ workspace's callers cannot establish their complete public API requirements.
 `dupin-telemetry` is excluded for the same reason: its `Ping` is the wire contract
 with the collector in `telemetry/`, which reads every field through the generated
 schema rather than through Rust.
+`dupin-web-appearance` is excluded because its one public function is the entry
+point the browser calls when the page loads the wasm, which no Rust in the
+workspace can reach.
 
 ## Third-party code and data
 

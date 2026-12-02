@@ -1,8 +1,3 @@
-//! Settings → Extensions: the extensions folder's switch above a search over the loaded packages,
-//! bundled or the user's, listed on the left; the selected one's switch, its declared capabilities
-//! and where each stands, with Allow, Revoke, Request Access and, for storage, Delete Data, on the
-//! right. Opening the page only reads; macOS is asked only when the user presses Request Access.
-
 use dupin_extension_bridge::{
     Bridge, ConsentReason, ConsentRequest, ConsentState, GrantSource, OsAccess, OsPermission, PackageId,
     Scope, ScopeEntry,
@@ -11,14 +6,12 @@ use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, Kit, Switch};
 
 use super::Prefs;
-use super::controls::{DESCRIPTION, ROW_PX, card, note, setting, setting_with_lock, tilde};
+use super::controls::{DESCRIPTION, ROW_PX, card, note, searchable_setting_with_lock, setting, tilde};
 use crate::extensions::packages::{Kind, Listed};
 use crate::icons;
 
-/// How wide the list of extensions is, beside the selected one.
 const LIST_WIDTH: f32 = 240.0;
 
-/// The page's search and which extension it shows, kept while Dupin runs.
 pub(super) struct Browser {
     pub(super) query: TextEdit,
     pub(super) selected: Option<PackageId>,
@@ -33,8 +26,6 @@ impl Browser {
     }
 }
 
-/// The keywords that reach `extension`: its own, or those config.toml gives the built-in
-/// command it answers.
 fn keywords(s: &Prefs, extension: &Listed) -> Vec<String> {
     if !extension.built_in {
         return extension.keyword.iter().cloned().collect();
@@ -48,7 +39,10 @@ fn keywords(s: &Prefs, extension: &Listed) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `query` finds `extension` by its name, keywords or package.
+pub(super) fn search_keywords(s: &Prefs, extension: &Listed) -> String {
+    keywords(s, extension).join(" ")
+}
+
 fn matches(s: &Prefs, extension: &Listed, query: &str) -> bool {
     let query = query.trim().to_lowercase();
     query.is_empty()
@@ -59,7 +53,6 @@ fn matches(s: &Prefs, extension: &Listed, query: &str) -> bool {
             .any(|field| field.to_lowercase().contains(&query))
 }
 
-/// The extensions the search finds, each with its place in the full list, which keys its rows.
 fn shown(s: &Prefs) -> Vec<(usize, &Listed)> {
     s.extensions
         .0
@@ -69,8 +62,6 @@ fn shown(s: &Prefs) -> Vec<(usize, &Listed)> {
         .collect()
 }
 
-/// The extension the detail shows: the one picked while the search still finds it, else the
-/// first found.
 fn selected<'a>(s: &Prefs, shown: &[(usize, &'a Listed)]) -> Option<(usize, &'a Listed)> {
     let picked = s.extension_browser.selected.as_ref();
     shown
@@ -85,7 +76,6 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
     let Some(bridge) = &s.access else {
         return std::iter::once(folder).chain(skipped(s, k)).collect();
     };
-    // Reports of any length scroll with the detail, so they never squeeze the panes.
     let mut notices: Vec<El> = skipped(s, k).into_iter().collect();
     for problem in bridge.problems() {
         notices.push(note(k, &problem));
@@ -192,7 +182,6 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
     ]
 }
 
-/// How many extensions are loaded and how many wait for the user, for the page's title band.
 pub(super) fn count(s: &Prefs, k: &Kit) -> Option<El> {
     let bridge = s.access.as_ref()?;
     let loaded = s.extensions.0.len();
@@ -334,7 +323,6 @@ fn search(s: &Prefs, k: &Kit, selection_shown: bool) -> El {
         })
 }
 
-/// What reaches an extension: its keywords, or that it answers a built-in command that has none.
 fn trigger(s: &Prefs, extension: &Listed) -> String {
     let keywords = keywords(s, extension);
     let reached = if keywords.is_empty() {
@@ -358,7 +346,6 @@ fn detail(
     notices: Vec<El>,
 ) -> El {
     let c = &k.c;
-    // Keyed by the selection, so each extension opens at its top, not where the last was left.
     let detail = col()
         .key(match current {
             Some((_, extension)) => format!("extension-detail-{}", extension.package),
@@ -454,7 +441,6 @@ fn detail(
         .children(explanations(k))
 }
 
-/// Information about extension permissions and bundled extensions, shared by both layouts.
 fn explanations(k: &Kit) -> [El; 2] {
     [
         note(
@@ -474,7 +460,6 @@ fn explanations(k: &Kit) -> [El; 2] {
     ]
 }
 
-/// An extension's own icon, or the puzzle piece when it has none, so names line up.
 fn extension_icon(k: &Kit, key: String, extension: &Listed) -> El {
     let size = crate::symbols::INLINE;
     extension
@@ -505,7 +490,7 @@ fn folder_setting(s: &Prefs, k: &Kit) -> El {
     } else {
         format!("Off. Extensions in {folder} are third-party code; when on, they answer their keywords")
     };
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::FOLDER,
         "Extensions folder",
@@ -515,7 +500,6 @@ fn folder_setting(s: &Prefs, k: &Kit) -> El {
     )
 }
 
-/// Each folder that was skipped, with why.
 fn skipped(s: &Prefs, k: &Kit) -> Option<El> {
     let (_, problems) = &s.extensions;
     (!problems.is_empty()).then(|| {
@@ -697,8 +681,6 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     stacked(k, glyph(&scope), &capitalized(&description), &detail, controls)
 }
 
-/// A row whose controls sit under its words, since a badge and two buttons don't fit beside
-/// them in the detail pane of the narrowest window.
 fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: El) -> El {
     row()
         .w_full()
@@ -723,7 +705,6 @@ fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: E
         )
 }
 
-/// Where the extension came from, and whether its keyword reaches it and what it may use.
 fn status(extension: &Listed, enabled: bool, runs: bool) -> String {
     let origin = match extension.kind {
         Kind::Bundled => "Bundled with Dupin",
@@ -774,7 +755,11 @@ fn glyph(scope: &Scope) -> &'static Icon {
         Scope::Calculator => &icons::CALCULATOR,
         Scope::Snippets => &icons::QUOTE,
         Scope::Calendar { .. } => &icons::CALENDAR,
-        Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } => &icons::PANEL,
+        Scope::Contacts { .. } => &icons::CONTACTS,
+        Scope::Reminders { .. } | Scope::RemindersComplete => &icons::CHECKLIST,
+        Scope::Windows { .. } | Scope::Context { .. } | Scope::Apps { .. } | Scope::Audio { .. } => {
+            &icons::PANEL
+        }
         Scope::Bluetooth { .. } => &icons::BLUETOOTH,
         Scope::Rows { .. } | Scope::Query => &icons::SEARCH,
     }
@@ -788,14 +773,11 @@ fn capitalized(text: &str) -> String {
         .unwrap_or_default()
 }
 
-/// What Settings shows for a path a scope is bound to.
 pub(super) fn shown_path(path: &std::path::Path) -> String {
     tilde(&path.to_string_lossy())
 }
 
 impl Prefs {
-    /// The page's keys: ⌘F to search, ⎋ to clear it, and, while the list shows a selection,
-    /// ↑ and ↓ through the extensions found.
     pub(super) fn extensions_key(&mut self, ev: &KeyEvent, tx: &mut Tx, selection_shown: bool) -> bool {
         match ev.key {
             Key::Command('f') => tx.focus("extension-search", false),
@@ -825,9 +807,6 @@ impl Prefs {
         true
     }
 
-    /// After the search changes, keeps the selection while the search still finds it, else
-    /// selects the first it finds, so clearing the search doesn't move the detail elsewhere, and
-    /// scrolls the list to it.
     fn reveal_extension(&mut self, tx: &mut Tx, scroll_selection_into_view: bool) {
         let Some((index, extension)) = selected(self, &shown(self)) else {
             return;
@@ -842,16 +821,10 @@ impl Prefs {
         self.access = Some(bridge);
     }
 
-    /// The installed extensions that declare a scope needing `permission`, for its row in
-    /// Settings → Permissions: each by name, marked when it holds no grant to use it.
     pub(super) fn extension_consumers(&self, permission: dupin_mac::privacy::Permission) -> Vec<String> {
-        let Some(bridge) = &self.access else {
-            return Vec::new();
-        };
-        let mut names: Vec<String> = bridge
-            .os_consumers()
+        let mut names: Vec<String> = self
+            .consumers(permission)
             .into_iter()
-            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
             .map(|consumer| {
                 let name = name_of(self, &consumer.package);
                 if consumer.granted && consumer.enabled {
@@ -866,8 +839,40 @@ impl Prefs {
         names
     }
 
-    /// Opens Settings on Extensions with `id` selected, as a consent row's Open Settings does,
-    /// clearing a search that would hide it.
+    pub(super) fn extension_use(&self, permission: dupin_mac::privacy::Permission) -> ExtensionUse {
+        let consumers = self.consumers(permission);
+        if consumers
+            .iter()
+            .any(|consumer| consumer.enabled && consumer.granted)
+        {
+            ExtensionUse::InUse
+        } else if consumers.iter().any(|consumer| consumer.enabled) {
+            ExtensionUse::NotAllowed
+        } else {
+            ExtensionUse::Off
+        }
+    }
+
+    fn consumers(
+        &self,
+        permission: dupin_mac::privacy::Permission,
+    ) -> Vec<dupin_extension_bridge::OsConsumer> {
+        let Some(bridge) = &self.access else {
+            return Vec::new();
+        };
+        bridge
+            .os_consumers()
+            .into_iter()
+            .filter(|consumer| dupin_mac::privacy::Permission::of(consumer.permission) == permission)
+            .filter(|consumer| {
+                self.extensions
+                    .0
+                    .iter()
+                    .any(|listed| listed.package == consumer.package)
+            })
+            .collect()
+    }
+
     pub fn show_extensions(&mut self, id: PackageId, tx: &mut Tx) {
         self.show(super::Page::Extensions);
         if let Some(extension) = self.extensions.0.iter().find(|extension| extension.package == id) {
@@ -877,9 +882,6 @@ impl Prefs {
             self.extension_browser.selected = Some(id.clone());
             self.reveal_extension(tx, true);
         }
-        // Show what it asks for, wherever the detail was scrolled to: the row of its first
-        // waiting request, which an unlisted package's sits among the notices, or its switch
-        // when the request was to turn it on.
         let waiting = self.access.as_ref().and_then(|bridge| {
             bridge
                 .pending(None)
@@ -939,7 +941,6 @@ impl Prefs {
         };
     }
 
-    /// Deletes what the package stored, off the UI thread, since it removes files.
     fn delete_extension_data(&mut self, id: &PackageId) {
         let Some(bridge) = self.access.clone() else { return };
         let (id, origin) = (id.clone(), bridge.origin(id));
@@ -951,8 +952,6 @@ impl Prefs {
         });
     }
 
-    /// Turning on a bundled package that ships off is turning on its feature, so it may ask
-    /// macOS for what its scopes need, as turning on a built-in feature does.
     fn set_extension_enabled(&mut self, id: &PackageId, enabled: bool) {
         let Some(bridge) = self.access.clone() else { return };
         self.extension_problem = bridge
@@ -966,13 +965,15 @@ impl Prefs {
         }
     }
 
-    /// The deliberate press that may ask macOS, never anything Settings does on its own.
     fn request_os_access(&mut self, permission: OsPermission) {
         if cfg!(test) || rune::tooling::is_headless() {
             return;
         }
         match permission {
-            OsPermission::Calendars => self.calendar_access.request(),
+            OsPermission::Calendars | OsPermission::Reminders | OsPermission::Contacts => {
+                self.prompts
+                    .request(dupin_mac::privacy::Permission::of(permission));
+            }
             OsPermission::Pasteboard => {
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
@@ -983,9 +984,13 @@ impl Prefs {
     }
 }
 
-/// The macOS access that turning `id` on asks for: what its granted scopes need that macOS hasn't
-/// been asked for yet, only for a package whose switch is its feature's. A built-in command's
-/// setting asks for its own package, and any other extension asks only through Request Access.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExtensionUse {
+    InUse,
+    NotAllowed,
+    Off,
+}
+
 fn os_access_to_request(bridge: &Bridge, id: &PackageId) -> Vec<OsPermission> {
     if !bridge.ships_off(id) {
         return Vec::new();

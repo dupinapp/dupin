@@ -2,22 +2,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::item::{SYMBOL_PREFIX, is_symbol_name};
 
-/// What animates behind the query field. In config.toml: `"flow"`, `"off"`,
-/// `"ext:<package>/<shader>"` for a shader an installed package contributes, or the path to a
-/// WGSL file (`~/` is the home directory; a relative path is relative to config.toml).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(from = "String", into = "String")]
 pub enum Backdrop {
-    /// The built-in shader: the accent color flowing.
     Flow,
-    /// Nothing; the panel draws no frames of its own while it rests.
     #[default]
     Off,
-    /// A user's WGSL file.
     File(String),
-    /// A shader a package in the extensions folder contributes, by the package's `name` and the
-    /// shader's.
-    Package { package: String, shader: String },
+    Package {
+        package: String,
+        shader: String,
+    },
 }
 
 const PACKAGE_PREFIX: &str = "ext:";
@@ -59,6 +54,7 @@ pub struct Theme {
     pub panel_width: u16,
     pub row_height: u16,
     pub corner_radius: u16,
+    pub background_opacity: u8,
     pub font_size: u16,
     pub font_family: FontFamily,
     pub search_icon: SearchIcon,
@@ -66,18 +62,12 @@ pub struct Theme {
     pub dark: Colors,
 }
 
-/// The family text draws in. In config.toml: `"system"`, `"monospace"`, or an installed
-/// family's name (`"JetBrains Mono"`); a comma-separated CSS family list tries each in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(from = "String", into = "String")]
 pub enum FontFamily {
-    /// The system UI font (San Francisco).
     #[default]
     System,
-    /// The platform's monospaced UI font (SF Mono).
     Monospace,
-    /// A font installed on the system, or a CSS family list. Falls back to the system font
-    /// when no named family is installed.
     Named(String),
 }
 
@@ -101,21 +91,15 @@ impl From<FontFamily> for String {
     }
 }
 
-/// What stands before the query field. In config.toml: `"sf:"` and an SF Symbol's name
-/// (`"sf:magnifyingglass"`, the default), or a few characters of text (`"⌕"`).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(from = "String", into = "String")]
 pub enum SearchIcon {
-    /// An SF Symbol, drawn in the secondary text colour.
     Symbol(String),
-    /// Text in the theme's font, such as a glyph or an emoji.
     Text(String),
 }
 
-/// The SF Symbol a theme without a search icon shows, and one whose symbol the system lacks.
 pub const DEFAULT_SEARCH_SYMBOL: &str = "magnifyingglass";
 
-/// The most characters a text search icon holds: room for a joined emoji, not for a word.
 const MAX_SEARCH_ICON_TEXT: usize = 8;
 
 impl Default for SearchIcon {
@@ -160,6 +144,7 @@ struct ThemeValues {
     panel_width: u16,
     row_height: u16,
     corner_radius: u16,
+    background_opacity: u8,
     font_size: u16,
     font_family: FontFamily,
     search_icon: SearchIcon,
@@ -172,6 +157,7 @@ impl Default for Theme {
             panel_width: 680,
             row_height: 52,
             corner_radius: 14,
+            background_opacity: 45,
             font_size: 15,
             font_family: FontFamily::System,
             search_icon: SearchIcon::default(),
@@ -187,6 +173,7 @@ impl Default for ThemeValues {
             panel_width: t.panel_width,
             row_height: t.row_height,
             corner_radius: t.corner_radius,
+            background_opacity: t.background_opacity,
             font_size: t.font_size,
             font_family: t.font_family,
             search_icon: t.search_icon,
@@ -201,10 +188,11 @@ impl TryFrom<ThemeValues> for Theme {
         if !(400..=1200).contains(&v.panel_width)
             || !(52..=100).contains(&v.row_height)
             || v.corner_radius > 32
+            || v.background_opacity > 100
             || !(12..=20).contains(&v.font_size)
             || v.row_height < v.font_size * 3 + 7
         {
-            return Err("theme geometry out of range: width 400..1200, rows 52..100 and at least 3 * font_size + 7, radius 0..32, font 12..20".into());
+            return Err("theme values out of range: width 400..1200, rows 52..100 and at least 3 * font_size + 7, radius 0..32, background_opacity 0..100, font 12..20".into());
         }
         if let FontFamily::Named(name) = &v.font_family
             && name.trim().is_empty()
@@ -249,6 +237,7 @@ impl TryFrom<ThemeValues> for Theme {
             panel_width: v.panel_width,
             row_height: v.row_height,
             corner_radius: v.corner_radius,
+            background_opacity: v.background_opacity,
             font_size: v.font_size,
             font_family: v.font_family,
             search_icon: v.search_icon,

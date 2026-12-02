@@ -1,7 +1,3 @@
-//! End to end through the sandboxed helper: guest JavaScript calls the `dupin` module, the
-//! request crosses to this process, the broker decides and a fixture service answers. Storage
-//! is the real encrypted store in a temporary folder, under an in-memory key.
-
 use std::assert_matches;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,7 +12,6 @@ use super::*;
 
 const HELPER_ENV: &str = "DUPIN_EXTENSION_BRIDGE_TEST";
 
-/// Not a test: the helper these tests start is this test binary running only this function.
 #[test]
 fn helper_entry() {
     if std::env::var_os(HELPER_ENV).is_some() {
@@ -61,6 +56,7 @@ struct World {
     clock: FakeClock,
     clipboard: Arc<fixture::Clipboard>,
     windows: Arc<fixture::Windows>,
+    audio: Arc<fixture::Audio>,
     bluetooth: Arc<fixture::Bluetooth>,
     snippets: fixture::Snippets,
     grants: MemoryLocal,
@@ -103,6 +99,7 @@ fn world_with(
     ));
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
+    let audio = Arc::new(fixture::Audio::default());
     let bluetooth = Arc::new(fixture::Bluetooth::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
@@ -117,7 +114,10 @@ fn world_with(
         windows: Box::new(windows.clone()),
         context: Box::new(fixture::Context),
         apps: Box::new(Arc::new(fixture::Apps::default())),
+        audio: Box::new(audio.clone()),
+        contacts: Box::new(fixture::Contacts::default()),
         bluetooth: Box::new(bluetooth.clone()),
+        reminders: Box::new(Arc::new(fixture::Reminders::new(REMINDERS_NOW))),
     };
     let grants = MemoryLocal::default();
     let bridge = Bridge::new(
@@ -139,6 +139,7 @@ fn world_with(
         clock,
         clipboard,
         windows,
+        audio,
         bluetooth,
         snippets,
         grants,
@@ -190,7 +191,6 @@ impl World {
         self.bridge.set_enabled(&self.id, true).unwrap();
     }
 
-    /// The package's namespace on disk, as a user's copy.
     fn namespace_dir(&self) -> std::path::PathBuf {
         self.folder
             .path()
@@ -198,8 +198,6 @@ impl World {
             .join(storage::namespace(&self.id, Origin::User))
     }
 
-    /// The data of each record the package stored as a user's copy, newest first, read with the
-    /// limits it declares.
     fn stored(&self) -> Vec<serde_json::Value> {
         let Some(Scope::Storage {
             quota_bytes,
@@ -238,17 +236,15 @@ impl World {
     }
 }
 
-/// Each guest reports the outcome of its request as `ok …` or `code: message`.
 const REPORT: &str = r#"
 const report = async (run) => { try { return `ok ${JSON.stringify(await run())}`; } catch (error) { return `${error.code}`; } };
 "#;
 
-/// A request made straight at a session, whose run never ends.
 const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
     format!(
-        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, bluetooth }} from 'dupin';\n{REPORT}\n{body}"
+        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts, reminders }} from 'dupin';\n{REPORT}\n{body}"
     )
 }
 
@@ -274,7 +270,6 @@ fn an_allowed_request_reaches_its_service_and_returns_the_result() {
         requests[0].headers,
         [("accept".to_owned(), "application/json".to_owned())]
     );
-    // The grant was saved for the next launch.
     let saved = world.grants.records()[&world.id].to_string();
     assert!(saved.contains(r#""decision":"granted""#), "{saved}");
 }
@@ -338,7 +333,6 @@ fn a_request_without_consent_fails_and_waits_for_the_user_who_runs_nothing_by_gr
     assert_eq!(world.first("hello"), "ok \"hello\"");
     assert_eq!(world.stored(), [serde_json::json!({ "last": "hello" })]);
 
-    // A consent for another revision than the installed one is refused.
     assert_matches!(
         world.bridge.allow(
             &world.id,
@@ -365,7 +359,6 @@ fn the_guest_reads_what_consent_needs_from_its_error() {
     );
     world.enable();
     world.grant("clipboard:read");
-    // Granted, but macOS hasn't decided whether Dupin may read the pasteboard.
     assert_eq!(
         world.toast("paste"),
         "needs-consent clipboard:read Paste from Other Apps read the clipboard"
@@ -458,7 +451,6 @@ fn concurrent_writes_never_pass_the_quota_together() {
     );
     world.enable();
     world.grant("storage");
-    // Each record is 100 bytes of JSON, so ten fit.
     let args = serde_json::json!({ "data": "x".repeat(98) }).to_string();
     let barrier = Arc::new(std::sync::Barrier::new(24));
     let world = Arc::new(world);
@@ -673,7 +665,6 @@ fn revoking_while_a_request_runs_drops_its_result_and_the_call_is_stale() {
     );
     assert!(!world.bridge.is_current(&world.id, call.generation));
 
-    // Granting again doesn't revive the old call.
     world.grant("http:https://api.example.com");
     assert!(!world.bridge.is_current(&world.id, call.generation));
 }
@@ -725,7 +716,6 @@ fn hostile_requests_are_refused_before_any_service_runs() {
     );
     assert!(world.http.requests.lock().unwrap().is_empty());
 
-    // Straight at the session, as a subverted helper might send them.
     let call = world.bridge.call(&world.id, Trigger::Query);
     let ask = |op: &str, args: &[u8]| -> serde_json::Value {
         serde_json::from_slice(&call.services.call(
@@ -853,6 +843,241 @@ fn a_call_opens_only_the_calendar_links_its_own_reads_returned() {
 }
 
 #[test]
+fn a_meetings_link_stays_with_the_host_until_the_user_chooses_to_join() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "calendar": { "access": ["read"], "pastDays": 0, "futureDays": 2 } }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    world.grant("calendar");
+    world
+        .bridge
+        .set_os_access(OsPermission::Calendars, OsAccess::Allowed);
+    let read = |call: &Call| -> serde_json::Value {
+        serde_json::from_slice(&call.services.call(
+            ASKED,
+            "calendar.events",
+            br#"{"from":0,"to":86400000}"#,
+            Instant::now() + Duration::from_secs(1),
+            &Default::default(),
+        ))
+        .unwrap()
+    };
+    let call = world.bridge.call(&world.id, Trigger::Query);
+    let reply = read(&call);
+    let meeting = &reply["ok"]["events"][0]["meeting"];
+    assert_eq!(meeting["provider"], "Zoom");
+    let join = meeting["join"].as_str().unwrap().to_owned();
+    assert!(dupin_extension_host::is_held_link(&join), "{join}");
+    assert!(
+        !reply.to_string().contains("zoom.us"),
+        "the guest never reads the link: {reply}"
+    );
+    assert!(call.services.opens(&join));
+    assert!(!world.bridge.call(&world.id, Trigger::Query).services.opens(&join));
+    assert_eq!(
+        read(&world.bridge.call(&world.id, Trigger::Query))["ok"]["events"][0]["meeting"]["join"],
+        join.as_str(),
+        "the same link keeps its number"
+    );
+
+    assert_eq!(
+        world.bridge.open_held(&world.id, &join).unwrap(),
+        "https://zoom.us/j/81234567890"
+    );
+    let other = PackageId::new("other").unwrap();
+    assert!(world.bridge.open_held(&other, &join).is_err());
+    assert!(world.bridge.open_held(&world.id, "held://999").is_err());
+
+    assert_eq!(reply["ok"]["events"][0]["url"], serde_json::Value::Null);
+    assert_eq!(reply["ok"]["events"][0]["location"], "Room 4");
+
+    world
+        .bridge
+        .revoke(&world.id, &"calendar".parse().unwrap())
+        .unwrap();
+    assert!(
+        world.bridge.open_held(&world.id, &join).is_err(),
+        "revoking the scope takes the link away"
+    );
+    world.grant("calendar");
+    let again = read(&world.bridge.call(&world.id, Trigger::Query))["ok"]["events"][0]["meeting"]["join"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(again, join, "a new generation gets a new number");
+    assert!(world.bridge.open_held(&world.id, &again).is_ok());
+    assert!(
+        world.bridge.open_held(&world.id, &join).is_err(),
+        "an action kept from before the revocation still opens nothing"
+    );
+}
+
+#[test]
+fn contacts_reach_a_search_only_once_macos_and_the_user_allow_them() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "contacts": ["read"] }),
+        &guest(
+            "export async function search() {
+               const page = await report(() => contacts.list({ limit: 1 }).then((page) => `${page.contacts.map((c) => c.name)}+${page.next.after}`));
+               const ada = await report(() => contacts.get('ada').then((c) => c.phones[0].facetime));
+               const missing = await report(() => contacts.get('nobody'));
+               const invalid = await report(() => contacts.get('../ada'));
+               return [{ title: `${page} ${ada} ${missing} ${invalid}` }];
+             }",
+        ),
+    );
+    world.enable();
+    world.grant("contacts:read");
+    assert_eq!(
+        world.first(""),
+        "needs-consent needs-consent needs-consent needs-consent",
+        "macOS hasn't been asked, so Dupin asks for access before anything is read"
+    );
+    assert_eq!(
+        world.bridge.pending(Some(&world.id))[0].reason,
+        ConsentReason::OsAccess(OsPermission::Contacts)
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    assert!(
+        world.bridge.pending(Some(&world.id)).is_empty(),
+        "a refusal answers the request for it too, so nothing waits on a prompt macOS won't show"
+    );
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "holding a scope macOS refuses isn't a refusal until a request needs it"
+    );
+    assert_eq!(world.first(""), "os-denied os-denied os-denied os-denied");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Contacts]);
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Allowed);
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "a new answer from macOS forgets the refusal"
+    );
+    assert_eq!(
+        world.first(""),
+        r#"ok "Ada Lovelace+ada" ok "facetime:+442079460000" ok null invalid"#
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    assert_eq!(world.first(""), "os-denied os-denied os-denied os-denied");
+
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    world.bridge.set_listener({
+        let notices = notices.clone();
+        move |notice| notices.lock().unwrap().push(notice)
+    });
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::NotDetermined);
+    assert!(
+        notices
+            .lock()
+            .unwrap()
+            .contains(&Notice::Changed(world.id.clone())),
+        "macOS forgetting its answer, as `tccutil reset` does, reads again what was read under it"
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    world.first("");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Contacts]);
+    let capabilities = Capabilities::parse(&serde_json::json!({ "contacts": ["read"] })).unwrap();
+    world
+        .bridge
+        .install(&world.id, Revision::new("sha256:other").unwrap(), capabilities);
+    assert!(
+        world.bridge.os_refused(&world.id).is_empty(),
+        "a new revision hasn't met the refusal the old one did"
+    );
+}
+
+#[test]
+fn a_call_opens_only_the_contact_links_its_own_reads_returned() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "contacts": ["read"] }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    world.grant("contacts:read");
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Allowed);
+    let ask = |call: &Call, op: &str, args: &[u8]| -> serde_json::Value {
+        serde_json::from_slice(&call.services.call(
+            ASKED,
+            op,
+            args,
+            Instant::now() + Duration::from_secs(1),
+            &Default::default(),
+        ))
+        .unwrap()
+    };
+    let issued = [
+        "addressbook://ada",
+        "mailto:ada@example.com",
+        "tel:+442079460000",
+        "facetime:+442079460000",
+    ];
+
+    let listed = world.bridge.call(&world.id, Trigger::Query);
+    assert_eq!(
+        ask(&listed, "contacts.list", b"{}")["ok"]["next"],
+        serde_json::Value::Null
+    );
+    for link in issued {
+        assert!(listed.services.opens(link), "{link}");
+    }
+    assert!(listed.services.opens("addressbook://grace"));
+    assert!(!listed.services.opens("mailto:someone@example.com"));
+    assert!(!listed.services.opens("tel:999"));
+
+    let got = world.bridge.call(&world.id, Trigger::Query);
+    assert_eq!(
+        ask(&got, "contacts.get", br#"{"id":"ada"}"#)["ok"]["contact"]["id"],
+        "ada"
+    );
+    for link in issued {
+        assert!(got.services.opens(link), "{link}");
+    }
+    assert!(
+        !got.services.opens("addressbook://grace"),
+        "only the contact it read"
+    );
+    assert!(
+        !world
+            .bridge
+            .call(&world.id, Trigger::Query)
+            .services
+            .opens(issued[0])
+    );
+
+    for (op, args) in [
+        ("contacts.list", &br#"{"offset":-1}"#[..]),
+        ("contacts.list", br#"{"limit":0}"#),
+        ("contacts.list", br#"{"cursor":"x"}"#),
+        ("contacts.get", br#"{}"#),
+        ("contacts.get", br#"{"id":7}"#),
+    ] {
+        assert_eq!(
+            ask(&got, op, args)["error"]["code"],
+            "invalid",
+            "{op} {}",
+            String::from_utf8_lossy(args)
+        );
+    }
+}
+
+#[test]
 fn a_latest_first_calendar_read_reaches_the_service() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
@@ -926,7 +1151,6 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
              export const events = { async clipboard(change) { await storage.put(change.text); } };",
         ),
     ));
-    // Noted once the handler has returned, so a delivery still under way is never counted.
     let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
     {
         let (world_for_watch, delivered) = (Arc::downgrade(&world), delivered.clone());
@@ -1271,8 +1495,6 @@ fn unreadable_grants_grant_nothing_are_never_overwritten_and_are_read_once_they_
     );
 }
 
-/// A bridge over a base file in `folder` and the grants in `local`, with `weather` declaring
-/// the dictionary and `notes` declaring nothing, both on and `weather`'s dictionary allowed.
 fn granted(folder: &Path, local: &MemoryLocal) -> (Bridge, PackageId, PackageId, Arc<Mutex<Vec<Notice>>>) {
     let bridge = Bridge::open(
         &folder.join("base.toml"),
@@ -1310,12 +1532,10 @@ fn forgotten_grants_stay_forgotten() {
     let (bridge, weather, notes, notices) = granted(folder.path(), &local);
     let call = bridge.call(&weather, Trigger::Activation);
 
-    // What `dupin ext remove weather` asks the running app to do.
     bridge.forget_grants(&weather).unwrap();
     assert!(!local.records().contains_key(&weather));
     assert!(!bridge.is_current(&weather, call.generation));
 
-    // Any save of the app's own must not write the removed grants back.
     bridge.set_enabled(&notes, false).unwrap();
     let saved = local.records();
     assert!(!saved.contains_key(&weather), "{saved:?}");
@@ -1329,7 +1549,6 @@ fn forgotten_grants_stay_forgotten() {
             .contains(&Notice::Changed(weather.clone()))
     );
 
-    // A package that later takes the name inherits nothing.
     let other_weather = Capabilities::parse(&serde_json::json!({ "dictionary": ["lookup"] })).unwrap();
     bridge.install(&weather, Revision::new("sha256:other").unwrap(), other_weather);
     assert!(!bridge.is_enabled(&weather));
@@ -1403,6 +1622,13 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         Some(OsPermission::Accessibility)
     );
 
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    assert_eq!(refused.code(), "os-denied");
+    assert!(
+        bridge.os_refused(&id).is_empty(),
+        "Dupin's own paste falls back to copying, so its refusal isn't the package's"
+    );
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
     let permit = bridge.authorize(&id, &paste, Trigger::Activation).unwrap();
     assert!(bridge.validate(&permit));
@@ -1606,6 +1832,131 @@ fn a_search_may_list_running_apps_but_only_a_chosen_action_quits_one() {
 }
 
 #[test]
+fn a_search_may_list_sound_devices_but_only_a_chosen_action_changes_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "audio": ["read", "control"] }),
+        &guest(
+            "const defaults = async () => {
+               const { outputs, inputs } = await audio.devices();
+               return [...outputs, ...inputs].filter((device) => device.default).map((device) => device.name).join(',');
+             };
+             export async function search() {
+               return [{ title: `${await report(defaults)} ${await report(() => audio.setMuted({ id: 'speakers', muted: true }))}` }];
+             }
+             export const actions = {
+               async use(data) { return { type: 'toast', text: `${await report(() => audio.setDefault(data))} ${await report(defaults)}` }; },
+               async volume(data) { return { type: 'toast', text: await report(() => audio.setVolume(data)) }; },
+               async mute(data) { return { type: 'toast', text: await report(() => audio.setMuted(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("audio:read");
+    world.grant("audio:control");
+    assert_eq!(
+        world.first(""),
+        r#"ok "Speakers,Microphone" needs-activation"#,
+        "with no macOS access of its own, and nothing changes while the user types"
+    );
+    let toast = |name: &str, data: serde_json::Value| {
+        let acted = world.act(name, data).unwrap();
+        match acted.effect {
+            Some(ActionEffect::Toast { text }) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        toast(
+            "use",
+            serde_json::json!({ "direction": "output", "id": "headphones" })
+        ),
+        r#"ok {"default":true,"id":"headphones","muted":false,"name":"Headphones","transport":"bluetooth","volume":0.25} ok "Headphones,Microphone""#
+    );
+    assert!(
+        toast("volume", serde_json::json!({ "id": "headphones", "volume": 0.5 })).contains(r#""volume":0.5"#)
+    );
+    assert!(
+        toast("mute", serde_json::json!({ "id": "speakers", "muted": true })).contains(r#""muted":true"#)
+    );
+    assert_eq!(
+        toast(
+            "use",
+            serde_json::json!({ "direction": "input", "id": "headphones" })
+        ),
+        r#"not-found ok "Headphones,Microphone""#,
+        "an output isn't an input"
+    );
+    for invalid in [
+        serde_json::json!({ "id": "speakers" }),
+        serde_json::json!({ "direction": "sideways", "id": "speakers" }),
+        serde_json::json!({ "direction": "output", "id": "speakers", "extra": 1 }),
+        serde_json::json!({ "direction": "output", "id": "x".repeat(300) }),
+    ] {
+        assert_eq!(
+            toast("use", invalid.clone()),
+            r#"invalid ok "Headphones,Microphone""#,
+            "{invalid}"
+        );
+    }
+    assert_eq!(
+        toast("volume", serde_json::json!({ "id": "speakers", "volume": 2 })),
+        "invalid"
+    );
+}
+
+#[test]
+fn revoking_while_a_change_looks_its_device_up_stops_the_change() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "audio": ["read", "control"] }),
+        &guest(
+            "export const actions = {
+               async use(data) { return { type: 'toast', text: await report(() => audio.setDefault(data)) }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("audio:read");
+    world.grant("audio:control");
+    let (release, hold) = std::sync::mpsc::channel();
+    *world.audio.hold.lock().unwrap() = Some(hold);
+    let world = Arc::new(world);
+    let acting = {
+        let world = world.clone();
+        std::thread::spawn(move || {
+            world.act(
+                "use",
+                serde_json::json!({ "direction": "output", "id": "headphones" }),
+            )
+        })
+    };
+    wait_for(|| world.audio.looking.load(Ordering::Relaxed));
+    world
+        .bridge
+        .revoke(&world.id, &"audio:control".parse().unwrap())
+        .unwrap();
+    release.send(()).unwrap();
+    let acted = acting.join().unwrap().unwrap();
+    assert!(
+        matches!(&acted.effect, Some(ActionEffect::Toast { text }) if text == "revoked"),
+        "{:?}",
+        acted.effect
+    );
+    let defaults: Vec<_> = world
+        .audio
+        .service
+        .devices()
+        .unwrap()
+        .outputs
+        .into_iter()
+        .filter(|device| device.default)
+        .map(|device| device.id)
+        .collect();
+    assert_eq!(defaults, ["speakers"], "the default never moved");
+}
+
+#[test]
 fn a_search_may_list_bluetooth_devices_but_only_a_chosen_action_connects_one() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
@@ -1775,6 +2126,109 @@ fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() 
         devices[0]["connected"], attempts[0],
         "the headphones are connected only when their request went first"
     );
+}
+
+const REMINDERS_NOW: i64 = 43_200_000;
+
+#[test]
+fn a_search_reads_reminders_within_the_declared_days_but_only_a_chosen_action_completes_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "reminders": { "access": ["read", "complete"], "completedDays": 1 } }),
+        &guest(
+            "const titles = async (options) => (await reminders.list(options)).map((each) => each.title).join(',');
+             export async function search() {
+               const first = async () => (await reminders.list({}))[0];
+               return [{ title: [
+                 await report(() => titles({})),
+                 await report(() => titles({ completedDays: 1 })),
+                 await report(() => titles({ completedDays: 2 })),
+                 await report(() => titles({ query: 'BINS', limit: 1 })),
+                 await report(async () => { const { due, completed, link } = await first(); return [due.at, completed, link]; }),
+                 await report(() => reminders.complete('milk')),
+               ].join(' ') }];
+             }
+             export const actions = {
+               async complete(data) {
+                 const done = await report(() => reminders.complete(data.id));
+                 return { type: 'toast', text: `${done} ${await report(() => titles({}))}` };
+               },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("reminders:read");
+    world.grant("reminders:complete");
+    assert!(
+        world.first("").starts_with("needs-consent"),
+        "macOS hasn't let Dupin read reminders yet"
+    );
+    assert_eq!(
+        world.bridge.pending(None)[0].reason,
+        ConsentReason::OsAccess(OsPermission::Reminders)
+    );
+    world
+        .bridge
+        .set_os_access(OsPermission::Reminders, OsAccess::Allowed);
+    assert_eq!(
+        world.first(""),
+        [
+            r#"ok "Buy milk,Put the bins out""#,
+            r#"ok "Buy milk,Put the bins out,Water the plants""#,
+            "out-of-scope",
+            r#"ok "Put the bins out""#,
+            r#"ok ["1970-01-01T12:00:00.000Z",null,"x-apple-reminderkit://REMCDReminder/milk"]"#,
+            "needs-activation",
+        ]
+        .join(" "),
+        "completed ones only within the declared day, and nothing completes while the user types"
+    );
+    let toast = |data: serde_json::Value| match world.act("complete", data).unwrap().effect {
+        Some(ActionEffect::Toast { text }) => text,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        toast(serde_json::json!({ "id": "milk" })),
+        r#"ok true ok "Put the bins out""#
+    );
+    assert_eq!(
+        toast(serde_json::json!({ "id": "missing" })),
+        r#"ok false ok "Put the bins out""#
+    );
+    assert!(toast(serde_json::json!({ "id": "" })).starts_with("invalid"));
+    world
+        .bridge
+        .set_os_access(OsPermission::Reminders, OsAccess::Denied);
+    assert!(toast(serde_json::json!({ "id": "bins" })).starts_with("os-denied"));
+}
+
+#[test]
+fn a_call_opens_only_the_reminder_links_its_own_reads_returned() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "reminders": { "access": ["read"] } }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    world.grant("reminders:read");
+    world
+        .bridge
+        .set_os_access(OsPermission::Reminders, OsAccess::Allowed);
+    let link = "x-apple-reminderkit://REMCDReminder/milk";
+    let call = world.bridge.call(&world.id, Trigger::Query);
+    assert!(!call.services.opens(link));
+    let read: serde_json::Value = serde_json::from_slice(&call.services.call(
+        ASKED,
+        "reminders.list",
+        b"{}",
+        Instant::now() + Duration::from_secs(1),
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(read["ok"]["reminders"][0]["link"], link);
+    assert!(call.services.opens(link));
+    assert!(!call.services.opens("x-apple-reminderkit://REMCDReminder/plants"));
+    assert!(!world.bridge.call(&world.id, Trigger::Query).services.opens(link));
 }
 
 fn world_with_document() -> World {
@@ -1950,19 +2404,12 @@ fn only_a_background_profile_runs_while_typing_and_never_outlives_its_call() {
     );
 }
 
-/// When a request is held back from the bridge or from its guest, relative to its run's end.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Hold {
-    /// The consent request reaches the bridge only once its run has ended.
     UntilEnded,
-    /// The consent request is decided while its run lives, and the fast failure that ends the
-    /// run is released only then; its refusal reaches the guest only once the run has ended.
     UntilDecided,
 }
 
-/// A call's services with `storage.usage`, which needs consent, and `clipboard.read`, which
-/// fails at once, put in the order `hold` names, so a guest that awaits both at once ends its
-/// call in a known order. No timing decides it.
 struct Ordered {
     inner: Arc<dyn HostServices>,
     hold: Hold,
@@ -1974,7 +2421,6 @@ struct Ordered {
 struct Order {
     decided: bool,
     ended: bool,
-    /// Whether the consent request has finished.
     finished: bool,
 }
 
@@ -2088,13 +2534,11 @@ fn a_request_still_running_when_its_call_ends_never_leaves_a_consent_prompt() {
         let notified = notices.lock().unwrap().drain(..).collect::<Vec<_>>();
         let expected = match hold {
             Hold::UntilEnded => Vec::new(),
-            // Asked while the call ran, then withdrawn when it ended.
             Hold::UntilDecided => vec![Notice::ConsentNeeded(world.id.clone()); 2],
         };
         assert_eq!(notified, expected);
     }
 
-    // A refusal the guest took while its call ran still asks, after the call ends.
     assert_eq!(world.first("apart"), "done");
     let pending = world.bridge.pending(Some(&world.id));
     assert_eq!(pending.len(), 1);
@@ -2125,18 +2569,14 @@ fn a_question_stands_once_something_that_finished_asking_asked_it() {
     let first = HostRequest { run: 1, call: 1 };
     let second = HostRequest { run: 2, call: 1 };
 
-    // Off: the request asks to turn the package on, until its run ends unseen.
     let call = bridge.call(&id, Trigger::Query);
     assert_eq!(usage(&call, first, false), "disabled");
     assert!(bridge.asked_while_off(&id));
     call.services.ended(first.run, &[]);
     assert!(!bridge.asked_while_off(&id));
-    // Once its run has ended a request asks nothing and reaches no service.
     assert_eq!(usage(&call, first, true), "cancelled");
     assert!(!bridge.asked_while_off(&id));
 
-    // Asked by two runs: one whose guest took the refusal keeps it up after the other ends
-    // unseen, whichever ends first.
     bridge.set_enabled(&id, true).unwrap();
     for ends in [[(first, true), (second, false)], [(second, false), (first, true)]] {
         let call = bridge.call(&id, Trigger::Query);
@@ -2151,8 +2591,6 @@ fn a_question_stands_once_something_that_finished_asking_asked_it() {
         bridge.set_enabled(&id, true).unwrap();
     }
 
-    // Dupin's own refusal keeps up what a run then asks unseen, and a run's unseen refusal
-    // gives way to Dupin's own.
     let read = Request::Storage { op: StorageOp::Read };
     for dupin_first in [true, false] {
         let call = bridge.call(&id, Trigger::Query);

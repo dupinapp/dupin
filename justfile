@@ -4,7 +4,6 @@ mod website
 set lazy
 set positional-arguments
 
-# The flake checks that need the Rust builds: `ci-build` builds them, `ci-check` the rest.
 rust_checks := "lint-and-test hawk dupin bundled-extension-scopes"
 system := `nix eval --impure --raw --expr builtins.currentSystem`
 
@@ -30,8 +29,8 @@ build-debug:
 run: build
     open result/Applications/Dupin.app
 
-# The website's launcher and backdrop demos (crates/dupin-web) as wasm, into website/public/demo/launcher
-web-demo out="website/public/demo/launcher":
+# The website's wasm demos (crates/dupin-web, dupin-web-appearance), one folder each in website/public/demo
+web-demo out="website/public/demo":
     nu scripts/web-demo.nu {{ out }}
 
 package channel="nightly" identity="-":

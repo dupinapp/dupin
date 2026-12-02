@@ -1,6 +1,3 @@
-//! Types each case into a launcher session built as the app builds its main search, over the
-//! corpus, and reads where the wanted row is after every keystroke.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -14,7 +11,6 @@ use dupin_mac::system_commands::SystemProvider;
 
 use crate::fixture::{Case, Corpus, NOW};
 
-// The app's command IDs and result limits, as crates/dupin/src/features registers them.
 const APPS: (&str, usize) = ("apps.search", 50);
 const SYSTEM: &str = "system.commands";
 const WEB: &str = "web.keywords";
@@ -42,21 +38,21 @@ fn presentation(placeholder: &str) -> QueryPresentation {
 }
 
 impl Bench {
-    /// The main search over `corpus`: its apps with the native matcher, the system commands,
-    /// and a row for a web search whose alias is typed, pinned first, as in the app; the rows
-    /// that name commands, web searches and aliased apps come from the session itself.
     pub fn new(corpus: Corpus, rows: Rows) -> Result<Self, String> {
         let error = |error: dupin_core::CommandError| error.to_string();
         let mut registry = CommandRegistry::new(id(APPS.0)?, Some(id(FILES)?));
         registry
-            .register(CommandSpec::new(id(APPS.0)?, APPS.1, presentation("Search apps")))
+            .register(CommandSpec::new(id(APPS.0)?, APPS.1, presentation("Search apps")).blended())
             .map_err(error)?;
         registry
-            .register(CommandSpec::new(
-                id(SYSTEM)?,
-                dupin_mac::system_commands::COMMANDS.len(),
-                presentation("Search system commands"),
-            ))
+            .register(
+                CommandSpec::new(
+                    id(SYSTEM)?,
+                    dupin_mac::system_commands::COMMANDS.len(),
+                    presentation("Search system commands"),
+                )
+                .blended(),
+            )
             .map_err(error)?;
         registry
             .register(CommandSpec::new(id(WEB)?, 1, presentation("Web search")))
@@ -104,7 +100,6 @@ impl Bench {
         })
     }
 
-    /// The ID of the row `intent` wants.
     fn target(&self, intent: &str) -> Result<String, String> {
         let (kind, name) = intent
             .split_once(':')
@@ -113,13 +108,11 @@ impl Bench {
             "app" => self.corpus.app_path(name)?.to_string_lossy().into_owned(),
             "command" if self.corpus.commands.iter().any(|command| command.id == name) => intent.into(),
             "web" if self.corpus.web.contains_key(name) => intent.into(),
-            "system" => name.into(),
+            "system" => format!("system:{name}"),
             _ => return Err(format!("{intent} is no row the corpus has")),
         })
     }
 
-    /// Where the row `case` wants is after each character of its query, from 1, or `None`
-    /// while it is not among the results.
     pub fn ranks(&self, case: &Case) -> Result<Vec<Option<usize>>, String> {
         let fail = |error: String| format!("{}: {error}", case.id);
         let target = self.target(&case.intent).map_err(fail)?;
@@ -172,9 +165,6 @@ impl Bench {
     }
 }
 
-/// The row the app's web search shows for a web search whose alias is the query's first word,
-/// pinned above the other results. The search itself runs in the bundled web-search
-/// extension, which the benchmark leaves out; only the row's place matters here.
 struct WebAliases(BTreeMap<String, String>);
 
 impl Provider for WebAliases {

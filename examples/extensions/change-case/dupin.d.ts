@@ -31,7 +31,10 @@ declare module 'dupin' {
 		subtitle?: string;
 		/** Unique among the items, up to 128 bytes. Dupin numbers `search` items without one. */
 		id?: string;
-		/** An `http` or `https` URL with a host, a `dict://` URL or, from `search`, a calendar event's `link`; up to 2,048 bytes. */
+		/**
+		 * An `http` or `https` URL with a host, a `dict://` URL or, from `search` or a view, a link
+		 * the same call's `calendar`, `reminders` or `contacts` replies gave; up to 2,048 bytes.
+		 */
 		url?: string;
 		/** Non-empty, up to 16 KiB. */
 		text?: string;
@@ -169,16 +172,17 @@ declare module 'dupin' {
 	 * when the action is chosen, so the package never sees the clipboard; other braces stay as
 	 * written. Only a bundled package that replaces a built-in gets templates; any other's text
 	 * is copied or pasted as written. `paste` needs the `clipboard: ['paste']` scope, and copies
-	 * without it.
+	 * without it. `alternate` makes ⌘Enter choose the action, for at most one action of an item.
 	 */
-	export type Action =
+	export type Action = (
 		| { title: string; copy: string; template?: boolean }
 		| { title: string; paste: string; template?: boolean }
 		| { title: string; open: string }
 		/** Shows the file at the absolute path selected in Finder; it opens nothing. */
 		| { title: string; reveal: string }
 		| PushAction
-		| ItemAction;
+		| ItemAction
+	) & { alternate?: boolean };
 
 	/**
 	 * Opens `views[push.view](ctx)` on a page of its own above the list, titled with the
@@ -661,10 +665,27 @@ declare module 'dupin' {
 		 */
 		apps?: ('read' | 'control')[];
 		/**
+		 * `read` lists the sound outputs and inputs, which is the default, and an output's volume
+		 * and mute; `control` chooses the default and sets an output's volume or mute, from an
+		 * action the user chose. Neither needs macOS access.
+		 */
+		audio?: ('read' | 'control')[];
+		/**
+		 * `read` reads each contact's name, organisation, email addresses and phone numbers, which
+		 * needs macOS Contacts access but no action the user chose.
+		 */
+		contacts?: ['read'];
+		/**
 		 * `read` lists the Mac's paired Bluetooth devices; `connect` connects or disconnects one,
 		 * from an action the user chose. Both need macOS Bluetooth access.
 		 */
 		bluetooth?: ('read' | 'connect')[];
+		/**
+		 * `read` lists the reminders not yet completed and those completed in the last
+		 * `completedDays` (0–366, 0 by default); `complete` marks one completed, from an action the
+		 * user chose. Both need macOS Reminders access.
+		 */
+		reminders?: { access: ('read' | 'complete')[]; completedDays?: number };
 		/**
 		 * The fields of each kind of row Dupin's own sources find that the package's filters and
 		 * kind actions may receive. Another extension's rows never reach them.
@@ -983,6 +1004,16 @@ declare module 'dupin' {
 		readonly url: string | null;
 		/** Shows this occurrence in Calendar, as an `open` action of the `search` that read it. */
 		readonly link: string | null;
+		/**
+		 * The event's video call, which Dupin found in its URL, location or notes. Neither the
+		 * notes nor the link reach the extension: `join` is a held link, which only an `open`
+		 * action of the `search` that read it may offer, and which Dupin opens when that action
+		 * is chosen.
+		 */
+		readonly meeting: {
+			readonly provider: 'Google Meet' | 'Zoom' | 'Microsoft Teams' | 'FaceTime' | 'Webex';
+			readonly join: string;
+		} | null;
 		/** Its dates as this Mac's locale and time zone write them, since the guest has no `Intl`. */
 		readonly labels: {
 			/** The day it starts, such as `Wednesday 25 November`, with the year when it isn't this year. */
@@ -1007,6 +1038,11 @@ declare module 'dupin' {
 			query?: string;
 			limit?: number;
 			order?: 'earliest' | 'latest';
+			/**
+			 * Only timed events with a call to join, the one whose start is nearest `from` first,
+			 * picked before `limit` applies, in place of `order`.
+			 */
+			joinable?: boolean;
 		}): Promise<CalendarEvent[]>;
 	};
 
@@ -1078,6 +1114,61 @@ declare module 'dupin' {
 		document(): Promise<FrontDocument | null>;
 	};
 
+	/** A reminder, as the Reminders app keeps it. */
+	export interface Reminder {
+		/**
+		 * This Mac's ID for the reminder, which `reminders.complete` takes. Read it again rather
+		 * than keep it: a full sync of the reminder's account can change it.
+		 */
+		readonly id: string;
+		/** One line, up to 512 bytes, so it fits an item's `title` as it comes. */
+		readonly title: string;
+		readonly list: {
+			readonly name: string;
+			/** `#rrggbb` in sRGB. */ readonly color: string | null;
+		};
+		readonly due: {
+			/** ISO 8601, UTC: the time it is due, or the start of its day when it has no time. */
+			readonly at: string;
+			/** Due on a day, at no particular time. */
+			readonly allDay: boolean;
+			/** When it is due as this Mac's locale and time zone write it, since the guest has no `Intl`. */
+			readonly labels: {
+				/** The day, such as `Wednesday 25 November`, with the year when it isn't this year. */
+				readonly day: string;
+				/** Only the time, such as `10:00`, or `null` when it is due on a day. */
+				readonly time: string | null;
+				/** The date and any time, such as `25 Nov, 10:00`, with the year when it isn't this year. */
+				readonly date: string;
+			};
+		} | null;
+		readonly priority: 'high' | 'medium' | 'low' | null;
+		/** ISO 8601, UTC: when it was completed, or `null` while it isn't. */
+		readonly completed: string | null;
+		/** Shows the reminder in Reminders, as an `open` action of the `search` or view whose own read returned it. */
+		readonly link: string | null;
+	}
+
+	/**
+	 * `reminders` capability. Neither prompts: until macOS lets Dupin read reminders, a call fails
+	 * with `needs-consent` and `permission: 'reminders'`, and Dupin offers Request Access.
+	 */
+	export const reminders: {
+		/**
+		 * Needs `read`; may run while the user types. The reminders not yet completed, soonest due
+		 * first and those with no due date after them, then, within `completedDays` (today and the
+		 * days before it, at most the declared number), those completed, the latest first: the
+		 * first `limit` (500 at most) whose title or list holds every word of `query`, up to 200
+		 * characters, in any order and case.
+		 */
+		list(options?: { query?: string; completedDays?: number; limit?: number }): Promise<Reminder[]>;
+		/**
+		 * Needs `complete`, and an action the user chose. Marks the reminder completed and resolves
+		 * to whether a reminder has that ID; it hands back nothing else of the reminder.
+		 */
+		complete(id: string): Promise<boolean>;
+	};
+
 	/** An app that runs now with a place in the Dock. */
 	export interface RunningApp {
 		readonly name: string;
@@ -1115,6 +1206,124 @@ declare module 'dupin' {
 		quit(app: AppTarget): Promise<AppOutcome | null>;
 		/** Needs `control`, and an action the user chose. */
 		forceQuit(app: AppTarget): Promise<AppOutcome | null>;
+	};
+
+	/** How a sound device connects to the Mac. */
+	export type AudioTransport =
+		| 'built-in'
+		| 'bluetooth'
+		| 'usb'
+		| 'airplay'
+		| 'hdmi'
+		| 'displayport'
+		| 'thunderbolt'
+		| 'firewire'
+		| 'pci'
+		| 'virtual'
+		| 'aggregate'
+		| 'continuity'
+		| 'other';
+
+	export interface AudioDevice {
+		/** Its CoreAudio UID, which stays the same across launches and reconnections. */
+		readonly id: string;
+		readonly name: string;
+		readonly transport: AudioTransport;
+		/** The default device for its direction: the one macOS plays through, or records from. */
+		readonly default: boolean;
+		/** An output's volume from 0 to 1, or `null` for an input or an output Dupin can't set. */
+		readonly volume: number | null;
+		/** Whether an output is muted, or `null` for an input or an output that can't be muted. */
+		readonly muted: boolean | null;
+	}
+
+	export interface AudioDevices {
+		readonly outputs: AudioDevice[];
+		readonly inputs: AudioDevice[];
+	}
+
+	/**
+	 * `audio` capability: the sound devices that can be the default, never hidden ones, at most
+	 * 64 each way. A change names a device by `id`, reaches only a device `devices()` lists for
+	 * that direction, and fails with `not-found` for any other, `invalid` for a volume outside 0
+	 * to 1 and `unsupported` for an output without that control. Each resolves to the device as
+	 * it is after the change. None needs macOS access.
+	 */
+	export const audio: {
+		/** Needs `read`; may run while the user types. */
+		devices(): Promise<AudioDevices>;
+		/** Makes the device the default output or input. Needs `control`, and an action the user chose. */
+		setDefault(device: { direction: 'output' | 'input'; id: string }): Promise<AudioDevice>;
+		/** Sets an output's volume, from 0 to 1. Needs `control`, and an action the user chose. */
+		setVolume(change: { id: string; volume: number }): Promise<AudioDevice>;
+		/** Mutes or unmutes an output. Needs `control`, and an action the user chose. */
+		setMuted(change: { id: string; muted: boolean }): Promise<AudioDevice>;
+	};
+
+	export interface Contact {
+		/** Stable while the contact exists, up to 128 bytes, so it fits an item's `id` as it comes. */
+		readonly id: string;
+		/**
+		 * One line, up to 512 bytes: the full name as Contacts writes it, or for a card without one
+		 * its organisation, first address or first number.
+		 */
+		readonly name: string;
+		/** One line; `null` when it is the name. */
+		readonly organization: string | null;
+		/** Up to 16, in the contact's order. */
+		readonly emails: readonly ContactEmail[];
+		/** Up to 16, in the contact's order. */
+		readonly phones: readonly ContactPhone[];
+		/** Shows the contact in Contacts, as an `open` action of the `search` or view that read it. */
+		readonly link: string;
+	}
+
+	export interface ContactEmail {
+		/** Such as `home`, as this Mac's language writes it. */
+		readonly label: string | null;
+		readonly address: string;
+		/** `mailto:` and the address: a new message to it, as a row's `url` or `open`. */
+		readonly url: string;
+	}
+
+	export interface ContactPhone {
+		/** Such as `mobile`, as this Mac's language writes it. */
+		readonly label: string | null;
+		/** As the contact has it, such as `+44 20 7946 0000`. */
+		readonly number: string;
+		/** `tel:` and the digits it dials, without an extension: a call, as a row's `url` or `open`. */
+		readonly url: string;
+		/** `facetime:` and the same digits: a FaceTime call, as an `open` action. */
+		readonly facetime: string;
+	}
+
+	/** Where a page of contacts starts: after the contact `after` names, or at the `offset`th. */
+	export interface ContactsPage {
+		after?: string | null;
+		offset?: number;
+	}
+
+	/**
+	 * `contacts` capability, reading only. Each read needs macOS Contacts access, which Dupin
+	 * never asks for on its own: until it has it, a read fails with `needs-consent` and Dupin
+	 * lists Request Access above the results. A row may open a contact's `link`, `url` or
+	 * `facetime` only from the `search` or view whose read returned it.
+	 */
+	export const contacts: {
+		/**
+		 * Up to `limit` contacts (200 by default, 500 at most), in the order Contacts lists them,
+		 * from the first, or from where `next` of the page before says: just after the contact
+		 * it names, wherever that is now, so contacts that sync in or out while a list is read
+		 * move nothing. `next` is `null` after the last. A card without a name, organisation,
+		 * address or number is left out, and a page stops early once it holds 256 KiB of text, so
+		 * it may hold fewer. A read that runs out of its call's time fails.
+		 */
+		list(page?: ContactsPage & { limit?: number }): Promise<{
+			readonly contacts: readonly Contact[];
+			readonly next: ContactsPage | null;
+		}>;
+		/** The contact with `id`, or `null` when no contact has it. */
+		get(id: string): Promise<Contact | null>;
 	};
 
 	/** A Bluetooth device paired with the Mac. */

@@ -8,7 +8,9 @@ use dupin_core::{
     Accessory, Action, Batch, Detail, ExtensionRequest, HostImage, HostImageSource, Icon, Item, ItemAction,
     Page, Payload, Provider, ProviderError, Request, RowState, View, snippets,
 };
-use dupin_extension_bridge::{Bridge, Call, ConsentReason, ConsentRequest, PackageId, Trigger};
+use dupin_extension_bridge::{
+    Bridge, Call, ConsentReason, ConsentRequest, ConsentState, OsAccess, PackageId, Trigger,
+};
 use dupin_js_runtime::row::{self, Row, RowEffect, RowImage};
 use dupin_js_runtime::view::{self, ViewAnswer};
 use dupin_js_runtime::{PageContext, RunError};
@@ -16,26 +18,15 @@ use dupin_js_runtime::{PageContext, RunError};
 use super::Extension;
 use super::catalogue::Convert;
 
-/// Shorter than the command's session deadline, so a slow guest ends with its own error row
-/// rather than the generic expiry.
 pub const QUERY_DEADLINE: Duration = Duration::from_secs(2);
-/// An action the user chose may wait on the network or a program for longer than typing may.
 pub const ACTION_DEADLINE: Duration = Duration::from_secs(30);
 
-/// Ranks what `search` computed for the query above the catalogue's matches, in its own order,
-/// while every row still carries a score, so usage ranking applies to the catalogue's rows.
 const COMPUTED_SCORE: i32 = 1_000_000;
 
-/// Which search an extension's provider answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
-    /// Its own keyword: `search` and the catalogue.
     Keyword,
-    /// The main search, from the catalogue alone, so no keystroke reaches the package.
     DefaultSearch,
-    /// The main search, through `search` alone, for the built-in the package answers there.
-    /// What is typed reaches it only while it holds the `query` scope, and the main search
-    /// shows only its rows: never a question, a failure or a catalogue.
     MainSearch,
 }
 
@@ -46,13 +37,11 @@ pub struct ExtensionProvider {
 }
 
 impl ExtensionProvider {
-    /// A provider for the keyword whose guest reaches no host service.
     #[cfg(test)]
     pub fn new(extension: Arc<Extension>) -> Self {
         Self::with_role(extension, Role::Keyword)
     }
 
-    /// A provider whose guest reaches no host service.
     #[cfg(test)]
     pub fn with_role(extension: Arc<Extension>, role: Role) -> Self {
         Self {
@@ -62,7 +51,6 @@ impl ExtensionProvider {
         }
     }
 
-    /// A provider whose guest's requests go through `bridge`, as typing in the launcher.
     pub fn with_bridge(extension: Arc<Extension>, role: Role, bridge: Bridge) -> Self {
         Self {
             extension,
@@ -71,7 +59,6 @@ impl ExtensionProvider {
         }
     }
 
-    /// A "failed" row whose ↩ does nothing, for a failure Settings can't help with.
     fn problem(&self, message: String) -> Item {
         Item {
             id: PROBLEM_ROW.into(),
@@ -91,7 +78,6 @@ impl ExtensionProvider {
         }
     }
 
-    /// A "failed" row whose ↩ opens Settings, where the extension's problems and access show.
     fn failure(&self, message: String) -> Item {
         Item {
             primary: Some(REVIEW.into()),
@@ -101,9 +87,6 @@ impl ExtensionProvider {
     }
 }
 
-/// The rows `extension` answers `query` with under its keyword: what `search` computes for it,
-/// then the catalogue's matches, in batches by section. Both answer their host requests through
-/// `call`.
 pub fn answer(
     extension: &Arc<Extension>,
     query: &str,
@@ -118,8 +101,6 @@ pub fn answer(
     }
     let exports = extension.check(deadline)?;
     let mut batches = Vec::new();
-    // Like any keyword command, `search` runs once there is something to search for, unless
-    // the package has something to show before that.
     if exports.search && (extension.empty_query || !query.trim().is_empty()) {
         let scored = exports.items;
         let rows = extension.query(query, limit, deadline, is_cancelled, &call.services)?;
@@ -149,8 +130,6 @@ pub fn answer(
     Ok(batches)
 }
 
-/// The row whose ID is `row` in `extension`'s catalogue, as its keyword lists it; none when
-/// the package lists no such row.
 pub fn catalogue_row(
     extension: &Arc<Extension>,
     row: &str,
@@ -168,8 +147,6 @@ pub fn catalogue_row(
         .find(|item| item.id == id))
 }
 
-/// What `search` computes for what is typed in the main search, for the built-in `extension`
-/// answers there.
 fn main_answer(
     extension: &Extension,
     query: &str,
@@ -187,8 +164,6 @@ fn main_answer(
     ))
 }
 
-/// The catalogue's matches for the main search. The package never sees the query, but loading
-/// its catalogue reaches host services through `call` as it does under the keyword.
 pub fn default_answer(
     extension: &Arc<Extension>,
     query: &str,
@@ -202,8 +177,6 @@ pub fn default_answer(
     extension.catalogue(query, limit, deadline, call, Role::DefaultSearch, Some(extension))
 }
 
-/// What a page of the package's shows with `query` typed on it: what its view answered,
-/// with the state the page holds.
 fn page_answer(
     extension: &Extension,
     page: &Page,
@@ -220,13 +193,9 @@ fn page_answer(
     Ok(view_batches(extension, answer))
 }
 
-/// The row a detail view shows as, which carries the view's actions.
 pub(super) const DETAIL_ROW: &str = "detail";
-/// The row a form view shows as.
 pub(super) const FORM_ROW: &str = "form";
 
-/// A view's answer as the batches the session shows: a list's rows, a detail as one card that
-/// stays open, or a form as one row the page shows in its place.
 pub(super) fn view_batches(extension: &Extension, answer: ViewAnswer) -> Vec<Batch> {
     match answer {
         ViewAnswer::List { rows, empty_text } => {
@@ -282,7 +251,6 @@ pub(super) fn view_batches(extension: &Extension, answer: ViewAnswer) -> Vec<Bat
     }
 }
 
-/// The form as the launcher draws it and holds its drafts.
 pub(super) fn form_of(extension: &Extension, form: view::Form) -> Form {
     Form {
         submit_title: form.submit_title.unwrap_or_else(|| "Submit".into()),
@@ -333,7 +301,6 @@ pub(super) fn form_of(extension: &Extension, form: view::Form) -> Form {
     }
 }
 
-/// Consecutive rows of one section in one batch, each with its detail shown while selected.
 fn sectioned(rows: impl Iterator<Item = Shown>) -> Vec<Batch> {
     let mut batches: Vec<Batch> = Vec::new();
     for shown in rows {
@@ -363,7 +330,6 @@ fn sectioned(rows: impl Iterator<Item = Shown>) -> Vec<Batch> {
 }
 
 impl Convert for Extension {
-    /// A catalogue row as the launcher holds it.
     fn entry(&self, mut row: Row) -> Entry {
         let aliases = std::mem::take(&mut row.aliases);
         let keywords = std::mem::take(&mut row.keywords);
@@ -396,8 +362,6 @@ impl Convert for Extension {
         }
     }
 
-    /// Carries the extension's ID, since usage history keys rows by ID across every command. A
-    /// built-in's port keeps the IDs the built-in gave its rows, so what was used carries over.
     fn entry_id(&self, id: &str) -> String {
         if crate::features::ported_command(&self.id).is_some() {
             return id.to_owned();
@@ -406,7 +370,6 @@ impl Convert for Extension {
     }
 }
 
-/// The IDs [`row_item`] gives the row's actions that act on its file.
 fn file_actions(row: &Row) -> Vec<String> {
     row.actions
         .iter()
@@ -416,16 +379,9 @@ fn file_actions(row: &Row) -> Vec<String> {
         .collect()
 }
 
-/// The app's kinds, which a guest's row resolves through once the app has handed them over.
-/// A row's `text` and `url` are text and URLs as any source's are, so they take the actions
-/// config.toml adds to those kinds as well, which only the user runs. Its `file` is a path the
-/// guest named, which Dupin hasn't checked is one the guest may act on, so it is no file-kind
-/// row: it shows the file's icon and nothing more.
 static KINDS: OnceLock<Kinds> = OnceLock::new();
-/// Outside the app, as `dupin ext run` and fixtures run a package, nothing is configured.
 static UNCONFIGURED: LazyLock<Kinds> = LazyLock::new(|| Kinds::native(Vec::new()));
 
-/// Resolve every guest row's text and URLs through `kinds` from now on.
 pub(crate) fn hand_over_kinds(kinds: Kinds) {
     let _ = KINDS.set(kinds);
 }
@@ -433,8 +389,6 @@ pub(crate) fn hand_over_kinds(kinds: Kinds) {
 type Refreshed = Box<dyn Fn(&PackageId) + Send + Sync>;
 static REFRESHED: OnceLock<Refreshed> = OnceLock::new();
 
-/// What the launcher does once a package's catalogue changed or outlived its `ttl` without a
-/// keystroke: search again if the panel still lists it. Outside the launcher nobody does.
 pub(crate) fn on_catalogue_refreshed(refreshed: impl Fn(&PackageId) + Send + Sync + 'static) {
     let _ = REFRESHED.set(Box::new(refreshed));
 }
@@ -449,7 +403,6 @@ fn kinds() -> &'static Kinds {
     KINDS.get().unwrap_or(&UNCONFIGURED)
 }
 
-/// The action `subject`'s kind runs first, under the ID and title the row gives it.
 fn kind_action(kinds: &Kinds, subject: &Subject, id: String, title: &str) -> ItemAction {
     let mut action = kinds
         .primary(subject, title)
@@ -459,7 +412,6 @@ fn kind_action(kinds: &Kinds, subject: &Subject, id: String, title: &str) -> Ite
     action
 }
 
-/// A row as the launcher shows it, with what it shows beside the item.
 pub(super) struct Shown {
     pub item: Item,
     pub detail: Option<Arc<Detail>>,
@@ -510,10 +462,7 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
         }
         Arc::new(shown)
     });
-    // Dupin reads the clipboard unfiltered to fill a template, as the built-in it ports did, so
-    // only the package Dupin shipped for a built-in gets templates; any other copies as written.
     let templates = crate::features::fills_templates(&extension.package);
-    // Text Dupin fills in only when it is chosen isn't the row's text until then.
     let payload = offered
         .iter()
         .find_map(|action| match &action.effect {
@@ -528,8 +477,6 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
         .unwrap_or_default();
     let (mut copy, mut paste, mut open) = (false, false, false);
     let mut alternate = None;
-    // The first text a row copies as written and the first URL it opens are what the kinds'
-    // configured actions take, once each.
     let mut configured = Vec::new();
     let mut configure = |subject: Subject, done: &mut bool| {
         if !std::mem::replace(done, true) {
@@ -549,7 +496,7 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                 }
             };
             let template = templates && action.template;
-            match action.effect {
+            let made = match action.effect {
                 RowEffect::Copy { text } if template => ItemAction::new(
                     &name(&mut copy, "copy"),
                     &action.title,
@@ -572,6 +519,14 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                         request: ExtensionRequest::Paste { text, template },
                     },
                 ),
+                RowEffect::OpenUrl { url } if dupin_js_runtime::row::is_held_link(&url) => ItemAction::new(
+                    &format!("action-{index}"),
+                    &action.title,
+                    Action::Extension {
+                        extension: extension.id.clone(),
+                        request: ExtensionRequest::OpenHeld { link: url },
+                    },
+                ),
                 RowEffect::OpenUrl { url } => {
                     configure(Subject::Url(url.clone()), &mut urls);
                     kind_action(kinds, &Subject::Url(url), name(&mut open, "open"), &action.title)
@@ -582,12 +537,8 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                     Action::Reveal(path.into()),
                 ),
                 RowEffect::Run { handler, data } => {
-                    let id = format!("action-{index}");
-                    if action.alternate {
-                        alternate = Some(id.clone());
-                    }
                     let run = ItemAction::new(
-                        &id,
+                        &format!("action-{index}"),
                         &action.title,
                         Action::Extension {
                             extension: extension.id.clone(),
@@ -612,7 +563,11 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
                         context: state,
                     }),
                 ),
+            };
+            if action.alternate {
+                alternate = Some(made.id.clone());
             }
+            made
         })
         .collect();
     actions.extend(configured);
@@ -627,8 +582,6 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
         id: if catalogue { extension.entry_id(&id) } else { id },
         view,
         payload,
-        // A catalogue matched by words keeps its own order, as a history does, so picks never
-        // rank it.
         record_usage: catalogue && extension.matching == dupin_core::catalogue::Matching::Fuzzy,
         icon: image
             .map(|image| Icon::Host(host_image(extension, image)))
@@ -638,8 +591,6 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
         completion: None,
         score: None,
         primary: actions.first().map(|action| action.id.clone()),
-        // Without an `alternate` of its own, ⌘Enter copies what Enter would paste, as it does
-        // for snippets.
         alternate: alternate.or_else(|| {
             actions
                 .first()
@@ -656,8 +607,6 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
     }
 }
 
-/// The icon a row names, which the row's check found to be a symbol's name or a path inside
-/// the package.
 fn row_icon(extension: &Extension, icon: String) -> Icon {
     match icon.strip_prefix(dupin_core::item::SYMBOL_PREFIX) {
         Some(name) => Icon::Symbol(name.to_owned()),
@@ -665,7 +614,6 @@ fn row_icon(extension: &Extension, icon: String) -> Icon {
     }
 }
 
-/// The image a row of the extension names, which Dupin resolves in that package's storage.
 fn host_image(extension: &Extension, image: RowImage) -> HostImage {
     HostImage {
         extension: extension.id.clone(),
@@ -680,9 +628,6 @@ fn host_image(extension: &Extension, image: RowImage) -> HostImage {
 }
 
 impl ExtensionProvider {
-    /// Among the main search's rows from every source, each of the package's rows without an
-    /// icon shows the package's. Under its keyword its chip shows it once, so its rows keep
-    /// only their own.
     fn with_package_icon(&self, role: Role, mut batch: Batch) -> Batch {
         if let (Role::DefaultSearch | Role::MainSearch, Some(icon)) = (role, &self.extension.icon) {
             for item in &mut batch.items {
@@ -702,8 +647,6 @@ impl Provider for ExtensionProvider {
         if request.limit == 0 {
             return Ok(());
         }
-        // A page belongs to its package alone, wherever its row was chosen, so it answers as the
-        // keyword does, questions and failures included.
         let role = if request.page.is_some() {
             Role::Keyword
         } else {
@@ -711,7 +654,6 @@ impl Provider for ExtensionProvider {
         };
         let deadline = crate::extensions::deadline_in(QUERY_DEADLINE);
         let id = &self.extension.package;
-        // A main search the package may not see runs nothing, and asks nothing while typing.
         let seen = if role == Role::MainSearch {
             let Some(bridge) = &self.bridge else {
                 return Ok(());
@@ -723,7 +665,6 @@ impl Provider for ExtensionProvider {
         } else {
             None
         };
-        // Loading a catalogue is a query too, from either search, with no activation.
         let call = match &self.bridge {
             Some(bridge) => bridge.call(id, Trigger::Query),
             None => Call::none(),
@@ -764,8 +705,6 @@ impl Provider for ExtensionProvider {
         if let Some(bridge) = &self.bridge
             && !bridge.is_current(id, call.generation)
         {
-            // The main search shows everyone's results; a package whose access changed only
-            // drops its own.
             if role == Role::Keyword {
                 emit(Batch::from(vec![self.problem(
                     "Its access changed while it ran, so its answer was dropped. Type again to retry.".into(),
@@ -776,13 +715,11 @@ impl Provider for ExtensionProvider {
         if request.is_cancelled() || matches!(answer, Err(RunError::Cancelled)) {
             return Ok(());
         }
-        // Only the keyword asks for consent; the main search never shows another package's
-        // questions among its results.
         let access = match role {
             Role::Keyword => self.bridge.as_ref().map(|bridge| (bridge, id)),
             Role::DefaultSearch | Role::MainSearch => None,
         };
-        let mut asked = false;
+        let (mut asked, mut refusal_row) = (false, false);
         if let Some((bridge, id)) = access {
             let mut asking: Vec<_> = bridge
                 .pending(Some(id))
@@ -792,8 +729,11 @@ impl Provider for ExtensionProvider {
             if bridge.asked_while_off(id) {
                 asking.insert(0, turn_on_row(&self.extension));
             }
+            asked = !asking.is_empty();
+            let refused = os_refused_rows(&self.extension, bridge, id);
+            refusal_row = !refused.is_empty();
+            asking.extend(refused);
             if !asking.is_empty() {
-                asked = true;
                 emit(Batch::from(asking));
             }
         }
@@ -809,10 +749,9 @@ impl Provider for ExtensionProvider {
                     self.extension.id,
                     diagnostic.for_log()
                 ));
-                // The main search shows everyone's results; a failing extension only logs. A
-                // failure beside a question is most likely the refusal the question answers.
-                if role == Role::Keyword && !asked {
-                    // A located problem starts with its file name, which keeps its case.
+                let refusal =
+                    refusal_row && call.met_refusal() && diagnostic.cause.as_deref() == Some("os-denied");
+                if role == Role::Keyword && !asked && !refusal {
                     let subtitle = if diagnostic.file.is_some() {
                         diagnostic.to_string()
                     } else {
@@ -842,9 +781,6 @@ fn review_action(extension: &Extension) -> ItemAction {
     extension_action(extension, REVIEW, "Open Settings", ExtensionRequest::Review)
 }
 
-/// A row that asks the user to decide, whose Enter gives its first, affirmative answer and
-/// whose ⌘Enter opens Settings unless Enter already does. The others, Deny among them, stay
-/// in ⌘K, so a slip of ⌘Enter never refuses.
 fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemAction>) -> Item {
     let primary = actions.first().map(|action| action.id.clone());
     let alternate = (primary.as_deref() != Some(REVIEW) && actions.iter().any(|action| action.id == REVIEW))
@@ -864,9 +800,6 @@ fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemActi
     }
 }
 
-/// What the panel shows when the extension asked for a scope the user hasn't decided on: the
-/// scope as the broker describes it, and Allow and Deny. Nothing runs until the user chooses,
-/// and choosing runs no action the extension asked for before.
 pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> Item {
     let key = request.key().to_string();
     let title = format!("Allow {} to {}?", extension.name, request.description);
@@ -935,14 +868,10 @@ const TURN_ON_ROW: &str = "consent:turn-on";
 const PROBLEM_ROW: &str = "extension-error";
 const REVIEW: &str = "review";
 
-/// Whether the row `id` is one Dupin shows in place of an extension's answer: the extension
-/// failed, or waits to be turned on or for consent.
 pub(crate) fn stands_in(id: &str) -> bool {
     id == PROBLEM_ROW || id.starts_with(CONSENT_ROW)
 }
 
-/// Whether `row` asks the user something about `id` that the bridge no longer waits on, so the
-/// panel can drop it after an answer without running the guest again.
 pub(crate) fn is_answered_consent_row(row: &Item, bridge: &Bridge, id: &PackageId) -> bool {
     let Some(asked) = row.id.strip_prefix(CONSENT_ROW) else {
         return false;
@@ -954,6 +883,52 @@ pub(crate) fn is_answered_consent_row(row: &Item, bridge: &Bridge, id: &PackageI
         .pending(Some(id))
         .iter()
         .any(|request| request.key().to_string() == asked)
+}
+
+fn os_refused_rows(extension: &Extension, bridge: &Bridge, id: &PackageId) -> Vec<Item> {
+    let granted: Vec<_> = bridge
+        .scopes(id)
+        .into_iter()
+        .filter(|entry| matches!(entry.state, ConsentState::Granted(_)))
+        .filter_map(|entry| entry.permission)
+        .collect();
+    bridge
+        .os_refused(id)
+        .into_iter()
+        .filter(|permission| granted.contains(permission))
+        .filter_map(|permission| {
+            let restricted = match bridge.os_access(permission) {
+                OsAccess::Denied => false,
+                OsAccess::Restricted => true,
+                OsAccess::Allowed | OsAccess::NotDetermined => return None,
+            };
+            let row = dupin_mac::privacy::Permission::of(permission);
+            Some(notice_row(
+                format!("os-refused-{}", permission.name()),
+                format!("macOS doesn't allow Dupin {} access", permission.name()),
+                if restricted {
+                    format!(
+                        "It can't be allowed here, so {} can't use it. Settings → Permissions says why.",
+                        extension.name
+                    )
+                } else {
+                    format!(
+                        "{} can use it once you allow Dupin in System Settings → Privacy & Security.",
+                        extension.name
+                    )
+                },
+                if restricted {
+                    Vec::new()
+                } else {
+                    vec![ItemAction::new(
+                        "open-settings",
+                        "Open System Settings",
+                        Action::OpenUrl(row.settings_url().into()),
+                    )]
+                },
+            ))
+        })
+        .collect()
 }
 
 fn turn_on_row(extension: &Extension) -> Item {
@@ -1234,6 +1209,51 @@ script = "app"
     }
 
     #[test]
+    fn a_held_link_opens_through_the_host_and_reaches_no_configured_action() {
+        use dupin_js_runtime::row::RowAction;
+
+        let kinds = dupin_mac::kinds::native();
+        kinds.configure(
+            &dupin_core::Config::parse(
+                r#"
+[[advanced.kinds.url.actions]]
+title = "Archive"
+script = "archive"
+"#,
+            )
+            .unwrap()
+            .advanced
+            .kinds,
+        );
+        let extension = super::super::tests::extension("Guest", "g");
+        let mut row: Row =
+            serde_json::from_value(serde_json::json!({"id": "call", "title": "Standup"})).unwrap();
+        row.actions = vec![RowAction::new(
+            "Join Meeting",
+            RowEffect::OpenUrl {
+                url: "held://7".into(),
+            },
+        )];
+        let item = row_item_with(&kinds, &extension, row, false).item;
+        assert_eq!(
+            item.actions
+                .iter()
+                .map(|action| action.id.as_str())
+                .collect::<Vec<_>>(),
+            ["action-0"]
+        );
+        assert_eq!(
+            item.action("action-0"),
+            Some(&Action::Extension {
+                extension: extension.id.clone(),
+                request: ExtensionRequest::OpenHeld {
+                    link: "held://7".into()
+                },
+            })
+        );
+    }
+
+    #[test]
     fn javascript_urls_open_first_and_text_copies() {
         dupin_extension_host::skip_inside_a_sandbox!();
         let (_folder, provider) = javascript(
@@ -1248,6 +1268,27 @@ script = "app"
         );
         assert_eq!(rows[0].action("copy"), Some(&Action::Copy("2".into())));
         assert_eq!(rows[0].payload, Payload::text("2"));
+    }
+
+    #[test]
+    fn any_kind_of_action_can_be_the_one_command_enter_runs() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider) = javascript(
+            "export function search() { return [
+                { id: 'call', title: 'Call', actions: [{ title: 'Join', open: 'https://example.com/join' }, { title: 'Agenda', open: 'https://example.com/agenda', alternate: true }] },
+                { id: 'note', title: 'Note', actions: [{ title: 'Copy', copy: 'note' }, { title: 'Save', run: 'save', alternate: true }] },
+                { id: 'plain', title: 'Plain', actions: [{ title: 'Join', open: 'https://example.com/join' }, { title: 'Agenda', open: 'https://example.com/agenda' }] },
+            ]; }",
+        );
+        let rows = search(&provider, "x");
+        let ids = |row: &Item| (row.primary.clone(), row.alternate.clone());
+        assert_eq!(ids(&rows[0]), (Some("open".into()), Some("action-1".into())));
+        assert_eq!(
+            rows[0].action("action-1"),
+            Some(&Action::OpenUrl("https://example.com/agenda".into()))
+        );
+        assert_eq!(ids(&rows[1]), (Some("copy".into()), Some("action-1".into())));
+        assert_eq!(ids(&rows[2]), (Some("open".into()), None));
     }
 
     #[test]
@@ -1327,7 +1368,7 @@ script = "app"
             ),
             (
                 "export function search() { return [{ title: 'x', url: 'file:///' }]; }",
-                "main.js: `items[0].url` must be an http or https URL with a host, a dict:// URL, or a calendar event's `link`",
+                "main.js: `items[0].url` must be an http or https URL with a host, a dict:// URL, or a link a calendar event or contact came with",
             ),
         ] {
             let (_folder, provider) = javascript(source);
@@ -1346,7 +1387,6 @@ script = "app"
         }
     }
 
-    /// A JavaScript extension that declares `capabilities`, behind an in-memory bridge.
     fn declaring(capabilities: &str, source: &str) -> (tempfile::TempDir, ExtensionProvider, Bridge) {
         let folder = tempfile::tempdir().unwrap();
         std::fs::write(
@@ -1446,7 +1486,6 @@ script = "app"
         );
         let rows = search(&provider, "x");
         assert_eq!(rows.len(), 1, "the request is answered");
-        // The in-memory bridge reaches no service, so the granted request now fails there.
         assert_eq!(rows[0].display_title(), "unavailable");
     }
 

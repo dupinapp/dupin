@@ -1,5 +1,3 @@
-//! The panel: a query field over a virtualised result list.
-
 mod actions;
 mod detail;
 mod files;
@@ -19,27 +17,20 @@ use theme::divider;
 
 pub use header::HEADER_H;
 pub(crate) use results::visible_rows;
-pub use results::{list_fit, row_key, wanted_rows};
+pub use results::{ListFit, list_fit, row_key, wanted_rows};
 pub use theme::{ResolvedTheme, theme_preview};
 
 pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
-    if s.grows_up() {
-        // Rune moves a fitting window's frame on a spring and lays its content out from the
-        // top; a panel held at its bottom edge would show the field sliding while both move.
-        // Jumping lands the frame and the layout in the same frame.
-        cx.reduced_motion(true);
-    }
     let dark = cx.system_dark();
-    let t = ResolvedTheme::new(&s.theme, dark);
+    let t = ResolvedTheme::new(&s.theme, dark, s.backdrop.module().is_some());
     let content = if let Some(picker) = &s.picker {
         picker::view(s, &picker.values, picker.selected)
     } else {
         launcher(s, &t, dark)
     };
-    dupin_panel::panel(s.active_radius, &t, content)
+    dupin_panel::panel(s.active_radius, &t, s.panel_room(), s.grows_up(), content)
 }
 
-/// `parts`, listed from the field outwards, in the order they stack from the panel's top.
 fn from_field(s: &Ui, mut parts: Vec<El>) -> Vec<El> {
     if s.grows_up() {
         parts.reverse();
@@ -53,11 +44,11 @@ fn launcher(s: &Ui, t: &ResolvedTheme, dark: bool) -> El {
         t,
         dark,
         s.backdrop.module().map(|_| crate::backdrop::MARK),
+        s.grows_up(),
         from_field(s, launcher_parts(s, t, t.accent)),
     )
 }
 
-/// What the panel shows, from the field outwards.
 fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     if let Some(entry) = &s.script_entry {
         return scripts::script_arguments(s, entry, t).into();
@@ -69,7 +60,10 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     }];
     notices::panel_notices(&mut parts, s, t, accent);
     if let Some(card) = &s.script_card {
-        parts.extend([divider(t), scripts::script_inline(card, t)]);
+        parts.extend([
+            divider(t),
+            dupin_panel::towards_field(scripts::script_inline(card, t), s.grows_up()),
+        ]);
         return parts;
     }
     notices::search_notices(&mut parts, s, t);
@@ -77,7 +71,10 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     if let Some(draft) = s.form_draft() {
         parts.extend([
             divider(t),
-            form::form(draft, s.list_budget, s.grows_up(), t, accent),
+            dupin_panel::towards_field(
+                shrinking_list(form::form(draft, s.list_fit.body(), s.grows_up(), t, accent)),
+                s.grows_up(),
+            ),
         ]);
     } else if let Some(renaming) = s.session.renaming() {
         parts.extend([divider(t), files::rename_status(s, renaming, t)]);
@@ -86,7 +83,7 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     } else {
         let problem = header::query_problem(s);
         if !items.is_empty() && problem.is_none() {
-            parts.extend([divider(t), results::results(s, items, t, accent)]);
+            parts.extend([divider(t), shrinking_list(results::results(s, items, t, accent))]);
         } else if let Some(hint) = dupin_panel::hint_row(&s.session, problem, t) {
             parts.extend([divider(t), hint]);
         }
@@ -95,4 +92,8 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
         parts.extend([divider(t), files::destination_hint(t)]);
     }
     parts
+}
+
+fn shrinking_list(part: El) -> El {
+    part.shrink().min_h(0.0)
 }

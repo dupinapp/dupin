@@ -1,17 +1,28 @@
-use dupin_host_services::calendar::{self as service, CalendarInfo, Calendars, Millis};
+use std::collections::HashMap;
+
+use dupin_host_services::calendar::{self as service, CalendarInfo, Calendars, Meeting, Millis};
 use dupin_host_services::{OsAccess, ServiceError};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{Message, class, msg_send};
 use objc2_event_kit::{EKAuthorizationStatus, EKCalendar, EKEvent, EKEventStatus, EKEventStore};
-use objc2_foundation::{
-    NSArray, NSCalendar, NSCalendarUnit, NSDate, NSDateFormatter, NSDateIntervalFormatter, NSLocale,
-    NSString, NSTimeZone, NSURL,
-};
+use objc2_foundation::{NSArray, NSCalendar, NSDate, NSLocale, NSString, NSTimeZone, NSURL};
 
-use crate::privacy::{CalendarAccess, calendar_authorization};
+use crate::privacy::{Permission, Prompts, calendar_authorization};
 
-/// When the fixture events are laid out around, in milliseconds: 23 November 2026, 08:00 UTC.
+use fixture::fixture_events;
+pub(crate) use labels::Days;
+#[cfg(test)]
+use labels::{Links, Times, describe};
+use labels::{WRITERS, Writers, day_number};
+use notes::Notes;
+#[cfg(test)]
+use notes::meeting_in;
+
+mod fixture;
+mod labels;
+mod notes;
+
 pub const FIXTURE_CLOCK: i64 = 1_795_420_800_000;
 const FIXTURE_NOW: f64 = FIXTURE_CLOCK as f64 / 1000.0;
 
@@ -20,16 +31,14 @@ thread_local! {
 }
 
 enum Source {
-    EventKit(CalendarAccess),
+    EventKit(Prompts),
     Fixtures,
 }
 
-/// Calendar events for the extension `calendar` service: EventKit's, or fixed ones for tests and
-/// headless runs.
 pub struct EventStore(Source);
 
 impl EventStore {
-    pub fn new(access: CalendarAccess) -> Self {
+    pub fn new(access: Prompts) -> Self {
         Self(Source::EventKit(access))
     }
 
@@ -48,7 +57,14 @@ struct Event {
     all_day: bool,
     occurrence: Option<Retained<NSDate>>,
     url: Option<String>,
+    meeting: Option<Meeting>,
+    notes: Option<Notes>,
     color: Option<String>,
+}
+
+thread_local! {
+    static UNREAD_NOTES: std::cell::RefCell<HashMap<String, Notes>> =
+        std::cell::RefCell::default();
 }
 
 fn read_events(
@@ -73,29 +89,33 @@ fn read_events(
             let end: Option<Retained<NSDate>> = msg_send![&*event, endDate];
             let title: Option<Retained<NSString>> = msg_send![&*event, title];
             let url: Option<Retained<NSURL>> = msg_send![&*event, URL];
+            let url = url
+                .and_then(|url| url.absoluteString())
+                .map(|url| url.to_string());
+            let location = event
+                .location()
+                .map_or_else(String::new, |location| location.to_string());
+            let meeting = Meeting::of(url.as_deref(), &location);
             let calendar = event.calendar();
             Some(Event {
                 id: event.calendarItemIdentifier().to_string(),
                 title: title.map_or_else(String::new, |title| title.to_string()),
-                location: event
-                    .location()
-                    .map_or_else(String::new, |location| location.to_string()),
+                notes: meeting.is_none().then(|| Notes::EventKit(event.retain())),
+                meeting,
+                location,
+                url,
                 color: calendar.as_deref().and_then(color),
                 calendar: calendar.map_or_else(|| "Calendar".into(), |calendar| calendar.title().to_string()),
                 start: start?,
                 end: end?,
                 all_day: event.isAllDay(),
                 occurrence: event.occurrenceDate(),
-                url: url
-                    .and_then(|url| url.absoluteString())
-                    .map(|url| url.to_string()),
             })
         })
         .collect()
 }
 
-/// The calendar's color in sRGB.
-fn color(calendar: &EKCalendar) -> Option<String> {
+pub(crate) fn color(calendar: &EKCalendar) -> Option<String> {
     // SAFETY: `color` and the NSColor methods below take no arguments but the color space and
     // return an object or a CGFloat, as declared.
     unsafe {
@@ -110,12 +130,10 @@ fn color(calendar: &EKCalendar) -> Option<String> {
     }
 }
 
-/// The extension `calendar` capability. It only reads Calendars access, never requests it:
-/// the app asks on enable or a deliberate action routed from it.
 impl Calendars for EventStore {
     fn access(&self) -> OsAccess {
         match &self.0 {
-            Source::EventKit(access) => access.status().os_access(),
+            Source::EventKit(access) => access.status(Permission::Calendars).os_access(),
             Source::Fixtures => OsAccess::Allowed,
         }
     }
@@ -133,7 +151,6 @@ impl Calendars for EventStore {
             let events = match &self.0 {
                 Source::EventKit(_) => {
                     let events = STORE.with(|store| read_events(store, &date(start), &date(end), &|| false));
-                    // EventKit answers with no events when access was taken away meanwhile.
                     if calendar_authorization() != EKAuthorizationStatus::FullAccess {
                         return Err(ServiceError::PermissionDenied(service::PERMISSION));
                     }
@@ -141,11 +158,37 @@ impl Calendars for EventStore {
                 }
                 Source::Fixtures => fixture_events(&self.clock().0),
             };
-            Ok(events.into_iter().map(Event::into_service).collect())
+            let mut unread = HashMap::new();
+            let events = events
+                .into_iter()
+                .map(|mut event| {
+                    let notes = event.notes.take();
+                    let event = event.into_service();
+                    if let Some(notes) = notes {
+                        unread.insert(event.id.clone(), notes);
+                    }
+                    event
+                })
+                .collect();
+            UNREAD_NOTES.set(unread);
+            Ok(events)
         })
     }
 
+    fn meetings(&self, events: &mut [service::Event]) {
+        UNREAD_NOTES.with_borrow(|unread| {
+            autoreleasepool(|_| {
+                for event in events.iter_mut() {
+                    if let Some(notes) = unread.get(&event.id) {
+                        event.meeting = notes.meeting(&event.id);
+                    }
+                }
+            });
+        });
+    }
+
     fn describe(&self, events: &mut [service::Event]) {
+        drop(UNREAD_NOTES.take());
         if events.is_empty() {
             return;
         }
@@ -161,52 +204,18 @@ impl Calendars for EventStore {
             WRITERS.with_borrow_mut(|kept| {
                 let writers = match kept {
                     Some(writers) if writers.key == key => {
-                        writers.days.at(&now);
-                        writers.times.at(&now);
+                        writers.at(&now);
                         writers
                     }
-                    _ => kept.insert(Writers {
-                        days: Days::new(&now, &calendar),
-                        times: Times::new(&now, &calendar, &zone),
-                        links: Links::new(&zone),
-                        key,
-                    }),
+                    _ => kept.insert(Writers::new(&now, &calendar, &zone, key)),
                 };
-                describe(events, &writers.days, &writers.times, &writers.links);
+                writers.describe(events);
             });
         })
     }
 }
 
-/// What `describe` writes dates and links with, kept for as long as the time zone, locale and
-/// calendar stay the same: building a date formatter takes far longer than using it.
-struct Writers {
-    key: String,
-    days: Days,
-    times: Times,
-    links: Links,
-}
-
-thread_local! {
-    static WRITERS: std::cell::RefCell<Option<Writers>> = const { std::cell::RefCell::new(None) };
-}
-
-fn describe(events: &mut [service::Event], days: &Days, times: &Times, links: &Links) {
-    for event in events {
-        let local = Event::from_service(event);
-        event.link = Some(links.url(&local));
-        event.labels = service::Labels {
-            day: days.date(&local.start),
-            time: times
-                .within_one_day(&local)
-                .then(|| times.text(&local, Some(day_number(&times.calendar, &local.start)))),
-            dates: times.text(&local, None),
-        };
-    }
-}
-
 impl EventStore {
-    /// Now and the user's calendar, or the fixtures' fixed time in UTC.
     fn clock(&self) -> (Retained<NSDate>, Retained<NSCalendar>) {
         let calendar = NSCalendar::currentCalendar();
         match self.0 {
@@ -219,16 +228,15 @@ impl EventStore {
     }
 }
 
-fn date(at: Millis) -> Retained<NSDate> {
+pub(crate) fn date(at: Millis) -> Retained<NSDate> {
     NSDate::dateWithTimeIntervalSince1970(at as f64 / 1000.0)
 }
 
-fn millis(date: &NSDate) -> Millis {
+pub(crate) fn millis(date: &NSDate) -> Millis {
     (date.timeIntervalSince1970() * 1000.0).round() as Millis
 }
 
 impl Event {
-    /// Its `id` names the EventKit event and, after the last `:`, the occurrence.
     fn into_service(self) -> service::Event {
         let occurrence = self.occurrence.as_ref().unwrap_or(&self.start);
         service::Event {
@@ -244,11 +252,11 @@ impl Event {
             },
             location: Some(self.location).filter(|location| !location.is_empty()),
             url: self.url,
+            meeting: self.meeting,
             title: self.title,
         }
     }
 
-    /// What dates and links are written from.
     fn from_service(event: &service::Event) -> Self {
         let (id, occurrence) = event
             .id
@@ -265,201 +273,11 @@ impl Event {
             all_day: event.all_day,
             occurrence,
             url: None,
+            meeting: None,
+            notes: None,
             color: None,
         }
     }
-}
-
-/// The day an event starts, as a section heading names it.
-struct Days {
-    calendar: Retained<NSCalendar>,
-    year: isize,
-    same_year: Retained<NSDateFormatter>,
-    other_year: Retained<NSDateFormatter>,
-}
-
-impl Days {
-    /// Writes dates in `calendar`'s time zone.
-    fn new(now: &NSDate, calendar: &NSCalendar) -> Self {
-        let zone = calendar.timeZone();
-        let formatter = |template: &str| {
-            let formatter = NSDateFormatter::new();
-            formatter.setTimeZone(Some(&zone));
-            formatter.setLocalizedDateFormatFromTemplate(&NSString::from_str(template));
-            formatter
-        };
-        Self {
-            calendar: calendar.retain(),
-            year: calendar.component_fromDate(NSCalendarUnit::Year, now),
-            same_year: formatter("EEEEdMMMM"),
-            other_year: formatter("EEEEdMMMMy"),
-        }
-    }
-
-    fn at(&mut self, now: &NSDate) {
-        self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
-    }
-
-    /// The weekday and date, with the year when it isn't this year.
-    fn date(&self, date: &NSDate) -> String {
-        if self.calendar.component_fromDate(NSCalendarUnit::Year, date) == self.year {
-            self.same_year.stringFromDate(date).to_string()
-        } else {
-            self.other_year.stringFromDate(date).to_string()
-        }
-    }
-}
-
-fn day_number(calendar: &NSCalendar, date: &NSDate) -> usize {
-    calendar.ordinalityOfUnit_inUnit_forDate(NSCalendarUnit::Day, NSCalendarUnit::Era, date)
-}
-
-/// Formats when an event happens, leaving out what its section heading already says.
-struct Times {
-    calendar: Retained<NSCalendar>,
-    zone: Retained<NSTimeZone>,
-    year: isize,
-    /// The locale's, unless set.
-    locale: Option<Retained<NSLocale>>,
-    /// One formatter for each template, since setting a template works the pattern out again.
-    formatters: std::cell::RefCell<Vec<(&'static str, Retained<NSDateIntervalFormatter>)>>,
-}
-
-impl Times {
-    fn new(now: &NSDate, calendar: &NSCalendar, zone: &NSTimeZone) -> Self {
-        Self {
-            calendar: calendar.retain(),
-            zone: zone.retain(),
-            year: calendar.component_fromDate(NSCalendarUnit::Year, now),
-            locale: None,
-            formatters: std::cell::RefCell::default(),
-        }
-    }
-
-    fn between(&self, template: &'static str, from: &NSDate, to: &NSDate) -> String {
-        let mut formatters = self.formatters.borrow_mut();
-        let formatter = match formatters.iter().find(|(made, _)| *made == template) {
-            Some((_, formatter)) => formatter,
-            None => {
-                let formatter = NSDateIntervalFormatter::new();
-                formatter.setTimeZone(Some(&self.zone));
-                formatter.setCalendar(Some(&self.calendar));
-                formatter.setLocale(self.locale.as_deref());
-                formatter.setDateTemplate(Some(&NSString::from_str(template)));
-                &formatters.push_mut((template, formatter)).1
-            }
-        };
-        formatter.stringFromDate_toDate(from, to).to_string()
-    }
-
-    fn at(&mut self, now: &NSDate) {
-        self.year = self.calendar.component_fromDate(NSCalendarUnit::Year, now);
-    }
-
-    /// Whether the event starts and ends on one day, counting one that ends at midnight as
-    /// the day before's.
-    fn within_one_day(&self, event: &Event) -> bool {
-        day_number(&self.calendar, &event.start) == day_number(&self.calendar, &last_moment(event))
-    }
-
-    /// Only the time when the event falls within `heading_day`, the day its section names;
-    /// otherwise the dates too, with the year when it is not the current one.
-    fn text(&self, event: &Event, heading_day: Option<usize>) -> String {
-        let start = event.start.timeIntervalSince1970();
-        let end = NSDate::dateWithTimeIntervalSince1970(event.end.timeIntervalSince1970().max(start));
-        let last = last_moment(event);
-        let first_day = day_number(&self.calendar, &event.start);
-        let one_day = self.within_one_day(event);
-        let between = |template, from: &NSDate, to: &NSDate| self.between(template, from, to);
-        let range = |template, to: &NSDate| between(template, &event.start, to);
-        if one_day && heading_day == Some(first_day) {
-            return if event.all_day {
-                "All day".into()
-            } else if day_number(&self.calendar, &end) == first_day {
-                range("jmm", &end)
-            } else {
-                // The formatter spells out both dates whenever the range crosses midnight.
-                let time = |date: &NSDate| between("jmm", date, date);
-                format!("{}\u{2009}–\u{2009}{}", time(&event.start), time(&end))
-            };
-        }
-        let other_year = [&*event.start, &*last]
-            .into_iter()
-            .any(|date| self.calendar.component_fromDate(NSCalendarUnit::Year, date) != self.year);
-        if event.all_day {
-            format!(
-                "{} · All day",
-                range(if other_year { "dMMMy" } else { "dMMM" }, &last)
-            )
-        } else {
-            range(if other_year { "dMMMyjmm" } else { "dMMMjmm" }, &end)
-        }
-    }
-}
-
-/// All-day events end at the start of the next day, and a timed event that ends at midnight
-/// belongs to the day before.
-fn last_moment(event: &Event) -> Retained<NSDate> {
-    let start = event.start.timeIntervalSince1970();
-    let end = event.end.timeIntervalSince1970().max(start);
-    NSDate::dateWithTimeIntervalSince1970((end - 1.0).max(start))
-}
-
-/// Calendar links, which name an occurrence by a date stamp: a local one for floating all-day
-/// occurrences, otherwise UTC.
-struct Links {
-    local: Retained<NSDateFormatter>,
-    utc: Retained<NSDateFormatter>,
-}
-
-impl Links {
-    fn new(zone: &NSTimeZone) -> Self {
-        let stamp = |zone: &NSTimeZone| {
-            let formatter = NSDateFormatter::new();
-            formatter.setLocale(Some(&NSLocale::localeWithLocaleIdentifier(&NSString::from_str(
-                "en_US_POSIX",
-            ))));
-            formatter.setTimeZone(Some(zone));
-            formatter.setDateFormat(Some(&NSString::from_str("yyyyMMdd'T'HHmmss'Z'")));
-            formatter
-        };
-        Self {
-            local: stamp(zone),
-            utc: stamp(&NSTimeZone::timeZoneForSecondsFromGMT(0)),
-        }
-    }
-
-    fn url(&self, event: &Event) -> String {
-        let id = crate::workspace::encode_url_component(&event.id);
-        let occurrence = event.occurrence.as_ref().map_or_else(String::new, |date| {
-            let formatter = if event.all_day { &self.local } else { &self.utc };
-            format!("{}/", formatter.stringFromDate(date))
-        });
-        format!("ical://ekevent/{occurrence}{id}?method=show&options=more")
-    }
-}
-
-fn fixture_events(now: &NSDate) -> Vec<Event> {
-    [
-        ("Project planning", "Studio", "Work", 7_200, 10_800, false),
-        ("Design review", "Meeting room", "Work", 28_800, 30_600, false),
-        ("Out of office", "", "Personal", 57_600, 144_000, true),
-        ("Dentist", "High Street", "Personal", 180_000, 181_800, false),
-    ]
-    .into_iter()
-    .map(|(title, location, calendar, start, end, all_day)| Event {
-        id: title.replace(' ', "-").to_lowercase(),
-        title: title.into(),
-        location: location.into(),
-        calendar: calendar.into(),
-        start: now.dateByAddingTimeInterval(f64::from(start)),
-        end: now.dateByAddingTimeInterval(f64::from(end)),
-        all_day,
-        occurrence: None,
-        url: None,
-        color: None,
-    })
-    .collect()
 }
 
 #[cfg(test)]
@@ -468,7 +286,6 @@ mod tests {
 
     use super::*;
 
-    /// Runs `check` with fixture events and an en_GB `Times` whose zone is `offset` from GMT.
     fn with_times(offset: isize, check: impl FnOnce(&Times, &NSDate, Vec<Event>)) {
         let now = NSDate::dateWithTimeIntervalSince1970(FIXTURE_NOW);
         let zone = NSTimeZone::timeZoneForSecondsFromGMT(offset);
@@ -541,6 +358,30 @@ mod tests {
     }
 
     #[test]
+    fn long_notes_are_converted_only_at_their_ends() {
+        let meet = "https://meet.google.com/abc-defg-hij";
+        let window = service::NOTES_END_BYTES;
+        let notes = format!("{}😀{}{meet}", "x".repeat(window - 1), "y".repeat(3 * window));
+        assert_eq!(
+            meeting_in(&NSString::from_str(&notes)).map(|meeting| meeting.url),
+            Some(meet.into())
+        );
+        let start = format!("{meet} {}", "y".repeat(3 * window));
+        assert_eq!(
+            meeting_in(&NSString::from_str(&start)).map(|meeting| meeting.url),
+            Some(meet.into())
+        );
+        let middle = format!("{}{meet}{}", "y".repeat(2 * window), "y".repeat(2 * window));
+        assert_eq!(meeting_in(&NSString::from_str(&middle)), None);
+        let japanese = format!("{}{meet}{}", "会".repeat(window / 2), "y".repeat(3 * window));
+        assert_eq!(
+            meeting_in(&NSString::from_str(&japanese)),
+            Meeting::in_notes(&japanese)
+        );
+        assert_eq!(Meeting::in_notes(&japanese), None);
+    }
+
+    #[test]
     fn calendar_links_escape_ids_and_include_recurring_occurrences() {
         let now = NSDate::dateWithTimeIntervalSince1970(FIXTURE_NOW);
         let mut events = fixture_events(&now);
@@ -588,6 +429,11 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Design review"]
         );
+        assert_eq!(
+            events[0].meeting.as_ref().map(|meeting| meeting.url.as_str()),
+            Some("https://meet.google.com/abc-defg-hij"),
+            "the Meet link Google wrote into the notes, without the notes"
+        );
         assert_matches!(
             service.events(
                 &query,
@@ -600,15 +446,15 @@ mod tests {
         );
     }
 
-    /// `event` as the extension service hands it over, written in en_GB and UTC.
     fn service_event(event: Event) -> service::Event {
         let now = NSDate::dateWithTimeIntervalSince1970(FIXTURE_NOW);
         let zone = NSTimeZone::timeZoneForSecondsFromGMT(0);
         let calendar = NSCalendar::currentCalendar();
         calendar.setTimeZone(&zone);
-        let days = Days::new(&now, &calendar);
+        let locale = NSLocale::localeWithLocaleIdentifier(&NSString::from_str("en_GB"));
+        let days = Days::new(&now, &calendar, Some(&locale));
         let mut times = Times::new(&now, &calendar, &zone);
-        times.locale = Some(NSLocale::localeWithLocaleIdentifier(&NSString::from_str("en_GB")));
+        times.locale = Some(locale);
         let mut events = [event.into_service()];
         describe(&mut events, &days, &times, &Links::new(&zone));
         let [event] = events;
@@ -650,6 +496,7 @@ mod tests {
                 Some("https://example.com/plan"),
             )
         );
+        assert_eq!(planning.meeting, None);
         let holiday = service_event(events.nth(1).unwrap());
         assert!(holiday.all_day);
         assert_eq!(holiday.location, None);

@@ -6,7 +6,10 @@ use rune_kit::{Button, ButtonVariant, Kit, Switch};
 use rune_theme_opencode::icons::{CHEVRON_DOWN, CHEVRON_RIGHT};
 
 use super::Prefs;
-use super::controls::{ROW_PX, card, choose, menu_value, setting, setting_with_lock, tilde, value_button};
+use super::controls::{
+    ROW_PX, card, choose, menu_value, searchable_setting, searchable_setting_with_lock, setting_with_lock,
+    tilde, value_button,
+};
 use super::shortcut::ShortcutKeycap;
 use crate::hotkey::LauncherShortcut;
 use crate::icons;
@@ -48,7 +51,6 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     body
 }
 
-/// The label that shows or hides the rows people rarely change.
 fn advanced_disclosure(s: &Prefs, k: &Kit) -> El {
     let c = &k.c;
     let glyph = if s.advanced { &CHEVRON_DOWN } else { &CHEVRON_RIGHT };
@@ -74,7 +76,6 @@ fn advanced_disclosure(s: &Prefs, k: &Kit) -> El {
         .child(icon(glyph, 16.0).color(c.icon_muted))
 }
 
-/// config.toml's path, and buttons that open it and the folder holding it.
 fn configuration_setting(k: &Kit) -> El {
     let path = crate::settings::path().map(|path| tilde(&path.display().to_string()));
     let open = Button::new("Open file")
@@ -87,7 +88,7 @@ fn configuration_setting(k: &Kit) -> El {
         .on_press(|_: &mut Prefs| super::open_config_folder())
         .build(k)
         .key("open-config-folder");
-    setting(
+    searchable_setting(
         k,
         &icons::FILES,
         "Configuration",
@@ -108,7 +109,6 @@ fn shortcut_recorder(s: &Prefs, k: &Kit, kind: LauncherShortcut, key: &str, labe
         )
 }
 
-/// The panel hotkey's row, on General and in the welcome.
 pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
     let kind = LauncherShortcut::Panel;
     let locked = s.locked("hotkey");
@@ -124,7 +124,7 @@ pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
         ),
         _ => "Shows the panel from any app".to_owned(),
     };
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::KEYBOARD,
         "Hotkey",
@@ -136,7 +136,7 @@ pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
 
 fn selection_hotkey_setting(s: &Prefs, k: &Kit) -> El {
     let locked = s.locked("selection_hotkey");
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::KEYBOARD,
         "Selection hotkey",
@@ -153,7 +153,6 @@ fn selection_hotkey_setting(s: &Prefs, k: &Kit) -> El {
     )
 }
 
-/// A row recording the chord the panel's lists take as ↑ or ↓.
 fn list_key_setting(s: &Prefs, k: &Kit, key: ListKey) -> El {
     let (config_key, recorder, label, detail) = match key {
         ListKey::Up => (
@@ -179,7 +178,7 @@ fn list_key_setting(s: &Prefs, k: &Kit, key: ListKey) -> El {
             move |s: &mut Prefs| &mut s.list_key_recorders[i],
             move |s: &mut Prefs, next| s.change_list_key(key, next),
         );
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::KEYBOARD,
         key.name(),
@@ -199,7 +198,7 @@ fn display_setting(s: &Prefs, k: &Kit) -> El {
         display_option(s.config.display).1,
         pick_display,
     );
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::PANEL,
         "Display",
@@ -229,7 +228,7 @@ fn pick_display(s: &mut Prefs, tx: &mut Tx) {
         DISPLAY,
         options,
         display_option(s.config.display).0,
-        |s, id| {
+        |s: &mut Prefs, id| {
             if let Some(value) = CHOICES.into_iter().find(|value| display_option(*value).0 == id) {
                 s.set(|config| config.display = value);
                 s.panel_screen = crate::ui::PanelScreen::current(value);
@@ -256,7 +255,7 @@ fn position_setting(s: &Prefs, k: &Kit) -> El {
         position_title(s.config.position),
         pick_position,
     );
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::PANEL,
         "Position",
@@ -271,14 +270,19 @@ fn pick_position(s: &mut Prefs, tx: &mut Tx) {
     let options = POSITIONS
         .map(|p| (position_id(p).to_owned(), position_title(p).to_owned()))
         .to_vec();
-    choose(tx, POSITION, options, position_id(s.config.position), |s, id| {
-        if let Some(position) = POSITIONS.into_iter().find(|p| position_id(*p) == id) {
-            s.set(|c| c.position = position);
-        }
-    });
+    choose(
+        tx,
+        POSITION,
+        options,
+        position_id(s.config.position),
+        |s: &mut Prefs, id| {
+            if let Some(position) = POSITIONS.into_iter().find(|p| position_id(*p) == id) {
+                s.set(|c| c.position = position);
+            }
+        },
+    );
 }
 
-/// The position's name in config.toml.
 fn position_id(position: Position) -> &'static str {
     match position {
         Position::Center => "center",
@@ -295,14 +299,12 @@ fn position_title(position: Position) -> &'static str {
     }
 }
 
-/// The row count recommended for the panel's display, and how many rows the configured count
-/// shows there.
 fn row_fit(s: &Prefs) -> (u8, usize) {
     let room = s
         .panel_screen
         .map(|screen| screen.list_room(s.config.theme.panel_width, s.config.position));
     let row_height = f32::from(s.config.theme.row_height);
-    let fit = crate::view::list_fit(room, s.config.rows, row_height);
+    let fit = crate::view::list_fit(room, s.config.rows, row_height, s.config.position);
     (fit.recommended, crate::view::visible_rows(fit.budget, row_height))
 }
 
@@ -327,7 +329,7 @@ fn rows_setting(s: &Prefs, k: &Kit) -> El {
                 .key("use-recommended-rows"),
         );
     }
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::PANEL,
         "Rows",
@@ -354,7 +356,7 @@ fn pick_rows(s: &mut Prefs, tx: &mut Tx) {
         Rows::Auto => "auto".to_owned(),
         Rows::Count(count) => count.to_string(),
     };
-    choose(tx, ROWS, options, &selected, |s, id| {
+    choose(tx, ROWS, options, &selected, |s: &mut Prefs, id| {
         let rows = match id.parse() {
             Ok(count) => Rows::Count(count),
             Err(_) => Rows::Auto,
@@ -380,7 +382,7 @@ fn input_source_setting(s: &Prefs, k: &Kit) -> El {
         &input_source_title(&s.config.input_source),
         pick_input_source,
     );
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::LANGUAGES,
         "Input source",
@@ -396,7 +398,6 @@ fn pick_input_source(s: &mut Prefs, tx: &mut Tx) {
         ("ascii".to_owned(), input_source_title(&InputSource::Ascii)),
         ("keep".to_owned(), input_source_title(&InputSource::Keep)),
     ];
-    // A source picked by identifier in config.toml stays pickable.
     if let InputSource::Id(_) = current {
         options.push(("id".to_owned(), input_source_title(current)));
     }
@@ -405,11 +406,17 @@ fn pick_input_source(s: &mut Prefs, tx: &mut Tx) {
         InputSource::Keep => "keep",
         InputSource::Id(_) => "id",
     };
-    choose(tx, INPUT_SOURCE, options, selected, |s, id| match id {
-        "ascii" => s.set(|c| c.input_source = InputSource::Ascii),
-        "keep" => s.set(|c| c.input_source = InputSource::Keep),
-        _ => {}
-    });
+    choose(
+        tx,
+        INPUT_SOURCE,
+        options,
+        selected,
+        |s: &mut Prefs, id| match id {
+            "ascii" => s.set(|c| c.input_source = InputSource::Ascii),
+            "keep" => s.set(|c| c.input_source = InputSource::Keep),
+            _ => {}
+        },
+    );
 }
 
 fn input_source_title(source: &InputSource) -> String {
@@ -420,7 +427,6 @@ fn input_source_title(source: &InputSource) -> String {
     }
 }
 
-/// Open the shaders folder in Finder, for a user to drop a file in. Settings makes it first
 pub(super) struct LoginPreference {
     item: LoginItem,
     status: LoginStatus,
@@ -467,7 +473,6 @@ impl Prefs {
         let Some(login) = &mut self.login else {
             return;
         };
-        // System Settings can change the item between rendering the button and pressing it.
         if login_action(login.status) != Some(action) {
             return;
         }
@@ -509,7 +514,7 @@ pub(super) fn login_setting(s: &Prefs, k: &Kit) -> El {
                 .build(k)
         }
     };
-    setting(
+    searchable_setting(
         k,
         &icons::LOGIN,
         "Launch at login",
@@ -527,7 +532,7 @@ fn automation_setting(s: &Prefs, k: &Kit) -> El {
         .disabled(locked)
         .on_toggle(move |s: &mut Prefs| s.set(|c| c.system_automation = !automation_enabled))
         .build(k);
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &rune_theme_opencode::icons::SHIELD,
         "System Command Automation",
@@ -537,8 +542,6 @@ fn automation_setting(s: &Prefs, k: &Kit) -> El {
     )
 }
 
-/// The usage ping's row, on General and in the welcome: what it sends, a link to the details and
-/// the switch that turns it off.
 pub(super) fn telemetry_setting(s: &Prefs, k: &Kit) -> El {
     use crate::telemetry::{DOCS_URL, Off, SENT};
     let locked = s.locked("telemetry");
@@ -565,7 +568,7 @@ pub(super) fn telemetry_setting(s: &Prefs, k: &Kit) -> El {
         Some(off @ (Off::Env(_) | Off::Unofficial | Off::Unsigned)) => format!("{SENT} {}.", off.describe()),
         Some(Off::Setting) | None => SENT.to_owned(),
     };
-    setting_with_lock(
+    searchable_setting_with_lock(
         k,
         &icons::INFO,
         "Anonymous usage ping",
@@ -579,7 +582,7 @@ fn relaunch_setting(k: &Kit) -> El {
     let relaunch = value_button(k, "relaunch", "Relaunch", &icons::REFRESH).on_press(|s: &mut Prefs| {
         s.panel.update(|ui, tx| ui.relaunch(tx));
     });
-    setting(
+    searchable_setting(
         k,
         &icons::REFRESH,
         "Relaunch Dupin",

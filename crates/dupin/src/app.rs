@@ -6,9 +6,7 @@ use rune::{App, AppSpec, WindowOptions, WindowSpec};
 
 use crate::{backdrop, control, hotkey, latency, log, prefs, scripts, settings, trace, ui, update, view};
 
-/// The panel with nothing below the field: the window's first size, before it fits its content.
 pub(crate) const HEADER_HEIGHT: f32 = view::HEADER_H;
-/// San Francisco's family, as its file names it (`dupin_mac::font::system_ui_font`).
 const FAMILIES: (&str, &str) = ("System Font", "ui-monospace");
 
 pub(crate) fn run() {
@@ -23,7 +21,6 @@ pub(crate) fn run() {
     }
     let paths = settings::Paths::discover();
     let (config, locked_keys, config_problem) = settings::load(&paths);
-    // The system font instead of Rune's embedded Inter, which the build leaves out.
     let fonts: &'static [&'static [u8]] = match dupin_mac::font::system_ui_font() {
         Some(font) => Box::leak(Box::new([font])),
         None => {
@@ -45,8 +42,6 @@ pub(crate) fn run() {
             view::view,
         )
     };
-    // Blend in sRGB as Core Animation does, so the translucent frost over the glass reads as a
-    // native layer would.
     let app = App::new(spec)
         .windowless()
         .accessory()
@@ -68,7 +63,6 @@ pub(crate) fn run() {
     };
     let binding = Arc::new(hotkey::Binding::new(handle.clone()));
 
-    // The settings window: an ordinary titled window, made when ⌘, first opens it.
     let prefs = App::new(AppSpec {
         fonts,
         families: FAMILIES,
@@ -95,11 +89,11 @@ pub(crate) fn run() {
         let prefs = prefs_handle.clone();
         move || prefs.update(|_, _| {})
     });
-    let calendar_access = dupin_mac::privacy::CalendarAccess::new({
+    let prompts = dupin_mac::privacy::Prompts::new({
         let panel = handle.clone();
         let prefs = prefs_handle.clone();
-        move || {
-            panel.update(ui::Ui::calendar_access_changed);
+        move |permission| {
+            panel.update(move |ui, tx| ui.os_access_changed(permission, tx));
             prefs.update(|s, _| s.refresh_permissions());
         }
     });
@@ -141,13 +135,12 @@ pub(crate) fn run() {
     let welcome = prefs::welcome::first_run();
     if !headless {
         let telemetry = crate::telemetry::start(config.telemetry);
-        // The welcome opens now, and says what the ping sends.
         if welcome {
             telemetry.notice_shown();
         }
     }
     let prefs = prefs.init({
-        let calendar_access = calendar_access.clone();
+        let prompts = prompts.clone();
         let locked_keys = locked_keys.clone();
         let (config, binding, panel, me, updater, settings, running) = (
             current_config.clone(),
@@ -166,7 +159,7 @@ pub(crate) fn run() {
                 updater,
                 settings,
                 welcome,
-                calendar_access,
+                prompts,
             )
         }
     });
@@ -201,7 +194,7 @@ pub(crate) fn run() {
                         true => crate::store::headless_history(),
                         false => dupin_core::History::default(),
                     },
-                    calendar_access,
+                    prompts,
                     quick_look,
                     running,
                 );
@@ -213,7 +206,6 @@ pub(crate) fn run() {
             let panel = window.clone();
             handle.update(move |ui, _| ui.set_panel_window(panel));
             install_quick_look(window, &handle, &quick_look);
-            // Once per process: a launcher window is made once and kept, but be explicit.
             if !std::mem::replace(&mut registered, true) {
                 binding.register_at_launch(&config, !welcome);
                 settings_window.update(|s, _| s.reflect_launch_hotkey());
@@ -230,7 +222,6 @@ pub(crate) fn run() {
         .on_focus(ui::Ui::focus_changed);
 
     rune::run_windows(move |_| {
-        // AppKit rounds the panel and its shadow; the view also clips, for headless renders.
         let options = WindowOptions::launcher_panel().macos(|native| native.corner_radius(radius));
         let panel: rune::AnyWindowSpec = WindowSpec::from_app("panel", app)
             .configured_options(options)
@@ -272,7 +263,6 @@ pub(crate) fn run() {
     });
 }
 
-/// Open the window where the user last left it, at the size they left it, across launches.
 fn remember_frame(window: &rune::WindowHandle, name: &str) {
     if rune::tooling::is_headless() {
         return;

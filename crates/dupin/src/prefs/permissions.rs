@@ -1,20 +1,20 @@
-//! Settings → Permissions: each macOS permission a Dupin feature can use, what uses it, and
-//! whether macOS grants it, with controls to request or manage access.
-
 use dupin_core::Config;
-use dupin_mac::privacy::{Access, CalendarAccess, Permission, PermissionStatus};
+use dupin_mac::privacy::{Access, Permission, PermissionStatus, Prompts};
 use rune::{El, Icon, row};
 use rune_kit::{Badge, BadgeVariant, Button, Kit};
 
 use super::Prefs;
-use super::controls::{card, note, setting};
+use super::controls::{card, note, searchable_setting};
+use super::extensions::ExtensionUse;
 use crate::features::{Capability, PermissionUse, permission_uses};
 use crate::icons;
 
-const ROW_ORDER: [Permission; 4] = [
+const ROW_ORDER: [Permission; 6] = [
     Permission::Accessibility,
     Permission::Bluetooth,
     Permission::Calendars,
+    Permission::Reminders,
+    Permission::Contacts,
     Permission::Pasteboard,
 ];
 const REQUEST_ORDER: [Capability; 3] = [
@@ -27,7 +27,7 @@ fn uses_of(permission: Permission) -> impl Iterator<Item = &'static PermissionUs
     permission_uses().filter(move |usage| usage.capability.settings_permission() == permission)
 }
 
-fn used_permissions() -> impl Iterator<Item = Permission> {
+pub(super) fn used_permissions() -> impl Iterator<Item = Permission> {
     ROW_ORDER
         .into_iter()
         .filter(|&permission| uses_of(permission).next().is_some())
@@ -37,21 +37,13 @@ pub(super) fn available() -> bool {
     used_permissions().next().is_some()
 }
 
-/// Status reads are cheap and never prompt, so the page rereads them whenever Settings gains
-/// focus, such as on returning from System Settings.
-pub(super) fn read(calendar: &CalendarAccess) -> Vec<PermissionStatus> {
+pub(super) fn read(prompts: &Prompts) -> Vec<PermissionStatus> {
     used_permissions()
         .map(|permission| {
-            if rune::tooling::is_headless() {
+            if cfg!(test) || rune::tooling::is_headless() {
                 return PermissionStatus::Access(Access::NotDetermined);
             }
-            match permission {
-                Permission::Accessibility | Permission::Pasteboard => {
-                    PermissionStatus::Access(permission.status())
-                }
-                Permission::Bluetooth => dupin_mac::bluetooth::status(),
-                Permission::Calendars => calendar.status(),
-            }
+            prompts.status(permission)
         })
         .collect()
 }
@@ -61,6 +53,8 @@ fn glyph(permission: Permission) -> &'static Icon {
         Permission::Accessibility => &icons::ACCESSIBILITY,
         Permission::Bluetooth => &icons::BLUETOOTH,
         Permission::Calendars => &icons::CALENDAR,
+        Permission::Contacts => &icons::CONTACTS,
+        Permission::Reminders => &icons::CHECKLIST,
         Permission::Pasteboard => &icons::CLIPBOARD,
     }
 }
@@ -91,12 +85,16 @@ fn used_by(features: &[&str]) -> Option<String> {
     }
 }
 
-fn request_access(calendar: &CalendarAccess, capability: Capability) {
+fn request_access(prompts: &Prompts, capability: Capability) {
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     match capability {
-        Capability::Permission(Permission::Calendars) => calendar.request(),
+        Capability::Permission(
+            permission @ (Permission::Calendars | Permission::Reminders | Permission::Contacts),
+        ) => {
+            prompts.request(permission);
+        }
         Capability::Permission(permission @ Permission::Accessibility) => {
             if permission.status() == Access::NotDetermined {
                 dupin_mac::accessibility::request_once();
@@ -104,7 +102,6 @@ fn request_access(calendar: &CalendarAccess, capability: Capability) {
         }
         Capability::Permission(permission @ Permission::Pasteboard) => {
             if permission.status() == Access::NotDetermined {
-                // The read that raises the prompt blocks until it is answered.
                 std::thread::spawn(dupin_mac::clipboard::request_access);
             }
         }
@@ -132,7 +129,7 @@ fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capa
 
 pub(super) fn settings_changed(s: &mut Prefs, before: &Config) {
     request_enabled(before, &s.config, |request| {
-        request_access(&s.calendar_access, request);
+        request_access(&s.prompts, request);
     });
     s.refresh_permissions();
 }
@@ -150,7 +147,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
             Button::new("Request Access")
                 .on_press(move |s: &mut Prefs| {
-                    request_access(&s.calendar_access, Capability::Permission(permission));
+                    request_access(&s.prompts, Capability::Permission(permission));
                     s.refresh_permissions();
                 })
                 .build(k)
@@ -171,24 +168,47 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
     };
     let features: Vec<_> = uses_of(permission).map(|usage| usage.label).collect();
     let mut detail = used_by(&features).unwrap_or_default();
-    if !uses_of(permission).any(|usage| (usage.enabled)(&s.config)) {
+    let by_extensions = match permission {
+        Permission::Bluetooth | Permission::Contacts => Some(s.extension_use(permission)),
+        _ => None,
+    };
+    if by_extensions == Some(ExtensionUse::NotAllowed) {
+        detail = format!(
+            "Allow an extension that is on to use {} in Extensions.",
+            permission.name()
+        );
+    } else if by_extensions.map_or(
+        !uses_of(permission).any(|usage| (usage.enabled)(&s.config)),
+        |used| used == ExtensionUse::Off,
+    ) {
         match permission {
             Permission::Accessibility => {
                 detail.push_str(". Turn on a feature that uses Accessibility in General or Search.");
             }
             Permission::Calendars => detail = "Turn on Calendar search in Search to use it.".into(),
+            Permission::Reminders => {
+                detail = "Turn on the extensions folder in Extensions to use it.".into();
+            }
             Permission::Pasteboard => detail = "Turn on Clipboard history in Search to use it.".into(),
-            Permission::Bluetooth => detail = "Turn on the extensions folder in Extensions to use it.".into(),
+            Permission::Contacts => detail = "Turn on Contacts in Extensions to use it.".into(),
+            Permission::Bluetooth => {
+                detail = "Turn on an extension that uses Bluetooth in Extensions.".into();
+            }
         }
     }
     let extensions = s.extension_consumers(permission);
     if !extensions.is_empty() {
-        detail.push_str(&format!(". Extensions: {}", extensions.join(", ")));
+        let joined = match () {
+            () if detail.is_empty() => "",
+            () if detail.ends_with('.') => " ",
+            () => ". ",
+        };
+        detail.push_str(&format!("{joined}Extensions: {}", extensions.join(", ")));
     }
     if status == PermissionStatus::Unavailable {
         detail.push_str(" Open the packaged Dupin.app to grant access.");
     }
-    setting(
+    searchable_setting(
         k,
         glyph(permission),
         permission.name(),
@@ -314,6 +334,11 @@ mod tests {
                     Permission::Calendars,
                     vec!["extensions that read calendars", "calendar search"],
                 ),
+                (
+                    Permission::Reminders,
+                    vec!["extensions that read or complete reminders"],
+                ),
+                (Permission::Contacts, vec!["extensions that read contacts"]),
                 (
                     Permission::Pasteboard,
                     vec!["extensions that read the clipboard", "clipboard history"],

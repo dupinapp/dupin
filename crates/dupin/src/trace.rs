@@ -1,7 +1,3 @@
-//! `DUPIN_TRACE=1`: print when the launch hotkey is registered, how long each summon takes,
-//! from the hotkey handler to the first frame drawn after it, every drawn frame's offset, and
-//! each key and edit the query field sees, to stderr. Off, it costs one branch.
-
 use std::cell::Cell;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -31,10 +27,29 @@ pub fn results_done(query: &str, items: usize) {
     }
 }
 
-/// A navigation key changed the selected result; the trace contains no result text.
 pub fn navigation(direction: &str, previous: usize, selected: usize) {
     if on() && previous != selected {
         eprintln!("dupin-trace: navigation {direction} moved selection {previous}->{selected}");
+    }
+}
+
+pub fn held_link_opened(url: &str) {
+    if on() && crate::recording::active() {
+        eprintln!("dupin-trace: held link opened host={}", link_host(url));
+    }
+}
+
+fn link_host(url: &str) -> &str {
+    let authority = url.split_once("://").map_or("", |(_, rest)| {
+        rest.split(['/', '?', '#', '\\']).next().unwrap_or_default()
+    });
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    host.split(':').next().unwrap_or_default()
+}
+
+pub fn config_applied(position: dupin_core::config::Position) {
+    if on() {
+        eprintln!("dupin-trace: config applied position={position:?}");
     }
 }
 
@@ -63,7 +78,6 @@ thread_local! {
     static SUMMONED: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-/// The hotkey is live: a key press from now on summons the panel.
 pub fn registered(accelerator: &str) {
     if on() {
         eprintln!(
@@ -73,7 +87,6 @@ pub fn registered(accelerator: &str) {
     }
 }
 
-/// The hotkey asked for the panel.
 pub fn summoned() {
     if on() {
         SUMMONED.set(Some(Instant::now()));
@@ -81,7 +94,6 @@ pub fn summoned() {
     }
 }
 
-/// `App::on_frame_encoded`.
 pub fn frame(f: &FrameEncoded) {
     if !on() {
         return;
@@ -98,29 +110,24 @@ pub fn frame(f: &FrameEncoded) {
     }
 }
 
-/// Milliseconds since the Unix epoch, to line the trace up with other processes' clocks.
 fn wall_ms() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
-/// A global hotkey reached Dupin.
 pub fn hotkey(shortcut: &str) {
     if on() {
         eprintln!("dupin-trace: hotkey fired {shortcut} wall={:.3}", wall_ms());
     }
 }
 
-/// A key the panel saw, before Dupin's handler decides on it.
 pub fn key(ev: &rune::KeyEvent) {
     if on() {
         eprintln!("dupin-trace: key {} wall={:.3}", key_label(ev), wall_ms());
     }
 }
 
-/// The key's kind and modifiers. Typed text loses its characters: the key can belong to a
-/// script argument or a picker filter, and the trace ends up in uploaded e2e artifacts.
 fn key_label(ev: &rune::KeyEvent) -> String {
     let key = match &ev.key {
         rune::Key::Text(_) => "Text".to_owned(),
@@ -143,7 +150,6 @@ fn key_label(ev: &rune::KeyEvent) -> String {
     }
 }
 
-/// The query field's text after an edit.
 pub fn edited(text: &str) {
     if on() {
         eprintln!("dupin-trace: edited {text:?} wall={:.3}", wall_ms());
@@ -154,7 +160,26 @@ pub fn edited(text: &str) {
 mod tests {
     use rune::{Key, KeyEvent, Mods};
 
-    use super::key_label;
+    use super::{key_label, link_host};
+
+    #[test]
+    fn a_held_links_host_comes_without_anything_else() {
+        for (url, host) in [
+            ("https://meet.google.com/abc-defg-hij", "meet.google.com"),
+            (
+                "https://us02web.zoom.us/j/81234567890?pwd=Secret1",
+                "us02web.zoom.us",
+            ),
+            (
+                "https://user:secret@acme.webex.com:443/meet/ryo",
+                "acme.webex.com",
+            ),
+            ("https://zoom.us\\j\\1?pwd=x", "zoom.us"),
+            ("meet.google.com/abc-defg-hij", ""),
+        ] {
+            assert_eq!(link_host(url), host, "{url}");
+        }
+    }
 
     #[test]
     fn typed_text_is_traced_without_its_characters() {

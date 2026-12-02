@@ -1,4 +1,4 @@
-use dupin_core::{Item, Rows, View};
+use dupin_core::{Item, Position, Rows, View};
 pub use dupin_panel::row_key;
 pub(crate) use dupin_panel::visible_rows;
 pub(super) use dupin_panel::{LIST_PAD, list_order, matched_text};
@@ -10,30 +10,48 @@ use crate::ui::{ICON_SIZE, Ui};
 
 use super::theme::ResolvedTheme;
 
-/// The result list's height before it scrolls when the panel knows no display, as in a
-/// headless run: eight rows of the default height. A display never leaves it less.
 pub const DEFAULT_LIST_BUDGET: f32 = 416.0;
-/// However tall the display, the list stops at sixteen default rows.
 const MAX_LIST_BUDGET: f32 = 2.0 * DEFAULT_LIST_BUDGET;
-/// Between the list's end and the display's edge: the list's padding, its divider and a gap.
 const LIST_MARGIN: f32 = 2.0 * LIST_PAD + 1.0 + 24.0;
 
-/// The share of the room on the list's side of the field that a recommended row count fills,
-/// leaving the rest of the display around the panel in view.
 const RECOMMENDED_SHARE: f32 = 0.75;
 
-/// How the result list fits a display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListFit {
-    /// The height the list takes before it scrolls.
     pub budget: f32,
-    /// The row count Settings recommends for the display.
     pub recommended: u8,
+    pub wanted: f32,
+    room: Option<f32>,
 }
 
-/// How the result list fits the `room` a display leaves on its side of the query field, or
-/// `None` where the panel knows no display, for `rows` of `row_height` points.
-pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32) -> ListFit {
+impl ListFit {
+    pub fn rows_of(&self, row_height: f32, wanted: f32) -> f32 {
+        match self.space() {
+            Some(space) if wanted >= space => (space / row_height).floor().max(1.0) * row_height,
+            _ => wanted,
+        }
+    }
+
+    fn space(&self) -> Option<f32> {
+        self.room.map(|room| room - LIST_MARGIN)
+    }
+
+    pub fn limiting_space(&self) -> Option<f32> {
+        self.space().filter(|&space| self.wanted >= space)
+    }
+
+    pub fn room_limited(&self) -> bool {
+        self.limiting_space().is_some()
+    }
+
+    pub fn body(&self) -> f32 {
+        self.room
+            .map_or(self.wanted, |room| self.wanted.min(room.max(0.0)))
+    }
+}
+
+pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Position) -> ListFit {
+    let holds = position.holds_field_edge();
     let space = room.map(|room| room - LIST_MARGIN);
     let (fewest, most) = (f32::from(Rows::MIN), f32::from(Rows::MAX));
     let recommended = (space.map_or(DEFAULT_LIST_BUDGET, |space| space * RECOMMENDED_SHARE) / row_height)
@@ -44,33 +62,31 @@ pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32) -> ListFit {
             space.clamp(DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET)
         }),
         Rows::Count(count) => {
-            let fits = space.map_or(most, |space| (space / row_height).floor());
+            let fits = space
+                .filter(|_| !holds)
+                .map_or(most, |space| (space / row_height).floor());
             f32::from(count).min(fits).max(fewest) * row_height
         }
     };
-    ListFit {
+    let mut fit = ListFit {
         budget,
         recommended: recommended as u8,
-    }
+        wanted: budget,
+        room: room.filter(|_| holds),
+    };
+    fit.budget = fit.rows_of(row_height, budget);
+    fit
 }
 
-/// The height of a section's heading row.
 pub(super) const SECTION_H: f32 = 30.0;
 
-/// How much taller than the list of rows a list of cards grows.
 const CARDS_EXTRA_H: f32 = 24.0;
 
-/// How the result list lays out its rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
-    /// One row per result, only those in view laid out.
     Windowed,
-    /// One row per result, every one laid out: headings break the uniform row height that
-    /// windowing needs, and sectioned lists are short (a provider's own results).
     Sectioned,
-    /// Cards and rows, every one laid out.
     Cards,
-    /// A long list of rows, only those in view laid out, whose selected row shows its detail.
     WindowedCard,
 }
 
@@ -78,12 +94,10 @@ fn layout(s: &Ui, items: &[Item]) -> Layout {
     let text_only = items.iter().all(|item| matches!(item.view, View::Text { .. }));
     let cards = !text_only || (0..items.len()).any(|index| s.session.detail(index).is_some());
     let headings = (0..items.len()).any(|index| s.session.section_start(index).is_some());
-    let long = items.len() > 2 * visible_rows(s.list_budget, s.theme.row_height as f32);
+    let long = items.len() > 2 * visible_rows(s.list_fit.budget, s.theme.row_height as f32);
     match (cards, headings) {
         (false, false) => Layout::Windowed,
         (false, true) => Layout::Sectioned,
-        // Only the selected row of a long list of text rows shows a card: the rest stay rows,
-        // so the list can still lay out only what is in view, however many rows it holds.
         (true, false) if text_only && long && only_selected_shows_detail(s, items) => Layout::WindowedCard,
         (true, _) => Layout::Cards,
     }
@@ -94,15 +108,12 @@ fn only_selected_shows_detail(s: &Ui, items: &[Item]) -> bool {
     (0..items.len()).all(|index| index == selected || s.session.detail(index).is_none())
 }
 
-/// The rows to load icons for: those in view and a screenful either side, and the selected
-/// row's, while the list lays out only what is in view; otherwise, every row. `in_view` is the
-/// range the windowed list last reported.
 pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
     let items = s.session.items();
     if !matches!(layout(s, items), Layout::Windowed | Layout::WindowedCard) {
         return (0..items.len()).collect();
     }
-    let screen = visible_rows(s.list_budget, s.theme.row_height as f32);
+    let screen = visible_rows(s.list_fit.budget, s.theme.row_height as f32);
     let around = |range: std::ops::Range<usize>| {
         range.start.saturating_sub(screen)..range.end.saturating_add(screen).min(items.len())
     };
@@ -114,8 +125,6 @@ pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
 }
 
 pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) -> El {
-    // Rows without icons only keep the icon column when another row in the list has one, so
-    // titles still line up.
     let gutter = items.iter().any(|item| item.icon.is_some());
     let layout = layout(s, items);
     if layout == Layout::WindowedCard {
@@ -144,7 +153,8 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
             col()
                 .key("scroll")
                 .w_full()
-                .h(s.list_budget + CARDS_EXTRA_H)
+                .h(s.list_fit.budget + CARDS_EXTRA_H)
+                .shrink()
                 .scroll(list_scroll(s))
                 .on_scroll_offset(report_offset(s))
                 .instant_changes()
@@ -179,7 +189,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .key("content-scroll")
                 .w_full()
                 .shrink()
-                .max_h(s.list_budget + CARDS_EXTRA_H)
+                .max_h(s.list_fit.budget + CARDS_EXTRA_H)
                 .scroll(list_scroll(s))
                 .on_scroll_offset(report_offset(s))
                 .child(content),
@@ -199,7 +209,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         let visible = rows_in_view(s, rows.len());
         return windowed_results(
             &s.session,
-            s.list_budget,
+            s.list_fit.budget,
             row_height,
             s.grows_up(),
             rows,
@@ -211,9 +221,21 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .filter(|&index| s.session.section_start(index).is_some())
         .count();
     let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
-    let height = full.min(visible_rows(s.list_budget, row_height) as f32 * row_height);
-    // Rows are keyed by item, so a list anchored to its top row would follow that row down
-    // through the next query's results, past the first row, which is selected.
+    let height = match s.list_fit.limiting_space() {
+        Some(space) => {
+            let mut used = 0.0;
+            for index in 0..items.len() {
+                let heading = s.session.section_start(index).map_or(0.0, |_| SECTION_H);
+                let next = used + heading + row_height;
+                if used > 0.0 && next > space {
+                    break;
+                }
+                used = next;
+            }
+            used
+        }
+        None => full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height),
+    };
     let list = col()
         .key("rows")
         .w_full()
@@ -224,6 +246,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
             .key("scroll")
             .w_full()
             .h(height)
+            .shrink()
             .scroll(list_scroll(s))
             .on_scroll_offset(report_offset(s))
             .instant_changes()
@@ -231,15 +254,12 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
     )
 }
 
-/// A list that runs upwards opens at its bottom, where the first match is, and stays there as
-/// its rows change.
 fn list_scroll(s: &Ui) -> ScrollSpec {
     ScrollSpec {
         stick_bottom: s.grows_up(),
     }
 }
 
-/// The rows in view, as the windowed list reports them in its own order, by result index.
 fn rows_in_view(s: &Ui, len: usize) -> impl Fn(&mut Ui, std::ops::Range<usize>) -> bool + 'static {
     let grows_up = s.grows_up();
     move |s, shown| s.rows_in_view(result_range(shown, len, grows_up))
@@ -253,7 +273,6 @@ fn result_range(shown: std::ops::Range<usize>, len: usize, grows_up: bool) -> st
     }
 }
 
-/// Records how far the list is scrolled away from the field's end, where the first match is.
 fn report_offset(s: &Ui) -> impl Fn(rune::ScrollPos) + 'static {
     let offset = s.list_offset.clone();
     let grows_up = s.grows_up();
@@ -266,9 +285,6 @@ fn report_offset(s: &Ui) -> impl Fn(rune::ScrollPos) + 'static {
     }
 }
 
-/// `result` under its section's heading when it starts one, or over it in a list that runs
-/// upwards: read from the field outwards, a heading comes before its section either way. The
-/// heading shares the row's key, so revealing the row reveals its heading too.
 fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme) -> El {
     let Some(section) = s.session.section_start(index) else {
         return result.key(row_key(&s.session.layout_key(index)));
@@ -344,8 +360,6 @@ pub(super) fn card_slot(card: El) -> El {
     col().w_full().px(LIST_PAD).py(LIST_PAD).child(card)
 }
 
-/// A selectable card for a result that shows more than one line: its title, if any, beside
-/// the Actions link, above whatever the caller adds.
 pub(super) fn card(
     s: &Ui,
     item: &Item,
@@ -466,8 +480,6 @@ fn result_row(s: &Ui, item: &Item, index: usize, on: bool, gutter: bool, t: &Res
     .on_press_tx(move |s: &mut Ui, tx| s.open(&id, tx))
 }
 
-/// The icon, an empty slot while it loads, or nothing when there is no icon and `gutter` is
-/// false. A symbol is drawn in `ink`, the colour of the row's title.
 pub(super) fn item_icon(s: &Ui, icon: Option<&dupin_core::Icon>, gutter: bool, ink: Color) -> Option<El> {
     if icon.is_none() && !gutter {
         return None;
@@ -480,7 +492,6 @@ pub(super) fn item_icon(s: &Ui, icon: Option<&dupin_core::Icon>, gutter: bool, i
         });
     }
     Some(match (icon, icon.and_then(|icon| s.icons.get(icon))) {
-        // A picture keeps its own shape inside the icon's square, as Finder's thumbnails do.
         (Some(dupin_core::Icon::Host(_)), Some(image)) => {
             slot.radius(4.0).pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
         }
@@ -491,7 +502,7 @@ pub(super) fn item_icon(s: &Ui, icon: Option<&dupin_core::Icon>, gutter: bool, i
 
 #[cfg(test)]
 mod tests {
-    use dupin_core::Rows;
+    use dupin_core::{Position, Rows};
 
     use super::{DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET, list_fit, list_order, result_range, visible_rows};
 
@@ -503,7 +514,6 @@ mod tests {
 
     #[test]
     fn rows_in_view_are_reported_by_result_index() {
-        // Ten results, the bottom four shown: the first four matches.
         assert_eq!(result_range(6..10, 10, true), 0..4);
         assert_eq!(result_range(0..3, 10, true), 7..10);
         assert_eq!(result_range(6..10, 10, false), 6..10);
@@ -522,11 +532,11 @@ mod tests {
     }
 
     fn budget(room: Option<f32>, rows: Rows) -> f32 {
-        list_fit(room, rows, 52.0).budget
+        list_fit(room, rows, 52.0, Position::Center).budget
     }
 
     fn recommended(room: Option<f32>, row_height: f32) -> u8 {
-        list_fit(room, Rows::Auto, row_height).recommended
+        list_fit(room, Rows::Auto, row_height, Position::Center).recommended
     }
 
     #[test]
@@ -543,45 +553,84 @@ mod tests {
 
     #[test]
     fn a_row_count_holds_where_it_fits_and_shrinks_to_the_display_where_it_does_not() {
-        // 52-point rows: 600 points of room leave 563 for rows, ten of them.
         assert_eq!(budget(Some(600.0), Rows::Count(5)), 5.0 * 52.0);
         assert_eq!(budget(Some(600.0), Rows::Count(10)), 10.0 * 52.0);
         assert_eq!(budget(Some(600.0), Rows::Count(16)), 10.0 * 52.0);
         assert_eq!(budget(Some(5000.0), Rows::Count(16)), 16.0 * 52.0);
-        // A display too short for the fewest rows still gets them.
         assert_eq!(budget(Some(0.0), Rows::Count(8)), f32::from(Rows::MIN) * 52.0);
-        // Without a display, nothing shrinks it.
         assert_eq!(budget(None, Rows::Count(16)), 16.0 * 52.0);
         for count in [Rows::MIN, 9, Rows::MAX] {
-            let fit = list_fit(Some(5000.0), Rows::Count(count), 72.0);
+            let fit = list_fit(Some(5000.0), Rows::Count(count), 72.0, Position::Center);
             assert_eq!(visible_rows(fit.budget, 72.0), usize::from(count));
         }
         assert_eq!(
-            visible_rows(list_fit(Some(600.0), Rows::Count(16), 72.0).budget, 72.0),
+            visible_rows(
+                list_fit(Some(600.0), Rows::Count(16), 72.0, Position::Center).budget,
+                72.0
+            ),
             7
         );
     }
 
     #[test]
+    fn a_list_that_holds_the_fields_edge_takes_only_the_whole_rows_the_display_has_room_for() {
+        let at = |position, room, rows| list_fit(Some(room), rows, 52.0, position).budget;
+        for position in [Position::Top, Position::Bottom] {
+            assert_eq!(at(position, 300.0, Rows::Auto), 5.0 * 52.0);
+            assert_eq!(at(position, 100.0, Rows::Count(8)), 52.0);
+            assert_eq!(at(position, 0.0, Rows::Auto), 52.0, "never fewer than one row");
+            assert_eq!(at(position, 700.0, Rows::Auto), 12.0 * 52.0);
+            for (room, rows) in [(5000.0, Rows::Auto), (600.0, Rows::Count(10))] {
+                assert_eq!(at(position, room, rows), at(Position::Center, room, rows));
+            }
+            assert_eq!(
+                list_fit(None, Rows::Auto, 52.0, position).budget,
+                DEFAULT_LIST_BUDGET
+            );
+        }
+        assert_eq!(at(Position::Center, 300.0, Rows::Auto), DEFAULT_LIST_BUDGET);
+        let fit = |position, room| list_fit(Some(room), Rows::Auto, 52.0, position);
+        assert_eq!(fit(Position::Bottom, 300.0).body(), 300.0);
+        assert_eq!(fit(Position::Top, 0.0).body(), 0.0);
+        assert_eq!(fit(Position::Center, 300.0).body(), DEFAULT_LIST_BUDGET);
+        assert_eq!(fit(Position::Bottom, 136.0).budget, 52.0);
+        assert_eq!(fit(Position::Bottom, 136.0).rows_of(44.0, 4.0 * 44.0), 2.0 * 44.0);
+        assert_eq!(fit(Position::Center, 136.0).rows_of(44.0, 4.0 * 44.0), 4.0 * 44.0);
+        assert_eq!(
+            fit(Position::Top, 700.0).rows_of(44.0, fit(Position::Top, 700.0).wanted),
+            15.0 * 44.0
+        );
+        assert!(list_fit(Some(416.0 + super::LIST_MARGIN), Rows::Auto, 52.0, Position::Top).room_limited());
+        assert!(
+            !list_fit(
+                Some(416.0 + super::LIST_MARGIN),
+                Rows::Auto,
+                52.0,
+                Position::Center
+            )
+            .room_limited()
+        );
+        assert!(!list_fit(Some(5000.0), Rows::Auto, 52.0, Position::Bottom).room_limited());
+        let eight = list_fit(Some(236.0), Rows::Count(8), 52.0, Position::Bottom);
+        assert_eq!(eight.budget, 3.0 * 52.0);
+        assert_eq!(eight.rows_of(44.0, eight.wanted), 4.0 * 44.0);
+        assert_eq!(at(Position::Center, 100.0, Rows::Count(8)), 3.0 * 52.0);
+    }
+
+    #[test]
     fn the_recommendation_fills_three_quarters_of_the_room_in_whole_rows() {
-        // A 982-point MacBook Pro with the menu bar: 944 points visible. Centred, 403 of the
-        // 440 points under the field hold rows; three quarters of that is 302, five rows.
         assert_eq!(recommended(Some(440.0), 52.0), 5);
-        // At the top the same display leaves 700 points: 663 for rows, nine of them.
         assert_eq!(recommended(Some(700.0), 52.0), 9);
         assert_eq!(recommended(Some(700.0), 72.0), 6);
         assert_eq!(recommended(Some(700.0), 100.0), 4);
-        // A 1440-point display at the top: never more than a count may ask for.
         assert_eq!(recommended(Some(1171.0), 52.0), Rows::MAX);
-        // Too short a display still recommends the fewest.
         assert_eq!(recommended(Some(100.0), 52.0), Rows::MIN);
-        // Without a display, the default list's rows.
         assert_eq!(recommended(None, 52.0), 8);
         assert_eq!(recommended(None, 100.0), 4);
         for room in [400.0, 700.0, 1000.0] {
             for row_height in [52.0, 72.0, 100.0] {
                 let count = recommended(Some(room), row_height);
-                let fit = list_fit(Some(room), Rows::Count(count), row_height);
+                let fit = list_fit(Some(room), Rows::Count(count), row_height, Position::Center);
                 assert_eq!(
                     visible_rows(fit.budget, row_height),
                     usize::from(count),

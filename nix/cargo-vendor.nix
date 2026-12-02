@@ -1,12 +1,8 @@
-# The Cargo dependencies, vendored from Cargo.lock: crates.io packages by their lock checksums,
-# so a lock change needs no hash, and Git packages by the hashes below, one per locked rev.
 { craneLib }:
 let
-  # Without a hash crane clones a Git source with builtins.fetchGit while evaluating, so every
-  # evaluation would clone it, even when the binary cache has every output.
   outputHashes = {
-    "git+https://github.com/anomalyco/rune?rev=c8486cef90fde9a1e06bd3c13e1e76b31e0ec701#c8486cef90fde9a1e06bd3c13e1e76b31e0ec701" =
-      "sha256-V9pHrRxPGnryWlxJ/QgyDdHrOAsVbzvJEIFKN01Z6hI=";
+    "git+https://github.com/anomalyco/rune?rev=d7ca6c5ebeadad6aa23adfd0835bba1e35bdd2ac#d7ca6c5ebeadad6aa23adfd0835bba1e35bdd2ac" =
+      "sha256-81gA8Dc0Tt3AE6oVgq7gOouSAafUM1dzc0aEL3c4xa0=";
   };
   lockedGitSources = builtins.filter (source: builtins.substring 0 4 source == "git+") (
     map (package: package.source or "") (builtins.fromTOML (builtins.readFile ../Cargo.lock)).package
@@ -23,8 +19,6 @@ assert
 craneLib.vendorCargoDeps {
   cargoLock = ../Cargo.lock;
   inherit outputHashes;
-  # Rune's repository vendors crates copied from crates.io, Cargo.toml.orig included, and
-  # `cargo package --list`, which crane lists a Git crate's files with, rejects that name.
   overrideVendorGitCheckout =
     _: drv:
     drv.overrideAttrs (old: {

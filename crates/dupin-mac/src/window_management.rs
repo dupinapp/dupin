@@ -1,13 +1,9 @@
-//! The Accessibility side of the extensions' `windows` and `context` capabilities: the
-//! displays, the app that was in front of Dupin when the panel opened, its focused window and
-//! the file that window shows.
-
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use dupin_host_services::windows::{self, App, Display, Frame, Window};
-use dupin_host_services::{ServiceError, context};
+use dupin_host_services::{Authority, ServiceError, context};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSScreen, NSWorkspace};
 use objc2_core_foundation::{CFRetained, CFString, CFType};
@@ -35,10 +31,7 @@ struct Target {
 #[derive(Clone)]
 struct Captured {
     displays: Vec<Display>,
-    /// None while Dupin itself was in front, since its own windows are never arranged.
     target: Option<Target>,
-    /// The file the target's focused window shows, read on the first request after the panel
-    /// opened rather than on every opening, so no app is asked unless a package wants it.
     document: Arc<OnceLock<Option<String>>>,
 }
 
@@ -60,15 +53,10 @@ impl Captured {
     }
 }
 
-/// What was in front of Dupin when the panel last opened: the app whose focused window the
-/// `windows` capability reads and moves, and the displays then, which AppKit reads only on the
-/// main thread.
 #[derive(Default)]
 pub struct Front(Mutex<Captured>);
 
 impl Front {
-    /// Notes the displays and the frontmost app. Call it on the main thread as the panel opens,
-    /// while the app the user was in is still in front.
     pub fn capture(&self) {
         let Some(main) = MainThreadMarker::new() else {
             return;
@@ -100,8 +88,6 @@ impl Front {
         self.lock().target.clone()
     }
 
-    /// The file the target's focused window showed, read once per opening, and only while
-    /// macOS already trusts Dupin with Accessibility: this never asks.
     fn document(&self, read: impl FnOnce(i32) -> Option<String>) -> Option<String> {
         let (target, slot) = {
             let captured = self.lock();
@@ -112,7 +98,6 @@ impl Front {
     }
 }
 
-/// The `context` capability's backend: what [`Front`] noted as the panel opened.
 pub struct Context(pub Arc<Front>);
 
 impl context::Context for Context {
@@ -135,7 +120,6 @@ impl context::Context for Context {
     }
 }
 
-/// The local path of the file the app's focused window shows, as its `AXDocument` names it.
 fn document_path(pid: i32) -> Option<String> {
     let window = focused_window(pid).ok()??;
     let url = attribute(&window, "AXDocument")
@@ -150,7 +134,6 @@ fn document_path(pid: i32) -> Option<String> {
     Some(url.filePathURL()?.path()?.to_string())
 }
 
-/// Display bounds in top-left coordinates, with the primary display first.
 fn displays(main: MainThreadMarker) -> Vec<Display> {
     let screens = NSScreen::screens(main);
     let Some(primary) = screens.firstObject() else {
@@ -175,8 +158,6 @@ fn displays(main: MainThreadMarker) -> Vec<Display> {
         .collect()
 }
 
-/// Reads and moves windows through the Accessibility API. Each call may wait on the app in
-/// front, so it runs on a worker, never on the main thread.
 pub struct Windows(pub std::sync::Arc<Front>);
 
 impl windows::Windows for Windows {
@@ -202,13 +183,11 @@ impl windows::Windows for Windows {
         }))
     }
 
-    fn set_frame(&self, frame: Frame) -> Result<Frame, ServiceError> {
+    fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError> {
         let target = self.0.target().ok_or_else(no_window)?;
         let window = trusted(focused_window(target.pid))?.ok_or_else(no_window)?;
         let initial = read_frame(&window).ok_or_else(unreadable)?;
-        trusted(update_frame(&window, initial, frame).ok_or_else(|| {
-            ServiceError::Failed("The window couldn't be moved or resized as requested.".into())
-        }))?;
+        trusted(update_frame(&window, initial, frame, authority))?;
         Ok(read_frame(&window).unwrap_or(frame))
     }
 }
@@ -221,7 +200,6 @@ fn unreadable() -> ServiceError {
     ServiceError::Failed("Dupin couldn’t read the focused window.".into())
 }
 
-/// A failure while macOS no longer trusts Dupin is that, not whatever the call reported.
 fn trusted<T>(result: Result<T, ServiceError>) -> Result<T, ServiceError> {
     result.map_err(|error| {
         ServiceError::from_access(
@@ -232,7 +210,6 @@ fn trusted<T>(result: Result<T, ServiceError>) -> Result<T, ServiceError> {
     })
 }
 
-/// The app's focused window, or its main window when it reports no focused one.
 fn focused_window(pid: i32) -> Result<Option<CFRetained<CFType>>, ServiceError> {
     let app = accessibility::application(pid).ok_or_else(unreadable)?;
     let app = timed(app)?;
@@ -247,7 +224,6 @@ fn focused_window(pid: i32) -> Result<Option<CFRetained<CFType>>, ServiceError> 
 }
 
 fn timed(element: CFRetained<CFType>) -> Result<CFRetained<CFType>, ServiceError> {
-    // A timeout on the system-wide element would affect other Accessibility features.
     accessibility::set_timeout(&element, MESSAGING_TIMEOUT_SECONDS)
         .then_some(element)
         .ok_or_else(unreadable)
@@ -261,41 +237,49 @@ fn read_frame(window: &CFType) -> Option<Frame> {
     frame.is_valid().then_some(frame)
 }
 
-fn update_frame(window: &CFType, initial: Frame, target: Frame) -> Option<()> {
+fn update_frame(
+    window: &CFType,
+    initial: Frame,
+    target: Frame,
+    authority: Authority<'_>,
+) -> Result<(), ServiceError> {
+    let unmoved = || ServiceError::Failed("The window couldn't be moved or resized as requested.".into());
     let size_changed = initial.width != target.width || initial.height != target.height;
     let position_changed = initial.x != target.x || initial.y != target.y;
     let position_attribute = CFString::from_str("AXPosition");
     let size_attribute = CFString::from_str("AXSize");
 
-    // Check both attributes before changing either, since some apps expose fixed windows.
     if (size_changed && !is_settable(window, &size_attribute))
         || (position_changed && !is_settable(window, &position_attribute))
     {
-        return None;
+        return Err(unmoved());
     }
 
     if size_changed {
         let size = NSSize::new(target.width, target.height);
         let value = unsafe {
-            CFRetained::from_raw(NonNull::new(AXValueCreate(AX_SIZE, ptr::from_ref(&size).cast()))?)
+            CFRetained::from_raw(
+                NonNull::new(AXValueCreate(AX_SIZE, ptr::from_ref(&size).cast())).ok_or_else(unmoved)?,
+            )
         };
+        authority.check()?;
         if unsafe { AXUIElementSetAttributeValue(window, &size_attribute, &value) } != 0 {
-            return None;
+            return Err(unmoved());
         }
     }
     if position_changed {
         let position = NSPoint::new(target.x, target.y);
         let value = unsafe {
-            CFRetained::from_raw(NonNull::new(AXValueCreate(
-                AX_POINT,
-                ptr::from_ref(&position).cast(),
-            ))?)
+            CFRetained::from_raw(
+                NonNull::new(AXValueCreate(AX_POINT, ptr::from_ref(&position).cast())).ok_or_else(unmoved)?,
+            )
         };
+        authority.check()?;
         if unsafe { AXUIElementSetAttributeValue(window, &position_attribute, &value) } != 0 {
-            return None;
+            return Err(unmoved());
         }
     }
-    Some(())
+    Ok(())
 }
 
 fn is_settable(window: &CFType, attribute: &CFString) -> bool {
@@ -335,7 +319,7 @@ mod tests {
         assert_eq!(windows.displays(), Ok(vec![display()]));
         assert_eq!(windows.focused(), Ok(None));
         assert_eq!(
-            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0)),
+            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0), Authority::granted()),
             Err(no_window())
         );
     }
@@ -395,7 +379,7 @@ mod tests {
         assert_eq!(windows.displays(), Ok(Vec::new()));
         assert_eq!(windows.focused(), Ok(None));
         assert_matches!(
-            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0)),
+            windows.set_frame(Frame::new(0.0, 0.0, 100.0, 100.0), Authority::granted()),
             Err(ServiceError::Failed(_))
         );
     }

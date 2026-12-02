@@ -7,6 +7,7 @@ Each folder here is an extension package that ships inside Dupin.app. They run i
 | [calculator](./calculator/)               | None: the main search | Yes (`calculator`)         | Answers calculations and unit and currency conversions.               |
 | [calendar](./calendar/)                   | `cal`                 | No (`[calendar] enabled`)  | Lists and searches calendar events.                                   |
 | [clipboard-history](./clipboard-history/) | `clip`                | No (`[clipboard] enabled`) | Keeps what you copy and copies or pastes it again.                    |
+| [contacts](./contacts/)                   | `contact`             | No                         | Lists your contacts and writes to or calls one.                       |
 | [dictionary](./dictionary/)               | `define`, `d`         | Yes                        | Looks words up in Dictionary.app's dictionaries.                      |
 | [dupin](./dupin/)                         | `help`                | Yes                        | Links to Dupin's documentation, issues, source and website.           |
 | [emoji](./emoji/)                         | `emoji`               | Yes                        | Picks an emoji or symbol by its English or Japanese name.             |
@@ -26,13 +27,14 @@ A package that is off by default waits for its switch in Settings → Extensions
 | Web search items and config.toml preferences           | [web-search](./web-search/).                                                                                               |
 | The main search (`defaultSearch`) and `run` actions    | [window-management](../examples/extensions/window-management/), an example.                                                |
 | Pushed views and forms                                 | [snippets](./snippets/) for a form, the [proc](../examples/extensions/proc/) example for a detail page.                    |
+| A view pushed from a `run` action, with sections       | [contacts](./contacts/).                                                                                                   |
 | `events.clipboard`, `storage` and `items.invalidate()` | [clipboard-history](./clipboard-history/).                                                                                 |
 | `exec` profiles and a catalogue with a `ttl`           | The [port](../examples/extensions/port/) example is the smallest; [proc](../examples/extensions/proc/) adds more profiles. |
 | `files` scopes, declared preferences and stored state  | The [repo](../examples/extensions/repo/) example.                                                                          |
 | Kind actions composed by default (`dupin.provides`)    | [running-apps](./running-apps/); see [Advanced composition](../docs/features/advanced.md#extensions).                      |
 | npm packages, bundled with `dupin ext new --bundle`    | The [change-case](../examples/extensions/change-case/) example.                                                            |
 
-[`examples/extensions`](../examples/extensions) holds the packages that don't ship: Processes, Ports, Repositories and Window Management, which used to be bundled, a smaller word counter and notes list, and change-case, which bundles an npm package. `cargo test -p dupin every_example_with_fixtures_passes_them` replays the fixtures of each one that has them.
+[`examples/extensions`](../examples/extensions) holds the packages that don't ship: Processes, Ports, Repositories and Window Management, which used to be bundled, Audio, a smaller word counter and notes list, a reminders list that completes one from `run` actions, and change-case, which bundles an npm package. `cargo test -p dupin every_example_with_fixtures_passes_them` replays the fixtures of each one that has them.
 
 ## Extension docs
 
