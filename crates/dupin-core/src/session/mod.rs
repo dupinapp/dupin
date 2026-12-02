@@ -149,7 +149,6 @@ struct SearchState {
     selection_held: bool,
     results: Results,
     refresh_selection: Option<(CommandId, String)>,
-    awaited: Option<(CommandId, String)>,
     recalled: Option<Recall>,
     deleting: bool,
     before_deletion: Option<String>,
@@ -210,7 +209,6 @@ impl SearchState {
             selection_held: false,
             results: Results::Idle,
             refresh_selection: None,
-            awaited: None,
             recalled: None,
             deleting: false,
             before_deletion: None,
@@ -450,12 +448,6 @@ impl Session {
     pub fn search_main(&mut self, query: &str) -> Vec<Effect> {
         let mut effects = vec![Effect::ReplaceQuery(query.to_owned())];
         effects.extend(self.start_over(None, None, query));
-        effects
-    }
-
-    pub fn search_main_selecting(&mut self, query: &str, origin: CommandId, id: String) -> Vec<Effect> {
-        let effects = self.search_main(query);
-        self.await_row((origin, id));
         effects
     }
 

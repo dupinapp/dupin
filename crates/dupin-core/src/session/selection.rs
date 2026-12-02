@@ -19,11 +19,6 @@ impl SearchState {
 
 impl Session {
     pub fn refresh(&mut self) -> Vec<Effect> {
-        if let Some(awaited) = self.search.awaited.clone() {
-            let effects = self.search();
-            self.await_row(awaited);
-            return effects;
-        }
         let held = self.search.selection_held;
         let selected = self
             .selected_item()
@@ -35,35 +30,8 @@ impl Session {
         effects
     }
 
-    pub(super) fn await_row(&mut self, row: (CommandId, String)) {
-        self.search.selection_held = true;
-        self.search.refresh_selection = Some(row.clone());
-        self.search.awaited = Some(row);
-    }
-
-    pub(super) fn settle_awaited_row(&mut self) {
-        let Some((origin, id)) = &self.search.awaited else {
-            return;
-        };
-        let arrived = self
-            .search
-            .items
-            .iter()
-            .zip(&self.search.origins)
-            .any(|(item, item_origin)| item.id == *id && item_origin == origin);
-        let finished = self
-            .search
-            .providers
-            .get(origin)
-            .is_none_or(|state| state.phase != super::search::ProviderPhase::Pending);
-        if arrived || finished {
-            self.search.awaited = None;
-        }
-    }
-
     pub(super) fn move_selection(&mut self, intent: Intent) -> Vec<Effect> {
         self.search.refresh_selection = None;
-        self.search.awaited = None;
         let n = self.search.items.len();
         if n == 0 {
             return Vec::new();
@@ -96,7 +64,6 @@ impl Session {
             self.search.selected = index;
             self.search.selection_held = true;
             self.search.refresh_selection = None;
-            self.search.awaited = None;
             true
         } else {
             false
@@ -104,9 +71,7 @@ impl Session {
     }
 
     pub(super) fn actionable_items(&self) -> &[Item] {
-        if self.search.awaited.is_some()
-            || matches!(self.search.results, Results::Searching { replaced: false })
-        {
+        if matches!(self.search.results, Results::Searching { replaced: false }) {
             &[]
         } else {
             &self.search.items

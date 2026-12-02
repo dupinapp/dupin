@@ -71,7 +71,7 @@ impl Provider for AppProvider {
                 let action = ItemAction::new("run", title, Action::App(command));
                 Some(Item {
                     payload: Default::default(),
-                    id: dupin_mac::system_commands::item_id(title),
+                    id: format!("system:{title}"),
                     view: View::Text {
                         title: title.into(),
                         subtitle: subtitle.into(),
