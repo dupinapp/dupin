@@ -49,13 +49,23 @@ pub(super) const FEATURE: Feature = Feature {
     ..Feature::EMPTY
 };
 
-fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
+fn configure(config: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     let command = id(APPS);
-    commands.registry.register(CommandSpec::new(
+    let mut spec = CommandSpec::new(
         command.clone(),
         50,
         presentation("Search apps", None, None, Some("No matches"), false, 0.0),
-    ))?;
+    );
+    let matcher = config
+        .advanced
+        .sources
+        .get(SOURCE)
+        .and_then(|stages| stages.matcher.as_deref());
+    let fuzzy = matcher.is_none_or(|matcher| matcher == dupin_core::filter::FUZZY);
+    if fuzzy {
+        spec = spec.blended();
+    }
+    commands.registry.register(spec)?;
     commands.defaults.push(command);
     Ok(())
 }

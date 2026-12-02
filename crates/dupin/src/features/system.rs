@@ -73,11 +73,14 @@ pub(super) const FEATURE: Feature = Feature {
 
 fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     let command = id(SYSTEM);
-    commands.registry.register(CommandSpec::new(
-        command.clone(),
-        system_commands::COMMANDS.len(),
-        presentation("Search system commands", None, None, None, false, 0.0),
-    ))?;
+    commands.registry.register(
+        CommandSpec::new(
+            command.clone(),
+            system_commands::COMMANDS.len(),
+            presentation("Search system commands", None, None, None, false, 0.0),
+        )
+        .blended(),
+    )?;
     commands.defaults.push(command);
     Ok(())
 }

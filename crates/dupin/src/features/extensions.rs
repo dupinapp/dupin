@@ -193,6 +193,9 @@ pub fn add_extensions(configured: &mut ConfiguredCommands, extensions: &[Arc<Ext
             presentation("Search apps", None, None, Some("No matches"), false, 0.0),
         );
         spec.deadline = QUERY_DEADLINE + std::time::Duration::from_secs(1);
+        if extension.matching == dupin_core::catalogue::Matching::Fuzzy {
+            spec = spec.blended();
+        }
         if configured.registry.register(spec).is_ok()
             && configured
                 .registry

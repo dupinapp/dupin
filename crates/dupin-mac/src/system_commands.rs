@@ -113,12 +113,12 @@ impl Provider for SystemProvider {
                 }
                 Some(Item {
                     payload: Default::default(),
-                    id: title.into(),
+                    id: format!("system:{title}"),
                     view: View::Text {
                         title: title.into(),
                         subtitle: subtitle.into(),
                     },
-                    record_usage: false,
+                    record_usage: true,
                     icon: dupin_core::Icon::symbol(symbol(command)),
                     matched: found.positions,
                     completion: None,

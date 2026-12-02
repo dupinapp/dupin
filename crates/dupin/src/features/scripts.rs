@@ -16,11 +16,14 @@ pub(super) const FEATURE: Feature = Feature {
 
 fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     let command = id(SCRIPTS);
-    commands.registry.register(CommandSpec::new(
-        command.clone(),
-        8,
-        presentation("Search scripts", None, None, None, false, 0.0),
-    ))?;
+    commands.registry.register(
+        CommandSpec::new(
+            command.clone(),
+            8,
+            presentation("Search scripts", None, None, None, false, 0.0),
+        )
+        .blended(),
+    )?;
     commands.defaults.push(command);
     Ok(())
 }

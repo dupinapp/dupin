@@ -42,14 +42,17 @@ impl Bench {
         let error = |error: dupin_core::CommandError| error.to_string();
         let mut registry = CommandRegistry::new(id(APPS.0)?, Some(id(FILES)?));
         registry
-            .register(CommandSpec::new(id(APPS.0)?, APPS.1, presentation("Search apps")))
+            .register(CommandSpec::new(id(APPS.0)?, APPS.1, presentation("Search apps")).blended())
             .map_err(error)?;
         registry
-            .register(CommandSpec::new(
-                id(SYSTEM)?,
-                dupin_mac::system_commands::COMMANDS.len(),
-                presentation("Search system commands"),
-            ))
+            .register(
+                CommandSpec::new(
+                    id(SYSTEM)?,
+                    dupin_mac::system_commands::COMMANDS.len(),
+                    presentation("Search system commands"),
+                )
+                .blended(),
+            )
             .map_err(error)?;
         registry
             .register(CommandSpec::new(id(WEB)?, 1, presentation("Web search")))
@@ -105,7 +108,7 @@ impl Bench {
             "app" => self.corpus.app_path(name)?.to_string_lossy().into_owned(),
             "command" if self.corpus.commands.iter().any(|command| command.id == name) => intent.into(),
             "web" if self.corpus.web.contains_key(name) => intent.into(),
-            "system" => name.into(),
+            "system" => format!("system:{name}"),
             _ => return Err(format!("{intent} is no row the corpus has")),
         })
     }

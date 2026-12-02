@@ -429,7 +429,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-            assert!(!effects.contains(&Effect::SaveHistory));
+            assert!(effects.contains(&Effect::SaveHistory), "{title}");
         }
     }
 

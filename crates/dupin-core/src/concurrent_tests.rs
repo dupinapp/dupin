@@ -822,3 +822,54 @@ fn a_new_menu_target_replaces_the_identity_held_before_refresh() {
     assert_eq!(visible_ids(&session), ["new"]);
     assert!(!session.run_key_action(&target, "open").is_empty());
 }
+
+#[test]
+fn blended_providers_rank_their_rows_together_where_the_first_of_them_stands() {
+    let [pin, apps, other, system, settings] = [
+        "pin.search",
+        "apps.search",
+        "other.search",
+        "system.commands",
+        "settings.search",
+    ]
+    .map(id);
+    let mut commands = CommandRegistry::new(apps.clone(), None);
+    for (command, blended) in [
+        (&pin, false),
+        (&apps, true),
+        (&other, false),
+        (&system, true),
+        (&settings, true),
+    ] {
+        let spec = CommandSpec::new(command.clone(), 5, QueryPresentation::new("Search"));
+        commands
+            .register(if blended { spec.blended() } else { spec })
+            .unwrap();
+    }
+    commands
+        .set_default_providers(
+            vec![
+                apps.clone(),
+                other.clone(),
+                system.clone(),
+                settings.clone(),
+                pin.clone(),
+            ],
+            Some(pin.clone()),
+        )
+        .unwrap();
+    let mut history = History::default();
+    history.record("lock-screen-pane", "lock", 0);
+    let mut session = Session::new(history, commands).unwrap();
+    let generation = start(&mut session, "lock");
+    session.deliver_from(pin, scored_batch(generation, &[("web", 1)]));
+    session.deliver_from(apps, scored_batch(generation, &[("clock", 124)]));
+    session.deliver_from(other, scored_batch(generation, &[("unblended", 9000)]));
+    session.deliver_from(system, scored_batch(generation, &[("lock-screen", 4317)]));
+    session.deliver_from(settings, scored_batch(generation, &[("lock-screen-pane", 4317)]));
+    assert_eq!(
+        visible_ids(&session),
+        ["web", "lock-screen-pane", "lock-screen", "clock", "unblended"],
+        "a pick leads its equal and a better match a looser one, while the pin and an unblended provider keep their places"
+    );
+}
