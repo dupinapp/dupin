@@ -120,5 +120,5 @@ copyright = [
 ]
 
 [[crate]]
-names = ["libm"]
+names = ["dpi", "libm"]
 copyright = []
