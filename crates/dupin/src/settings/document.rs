@@ -17,10 +17,34 @@ pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<Stri
         in_declaration_order.as_table(),
     );
     let edited = document.to_string();
-    if Config::parse(&edited).as_ref() != Ok(after) {
+    if !matches_readable_config(&edited, after) {
         return Err(ENCODE.into());
     }
     Ok(edited)
+}
+
+fn matches_readable_config(source: &str, after: &Config) -> bool {
+    let Ok(source): Result<toml::Table, _> = source.parse() else {
+        return false;
+    };
+    let Ok(after) = toml::Table::try_from(after) else {
+        return false;
+    };
+    source.iter().all(|(key, value)| {
+        let before = toml::Table::from_iter([(key.clone(), value.clone())]);
+        let Ok(before): Result<Config, _> = before.try_into() else {
+            return true;
+        };
+        let expected = after
+            .get(key)
+            .cloned()
+            .map(|value| toml::Table::from_iter([(key.clone(), value)]))
+            .unwrap_or_default();
+        let Ok(expected): Result<Config, _> = expected.try_into() else {
+            return false;
+        };
+        before == expected
+    })
 }
 
 fn apply(

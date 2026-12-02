@@ -38,7 +38,7 @@ Each feature's keys are on its own page; see [Feature configuration](#feature-co
 <details>
 <summary>Errors and reloads</summary>
 
-At launch, a parse error makes Dupin report the problem and use the defaults for what it can't read: each top-level key or table that is unknown or invalid falls back on its own, and the rest of the file still applies, so a key from a newer Dupin doesn't cost your hotkey. The file stays invalid until it's fixed, and Settings saves nothing to it meanwhile. During a reload, a parse error or unavailable new hotkey keeps the previous configuration. The error appears in Settings and the next time the panel is shown; a reload never opens the panel itself. Fixing the file clears the error.
+At launch, a parse error makes Dupin report the problem and use the defaults for what it can't read: each top-level key or table that is unknown or invalid falls back on its own, and the rest of the file still applies, so a key from a newer Dupin doesn't cost your hotkey. The file stays invalid until it's fixed. When the parse problem is an unknown field, Settings can still save recognized edits while preserving that field and the rest of the file. Other parse errors leave saves refused. During a reload, a parse error or unavailable new hotkey keeps the previous configuration. The error appears in Settings and the next time the panel is shown; a reload never opens the panel itself. Fixing the file clears the error.
 
 Dupin reloads changes while it runs, including atomic replacements and symlink retargets.
 
@@ -49,7 +49,7 @@ Dupin reloads changes while it runs, including atomic replacements and symlink r
 
 Settings and `dupin config set` write changes to a writable `config.toml` in place: a save changes only the keys whose value changed, adds a key to the table that holds it (or a new one at the end), and removes a cleared binding or alias with its own lines. Your comments, key order, blank lines and inline tables stay as you wrote them. For a symlink, Dupin writes to the target and keeps the link.
 
-Saves merge the edited keys into the latest valid configuration, preserving unrelated external edits. If the same key changed differently on disk, or an active file is invalid, Dupin reports the problem and leaves both files untouched. An editor that writes between the final source check and the atomic replacement can still have its edit overwritten.
+Saves merge the edited keys into the latest configuration, preserving unrelated external edits. If the same key changed differently on disk, or the file has a parse error other than an unknown field, Dupin reports the problem and leaves both files untouched. An editor that writes between the final source check and the atomic replacement can still have its edit overwritten.
 
 </details>
 

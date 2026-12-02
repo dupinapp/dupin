@@ -83,6 +83,28 @@ impl Layers {
         })
     }
 
+    pub fn editable(&self) -> Result<Effective, String> {
+        match self.effective() {
+            Ok(effective) => Ok(effective),
+            Err(_)
+                if !self.base_read_only
+                    && dupin_core::Config::parse(self.base_source())
+                        .is_err_and(|error| error.to_string().contains("unknown field")) =>
+            {
+                let (config, _) = self.readable();
+                crate::composition::check(&config.advanced)
+                    .and_then(|()| crate::list_keys::check(&config))
+                    .map_err(|problem| format!("config.toml is invalid: {problem}"))?;
+                Ok(Effective {
+                    config,
+                    locked_keys: LockedKeys::new(),
+                    overlay: Table::new(),
+                })
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     fn readable(&self) -> (Config, LockedKeys) {
         let Ok(mut table) = top_level(self.base_source(), "config.toml") else {
             return (Config::default(), LockedKeys::new());
@@ -95,15 +117,7 @@ impl Layers {
                 table = merged;
             }
         }
-        let readable: Table = table
-            .into_iter()
-            .filter(|(key, value)| {
-                Table::from_iter([(key.clone(), value.clone())])
-                    .try_into::<Config>()
-                    .is_ok()
-            })
-            .collect();
-        let mut config: Config = readable.try_into().unwrap_or_default();
+        let mut config = readable_config(table);
         if crate::composition::check(&config.advanced).is_err() {
             config.advanced = Default::default();
         }
@@ -113,6 +127,18 @@ impl Layers {
         }
         (config, locked_keys)
     }
+}
+
+pub(super) fn readable_config(table: Table) -> Config {
+    let readable: Table = table
+        .into_iter()
+        .filter(|(key, value)| {
+            Table::from_iter([(key.clone(), value.clone())])
+                .try_into::<Config>()
+                .is_ok()
+        })
+        .collect();
+    readable.try_into().unwrap_or_default()
 }
 
 pub fn load(paths: &Paths) -> (Config, LockedKeys, Option<String>) {

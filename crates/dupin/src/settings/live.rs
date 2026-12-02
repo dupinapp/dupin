@@ -377,7 +377,7 @@ fn save_to_disk(
     write: fn(&Path, &str) -> io::Result<()>,
 ) -> Result<Option<String>, String> {
     let layers = paths.read()?;
-    let effective = layers.effective()?;
+    let effective = layers.editable()?;
     let mut current = effective.config.clone();
     for (index, save) in saves.iter().enumerate() {
         current = merge(

@@ -139,6 +139,8 @@ export def settings-stage [out: path] {
     )
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
+    let config = $out | path join config dupin config.toml
+    "\n[theme]\nfuture_background = true\n" | save --append $config
     for opacity in [0 25 50 75 100] {
         let slider = (poll
             $out
@@ -157,6 +159,15 @@ export def settings-stage [out: path] {
         let value = $opacity | into string
         ad $out $'appearance-opacity-set-($opacity)' set-value $slider.data.match.ref_id $value | ignore
         evidence $out $'appearance-opacity-($opacity)'
+    }
+    let saved_config = open --raw $config
+    if not ($saved_config | str contains 'future_background = true') {
+        error make {
+            msg: 'Saving a supported appearance setting removed the unknown theme key'
+        }
+    }
+    if not ($saved_config | str contains 'background_opacity = 100') {
+        error make {msg: 'Saving a supported appearance setting did not write its value'}
     }
 
     press $out settings-find cmd+f | ignore
