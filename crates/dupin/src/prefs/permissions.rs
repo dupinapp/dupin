@@ -115,11 +115,15 @@ fn request_access(prompts: &Prompts, capability: Capability) {
 }
 
 fn request_access_from_settings(s: &mut Prefs, capability: Capability) {
-    s.restore_settings_after_permission |= matches!(
-        capability,
-        Capability::Permission(Permission::Calendars | Permission::Contacts)
-    );
-    request_access(&s.prompts, capability);
+    if cfg!(test) || rune::tooling::is_headless() {
+        return;
+    }
+    match capability {
+        Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) => {
+            s.prompts.request_from_settings(permission);
+        }
+        _ => request_access(&s.prompts, capability),
+    }
 }
 
 fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capability)) {

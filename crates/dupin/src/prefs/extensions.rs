@@ -972,7 +972,7 @@ impl Prefs {
         match permission {
             OsPermission::Calendars | OsPermission::Reminders | OsPermission::Contacts => {
                 self.prompts
-                    .request(dupin_mac::privacy::Permission::of(permission));
+                    .request_from_settings(dupin_mac::privacy::Permission::of(permission));
             }
             OsPermission::Pasteboard => {
                 std::thread::spawn(dupin_mac::clipboard::request_access);

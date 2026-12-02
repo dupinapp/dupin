@@ -92,9 +92,9 @@ pub(crate) fn run() {
     let prompts = dupin_mac::privacy::Prompts::new({
         let panel = handle.clone();
         let prefs = prefs_handle.clone();
-        move |permission| {
+        move |permission, restore_settings| {
             panel.update(move |ui, tx| ui.os_access_changed(permission, tx));
-            prefs.update(|s, _| s.permission_request_completed());
+            prefs.update(move |s, _| s.permission_request_completed(permission, restore_settings));
         }
     });
     let running = Arc::new(std::sync::atomic::AtomicUsize::new(0));

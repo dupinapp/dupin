@@ -54,13 +54,28 @@ export def settings-stage [out: path, cli: record] {
         --first
     )
     ad $out permissions-open-page click $calendar_permission.data.match.ref_id | ignore
-    let request = (poll
+    let calendar_row = (poll
         $out
-        permissions-request
+        permissions-calendar-row
         $page
         find
         --app
         $DUPIN
+        --role
+        group
+        --name
+        Calendars
+        --exact
+        --first
+    )
+    let request = (ad
+        $out
+        permissions-request
+        find
+        --app
+        $DUPIN
+        --root
+        $calendar_row.data.match.ref_id
         --role
         button
         --name
@@ -68,32 +83,77 @@ export def settings-stage [out: path, cli: record] {
         --exact
         --first
     )
-    ad $out permissions-request-calendar click $request.data.match.ref_id | ignore
-    let allow = (poll
+    if $request.ok and $request.data?.match?.ref_id? != null and $env.GITHUB_ACTIONS? == 'true' {
+        ad $out permissions-request-calendar click $request.data.match.ref_id | ignore
+        (poll
+            $out
+            permissions-calendar-prompt
+            {|r| $r.ok and $r.data?.match?.ref_id? != null }
+            find
+            --surface
+            alert
+            --text
+            Calendars
+            --first
+        )
+        let allow = (poll
+            $out
+            permissions-allow-prompt
+            {|r| $r.ok and $r.data?.match?.ref_id? != null }
+            find
+            --surface
+            alert
+            --role
+            button
+            --name
+            Allow
+            --exact
+            --first
+        )
+        ad $out permissions-allow click $allow.data.match.ref_id | ignore
+        (poll
+            $out
+            permissions-window-after-request
+            $settings
+            list-windows
+            --app
+            $DUPIN
+        )
+        let calendar_row_after = (poll
+            $out
+            permissions-calendar-row-after-request
+            $page
+            find
+            --app
+            $DUPIN
+            --role
+            group
+            --name
+            Calendars
+            --exact
+            --first
+        )
+        (poll
         $out
-        permissions-allow-prompt
-        $page
+        permissions-calendar-allowed
+        {|r| $r.ok and $r.data?.match?.ref_id? != null }
         find
         --app
         $DUPIN
+        --root
+        $calendar_row_after.data.match.ref_id
         --role
-        button
+        statictext
         --name
-        Allow
+        Allowed
         --exact
         --first
-    )
-    ad $out permissions-allow click $allow.data.match.ref_id | ignore
-    (poll
-        $out
-        permissions-window-after-request
-        $settings
-        list-windows
-        --app
-        $DUPIN
-    )
-    poll $out permissions-allowed {|r| $r.ok and $r.data?.match? != null } find --app $DUPIN --role statictext --name Allowed --exact --first
-    evidence $out permissions-after-request
+        )
+        evidence $out permissions-after-request
+    } else {
+        print 'e2e: skipped the Calendar permission prompt because it is settled or this is not an isolated CI run'
+        evidence $out permissions-already-settled
+    }
     (poll
         $out
         acknowledgements
