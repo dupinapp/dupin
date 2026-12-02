@@ -873,3 +873,32 @@ fn blended_providers_rank_their_rows_together_where_the_first_of_them_stands() {
         "a pick leads its equal and a better match a looser one, while the pin and an unblended provider keep their places"
     );
 }
+
+#[test]
+fn searching_main_for_a_named_row_selects_it_over_a_picked_equal() {
+    let [scripts, system] = ["scripts.search", "system.commands"].map(id);
+    let mut commands = CommandRegistry::new(scripts.clone(), None);
+    for command in [&scripts, &system] {
+        commands
+            .register(CommandSpec::new(command.clone(), 5, QueryPresentation::new("Search")).blended())
+            .unwrap();
+    }
+    commands
+        .set_default_providers(vec![scripts.clone(), system.clone()], None)
+        .unwrap();
+    let mut history = History::default();
+    history.record("script:Restart", "Restart", 0);
+    let mut session = Session::new(history, commands).unwrap();
+    let effects = session.search_main_selecting("Restart", system.clone(), "system:Restart".into());
+    let generation = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Search { generation, .. } => Some(*generation),
+            _ => None,
+        })
+        .unwrap();
+    session.deliver_from(scripts, scored_batch(generation, &[("script:Restart", 6144)]));
+    session.deliver_from(system, scored_batch(generation, &[("system:Restart", 6144)]));
+    assert_eq!(visible_ids(&session), ["script:Restart", "system:Restart"]);
+    assert_eq!(session.selected_item().unwrap().id, "system:Restart");
+}

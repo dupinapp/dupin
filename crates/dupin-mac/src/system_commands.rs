@@ -18,6 +18,10 @@ pub const COMMANDS: [SystemCommand; 8] = [
     SystemCommand::ToggleDarkMode,
 ];
 
+pub fn item_id(title: &str) -> String {
+    format!("system:{title}")
+}
+
 pub fn labels(command: SystemCommand) -> (&'static str, &'static str, Option<&'static str>) {
     use SystemCommand::*;
     match command {
@@ -113,7 +117,7 @@ impl Provider for SystemProvider {
                 }
                 Some(Item {
                     payload: Default::default(),
-                    id: format!("system:{title}"),
+                    id: item_id(title),
                     view: View::Text {
                         title: title.into(),
                         subtitle: subtitle.into(),

@@ -81,6 +81,16 @@ impl Ui {
     }
 
     fn show_bound(&mut self, command: Option<&CommandId>, query: &str, tx: &mut Tx) {
+        self.show_bound_selecting(command, query, None, tx);
+    }
+
+    fn show_bound_selecting(
+        &mut self,
+        command: Option<&CommandId>,
+        query: &str,
+        row: Option<(CommandId, String)>,
+        tx: &mut Tx,
+    ) {
         let main = CommandId::new(crate::features::apps::APPS).expect("built-in command IDs are valid");
         let shows = match command {
             Some(command) => self.session.command_id() == command,
@@ -97,7 +107,10 @@ impl Ui {
                 Some(effects) => effects,
                 None => return,
             },
-            None => self.session.search_main(query),
+            None => match row {
+                Some((origin, id)) => self.session.search_main_selecting(query, origin, id),
+                None => self.session.search_main(query),
+            },
         };
         self.action_screen = None;
         self.apply(effects, tx);
@@ -114,7 +127,10 @@ impl Ui {
             return;
         };
         if row.confirms {
-            return self.show_bound(None, row.title, tx);
+            let system =
+                CommandId::new(crate::features::system::SYSTEM).expect("built-in command IDs are valid");
+            let id = dupin_mac::system_commands::item_id(row.title);
+            return self.show_bound_selecting(None, row.title, Some((system, id)), tx);
         }
         self.dismiss(tx);
         self.apply(vec![Effect::Run(row.action)], tx);

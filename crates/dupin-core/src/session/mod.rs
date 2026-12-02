@@ -451,6 +451,13 @@ impl Session {
         effects
     }
 
+    pub fn search_main_selecting(&mut self, query: &str, origin: CommandId, id: String) -> Vec<Effect> {
+        let effects = self.search_main(query);
+        self.search.selection_held = true;
+        self.search.refresh_selection = Some((origin, id));
+        effects
+    }
+
     fn reset_to_default(&mut self, commands: Option<CommandRegistry>) -> Vec<Effect> {
         self.start_over(commands, None, "")
     }
