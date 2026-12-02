@@ -639,7 +639,7 @@ max_entries = 900
 
     const INLINE_ACTIONS: &str = "[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\", future_icon = \"megaphone\" }, { title = \"Count\", script = \"count.sh\" }]\n";
 
-    fn actions(config: &mut Config) -> &mut Vec<dupin_core::KindAction> {
+    fn actions(config: &mut Config) -> &mut Vec<dupin_core::config::KindAction> {
         &mut config.advanced.kinds.text.actions
     }
 
