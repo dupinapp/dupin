@@ -113,7 +113,7 @@ impl Bench {
             "app" => self.corpus.app_path(name)?.to_string_lossy().into_owned(),
             "command" if self.corpus.commands.iter().any(|command| command.id == name) => intent.into(),
             "web" if self.corpus.web.contains_key(name) => intent.into(),
-            "system" => name.into(),
+            "system" => format!("system:{name}"),
             _ => return Err(format!("{intent} is no row the corpus has")),
         })
     }

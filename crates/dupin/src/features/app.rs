@@ -69,12 +69,12 @@ impl Provider for AppProvider {
                 let action = ItemAction::new("run", title, Action::App(command));
                 Some(Item {
                     payload: Default::default(),
-                    id: title.into(),
+                    id: format!("system:{title}"),
                     view: View::Text {
                         title: title.into(),
                         subtitle: subtitle.into(),
                     },
-                    record_usage: false,
+                    record_usage: true,
                     icon: Icon::symbol(symbol),
                     matched: found.positions,
                     completion: None,
