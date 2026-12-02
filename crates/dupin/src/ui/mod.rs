@@ -122,6 +122,7 @@ pub struct Ui {
     visible_rows: std::ops::Range<usize>,
     pub(crate) list_offset: Rc<Cell<f32>>,
     pub list_budget: f32,
+    pub content_budget: f32,
     screen: Option<placement::PanelScreen>,
     rows: Rows,
     pub shown: bool,
@@ -197,6 +198,12 @@ impl Ui {
         } = windows;
         let config = configuration.values.borrow().clone();
         let screen = PanelScreen::current(config.display);
+        let fit = crate::view::list_fit(
+            screen.map(|screen| screen.list_room(config.theme.panel_width, config.position)),
+            config.rows,
+            f32::from(config.theme.row_height),
+            config.position,
+        );
         let composition = crate::composition::Composition::native(dupin_mac::kinds::native());
         composition.apply(&config.advanced);
         let kinds = composition.kinds().clone();
@@ -311,13 +318,8 @@ impl Ui {
             thumbnails: thumbnails::Thumbnails::new(),
             visible_rows: 0..0,
             list_offset: Rc::default(),
-            list_budget: crate::view::list_fit(
-                screen.map(|screen| screen.list_room(config.theme.panel_width, config.position)),
-                config.rows,
-                f32::from(config.theme.row_height),
-                config.position,
-            )
-            .budget,
+            list_budget: fit.budget,
+            content_budget: fit.content,
             screen,
             rows: config.rows,
             shown: false,

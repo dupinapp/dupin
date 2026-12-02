@@ -110,7 +110,7 @@ pub(super) fn script_arguments(s: &Ui, entry: &Entry, t: &ResolvedTheme) -> [El;
             col()
                 .w_full()
                 .shrink()
-                .max_h((s.list_budget - 60.0).max(0.0))
+                .max_h((s.content_budget - 60.0).max(0.0))
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(bindings),
         ),

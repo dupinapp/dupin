@@ -68,7 +68,7 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     if let Some(draft) = s.form_draft() {
         parts.extend([
             divider(t),
-            form::form(draft, s.list_budget, s.grows_up(), t, accent),
+            form::form(draft, s.content_budget, s.grows_up(), t, accent),
         ]);
     } else if let Some(renaming) = s.session.renaming() {
         parts.extend([divider(t), files::rename_status(s, renaming, t)]);

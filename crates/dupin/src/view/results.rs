@@ -19,6 +19,7 @@ const RECOMMENDED_SHARE: f32 = 0.75;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListFit {
     pub budget: f32,
+    pub content: f32,
     pub recommended: u8,
 }
 
@@ -37,14 +38,15 @@ pub fn list_fit(room: Option<f32>, rows: Rows, row_height: f32, position: Positi
             f32::from(count).min(fits).max(fewest) * row_height
         }
     };
-    let budget = match space {
+    let (budget, content) = match space {
         Some(space) if position.holds_field_edge() && budget > space => {
-            (space / row_height).floor().max(1.0) * row_height
+            ((space / row_height).floor().max(1.0) * row_height, space.max(0.0))
         }
-        _ => budget,
+        _ => (budget, budget),
     };
     ListFit {
         budget,
+        content,
         recommended: recommended as u8,
     }
 }
@@ -549,6 +551,10 @@ mod tests {
             );
         }
         assert_eq!(at(Position::Center, 300.0, Rows::Auto), DEFAULT_LIST_BUDGET);
+        let content = |position, room| list_fit(Some(room), Rows::Auto, 52.0, position).content;
+        assert_eq!(content(Position::Bottom, 300.0), 300.0 - super::LIST_MARGIN);
+        assert_eq!(content(Position::Top, 0.0), 0.0);
+        assert_eq!(content(Position::Center, 300.0), DEFAULT_LIST_BUDGET);
         assert_eq!(at(Position::Center, 100.0, Rows::Count(8)), 3.0 * 52.0);
     }
 
