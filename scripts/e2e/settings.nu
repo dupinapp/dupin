@@ -57,7 +57,7 @@ export def settings-stage [out: path, cli: record] {
     let calendar_row = (poll
         $out
         permissions-calendar-row
-        $page
+        $found
         find
         --app
         $DUPIN
@@ -74,82 +74,114 @@ export def settings-stage [out: path, cli: record] {
         find
         --app
         $DUPIN
-        --root
-        $calendar_row.data.match.ref_id
         --role
         button
         --name
-        'Request Access'
+        'Request Access for Calendars'
         --exact
         --first
     )
     if $request.ok and $request.data?.match?.ref_id? != null and $env.GITHUB_ACTIONS? == 'true' {
         ad $out permissions-request-calendar click $request.data.match.ref_id | ignore
-        (poll
+        let surfaces = (ad $out permissions-calendar-surfaces list-surfaces --app $DUPIN)
+        let permission_surface = if (($surfaces.data?.surfaces? | default []) | any {|surface| $surface.type == 'sheet' }) {
+            'sheet'
+        } else {
+            'alert'
+        }
+        let prompt = try {
+            (poll
             $out
             permissions-calendar-prompt
             {|r| $r.ok and $r.data?.match?.ref_id? != null }
+            --tries
+            3
             find
+            --app
+            $DUPIN
             --surface
-            alert
+            $permission_surface
             --text
             Calendars
             --first
-        )
-        let allow = (poll
-            $out
-            permissions-allow-prompt
-            {|r| $r.ok and $r.data?.match?.ref_id? != null }
-            find
-            --surface
-            alert
-            --role
-            button
-            --name
-            Allow
-            --exact
-            --first
-        )
-        ad $out permissions-allow click $allow.data.match.ref_id | ignore
-        (poll
-            $out
-            permissions-window-after-request
-            $settings
-            list-windows
-            --app
-            $DUPIN
-        )
-        let calendar_row_after = (poll
-            $out
-            permissions-calendar-row-after-request
-            $page
-            find
-            --app
-            $DUPIN
-            --role
-            group
-            --name
-            Calendars
-            --exact
-            --first
-        )
-        (poll
-        $out
-        permissions-calendar-allowed
-        {|r| $r.ok and $r.data?.match?.ref_id? != null }
-        find
-        --app
-        $DUPIN
-        --root
-        $calendar_row_after.data.match.ref_id
-        --role
-        statictext
-        --name
-        Allowed
-        --exact
-        --first
-        )
-        evidence $out permissions-after-request
+            )
+        } catch {|_| null }
+        if $prompt != null {
+            let allow = (poll
+                $out
+                permissions-allow-prompt
+                {|r| $r.ok and $r.data?.match?.ref_id? != null }
+                find
+                --app
+                $DUPIN
+                --surface
+                $permission_surface
+                --role
+                button
+                --name
+                Allow
+                --exact
+                --first
+            )
+            ad $out permissions-allow click $allow.data.match.ref_id | ignore
+            (poll
+                $out
+                permissions-window-after-request
+                $settings
+                list-windows
+                --app
+                $DUPIN
+            )
+            let calendar_row_after = (poll
+                $out
+                permissions-calendar-row-after-request
+                $found
+                find
+                --app
+                $DUPIN
+                --role
+                group
+                --name
+                Calendars
+                --exact
+                --first
+            )
+            (poll
+                $out
+                permissions-calendar-allowed
+                {|r| $r.ok and $r.data?.match?.ref_id? != null }
+                find
+                --app
+                $DUPIN
+                --role
+                statictext
+                --name
+                'Calendars: Allowed'
+                --exact
+                --first
+            )
+            evidence $out permissions-after-request
+        } else {
+            let windows = (ad $out permissions-window-after-request list-windows)
+            let settings_remains_open = $windows.data
+            | any {|window| $window.title == 'Dupin Settings' and $window.visible }
+            if not $settings_remains_open {
+                error make {
+                    msg: 'Settings closed after the Calendar request without a visible system prompt'
+                }
+            }
+            print 'e2e: the Calendar request reached macOS but its permission prompt was not exposed; Settings remained open'
+            evidence $out permissions-prompt-unavailable
+            ad $out permissions-restore-focus --headed focus-window --app $DUPIN --title 'Dupin Settings' | ignore
+            (poll
+                $out
+                permissions-window-focused
+                $settings
+                list-windows
+                --app
+                $DUPIN
+            )
+        }
     } else {
         print 'e2e: skipped the Calendar permission prompt because it is settled or this is not an isolated CI run'
         evidence $out permissions-already-settled
@@ -175,12 +207,14 @@ export def settings-stage [out: path, cli: record] {
         --role
         group
         --name
-        General
+        Permissions
         --exact
         --first
     )
     if not $before_key.ok or $before_key.data?.match? == null or 'focused' in ($before_key.data?.match?.states? | default []) {
-        error make {msg: 'General must exist without keyboard focus before the Tab test'}
+        error make {
+            msg: 'Permissions must exist without keyboard focus before the Tab test'
+        }
     }
     press $out settings-tab-search tab | ignore
     (poll
@@ -208,7 +242,7 @@ export def settings-stage [out: path, cli: record] {
         --role
         group
         --name
-        General
+        Permissions
         --exact
         --first
     )

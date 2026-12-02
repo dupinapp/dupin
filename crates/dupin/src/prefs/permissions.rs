@@ -115,6 +115,13 @@ fn request_access(prompts: &Prompts, capability: Capability) {
 }
 
 fn request_access_from_settings(s: &mut Prefs, capability: Capability) {
+    if let Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) = capability {
+        crate::trace::settings(&format!(
+            "permission {} request headless={}",
+            permission.name(),
+            rune::tooling::is_headless()
+        ));
+    }
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
@@ -153,6 +160,7 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
             BadgeVariant::Neutral
         })
         .build(k)
+        .label(format!("{}: {}", permission.name(), status_title(status)))
         .key(format!("permission-{index}-status"));
     let action = match status {
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
@@ -162,11 +170,13 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
                     s.refresh_permissions();
                 })
                 .build(k)
+                .label(format!("Request Access for {}", permission.name()))
                 .key(format!("permission-{index}-request"))
         }
         PermissionStatus::Requesting | PermissionStatus::Unavailable => Button::new("Request Access")
             .disabled(true)
             .build(k)
+            .label(format!("Request Access for {}", permission.name()))
             .key(format!("permission-{index}-request")),
         PermissionStatus::Access(_) => Button::new("Open System Settings")
             .on_press(move |_: &mut Prefs| {
