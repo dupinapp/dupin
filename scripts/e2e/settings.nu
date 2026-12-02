@@ -157,21 +157,22 @@ export def settings-stage [out: path] {
     )
     ad $out appearance-opacity-focus focus $slider.data.match.ref_id | ignore
     press $out appearance-opacity-max end | ignore
-    poll
-    $out
-    appearance-opacity-100
-    {|r| $r.ok and $r.data?.match?.value? == '100%' }
-    find
-    --app
-    $DUPIN
-    --role
-    slider
-    --name
-    'Background opacity'
-    --exact
-    --value
-    '100%'
-    --first
+    (poll
+        $out
+        appearance-opacity-100
+        {|r| $r.ok and $r.data?.match?.value? == '100%' }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
     evidence $out appearance-opacity-100
     let saved_config = open --raw $config
     if not ($saved_config | str contains 'future_background = true') {
