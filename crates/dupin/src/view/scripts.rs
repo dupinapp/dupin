@@ -79,6 +79,8 @@ pub(super) fn script_arguments(s: &Ui, entry: &Entry, t: &ResolvedTheme) -> [El;
     let mut preview = col()
         .key("argument-preview")
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .px(18.0)
         .py(12.0)
         .gap(10.0)
@@ -106,7 +108,7 @@ pub(super) fn script_arguments(s: &Ui, entry: &Entry, t: &ResolvedTheme) -> [El;
                 .on_input_key(Ui::key),
         ),
         divider(t),
-        preview.child(
+        dupin_panel::towards_field(preview, s.grows_up()).child(
             col()
                 .w_full()
                 .shrink()

@@ -62,7 +62,7 @@ pub fn launcher(
     towards_field(panel, grows_up).children(parts)
 }
 
-fn towards_field(column: El, grows_up: bool) -> El {
+pub fn towards_field(column: El, grows_up: bool) -> El {
     if grows_up { column.justify_end() } else { column }
 }
 
