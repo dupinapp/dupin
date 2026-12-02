@@ -29,7 +29,7 @@ const FALLBACK_SEARCH_GLYPH: &str = "⌕";
 
 pub struct ResolvedTheme {
     palette: tok::Theme,
-    pub background_opacity: f32,
+    pub(crate) background_opacity: f32,
     pub accent: Color,
     pub selected_text: Color,
     pub destructive: Color,
