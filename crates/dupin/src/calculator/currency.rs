@@ -332,8 +332,12 @@ impl<'a> CacheLock<'a> {
         }
         let mut lock = Self { directory, marker };
         let result = locked(&mut lock);
-        lock.marker.unlock()?;
+        lock.unlock_even_if_a_forked_child_shares_the_descriptor()?;
         result.map(Some)
+    }
+
+    fn unlock_even_if_a_forked_child_shares_the_descriptor(&self) -> io::Result<()> {
+        self.marker.unlock()
     }
 
     fn attempt(

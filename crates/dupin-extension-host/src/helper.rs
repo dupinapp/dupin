@@ -30,9 +30,13 @@ pub fn serve() -> ! {
 }
 
 fn confine() -> Result<(), String> {
+    load_time_zone_before_the_sandbox_denies_reading_it();
+    sandbox::enter()
+}
+
+fn load_time_zone_before_the_sandbox_denies_reading_it() {
     // SAFETY: no other thread of this process reads or sets the time zone.
     unsafe { tzset() };
-    sandbox::enter()
 }
 
 fn run(socket: UnixStream) -> io::Result<()> {

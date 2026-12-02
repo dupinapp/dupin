@@ -235,7 +235,7 @@ impl Session {
             self.keep_rows_still_pending();
             return true;
         }
-        let (items, origins) = self.with_suggestions(items, origins);
+        let (items, origins) = self.place_suggestions_keeping_the_providers_own_rows(items, origins);
         self.search.items = items;
         self.search.origins = origins;
         self.prune_presentations();
@@ -363,14 +363,18 @@ impl Session {
         }
     }
 
-    fn with_suggestions(&self, items: Vec<Item>, origins: Vec<CommandId>) -> (Vec<Item>, Vec<CommandId>) {
-        let mut found = HashMap::new();
+    fn place_suggestions_keeping_the_providers_own_rows(
+        &self,
+        items: Vec<Item>,
+        origins: Vec<CommandId>,
+    ) -> (Vec<Item>, Vec<CommandId>) {
+        let mut providers_own_rows = HashMap::new();
         let (kept_items, kept_origins): (Vec<_>, Vec<_>) = items
             .into_iter()
             .zip(origins)
             .filter_map(|(item, origin)| {
                 if self.search.suggestions.iter().any(|row| row.id == item.id) {
-                    found.insert(item.id.clone(), item);
+                    providers_own_rows.insert(item.id.clone(), item);
                     None
                 } else {
                     Some((item, origin))
@@ -385,7 +389,9 @@ impl Session {
             } else {
                 after + index - self.search.leading
             };
-            let item = found.remove(&item.id).unwrap_or_else(|| item.clone());
+            let item = providers_own_rows
+                .remove(&item.id)
+                .unwrap_or_else(|| item.clone());
             items.insert(at.min(items.len()), item);
             origins.insert(at.min(origins.len()), keywords::origin());
         }

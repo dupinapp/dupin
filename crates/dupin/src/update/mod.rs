@@ -50,7 +50,7 @@ enum Found {
 enum Staging {
     Empty,
     Ready(Staged),
-    Swapped,
+    TakenForSwap,
 }
 
 #[derive(Clone)]
@@ -207,7 +207,7 @@ impl Updater {
 
     fn take_staged(&self) -> Option<Staged> {
         let mut inner = self.shared.lock();
-        match std::mem::replace(&mut inner.staging, Staging::Swapped) {
+        match std::mem::replace(&mut inner.staging, Staging::TakenForSwap) {
             Staging::Ready(staged) => Some(staged),
             other => {
                 inner.staging = other;
@@ -258,7 +258,7 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
     let mut announced = None;
     loop {
         let idle = match shared.lock().staging {
-            Staging::Swapped => return,
+            Staging::TakenForSwap => return,
             Staging::Ready(_) => false,
             Staging::Empty => true,
         };
@@ -287,7 +287,7 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
 
 fn adopt(shared: &Shared, staged: Staged, panel: &AppHandle<Ui>) {
     let mut inner = shared.lock();
-    if matches!(inner.staging, Staging::Swapped) {
+    if matches!(inner.staging, Staging::TakenForSwap) {
         drop(inner);
         staged.discard();
         return;
@@ -386,7 +386,7 @@ mod tests {
         });
 
         assert_eq!(updater.install_staged(), Ok(true));
-        assert_matches!(updater.shared.lock().staging, Staging::Swapped);
+        assert_matches!(updater.shared.lock().staging, Staging::TakenForSwap);
         assert_eq!(marker(&installed), "new");
         assert_eq!(marker(&update), "old");
         assert_eq!(updater.install_staged(), Ok(false));

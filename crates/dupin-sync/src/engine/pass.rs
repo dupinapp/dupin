@@ -50,7 +50,7 @@ impl Engine {
             .into_iter()
             .map(|v| (v.id, v.stamp))
             .collect();
-        if pass.writes_as_another_machine(&local) {
+        if pass.another_machine_writes_as_this_device(&local) {
             self.remint_for(namespace.name, me, report)?;
             return Ok(());
         }
@@ -329,7 +329,7 @@ impl Pass<'_> {
         self.participants.iter().copied().chain([self.me]).min()
     }
 
-    fn writes_as_another_machine(&self, local: &HashMap<RecordId, Stamp>) -> bool {
+    fn another_machine_writes_as_this_device(&self, local: &HashMap<RecordId, Stamp>) -> bool {
         self.scan.own_conflict
             || self.files().any(|found| {
                 found.dir == self.me
