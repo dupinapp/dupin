@@ -1,15 +1,18 @@
 import { expect, test, type Page } from 'playwright/test';
 import { docPaths, docRoute } from '../src/docs/pages.ts';
 
-async function resize(page: Page, width: number) {
-	await page.setViewportSize({ width, height: 900 });
-	// Let media-query events and ResizeObserver settle before the next breakpoint change.
+async function nextFrames(page: Page) {
 	await page.evaluate(
 		() =>
 			new Promise<void>((resolve) => {
 				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
 			}),
 	);
+}
+
+async function resize(page: Page, width: number) {
+	await page.setViewportSize({ width, height: 900 });
+	await nextFrames(page);
 }
 
 async function expectContained(page: Page) {
@@ -36,9 +39,7 @@ async function expectContained(page: Page) {
 	).toBeLessThanOrEqual(1);
 }
 
-// Exercise the language change and nested inline wrappers used by browser translation. This
-// deliberately avoids a live translation service: its output and availability are not stable.
-async function translate(page: Page, lang: string) {
+async function fakeTranslation(page: Page, lang: string) {
 	await page.evaluate((language) => {
 		document.documentElement.lang = language;
 		const walker = document.createTreeWalker(
@@ -108,7 +109,7 @@ for (const route of [
 			);
 		const original = await typography();
 		for (const lang of ['ja', 'ja-JP', 'de']) {
-			await translate(page, lang);
+			await fakeTranslation(page, lang);
 			expect(await typography()).toEqual(original);
 			const paragraph = page.locator('.docs-content > p').first();
 			if (await paragraph.count()) {
@@ -187,7 +188,6 @@ test('the contents list works from the keyboard across breakpoints', async ({
 	await page.keyboard.press('Enter');
 	await expect(toc).toHaveAttribute('open');
 	await page.keyboard.press('Tab');
-	// Safari's default macOS setting skips links with Tab; Option-Tab reaches every item.
 	if (
 		browserName === 'webkit' &&
 		!(await toc
@@ -258,7 +258,6 @@ test('narrower than Settings, the Appearance demo scrolls inside its stage', asy
 });
 
 test('the Appearance demo animates only while it is in view', async ({ page }) => {
-	// A stand-in for the built demo records what the page tells it, so this needs no GPU.
 	await page.route('**/demo/appearance/app.js', (route) =>
 		route.fulfill({
 			contentType: 'text/javascript',

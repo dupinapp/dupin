@@ -1,8 +1,6 @@
-//! Settings → Appearance: the theme card over a preview of the panel, then the backdrop.
-
 use dupin_core::config::{Colors, FontFamily, Theme};
 use rune::{Color, El, PopupItem, PopupMenu, TextStyle, Tx, col, el, icon, row, text};
-use rune_kit::{Kit, SegmentedControl, State};
+use rune_kit::{Kit, SegmentedControl, Slider, State};
 
 use crate::controls::{
     ROW_PX, card, lock_note, menu_anchor, menu_value, row_anchor, searchable_setting,
@@ -10,47 +8,30 @@ use crate::controls::{
 };
 use crate::icons;
 
-/// The Backdrop row's key, which its menu opens over (`controls::menu_anchor`).
 pub const BACKDROP: &str = "backdrop";
-/// The widest the preview's miniature panel may be: the well's width in the narrowest window.
 pub const PREVIEW_W: f32 = 414.0;
 const SYS: &str = "system";
 const MONO: &str = "monospace";
 const FAMILY: &str = "family:";
 
-/// What the page shows and changes. The app's Settings answers from config.toml and the Mac;
-/// the website's demo answers from memory.
 pub trait Host: Sized + 'static {
     fn theme(&self) -> &Theme;
     fn set_theme(&mut self, change: impl FnOnce(&mut Theme));
-    /// Whether a read-only config.toml sets `key`, which dims its controls.
     fn locked(&self, key: &str) -> bool;
-    /// What stands beside a locked control.
     fn lock_note(&self, locked: bool) -> Option<&'static str>;
-    /// The corner radius the panel has now: a new one applies after a relaunch.
     fn active_radius(&self) -> u16;
-    /// The appearance the preview shows, `None` to follow the system's.
     fn preview_dark(&self) -> Option<bool>;
     fn set_preview_dark(&mut self, dark: Option<bool>);
-    /// The miniature panel in `theme`, as wide as `avail_w` at most. The page sizes its height,
-    /// rounds and clips it.
     fn preview(&self, theme: &Theme, dark: bool, avail_w: f32) -> El;
-    /// The card and accent colours a palette's swatch shows, as the light panel resolves them.
     fn swatch(&self, palette: &Theme) -> (Color, Color);
-    /// The families the Font menu offers after System and Monospace.
     fn font_families(&self) -> Vec<String>;
     fn backdrop_title(&self) -> String;
-    /// Opens the Backdrop menu over `menu_anchor(BACKDROP)`.
     fn pick_backdrop(&mut self, tx: &mut Tx);
-    /// The shaders folder as its row names it.
     fn shaders_folder(&self) -> String;
-    /// What the row's Open does, or `None` where there is no folder to open, which dims it.
     fn open_shaders_folder(&self) -> Option<fn()>;
 }
 
 pub fn page<S: Host>(s: &S, k: &Kit, dark: bool) -> Vec<El> {
-    // The menu lists the shaders folder as it stands when it opens, so the trigger shows only
-    // the current choice.
     let locked = s.locked("backdrop");
     let backdrop = menu_value(
         locked,
@@ -104,8 +85,6 @@ fn family_title(family: &FontFamily) -> String {
     }
 }
 
-/// The font menu: the two built-ins, then every installed family, Font Book's order. A
-/// configured name the system no longer has — or a CSS list — stays, checked.
 fn pick_family<S: Host>(s: &mut S, tx: &mut Tx) {
     let current = &s.theme().font_family;
     let id = |f: &FontFamily| match f {
@@ -340,6 +319,25 @@ fn theme_card<S: Host>(s: &S, k: &Kit, dark: bool) -> El {
                 .radius(k.radius.sm)
                 .clip_rounded(k.radius.sm),
         );
+    let opacity = t.background_opacity;
+    let opacity_slider = Slider::new("theme-background-opacity", f32::from(opacity))
+        .range(0.0..=100.0)
+        .step(1.0)
+        .label("Background opacity")
+        .hide_label()
+        .value_text(format!("{opacity}%"))
+        .width(148.0)
+        .disabled(locked)
+        .on_change(|s: &mut S, value, _| {
+            let value = value.round().clamp(0.0, 100.0) as u8;
+            s.set_theme(move |theme| theme.background_opacity = value);
+        })
+        .build(k);
+    let opacity_control = row()
+        .gap(8.0)
+        .center_y()
+        .child(opacity_slider)
+        .child(text(format!("{opacity}%")).font(k.ty.small).color(k.c.text_muted));
     let mut reset = value_button(k, "reset-theme", "Reset", &icons::REFRESH);
     if locked || *t == Theme::default() {
         reset = reset.disabled(true).layer_opacity(0.5);
@@ -376,6 +374,7 @@ fn theme_card<S: Host>(s: &S, k: &Kit, dark: bool) -> El {
                 .child(text("Theme").font(k.ty.small).color(k.c.text_base).grow(1.0)),
             el().w_full().px(ROW_PX).mb(4.0).child(well),
             theme_row(s, k, "Palette", swatches, locked),
+            theme_row(s, k, "Background opacity", opacity_control, locked),
             theme_row(
                 s,
                 k,

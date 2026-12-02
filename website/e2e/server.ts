@@ -1,10 +1,9 @@
 import { access, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { staticAssetsDir } from '../cloudflare-assets.ts';
 
-// Test the exact static assets Cloudflare will serve, without starting the development host
-// or a Worker runtime. Fail immediately when the site has not been built.
-const root = path.resolve('.cloudflare/output/v1/workers/default/assets');
+const root = path.resolve(staticAssetsDir);
 await access(path.join(root, 'docs/index.html'));
 
 const types: Record<string, string> = {

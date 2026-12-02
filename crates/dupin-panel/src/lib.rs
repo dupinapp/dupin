@@ -1,6 +1,3 @@
-//! The launcher's frame, query field and text results. The host supplies the session, input
-//! handlers and platform artwork.
-
 mod header;
 mod results;
 mod theme;
@@ -14,16 +11,11 @@ pub use results::{
 };
 pub use theme::{INLINE, Icons, ResolvedTheme, SymbolSize, divider};
 
-/// How much of the theme's card colour covers the glass.
-const FROST: f32 = 0.45;
-
 pub fn panel(radius: f32, theme: &ResolvedTheme, room: Option<f32>, grows_up: bool, content: El) -> El {
     let mut root = col().w_full();
     if let Some(room) = room {
-        // Taller than the room, Rune moves the window into the display, and the field with it.
         root = root.max_h(room);
     }
-    // Headless and opaque windows draw the same card in place of Liquid Glass.
     root.child(towards_field(
         col()
             .key("panel")
@@ -47,7 +39,6 @@ pub fn launcher(
     grows_up: bool,
     parts: Vec<El>,
 ) -> El {
-    // A light frost over the glass keeps text readable over whatever is behind the panel.
     let ink = if dark { Color::WHITE } else { Color::BLACK };
     let mut panel = col()
         .key("frost")
@@ -57,7 +48,7 @@ pub fn launcher(
         .radius(radius)
         .continuous_corners()
         .clip_rounded(radius)
-        .fill(theme.card.alpha(FROST))
+        .fill(theme.card.alpha(theme.background_opacity))
         .border(1.0, ink.alpha(0.08));
     if let Some(mark) = backdrop {
         let accent = theme.accent;
@@ -71,7 +62,6 @@ pub fn launcher(
     towards_field(panel, grows_up).children(parts)
 }
 
-/// Packs `column` against the field, so what doesn't fit is cut on the far side, never over it.
 fn towards_field(column: El, grows_up: bool) -> El {
     if grows_up { column.justify_end() } else { column }
 }
@@ -85,13 +75,11 @@ mod tests {
 
     const ROOM: f32 = 621.0;
 
-    /// What the panel shows past its field.
     #[derive(Clone, Copy)]
     enum Body {
         List,
         Rigid,
         Short,
-        /// A column taller than the room, handed to the panel as the picker hands its own.
         Picker,
     }
 
@@ -156,7 +144,6 @@ mod tests {
         )
     }
 
-    /// Lays `case` out in a window taller than `ROOM`, and returns each key's rect.
     fn layout(room: Option<f32>, grows_up: bool, body: Body, keys: &[&str]) -> Vec<[f32; 4]> {
         let case = Case { room, grows_up, body };
         let mut rt = Runtime::new(case, view, (680.0, 1000.0), Env::new(true, 1.0));
@@ -166,7 +153,6 @@ mod tests {
             .collect()
     }
 
-    /// The height the window asks for when it fits its content, as a headless run sizes it.
     fn requested_height(room: Option<f32>, grows_up: bool, body: Body) -> f32 {
         let tree = std::env::temp_dir().join(format!(
             "dupin-panel-{}-{room:?}-{grows_up}-{}.json",

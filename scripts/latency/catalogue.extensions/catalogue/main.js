@@ -1,7 +1,5 @@
-// 5,000 rows in parts of 500, the most one answer may carry, so loading the catalogue also
-// exercises `more` and `cursor`. Every row is the same on every run.
 const ROWS = 5000;
-const PART = 500;
+const MAX_ROWS_PER_ANSWER = 500;
 
 const first = [
 	'Terminal',
@@ -44,7 +42,7 @@ function row(index) {
 
 export function items(ctx) {
 	const start = ctx.reason === 'more' ? Number(ctx.cursor) : 0;
-	const end = Math.min(start + PART, ROWS);
+	const end = Math.min(start + MAX_ROWS_PER_ANSWER, ROWS);
 	const rows = [];
 	for (let index = start; index < end; index += 1) rows.push(row(index));
 	const more = end < ROWS;

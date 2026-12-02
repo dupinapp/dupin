@@ -13,10 +13,8 @@ import {
 } from './ps.ts';
 import type { Process } from './ps.ts';
 
-/** Asked again this often while the keyword shows the list. */
 const TTL_SECONDS = 2;
-/** Rows in one part of the catalogue, well inside the bytes an answer may carry. */
-const PART = 400;
+const ROWS_PER_PART = 400;
 
 interface Target {
 	pid: number;
@@ -59,25 +57,21 @@ function row(
 		title: process.name,
 		subtitle: cut(`${process.pid} · ${process.user} · ${command ?? process.path}`, 160),
 		keywords: [String(process.pid), process.user],
-		time: now - process.elapsed,
+		time: now - process.elapsedMs,
 		accessories: [
 			{ text: `${process.cpu.toFixed(1)}%` },
-			{ text: memory(process.rss) },
+			{ text: memory(process.rssKib) },
 			{ freshness: now },
 		],
 		actions,
 	};
 }
 
-/**
- * Every process, in parts of {@link PART} by PID: each part lists the processes after the last
- * PID the one before it sent, so a process that starts or ends between parts never repeats one.
- */
 export async function items(ctx: ItemsContext): Promise<ItemsResult> {
 	const after = ctx.reason === 'more' ? Number(ctx.cursor ?? 0) : 0;
 	const processes = parseProcesses(await run('processes'));
 	const uid = ownUid(processes);
-	const part = processes.filter((process) => process.pid > after).slice(0, PART);
+	const part = processes.filter((process) => process.pid > after).slice(0, ROWS_PER_PART);
 	const commands = part.length
 		? parseCommands(await run('commands', { pids: part.map((process) => process.pid).join(',') }))
 		: new Map<number, string>();
@@ -130,7 +124,6 @@ export const views: Views = {
 };
 
 export const actions: Actions = {
-	/** Reads the whole command line and working folder, which the list leaves out, and shows them. */
 	async details(data) {
 		const target = data as unknown as Target & { user: string };
 		const pid = String(target.pid);

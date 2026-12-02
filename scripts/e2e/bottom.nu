@@ -10,8 +10,6 @@ use driver.nu [
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-# With `position = "bottom"`, the panel grows upwards from its field as results arrive: the field
-# and the panel's bottom edge stay where they opened.
 export def bottom-stage [out: path] {
     let log = $out | path join dupin.log
     let config = $out | path join config dupin config.toml
@@ -32,7 +30,6 @@ export def bottom-stage [out: path] {
 
     type-text $out bottom-type calculator | ignore
     poll $out bottom-result {|r| has-match $r } find --app $DUPIN --name 'Calculator /System/Applications' --exact --first | ignore
-    # Past the resize spring.
     sleep 1sec
     let grown = panel-frame $out bottom-grown
     evidence $out bottom-grown
@@ -56,12 +53,10 @@ export def bottom-stage [out: path] {
     wait-for-log --after $restored $log 'dupin-trace: config applied '
     press $out bottom-resummon alt+space | ignore
     poll $out bottom-refocused {|r| is-focused-match $r } find --app $DUPIN --role textfield --first | ignore
-    # The next stage types into the field it left empty.
     press $out bottom-clear cmd+a backspace | ignore
     poll $out bottom-restored {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
 }
 
-# The panel window's and the query field's bounds, in screen points.
 def panel-frame [out: path, name: string]: nothing -> record {
     let snapshot = ad $out $name snapshot --app $DUPIN --include-bounds
     let windows = $snapshot.data?.tree?.children? | default [] | where role == dialog

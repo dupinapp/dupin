@@ -29,15 +29,13 @@ fn hash(p: vec2f) -> f32 {
     return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453);
 }
 
-// Additive light over the glass: premultiplied, the color is `c` itself.
-fn glow(c: vec3f) -> vec4f {
+fn additive(c: vec3f) -> vec4f {
     let a = clamp(max(max(c.r, c.g), c.b), 0.0, 1.0);
     return vec4f(c / max(a, 1e-4), a);
 }
 
 fn backdrop(p: vec2f, b: Backdrop) -> vec4f {
     let t = b.time;
-    // y runs up from the panel's bottom edge, in units of the field's height.
     let uv = vec2f(p.x / b.field, (b.size.y - p.y) / b.field);
     let width = b.size.x / b.field;
     let height = b.size.y / b.field;
@@ -70,5 +68,5 @@ fn backdrop(p: vec2f, b: Backdrop) -> vec4f {
         col += ember_col * ember * fade * sparkle * 0.9;
     }
 
-    return glow(col * flicker * smoothstep(0.0, 0.4, t));
+    return additive(col * flicker * smoothstep(0.0, 0.4, t));
 }

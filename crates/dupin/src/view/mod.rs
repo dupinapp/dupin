@@ -1,5 +1,3 @@
-//! The panel: a query field over a virtualised result list.
-
 mod actions;
 mod detail;
 mod files;
@@ -24,7 +22,7 @@ pub use theme::{ResolvedTheme, theme_preview};
 
 pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     let dark = cx.system_dark();
-    let t = ResolvedTheme::new(&s.theme, dark);
+    let t = ResolvedTheme::new(&s.theme, dark, s.backdrop.module().is_some());
     let content = if let Some(picker) = &s.picker {
         picker::view(s, &picker.values, picker.selected)
     } else {
@@ -33,7 +31,6 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     dupin_panel::panel(s.active_radius, &t, s.panel_room(), s.grows_up(), content)
 }
 
-/// `parts`, listed from the field outwards, in the order they stack from the panel's top.
 fn from_field(s: &Ui, mut parts: Vec<El>) -> Vec<El> {
     if s.grows_up() {
         parts.reverse();
@@ -52,7 +49,6 @@ fn launcher(s: &Ui, t: &ResolvedTheme, dark: bool) -> El {
     )
 }
 
-/// What the panel shows, from the field outwards.
 fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     if let Some(entry) = &s.script_entry {
         return scripts::script_arguments(s, entry, t).into();
@@ -81,7 +77,7 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     } else {
         let problem = header::query_problem(s);
         if !items.is_empty() && problem.is_none() {
-            parts.extend([divider(t), body(results::results(s, items, t, accent))]);
+            parts.extend([divider(t), shrinking_list(results::results(s, items, t, accent))]);
         } else if let Some(hint) = dupin_panel::hint_row(&s.session, problem, t) {
             parts.extend([divider(t), hint]);
         }
@@ -92,8 +88,6 @@ fn launcher_parts(s: &Ui, t: &ResolvedTheme, accent: Color) -> Vec<El> {
     parts
 }
 
-/// A scrolling list past the field's divider, which gives up height first when the display
-/// leaves the panel too little.
-fn body(part: El) -> El {
+fn shrinking_list(part: El) -> El {
     part.shrink().min_h(0.0)
 }

@@ -1,4 +1,5 @@
 use driver.nu [
+    summon
     DUPIN
     ad
     log-count
@@ -127,7 +128,6 @@ export def file-actions-stage [out: path] {
 
 def open-trash-confirmation [out: path, name: string] {
     mut selected = ''
-    # Down reveals the next row, whose accessibility label includes the Return marker.
     for step in 0..<20 {
         let previous = $selected
         let row = (poll
@@ -187,7 +187,7 @@ def file-search [out: path, query: string, found: closure] {
         {|r| $r.ok and not (mentions $r 'System Settings') }
         list-apps
     ) | ignore
-    press $out $'file-actions-($query)-summon' alt+space | ignore
+    summon $out $'file-actions-($query)-summon' | ignore
     (poll
         $out
         $'file-actions-($query)-panel'
