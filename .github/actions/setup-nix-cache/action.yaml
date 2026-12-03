@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: x-ryoppippi/setup-nix@9f30dd63c08441e10c66802d113fd48d498b5b4c # v0.0.10
+    - uses: x-ryoppippi/setup-nix@4307512a7a89ac90f1268b1a4f3e138df1b1a29b # v0.0.11
       with:
         cache: auto
         cache-scope: ${{ inputs.cache-scope }}
