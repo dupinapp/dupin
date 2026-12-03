@@ -130,6 +130,7 @@ export def settings-stage [out: path, cli: record] {
         --first
     )
     ad $out start-clipboard-shortcut click $recorder.data.match.ref_id | ignore
+    poll $out clipboard-shortcut-capture-focused $focused find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
     press $out record-clipboard-shortcut cmd+shift+h | ignore
     let recorded = {|r| $r.ok and $r.data?.match?.value? == '⇧⌘H' }
     poll $out clipboard-shortcut-recorded $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
@@ -138,6 +139,7 @@ export def settings-stage [out: path, cli: record] {
     ad $out open-keywords click $keywords.data.match.ref_id | ignore
     let shared = poll $out clipboard-shortcut-shared $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
     ad $out clear-clipboard-shortcut click $shared.data.match.ref_id | ignore
+    poll $out clipboard-shortcut-clear-focused $focused find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
     press $out remove-clipboard-shortcut backspace | ignore
     let unset = {|r| $r.ok and $r.data?.match?.value? == 'Not set' }
     poll $out clipboard-shortcut-cleared $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first

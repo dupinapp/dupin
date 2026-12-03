@@ -1013,7 +1013,9 @@ mod tests {
             runtime.pointer_up(x, y);
             runtime.frame(0.0);
         };
-        press(&mut runtime, "shortcut-dictionary");
+        runtime.frame(0.0);
+        assert!(runtime.accessibility_action("shortcut-dictionary", rune::accesskit::Action::Click, None));
+        runtime.frame(0.0);
         assert!(runtime.state.keywords.shortcuts["dictionary"].is_recording());
         runtime.physical_input(rune::PhysicalInput::Key {
             key: rune::PhysicalKeyCode::KeyD,
