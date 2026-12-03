@@ -1013,9 +1013,7 @@ mod tests {
             runtime.pointer_up(x, y);
             runtime.frame(0.0);
         };
-        runtime.frame(0.0);
-        assert!(runtime.accessibility_action("shortcut-dictionary", rune::accesskit::Action::Click, None));
-        runtime.frame(0.0);
+        press(&mut runtime, "shortcut-dictionary");
         assert!(runtime.state.keywords.shortcuts["dictionary"].is_recording());
         runtime.physical_input(rune::PhysicalInput::Key {
             key: rune::PhysicalKeyCode::KeyD,
@@ -1287,6 +1285,57 @@ mod tests {
                 assert_eq!(control.is_disabled(), disabled, "{label} {enabled} {locked}");
             }
         }
+    }
+
+    #[test]
+    fn the_clipboard_shortcut_records_from_search_through_an_accessibility_click_and_shows_in_keywords() {
+        use rune::accesskit::{Action, Role};
+
+        let mut config = Config::default();
+        config.clipboard.enabled = true;
+        let current = Rc::new(RefCell::new(config));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut state = state(current, settings, false);
+        state.show(Page::Search);
+        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        let recorded = |runtime: &mut rune::Runtime<Prefs>| {
+            runtime.frame(0.0);
+            runtime
+                .accessibility_tree()
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button && node.label() == Some("Open Clipboard History")
+                })
+                .and_then(|(_, node)| node.value().map(str::to_owned))
+                .expect("Clipboard History's shortcut recorder")
+        };
+        assert_eq!(recorded(&mut runtime), "Not set");
+
+        assert!(runtime.accessibility_action("shortcut-clipboard", Action::Click, None));
+        runtime.frame(0.0);
+        assert!(runtime.state.keywords.shortcuts["clipboard"].is_recording());
+        runtime.physical_input(rune::PhysicalInput::Key {
+            key: rune::PhysicalKeyCode::KeyH,
+            mods: rune::Mods {
+                shift: true,
+                cmd: true,
+                ..rune::Mods::default()
+            },
+            pressed: true,
+            repeat: false,
+            text: None,
+            consumed_mods: Default::default(),
+        });
+        runtime.frame(0.0);
+        assert!(!runtime.state.keywords.shortcuts["clipboard"].is_recording());
+        let bound: Vec<_> = runtime.state.config.bindings.keys().cloned().collect();
+        let chord: Shortcut = "shift+cmd+h".parse().unwrap();
+        assert_eq!(bound, [chord.to_string()]);
+        assert_eq!(recorded(&mut runtime), "⇧⌘H");
+
+        runtime.update(|s, _| s.show(Page::Keywords));
+        assert_eq!(recorded(&mut runtime), "⇧⌘H");
     }
 
     #[test]
