@@ -326,7 +326,11 @@ impl<'a> ShortcutKeycap<'a> {
         }
         if !self.locked {
             let begin = access.clone();
-            keycap = keycap.on_press(move |s: &mut Prefs| begin(s).begin());
+            let key = self.key.clone();
+            keycap = keycap.on_press_tx(move |s: &mut Prefs, tx| {
+                tx.focus(&key, true);
+                begin(s).begin();
+            });
         }
         let (input, proposed, locked) = (access.clone(), change.clone(), self.locked);
         keycap =
