@@ -153,13 +153,13 @@ fmt:
 update-rune:
     nu scripts/update-rune.nu
 
-# Create or update the live rulesets to match .github/rulesets (scripts/ruleset.nu apply)
-ruleset-apply *args:
-    nu --no-config-file scripts/ruleset.nu apply "$@"
+# Create or update the live rulesets and Actions policies to match .github (scripts/repo-rules.nu apply)
+repo-rules-apply *args:
+    nu --no-config-file scripts/repo-rules.nu apply "$@"
 
-# Show how the live rulesets differ from .github/rulesets (scripts/ruleset.nu diff)
-ruleset-diff *args:
-    nu --no-config-file scripts/ruleset.nu diff "$@"
+# Show how the live rulesets and Actions policies differ from .github (scripts/repo-rules.nu diff)
+repo-rules-diff *args:
+    nu --no-config-file scripts/repo-rules.nu diff "$@"
 
 # Hold a pull request title to Conventional Commits (scripts/commit-title.nu title)
 pr-title-check title:

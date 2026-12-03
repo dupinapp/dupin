@@ -65,14 +65,16 @@ Every workflow step that builds, tests, measures or formats calls a `just` recip
 
 `main`'s ruleset lives in `.github/rulesets/main.json`, the body GitHub's [rulesets API](https://docs.github.com/en/rest/repos/rules) takes. It requires the CI `check` and `e2e` jobs, the CLA workflow's `cla` job and the PR title workflow's `pr-title` job from GitHub Actions, and nobody can bypass it, so auto-merge waits for all four. Every pull request reports each of them: `check`, `cla` and `pr-title` always run, and `e2e` is skipped when only prose changed, which GitHub counts as passing. To run every job anyway, add the `ci:full` label and push or use **Re-run all jobs** on the CI run (re-running only failed jobs keeps the old `changes` result); the `changes` job reads the label when it runs. A required check that never reports blocks the merge, so gate a job behind a path filter the way `e2e` is, not with `paths-ignore`.
 
-Edit the file, then, with a token that can administer the repository:
+GitHub blocks `pull_request_target` in public repositories unless an [Actions policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target) allows it, and the CLA workflow needs that event to record signatures and comment on pull requests from forks. `.github/actions-policies/cla.json`, the body GitHub's [Actions policies API](https://docs.github.com/en/rest/actions/policies) takes, allows it for `cla.yml` alone; without it `cla` fails to start and no pull request can merge.
+
+Edit the files, then, with a token that can administer the repository:
 
 ```sh
-just ruleset-diff   # how the live rulesets differ from .github/rulesets; fails when they do
-just ruleset-apply  # create or update each ruleset by name; one that already matches is left alone
+just repo-rules-diff   # how the live rulesets and Actions policies differ from .github; fails when they do
+just repo-rules-apply  # create or update each by name; one that already matches is left alone
 ```
 
-Both take `--repo <owner>/<name>`, which defaults to the repository of the git remote. Apply after the change merges, then run `just ruleset-diff` again to confirm it matches.
+Both take `--repo <owner>/<name>`, which defaults to the repository of the git remote. Apply after the change merges, then run `just repo-rules-diff` again to confirm it matches.
 
 ## Commits and pull requests
 
