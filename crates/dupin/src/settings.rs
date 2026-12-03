@@ -99,19 +99,24 @@ fn read_source(path: &Path) -> std::io::Result<String> {
 }
 
 pub fn check(source: &str) -> Result<Config, String> {
-    let config = Config::parse(source).map_err(|error| match error.span() {
+    let problem = |error: toml::de::Error| match error.span() {
         Some(span) => {
             let (line, column) = location(source, span.start);
             format!("line {line}, column {column}: {}", error.message())
         }
         None => error.message().to_owned(),
-    })?;
+    };
+    let known = layers::known(source).map_err(problem)?;
+    let config = known.config;
     crate::composition::check(&config.advanced)?;
     crate::list_keys::check(&config)?;
     crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
     crate::hotkey::parse(&config.selection_hotkey)
         .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
-    Ok(config)
+    match known.unknown {
+        Some(unknown) => Err(problem(unknown)),
+        None => Ok(config),
+    }
 }
 
 fn location(source: &str, offset: usize) -> (usize, usize) {
@@ -307,6 +312,15 @@ script = "missing.sh"
         assert_eq!(check("file_limit = 30\n").unwrap().file_limit, 30);
         let problem = check("file_limit = 30\nfile_limit = \"é\"\n").unwrap_err();
         assert!(problem.starts_with("line 2, column 1: "), "{problem}");
+        let problem = check("future_key = 1\n").unwrap_err();
+        assert!(
+            problem.starts_with("line 1, column 1: unknown field"),
+            "{problem}"
+        );
+        let problem = check("future_key = 1\nfile_limit = \"many\"\n").unwrap_err();
+        assert!(problem.starts_with("line 2, column 14: "), "{problem}");
+        let problem = check("future_key = 1\nhotkey = \"Cmd+Nope\"\n").unwrap_err();
+        assert!(problem.contains("hotkey"), "{problem}");
         assert!(check("hotkey = \"Cmd+Nope\"\n").unwrap_err().contains("hotkey"));
         assert!(check("hotkey = \"\"\n").is_ok());
         assert_eq!(location("é\nab", 4), (2, 2));
