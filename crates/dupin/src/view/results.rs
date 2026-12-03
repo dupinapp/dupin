@@ -36,7 +36,7 @@ impl ListFit {
         self.room.map(|room| room - LIST_MARGIN)
     }
 
-    pub fn limiting_space(&self) -> Option<f32> {
+    fn limiting_space(&self) -> Option<f32> {
         self.space().filter(|&space| self.wanted >= space)
     }
 
@@ -155,7 +155,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .w_full()
                 .h(s.list_fit.budget + CARDS_EXTRA_H)
                 .shrink()
-                .scroll(list_scroll(s))
+                .scroll(list_scroll(s.grows_up()))
                 .on_scroll_offset(report_offset(s))
                 .instant_changes()
                 .child(list),
@@ -177,7 +177,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                         }
                     }
                 };
-                sectioned(s, index, row, t, SECTION_H)
+                sectioned(s, index, row, t)
             })
             .collect::<Vec<_>>();
         let content = col()
@@ -190,23 +190,22 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .w_full()
                 .shrink()
                 .max_h(s.list_fit.budget + CARDS_EXTRA_H)
-                .scroll(list_scroll(s))
+                .scroll(list_scroll(s.grows_up()))
                 .on_scroll_offset(report_offset(s))
                 .child(content),
         );
     }
     let row_height = s.theme.row_height as f32;
     let selected = s.session.selected();
-    let rows: Vec<El> = items
-        .iter()
-        .enumerate()
-        .map(|(i, item)| {
-            let row = result_row(s, item, i, i == selected, gutter, t);
-            sectioned(s, i, row, t, row_height)
-        })
-        .collect();
     if layout == Layout::Windowed {
-        let visible = rows_in_view(s, rows.len());
+        let rows = items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                result_row(s, item, i, i == selected, gutter, t).key(row_key(&s.session.layout_key(i)))
+            })
+            .collect();
+        let visible = rows_in_view(s, items.len());
         return windowed_results(
             &s.session,
             s.list_fit.budget,
@@ -217,46 +216,62 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
             |scroll| scroll.on_scroll_offset(report_offset(s)),
         );
     }
-    let headings = (0..items.len())
-        .filter(|&index| s.session.section_start(index).is_some())
-        .count();
-    let full = (items.len() as f32 + headings as f32) * row_height;
-    let height = match s.list_fit.limiting_space() {
-        Some(space) => {
-            let mut used = 0.0;
-            for index in 0..items.len() {
-                let heading = s.session.section_start(index).map_or(0.0, |_| row_height);
-                let next = used + heading + row_height;
-                if used > 0.0 && next > space {
-                    break;
-                }
-                used = next;
-            }
-            used
-        }
-        None => full.min(visible_rows(s.list_fit.budget, row_height) as f32 * row_height),
-    };
+    let rows = items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| SectionedRow {
+            key: row_key(&s.session.layout_key(i)),
+            heading: s.session.section_start(i),
+            row: result_row(s, item, i, i == selected, gutter, t),
+        })
+        .collect();
+    results_box(&s.session).child(
+        sectioned_list(rows, t, row_height, s.list_fit.budget, s.grows_up())
+            .on_scroll_offset(report_offset(s)),
+    )
+}
+
+struct SectionedRow<'a> {
+    key: String,
+    heading: Option<&'a str>,
+    row: El,
+}
+
+fn sectioned_list(
+    rows: Vec<SectionedRow>,
+    t: &ResolvedTheme,
+    row_height: f32,
+    budget: f32,
+    grows_up: bool,
+) -> El {
+    let slots = rows.len() + rows.iter().filter(|row| row.heading.is_some()).count();
+    let height = slots.min(visible_rows(budget, row_height)) as f32 * row_height;
+    let rows = rows
+        .into_iter()
+        .map(|SectionedRow { key, heading, row }| match heading {
+            Some(section) => with_heading(key, section, row, t, row_height, grows_up),
+            None => row.key(key),
+        })
+        .collect();
     let list = col()
         .key("rows")
         .w_full()
         .growth(GrowthSpec::default())
-        .no_scroll_anchor();
-    results_box(&s.session).child(
-        col()
-            .key("scroll")
-            .w_full()
-            .h(height)
-            .shrink()
-            .scroll(list_scroll(s))
-            .on_scroll_offset(report_offset(s))
-            .instant_changes()
-            .child(list.children(list_order(rows, s.grows_up()))),
-    )
+        .no_scroll_anchor()
+        .children(list_order(rows, grows_up));
+    col()
+        .key("scroll")
+        .w_full()
+        .h(height)
+        .shrink()
+        .scroll(list_scroll(grows_up))
+        .instant_changes()
+        .child(list)
 }
 
-fn list_scroll(s: &Ui) -> ScrollSpec {
+fn list_scroll(grows_up: bool) -> ScrollSpec {
     ScrollSpec {
-        stick_bottom: s.grows_up(),
+        stick_bottom: grows_up,
     }
 }
 
@@ -285,11 +300,22 @@ fn report_offset(s: &Ui) -> impl Fn(rune::ScrollPos) + 'static {
     }
 }
 
-fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme, height: f32) -> El {
-    let Some(section) = s.session.section_start(index) else {
-        return result.key(row_key(&s.session.layout_key(index)));
-    };
+fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme) -> El {
     let key = row_key(&s.session.layout_key(index));
+    match s.session.section_start(index) {
+        Some(section) => with_heading(key, section, result, t, SECTION_H, s.grows_up()),
+        None => result.key(key),
+    }
+}
+
+fn with_heading(
+    key: String,
+    section: &str,
+    result: El,
+    t: &ResolvedTheme,
+    height: f32,
+    grows_up: bool,
+) -> El {
     let heading = row()
         .key(format!("{key}-section"))
         .w_full()
@@ -305,7 +331,7 @@ fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme, height: f32) -
         );
     let result = result.key(format!("{key}-row"));
     let section = col().key(key).w_full();
-    if s.grows_up() {
+    if grows_up {
         section.child(result).child(heading.pb(8.0))
     } else {
         section.child(heading.pt(8.0)).child(result)
@@ -504,7 +530,10 @@ pub(super) fn item_icon(s: &Ui, icon: Option<&dupin_core::Icon>, gutter: bool, i
 mod tests {
     use dupin_core::{Position, Rows};
 
-    use super::{DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET, list_fit, list_order, result_range, visible_rows};
+    use super::{
+        DEFAULT_LIST_BUDGET, MAX_LIST_BUDGET, SectionedRow, list_fit, list_order, result_range,
+        sectioned_list, visible_rows,
+    };
 
     #[test]
     fn a_list_that_runs_upwards_puts_the_first_match_next_to_the_field() {
@@ -636,6 +665,77 @@ mod tests {
                     usize::from(count),
                     "the recommendation for {room} points of room fits it"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_sectioned_list_shows_only_whole_rows_wherever_it_scrolls() {
+        const ROW: f32 = 52.0;
+        const ITEMS: usize = 24;
+        struct Case {
+            headings: Vec<usize>,
+            budget: f32,
+            grows_up: bool,
+        }
+        fn key(index: usize) -> String {
+            format!("item-{index}")
+        }
+        fn view(s: &Case, _: &mut rune::Cx<Case>) -> rune::El {
+            let t = dupin_panel::ResolvedTheme::new(&dupin_core::config::Theme::default(), false, false);
+            let rows = (0..ITEMS)
+                .map(|index| SectionedRow {
+                    key: key(index),
+                    heading: s.headings.contains(&index).then_some("Section"),
+                    row: rune::el().w_full().h(ROW),
+                })
+                .collect();
+            rune::col()
+                .w_full()
+                .child(sectioned_list(rows, &t, ROW, s.budget, s.grows_up))
+        }
+        for position in [Position::Top, Position::Bottom, Position::Center] {
+            for room in [697.0, 800.0] {
+                for headings in [vec![0], vec![0, 12]] {
+                    let case = Case {
+                        headings: headings.clone(),
+                        budget: list_fit(Some(room), Rows::Auto, ROW, position).budget,
+                        grows_up: position.grows_up(),
+                    };
+                    let mut rt = rune::Runtime::new(case, view, (680.0, 2000.0), rune::Env::default());
+                    rt.frame(0.0);
+                    for selected in 0..ITEMS {
+                        rt.update(|_, tx| tx.scroll_into_view(key(selected)));
+                        rt.frame(selected as f64 + 1.0);
+                        let [_, top, _, height] = rt.presented("scroll").unwrap().0;
+                        let bottom = top + height;
+                        let case = format!(
+                            "{position:?}, {room} points, headings at {headings:?}, item {selected} selected"
+                        );
+                        assert_eq!(height % ROW, 0.0, "{case}: the viewport is {height} points");
+                        let [_, y, _, h] = rt.presented(&key(selected)).unwrap().0;
+                        assert!(
+                            y >= top && y + h <= bottom,
+                            "{case}: the selected item is in view"
+                        );
+                        for index in 0..ITEMS {
+                            let parts = if headings.contains(&index) {
+                                vec![format!("{}-section", key(index)), format!("{}-row", key(index))]
+                            } else {
+                                vec![key(index)]
+                            };
+                            for part in parts {
+                                let [_, y, _, h] = rt.presented(&part).unwrap().0;
+                                assert_eq!(h, ROW, "{case}: {part} is a row tall");
+                                assert!(
+                                    y + h <= top || y >= bottom || (y >= top && y + h <= bottom),
+                                    "{case}: {part} at {y}..{} is cut by the viewport {top}..{bottom}",
+                                    y + h
+                                );
+                            }
+                        }
+                    }
+                }
             }
         }
     }
