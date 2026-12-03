@@ -19,7 +19,9 @@ export def bottom-stage [out: path] {
     press $out bottom-hide escape | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
     let applied = log-count $log 'dupin-trace: config applied position=Bottom'
-    $"($original)position = \"bottom\"\n" | save --force $config
+    let updated = $original
+    | str replace --regex '(?m)^position = "[^"]*"$' 'position = "bottom"'
+    $updated | save --force $config
     wait-for-log --after $applied $log 'dupin-trace: config applied position=Bottom'
 
     press $out bottom-summon alt+space | ignore
