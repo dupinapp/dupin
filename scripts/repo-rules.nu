@@ -41,7 +41,7 @@ def "main apply" [
                 (gh-send
                     POST
                     $"repos/($repo)/($rule.endpoint)"
-                    $rule.file
+                    $rule.path
                 )
                 print $"created ($rule.label)"
             }
@@ -53,7 +53,7 @@ def "main apply" [
                 (gh-send
                     PUT
                     $"repos/($repo)/($rule.endpoint)/($id)"
-                    $rule.file
+                    $rule.path
                 )
                 print $"updated ($rule.label)"
             }
@@ -111,6 +111,7 @@ def kind-rules [repo: string, kind: record]: nothing -> list<record> {
         {
             label: $label
             endpoint: $kind.endpoint
+            path: $file
             file: ($file | path relative-to ($GITHUB | path dirname))
             id: $id
             want: $want
