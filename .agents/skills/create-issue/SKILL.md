@@ -9,7 +9,7 @@ An issue states one problem so that a maintainer can act on it without asking ba
 
 ## Workflow
 
-1. Search open and closed issues and pull requests for the same problem (`gh search issues --include-prs --repo dupinapp/dupin "<symptom>"`). If one exists, add what is new to it instead of filing another.
+1. Search open and closed issues and pull requests for the same problem (`gh search issues --include-prs --repo dupinapp/dupin "<symptom>"`). If one exists, give the user its URL and a draft of what is new instead of filing another; post on it only when they say so.
 2. For a feature, check it against [docs/philosophy.md](../../../docs/philosophy.md) first. If it conflicts, tell the user how and propose a version that fits; don't file the conflicting one.
 3. Pick the form in `.github/ISSUE_TEMPLATE/`: `bug_report.yml` or `feature_request.yml`. `gh issue create` cannot fill a YAML form, so write the body with each field's `label` as a `###` heading in the form's order, use the form's `title` prefix and `labels`, and fill every required field.
 4. Title: the problem as the user meets it, not the fix you guess at.
