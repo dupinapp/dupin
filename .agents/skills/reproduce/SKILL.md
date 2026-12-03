@@ -12,4 +12,4 @@ A diagnosis, or a test written from it, only shows the theory is self-consistent
 - Cut it down to the smallest setup that still fails (one scenario, one query, one extension fixture), changing one thing at a time, and check it fails the same way (same rows, frame, error or state).
 - After a fix, run both the minimal and the original reproduction on your branch; say the symptom is gone only if the original says so.
 - Keep throwaway harnesses under `target/` and out of the commit. Put the reproduction's steps and output in the pull request or the issue ([create-issue](../create-issue/SKILL.md)).
-- If it does not reproduce, say what you tried, call the cause a hypothesis; [create-pr](../create-pr/SKILL.md) says when a fix may still be opened. If part of the real setup cannot run (a permission the box lacks, a third-party service you must not call), say which part and why.
+- If it does not reproduce, say what you tried and call the cause a hypothesis; [create-pr](../create-pr/SKILL.md) says when a fix may still be opened. If part of the real setup cannot run (a permission the box lacks, a third-party service you must not call), say which part and why.
