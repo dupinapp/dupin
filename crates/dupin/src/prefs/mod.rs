@@ -1288,17 +1288,15 @@ mod tests {
     }
 
     #[test]
-    fn the_clipboard_shortcut_records_from_search_through_an_accessibility_click_and_shows_in_keywords() {
+    fn the_clipboard_shortcut_records_from_search_once_history_is_on_and_shows_in_keywords() {
         use rune::accesskit::{Action, Role};
 
-        let mut config = Config::default();
-        config.clipboard.enabled = true;
-        let current = Rc::new(RefCell::new(config));
+        let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
         state.show(Page::Search);
         let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
-        let recorded = |runtime: &mut rune::Runtime<Prefs>| {
+        let recorder = |runtime: &mut rune::Runtime<Prefs>| {
             runtime.frame(0.0);
             runtime
                 .accessibility_tree()
@@ -1307,10 +1305,24 @@ mod tests {
                 .find(|(_, node)| {
                     node.role() == Role::Button && node.label() == Some("Open Clipboard History")
                 })
-                .and_then(|(_, node)| node.value().map(str::to_owned))
+                .map(|(_, node)| (node.value().map(str::to_owned), node.is_disabled()))
                 .expect("Clipboard History's shortcut recorder")
         };
-        assert_eq!(recorded(&mut runtime), "Not set");
+        let recorded = |runtime: &mut rune::Runtime<Prefs>| recorder(runtime).0.unwrap_or_default();
+        assert!(recorder(&mut runtime).1, "disabled while history is off");
+        runtime.accessibility_action("shortcut-clipboard", Action::Click, None);
+        runtime.frame(0.0);
+        assert!(
+            !runtime
+                .state
+                .keywords
+                .shortcuts
+                .get("clipboard")
+                .is_some_and(ShortcutState::is_recording)
+        );
+
+        runtime.update(|s, _| s.set(|c| c.clipboard.enabled = true));
+        assert_eq!(recorder(&mut runtime), (Some("Not set".to_owned()), false));
 
         assert!(runtime.accessibility_action("shortcut-clipboard", Action::Click, None));
         runtime.frame(0.0);

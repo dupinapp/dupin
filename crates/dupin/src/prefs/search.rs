@@ -186,12 +186,18 @@ fn clipboard_setting(s: &Prefs, k: &Kit) -> El {
 
 fn clipboard_shortcut_setting(s: &Prefs, k: &Kit) -> El {
     let locked = s.locked("bindings");
-    let shortcut = super::keywords::shortcut_recorder(s, k, "clipboard", "Clipboard History", locked);
+    let shortcut = super::keywords::shortcut_recorder(
+        s,
+        k,
+        "clipboard",
+        "Clipboard History",
+        locked || !s.config.clipboard.enabled,
+    );
     searchable_setting_with_lock(
         k,
         &icons::KEYBOARD,
         "Clipboard history shortcut",
-        Some("Open Clipboard History from any app when history is enabled"),
+        Some("Open Clipboard History from any app"),
         shortcut,
         s.lock_note(locked),
     )
