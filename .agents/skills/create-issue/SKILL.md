@@ -16,7 +16,7 @@ An issue states one problem so that a maintainer can act on it without asking ba
    - ❌ `bug: clamp the panel height in layout`
    - ✅ `bug: the panel grows past the bottom of the screen with many results`
 5. Body:
-   - Bug: what happened, what was expected, and the fewest steps from a fresh launch that reproduce it, reduced to the problem and nothing else, as https://antfu.me/posts/why-reproductions-are-required asks. Give the Dupin version (or the commit for a source build) and the macOS version (`sw_vers -productVersion`).
+   - Bug: what happened, what was expected, and the fewest steps from a fresh launch that reproduce it, found with the [reproduce](../reproduce/SKILL.md) skill. Give the Dupin version (or the commit for a source build) and the macOS version (`sw_vers -productVersion`).
    - Feature: the task the user cannot do well today, then the behavior wanted, described from the keyboard.
    - Put a suspected cause under Additional context as a hypothesis, naming the file and commit read; say whether it was confirmed.
    - Claim only what was observed. Attach real logs, screenshots or recordings; never invent them.
