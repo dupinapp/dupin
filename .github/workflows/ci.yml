@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 concurrency:
@@ -49,16 +50,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
           let full = $env.EVENT == 'pull_request' and (
             gh api $"repos/($env.GITHUB_REPOSITORY)/pulls/($env.PR)" --jq '.labels[].name'
             | lines | any {|label| $label == 'ci:full' }
           )
+          let changed = '.filename, (.previous_filename // empty)'
           let paths = if $env.EVENT == 'pull_request' and not $full {
             # A rename counts by both paths, so moving a file into docs/ still builds.
             (gh api --paginate $"repos/($env.GITHUB_REPOSITORY)/pulls/($env.PR)/files"
-              --jq '.[] | .filename, (.previous_filename // empty)')
+              --jq $".[] | ($changed)")
             | lines
+          } else if $env.EVENT == 'merge_group' {
+            let compare = gh api $"repos/($env.GITHUB_REPOSITORY)/compare/($env.QUEUE_BASE)...($env.QUEUE_HEAD)" | from json
+            # The compare API lists at most 300 files, so a longer list may hide app changes.
+            if ($compare.files | length) < 300 {
+              $compare.files | each {|file| [$file.filename ($file.previous_filename? | default null)] } | flatten | compact
+            }
           }
           def prose []: string -> bool {
             let path = $in
@@ -70,7 +80,7 @@ jobs:
             let path = $in
             ($path | str starts-with 'telemetry/') and $path != 'telemetry/src/v1/ping-schema.gen.ts'
           }
-          # Anything but a pull request (a push to main, a dispatch) runs everything.
+          # Anything but a pull request or a queued merge (a push to main, a dispatch) runs everything.
           let app = $paths == null or ($paths | any {|path| not (($path | prose) or ($path | collector)) })
           let telemetry = $paths == null or ($paths | any {|path| not ($path | prose) })
           $"app=($app)\ntelemetry=($telemetry)\n" | save --append $env.GITHUB_OUTPUT
