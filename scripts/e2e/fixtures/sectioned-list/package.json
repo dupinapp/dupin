@@ -1,0 +1,9 @@
+{
+	"name": "e2e-sectioned-list",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Sectioned List",
+		"keyword": "sectiontest",
+		"main": "main.js"
+	}
+}

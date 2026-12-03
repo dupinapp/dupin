@@ -177,7 +177,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                         }
                     }
                 };
-                sectioned(s, index, row, t)
+                sectioned(s, index, row, t, SECTION_H)
             })
             .collect::<Vec<_>>();
         let content = col()
@@ -202,7 +202,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         .enumerate()
         .map(|(i, item)| {
             let row = result_row(s, item, i, i == selected, gutter, t);
-            sectioned(s, i, row, t)
+            sectioned(s, i, row, t, row_height)
         })
         .collect();
     if layout == Layout::Windowed {
@@ -220,12 +220,12 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
     let headings = (0..items.len())
         .filter(|&index| s.session.section_start(index).is_some())
         .count();
-    let full = items.len() as f32 * row_height + headings as f32 * SECTION_H;
+    let full = (items.len() as f32 + headings as f32) * row_height;
     let height = match s.list_fit.limiting_space() {
         Some(space) => {
             let mut used = 0.0;
             for index in 0..items.len() {
-                let heading = s.session.section_start(index).map_or(0.0, |_| SECTION_H);
+                let heading = s.session.section_start(index).map_or(0.0, |_| row_height);
                 let next = used + heading + row_height;
                 if used > 0.0 && next > space {
                     break;
@@ -285,7 +285,7 @@ fn report_offset(s: &Ui) -> impl Fn(rune::ScrollPos) + 'static {
     }
 }
 
-fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme) -> El {
+fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme, height: f32) -> El {
     let Some(section) = s.session.section_start(index) else {
         return result.key(row_key(&s.session.layout_key(index)));
     };
@@ -293,7 +293,7 @@ fn sectioned(s: &Ui, index: usize, result: El, t: &ResolvedTheme) -> El {
     let heading = row()
         .key(format!("{key}-section"))
         .w_full()
-        .h(SECTION_H)
+        .h(height)
         .px(LIST_PAD + 10.0)
         .center_y()
         .role("heading")
