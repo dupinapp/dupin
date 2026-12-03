@@ -372,7 +372,7 @@ fn command_row<'a>(
     )
 }
 
-fn shortcut_recorder(s: &Prefs, k: &Kit, name: &str, title: &str, locked: bool) -> El {
+pub(super) fn shortcut_recorder(s: &Prefs, k: &Kit, name: &str, title: &str, locked: bool) -> El {
     let verb = match Address::parse(name) {
         Ok(Address::Row { .. }) => "Run",
         _ => "Open",

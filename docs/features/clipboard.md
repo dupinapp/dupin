@@ -4,7 +4,9 @@ Dupin keeps the text, images and files you copy, encrypted, so you can search th
 
 ## Open it
 
-Turn on **Clipboard history** in Settings → Search, then type `clip` <kbd>Space</kbd>, or an [alias](./keywords.md#aliases) for `clipboard`, or press a [shortcut](./hotkeys.md#configuration) bound to `clipboard`, such as <kbd>⇧⌘V</kbd>.
+Turn on **Clipboard history** in Settings → Search, then type `clip` <kbd>Space</kbd> or an [alias](./keywords.md#aliases) for `clipboard`.
+
+To open history directly from any app, use **Record** next to **Clipboard history shortcut** and press a chord such as <kbd>⇧⌘H</kbd>. It edits the same [global shortcut](./hotkeys.md#configuration) as the Clipboard History row in Settings → Keywords. If another launcher uses the chord, [free it there first](./hotkeys.md#freeing-the-hotkey).
 
 ## What you see
 

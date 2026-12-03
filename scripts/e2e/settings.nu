@@ -113,6 +113,39 @@ export def settings-stage [out: path, cli: record] {
         --first
     )
     evidence $out settings-search
+    let history = poll $out clipboard-history-switch $found find --app $DUPIN --role switch --name 'Clipboard history' --exact --first
+    ad $out enable-clipboard-history click $history.data.match.ref_id | ignore
+    let recorder = (poll
+        $out
+        clipboard-shortcut-recorder
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        'Open Clipboard History'
+        --exact
+        --first
+    )
+    ad $out start-clipboard-shortcut click $recorder.data.match.ref_id | ignore
+    press $out record-clipboard-shortcut cmd+shift+h | ignore
+    let recorded = {|r| $r.ok and $r.data?.match?.value? == '⇧⌘H' }
+    poll $out clipboard-shortcut-recorded $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    evidence $out clipboard-shortcut-recorded
+    let keywords = poll $out keywords $page find --app $DUPIN --name Keywords --exact --first
+    ad $out open-keywords click $keywords.data.match.ref_id | ignore
+    let shared = poll $out clipboard-shortcut-shared $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    ad $out clear-clipboard-shortcut click $shared.data.match.ref_id | ignore
+    press $out remove-clipboard-shortcut backspace | ignore
+    let unset = {|r| $r.ok and $r.data?.match?.value? == 'Not set' }
+    poll $out clipboard-shortcut-cleared $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let search = poll $out return-search $page find --app $DUPIN --name Search --exact --first
+    ad $out reopen-search click $search.data.match.ref_id | ignore
+    poll $out clipboard-shortcut-cleared-in-search $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let history = poll $out clipboard-history-switch-again $found find --app $DUPIN --role switch --name 'Clipboard history' --exact --first
+    ad $out disable-clipboard-history click $history.data.match.ref_id | ignore
     let appearance = (poll
         $out
         appearance
