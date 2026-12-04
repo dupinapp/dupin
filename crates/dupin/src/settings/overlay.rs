@@ -289,9 +289,7 @@ mod tests {
         }
 
         let overlay = Overlay::new(storage.clone());
-        let expected = table(
-            "file_limit = 12\nhotkey = \"local\"\nfuture_option = true\n",
-        );
+        let expected = table("file_limit = 12\nhotkey = \"local\"\nfuture_option = true\n");
         assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
         overlay.write(&expected).unwrap();
         assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
@@ -301,18 +299,12 @@ mod tests {
 
         let shared = crate::synced::open(&storage, SHARED, LIMITS).unwrap();
         let local = storage.open(LOCAL, LIMITS).unwrap();
-        assert!(shared
-            .get(&shared.key_id("selection_hotkey"))
-            .unwrap()
-            .is_some());
+        assert!(shared.get(&shared.key_id("selection_hotkey")).unwrap().is_some());
         assert!(local.get(&local.key_id("file_limit")).unwrap().is_some());
         assert!(shared.get(&shared.key_id("show_recent")).unwrap().is_some());
         assert!(local.get(&local.key_id("show_recent")).unwrap().is_none());
         assert!(shared.get(&shared.key_id("future_option")).unwrap().is_none());
-        assert!(local
-            .get(&local.key_id("selection_hotkey"))
-            .unwrap()
-            .is_none());
+        assert!(local.get(&local.key_id("selection_hotkey")).unwrap().is_none());
     }
 
     #[test]
