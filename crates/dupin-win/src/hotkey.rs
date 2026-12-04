@@ -4,8 +4,8 @@ use std::thread::{self, JoinHandle};
 use windows_sys::Win32::Foundation::GetLastError;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterHotKey,
-    UnregisterHotKey, WM_HOTKEY, WM_QUIT,
+    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterHotKey, UnregisterHotKey,
+    WM_HOTKEY, WM_QUIT,
 };
 
 const HOTKEY_ID: i32 = 1;
@@ -119,9 +119,7 @@ impl HotkeyListener {
     }
 
     pub fn recv(&self) -> Result<(), HotkeyError> {
-        self.events
-            .recv()
-            .unwrap_or(Err(HotkeyError::ListenerStopped))
+        self.events.recv().unwrap_or(Err(HotkeyError::ListenerStopped))
     }
 
     pub fn try_recv(&self) -> Result<Option<()>, HotkeyError> {

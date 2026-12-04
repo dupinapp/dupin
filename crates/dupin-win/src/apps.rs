@@ -88,12 +88,7 @@ impl App {
     }
 }
 
-fn visit(
-    directory: &Path,
-    depth: usize,
-    seen: &mut HashSet<String>,
-    apps: &mut Vec<App>,
-) -> io::Result<()> {
+fn visit(directory: &Path, depth: usize, seen: &mut HashSet<String>, apps: &mut Vec<App>) -> io::Result<()> {
     if depth > MAX_DEPTH {
         return Ok(());
     }
