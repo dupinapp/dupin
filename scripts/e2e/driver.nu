@@ -19,7 +19,9 @@ export def run-suite [
 ] {
     mkdir $out
     let out = $out | path expand
-    let app = $app | path expand
+    let source_app = $app | path expand
+    let app = $out | path join 'Dupin.app'
+    ^ditto $source_app $app
     let plist = $app | path join Contents Info.plist
     let feed = (^plutil -extract DupinUpdateFeed raw -o - $plist | complete)
     let inserted_feed = $feed.exit_code != 0
