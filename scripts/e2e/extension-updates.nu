@@ -43,4 +43,6 @@ export def extension-updates-stage [out: path] {
     let updated = {|r| mentions $r 'Updated · 0.2.0' }
     poll $out extension-updates-updated-status $updated snapshot --app $DUPIN
     evidence $out extension-updated
+    press $out extension-updates-close-settings 'cmd+w' | ignore
+    press $out extension-updates-close-panel escape | ignore
 }
