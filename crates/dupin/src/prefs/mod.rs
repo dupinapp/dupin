@@ -1773,7 +1773,7 @@ mod tests {
         );
         state.reflect_extension_access(bridge.clone());
         state.page = Page::Extensions;
-        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        let mut runtime = rune::Runtime::new(state, view, (SIZE.0, SIZE.1 + 240.0), rune::Env::default());
         runtime.frame(0.0);
         let keys: Vec<_> = runtime
             .elements()
