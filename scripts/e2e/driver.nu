@@ -23,6 +23,7 @@ export def run-suite [
     let app = $out | path join 'Dupin.app'
     ^ditto $source_app $app
     let plist = $app | path join Contents Info.plist
+    ^chmod u+w $plist
     let feed = (^plutil -extract DupinUpdateFeed raw -o - $plist | complete)
     let inserted_feed = $feed.exit_code != 0
     if $inserted_feed {
