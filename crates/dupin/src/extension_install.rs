@@ -21,8 +21,9 @@ pub enum Command {
 }
 
 pub(crate) type Launcher<'a> = &'a dyn Fn(crate::control::Command) -> Result<Value, String>;
+pub(crate) type BundledPackages = Vec<(PathBuf, String, Option<String>)>;
 
-pub(crate) fn installer() -> Result<(Installer, Vec<(PathBuf, String, Option<String>)>), Error> {
+pub(crate) fn installer() -> Result<(Installer, BundledPackages), Error> {
     let bundled = crate::extensions::bundled::directory()
         .map(|directory| crate::extensions::bundled::packages(&directory))
         .unwrap_or_default();

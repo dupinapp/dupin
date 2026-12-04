@@ -811,7 +811,7 @@ fn status(extension: &Listed, enabled: bool, runs: bool) -> String {
         Kind::Bundled => "Bundled with Dupin",
         Kind::Copy => "Your copy of a bundled extension, unchanged",
         Kind::Modified => "Replaces a bundled extension of the same name, without its grants",
-        Kind::User => "Manually placed in the extensions folder; outside Dupin's installer",
+        Kind::User => "From the extensions folder",
     };
     let Some(keyword) = extension.keyword.as_deref().filter(|_| !extension.built_in) else {
         return match (runs, extension.registered, enabled) {
