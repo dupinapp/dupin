@@ -28,3 +28,5 @@ mod tests {
         );
     }
 }
+
+const _: () = ();
