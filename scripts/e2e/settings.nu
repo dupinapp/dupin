@@ -39,7 +39,7 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-window $settings list-windows --app $DUPIN
     evidence $out settings-created
-    let updates = poll $out updates $page find --app $DUPIN --name Updates --exact --first
+    let updates = poll $out updates $page find --app $DUPIN --name 'Update settings' --exact --first
     ad $out open-updates click $updates.data.match.ref_id | ignore
     poll $out automatic-update-time $found find --app $DUPIN --name 'Last automatic update' --exact --first
     poll $out manual-update-time $found find --app $DUPIN --name 'Last manual update' --exact --first
