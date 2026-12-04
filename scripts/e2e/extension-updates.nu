@@ -5,12 +5,15 @@ use driver.nu [
     mentions
     poll
     press
+    summon
     type-text
 ]
 use ../e2e-state.nu has-match
 
 export def extension-updates-stage [out: path] {
     let focused = {|r| $r.ok and $r.data?.match?.ref_id? != null }
+    summon $out extension-updates-summon-panel | ignore
+    poll $out extension-updates-panel-field $focused find --app $DUPIN --role textfield --first
     press $out extension-updates-open-settings 'cmd+,' | ignore
     let settings = {|r| $r.ok and (
         $r.data
