@@ -34,9 +34,11 @@ export def extension-updates-stage [out: path] {
     evidence $out extension-update-buttons
     let check = poll $out extension-updates-check-again $focused find --app $DUPIN --role button --name 'Check for Updates' --exact --first
     ad $out extension-updates-run-check click $check.data.match.ref_id | ignore
-    let uncheckable = {|r| mentions $r 'From a local folder; there is no remote update to check' }
-    poll $out extension-updates-local-source-status $uncheckable snapshot --app $DUPIN
+    let available = {|r| mentions $r 'Update available' }
+    poll $out extension-updates-available-status $available snapshot --app $DUPIN
     let update = poll $out extension-updates-update-again $focused find --app $DUPIN --role button --name Update --exact --first
+    ad $out extension-updates-scroll-update scroll-to $update.data.match.ref_id | ignore
+    let update = poll $out extension-updates-visible-update $focused find --app $DUPIN --role button --name Update --exact --first
     ad $out extension-updates-update-one click $update.data.match.ref_id | ignore
     let updated = {|r| mentions $r 'Updated · 0.2.0' }
     poll $out extension-updates-updated-status $updated snapshot --app $DUPIN
