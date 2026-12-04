@@ -73,6 +73,14 @@ fn discover(root: &Path) -> Vec<Pane> {
                         .ok()
                         .map(|name| name.to_string())
                 })?;
+            let bundle_name = bundle
+                .objectForInfoDictionaryKey(&NSString::from_str("CFBundleName"))?
+                .downcast::<NSString>()
+                .ok()?
+                .to_string();
+            if title == bundle_name {
+                return None;
+            }
             Some(Pane {
                 id,
                 title,
