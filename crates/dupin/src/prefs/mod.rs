@@ -1727,6 +1727,7 @@ mod tests {
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
+        state.managed_extensions_loaded = true;
         let bridge = Bridge::new(
             Broker::new(Default::default(), Default::default()),
             None,
