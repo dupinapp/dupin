@@ -167,6 +167,7 @@ jobs:
       - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         with:
           version: 2.0.0
+          save-on-pull-request: true
 
       - name: Install the mbx Cargo shim
         run: mbx setup
