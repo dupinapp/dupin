@@ -918,7 +918,7 @@ impl Prefs {
                     let packages = installer.list().map_err(|error| error.to_string())?;
                     let progress_me = me.clone();
                     let updates = installer
-                        .check_updates_with_progress(None, move |name| {
+                        .check_updates(None, move |name| {
                             let message = format!("Checking {name} for updates…");
                             progress_me.update(move |s, _| {
                                 s.extension_manager_progress = Some(message);

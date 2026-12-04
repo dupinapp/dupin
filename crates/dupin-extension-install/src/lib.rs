@@ -133,11 +133,7 @@ impl Installer {
             .collect())
     }
 
-    pub fn check_updates(&self, name: Option<&str>) -> Result<UpdateChecks, Error> {
-        self.check_updates_with_progress(name, |_| {})
-    }
-
-    pub fn check_updates_with_progress(
+    pub fn check_updates(
         &self,
         name: Option<&str>,
         mut progress: impl FnMut(&str),
