@@ -289,7 +289,8 @@ mod tests {
         }
 
         let overlay = Overlay::new(storage.clone());
-        let expected = table("file_limit = 12\nhotkey = \"local\"\nfuture_option = true\n");
+        let expected =
+            table("file_limit = 12\nhotkey = \"local\"\nshow_recent = false\nfuture_option = true\n");
         assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
         overlay.write(&expected).unwrap();
         assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
