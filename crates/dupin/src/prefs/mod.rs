@@ -132,6 +132,12 @@ pub struct Prefs {
     preview_dark: Option<bool>,
     active_radius: u16,
     extensions: (Vec<crate::extensions::packages::Listed>, Vec<String>),
+    managed_extensions: Vec<dupin_extension_install::Listed>,
+    managed_extensions_loaded: bool,
+    extension_updates: Vec<(String, String)>,
+    extension_manager_problem: Option<String>,
+    extension_manager_busy: bool,
+    extension_manager_progress: Option<String>,
     access: Option<dupin_extension_bridge::Bridge>,
     extension_problem: Option<String>,
     narrow_layout: bool,
@@ -199,6 +205,12 @@ impl Prefs {
             settings,
             config_problem: None,
             extensions: Default::default(),
+            managed_extensions: Vec::new(),
+            managed_extensions_loaded: false,
+            extension_updates: Vec::new(),
+            extension_manager_problem: None,
+            extension_manager_busy: false,
+            extension_manager_progress: None,
             access: None,
             extension_problem: None,
             narrow_layout: false,
@@ -230,6 +242,9 @@ impl Prefs {
             self.settings_page = page;
         }
         self.refresh_permissions();
+        if page == Page::Extensions && !self.managed_extensions_loaded {
+            self.load_managed_extensions();
+        }
         if page == Page::Sync {
             self.sync_ask(crate::control::SyncAction::Status {});
         }

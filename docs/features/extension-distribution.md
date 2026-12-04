@@ -147,6 +147,8 @@ Dupin pins what `dupin ext install` placed in its [encrypted storage](./storage.
 
 `content_hash` covers every file's path, executable bit and bytes. `requested` lists the scopes `dupin.capabilities` declares, named as the [capability broker](../capability-broker.md) names grants: an `http` entry for `https://api.example.com` requests `http:https://api.example.com`, a `files` entry named `notes` requests `files:notes`, and `"clipboard": ["write"]` requests `clipboard:write`. A declaration the broker rejects stops the install.
 
+Settings → Extensions shows packages in this list with their version, source, ref, commit and install time. Check for Updates resolves the latest published version without changing the installed package. Update replaces one package or all packages through the same installer as `dupin ext update`. Bundled extensions and folders outside this list aren't managed by these controls.
+
 > [!NOTE]
 > Reproducing a set of extensions on another Mac waits for [sync](../design/sync.md#extensions), which will carry the `extensions` records and reinstall each package from its pinned commit.
 

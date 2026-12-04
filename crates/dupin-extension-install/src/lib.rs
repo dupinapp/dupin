@@ -33,6 +33,8 @@ pub type Taken<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub type Outcomes = Vec<(String, Result<Change, Error>)>;
 
+pub type UpdateChecks = Vec<(String, Result<bool, Error>)>;
+
 pub struct Installer {
     pub extensions: PathBuf,
     pub lock: Box<dyn LockStore>,
@@ -95,6 +97,15 @@ impl Installer {
     }
 
     pub fn update(&self, name: Option<&str>, taken: Taken<'_>) -> Result<Outcomes, Error> {
+        self.update_with_progress(name, taken, |_| {})
+    }
+
+    pub fn update_with_progress(
+        &self,
+        name: Option<&str>,
+        taken: Taken<'_>,
+        mut progress: impl FnMut(&str),
+    ) -> Result<Outcomes, Error> {
         let _guard = Guard::acquire(&self.guard)?;
         let lock = self.lock.read()?;
         let names: Vec<String> = match name {
@@ -105,6 +116,7 @@ impl Installer {
         Ok(names
             .into_iter()
             .map(|name| {
+                progress(&name);
                 let entry = &lock.packages[&name];
                 let result = Source::parse(&entry.source, Path::new("/")).and_then(|source| {
                     self.place(
@@ -119,6 +131,61 @@ impl Installer {
                 (name, result)
             })
             .collect())
+    }
+
+    pub fn check_updates(&self, name: Option<&str>) -> Result<UpdateChecks, Error> {
+        self.check_updates_with_progress(name, |_| {})
+    }
+
+    pub fn check_updates_with_progress(
+        &self,
+        name: Option<&str>,
+        mut progress: impl FnMut(&str),
+    ) -> Result<UpdateChecks, Error> {
+        let _guard = Guard::acquire(&self.guard)?;
+        let lock = self.lock.read()?;
+        let names: Vec<String> = match name {
+            Some(name) if lock.packages.contains_key(name) => vec![name.to_owned()],
+            Some(name) => return Err(not_installed(name)),
+            None => lock.packages.keys().cloned().collect(),
+        };
+        Ok(names
+            .into_iter()
+            .map(|name| {
+                progress(&name);
+                let entry = &lock.packages[&name];
+                let result = Source::parse(&entry.source, Path::new("/"))
+                    .and_then(|source| self.resolve_latest(&source).map(|latest| latest != entry.commit));
+                (name, result)
+            })
+            .collect())
+    }
+
+    fn resolve_latest(&self, source: &Source) -> Result<Option<String>, Error> {
+        match source {
+            Source::Path(_) => Err(Error::new(
+                "local-source",
+                "was installed from a local folder and can't be checked for updates",
+            )),
+            Source::GitHub { owner, repo, .. } => {
+                let scratch = Stage::outside_extensions()?;
+                let repo = github::Repo {
+                    owner,
+                    name: repo,
+                    scratch: &scratch.root,
+                };
+                self.github
+                    .resolve(&repo, None, None)
+                    .map(|fetched| Some(fetched.commit))
+            }
+            Source::Git { url, .. } => {
+                let scratch = Stage::outside_extensions()?;
+                let repo = scratch.root.join("repo.git");
+                self.git
+                    .resolve(&repo, url, None, None)
+                    .map(|fetched| Some(fetched.commit))
+            }
+        }
     }
 
     pub fn sync(&self, taken: Taken<'_>) -> Result<Outcomes, Error> {
