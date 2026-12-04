@@ -48,8 +48,26 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
             Some(&line),
             action,
         ),
+        setting(
+            k,
+            &icons::INFO,
+            "Last automatic update",
+            Some(&timestamp(s.config.last_automatic_update)),
+            rune::el(),
+        ),
+        setting(
+            k,
+            &icons::INFO,
+            "Last manual update",
+            Some(&timestamp(s.config.last_manual_update)),
+            rune::el(),
+        ),
     ];
     vec![card(k, rows)]
+}
+
+fn timestamp(timestamp: Option<u64>) -> String {
+    timestamp.map_or_else(|| "Never".into(), dupin_mac::clock::format_timestamp)
 }
 
 pub(super) fn footer(s: &Prefs, k: &Kit) -> El {

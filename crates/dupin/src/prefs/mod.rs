@@ -423,7 +423,7 @@ impl Prefs {
         Ok(())
     }
 
-    fn set(&mut self, change: impl FnOnce(&mut Config)) {
+    pub(crate) fn set(&mut self, change: impl FnOnce(&mut Config)) {
         let base = self.current.borrow().clone();
         self.adopt(base.clone());
         change(&mut self.config);

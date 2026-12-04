@@ -53,6 +53,12 @@ enum Staging {
     TakenForSwap,
 }
 
+#[derive(Clone, Copy)]
+enum Trigger {
+    Automatic,
+    Manual,
+}
+
 #[derive(Clone)]
 pub struct Updater {
     shared: Arc<Shared>,
@@ -64,7 +70,7 @@ struct Shared {
     download_only: bool,
     version: String,
     inner: Mutex<Inner>,
-    wake: Mutex<bool>,
+    wake: Mutex<Option<Trigger>>,
     signal: Condvar,
     prefs: AppHandle<Prefs>,
 }
@@ -101,7 +107,7 @@ impl Updater {
                     staging: Staging::Empty,
                     finished: 0,
                 }),
-                wake: Mutex::new(false),
+                wake: Mutex::new(None),
                 signal: Condvar::new(),
                 prefs,
             }),
@@ -143,7 +149,7 @@ impl Updater {
     pub fn set_enabled(&self, enabled: bool) {
         let was = self.shared.enabled.swap(enabled, Ordering::Relaxed);
         if enabled && !was {
-            self.check_now();
+            self.wake(Trigger::Automatic);
         }
     }
 
@@ -167,7 +173,11 @@ impl Updater {
         if !self.status().can_check() {
             return;
         }
-        *self.shared.wake.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.wake(Trigger::Manual);
+    }
+
+    fn wake(&self, trigger: Trigger) {
+        *self.shared.wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(trigger);
         self.shared.signal.notify_all();
     }
 
@@ -235,10 +245,22 @@ impl Shared {
         self.prefs.update(|_, _| {});
     }
 
-    fn wait(&self, delay: Duration) -> bool {
+    fn record(&self, trigger: Trigger) {
+        let timestamp = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        self.prefs.update(move |prefs, _| {
+            prefs.set(|config| match trigger {
+                Trigger::Automatic => config.last_automatic_update = Some(timestamp),
+                Trigger::Manual => config.last_manual_update = Some(timestamp),
+            });
+        });
+    }
+
+    fn wait(&self, delay: Duration) -> Option<Trigger> {
         let deadline = SystemTime::now() + delay;
         let mut asked = self.wake.lock().unwrap_or_else(|e| e.into_inner());
-        while !*asked {
+        while asked.is_none() {
             let wait = crate::wall_clock::wait_slice(deadline, SystemTime::now());
             if wait.is_zero() {
                 break;
@@ -249,12 +271,12 @@ impl Shared {
                 .unwrap_or_else(|e| e.into_inner())
                 .0;
         }
-        std::mem::take(&mut *asked)
+        asked.take()
     }
 }
 
 fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
-    let mut asked = shared.wait(FIRST_CHECK);
+    let mut trigger = shared.wait(FIRST_CHECK);
     let mut announced = None;
     loop {
         let idle = match shared.lock().staging {
@@ -262,7 +284,13 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
             Staging::Ready(_) => false,
             Staging::Empty => true,
         };
-        if idle && (asked || shared.enabled.load(Ordering::Relaxed)) {
+        let current_trigger = trigger.or_else(|| {
+            shared
+                .enabled
+                .load(Ordering::Relaxed)
+                .then_some(Trigger::Automatic)
+        });
+        if idle && let Some(current_trigger) = current_trigger {
             shared.set_status(Status::Checking);
             match check(shared, installed) {
                 Ok(Some(Found::Staged(staged))) => adopt(shared, staged, panel),
@@ -279,9 +307,12 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
                     shared.set_status(Status::Failed(e));
                 }
             }
+            if !matches!(shared.lock().status, Status::Failed(_)) {
+                shared.record(current_trigger);
+            }
             shared.lock().finished += 1;
         }
-        asked = shared.wait(INTERVAL);
+        trigger = shared.wait(INTERVAL);
     }
 }
 
@@ -365,7 +396,7 @@ mod tests {
                     staging: Staging::Ready(staged),
                     finished: 0,
                 }),
-                wake: Mutex::new(false),
+                wake: Mutex::new(None),
                 signal: Condvar::new(),
                 prefs,
             }),
