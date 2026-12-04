@@ -191,7 +191,9 @@ fn read_both(shared: &Store, local: &Store) -> Result<BTreeMap<String, (bool, to
     let mut stored = BTreeMap::new();
     for (namespace, in_shared) in [(shared, true), (local, false)] {
         for (key, value) in entries(namespace)? {
-            stored.insert(key, (in_shared, value));
+            if dupin_core::config::is_shared(&key) == in_shared {
+                stored.insert(key, (in_shared, value));
+            }
         }
     }
     Ok(stored)
@@ -246,6 +248,71 @@ mod tests {
 
     fn records(root: &std::path::Path, namespace: &str) -> usize {
         std::fs::read_dir(root.join(namespace).join("records")).map_or(0, |entries| entries.count())
+    }
+
+    fn put_entry(namespace: &Store, key: &str, value: toml::Value) {
+        namespace
+            .upsert(
+                key,
+                NewRecord {
+                    data: serde_json::to_value(Entry {
+                        key: key.into(),
+                        value,
+                    })
+                    .unwrap(),
+                    blobs: Vec::new(),
+                },
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn reads_settings_only_from_their_classified_namespace() {
+        let root = tempfile::tempdir().unwrap();
+        let key = dupin_storage::DataKey::generate().unwrap();
+        let storage = storage(root.path(), &key);
+        {
+            let shared = crate::synced::open(&storage, SHARED, LIMITS).unwrap();
+            put_entry(&shared, "file_limit", toml::Value::Integer(12));
+            put_entry(
+                &shared,
+                "selection_hotkey",
+                toml::Value::String("wrong shared".into()),
+            );
+            put_entry(&shared, "show_recent", toml::Value::Boolean(false));
+        }
+        {
+            let local = storage.open(LOCAL, LIMITS).unwrap();
+            put_entry(&local, "hotkey", toml::Value::String("local".into()));
+            put_entry(&local, "file_limit", toml::Value::Integer(99));
+            put_entry(&local, "future_option", toml::Value::Boolean(true));
+        }
+
+        let overlay = Overlay::new(storage.clone());
+        let expected = table(
+            "file_limit = 12\nhotkey = \"local\"\nfuture_option = true\n",
+        );
+        assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
+        overlay.write(&expected).unwrap();
+        assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
+        assert_eq!(records(root.path(), SHARED), 3);
+        assert_eq!(records(root.path(), LOCAL), 3);
+        drop(overlay);
+
+        let shared = crate::synced::open(&storage, SHARED, LIMITS).unwrap();
+        let local = storage.open(LOCAL, LIMITS).unwrap();
+        assert!(shared
+            .get(&shared.key_id("selection_hotkey"))
+            .unwrap()
+            .is_some());
+        assert!(local.get(&local.key_id("file_limit")).unwrap().is_some());
+        assert!(shared.get(&shared.key_id("show_recent")).unwrap().is_some());
+        assert!(local.get(&local.key_id("show_recent")).unwrap().is_none());
+        assert!(shared.get(&shared.key_id("future_option")).unwrap().is_none());
+        assert!(local
+            .get(&local.key_id("selection_hotkey"))
+            .unwrap()
+            .is_none());
     }
 
     #[test]
