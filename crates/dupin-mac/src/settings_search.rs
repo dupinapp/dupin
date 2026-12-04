@@ -78,7 +78,7 @@ fn discover(root: &Path) -> Vec<Pane> {
                 .downcast::<NSString>()
                 .ok()?
                 .to_string();
-            if title == bundle_name {
+            if title == bundle_name && title.ends_with("Extension") {
                 return None;
             }
             Some(Pane {
