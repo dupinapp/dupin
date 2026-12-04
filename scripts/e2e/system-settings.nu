@@ -34,22 +34,23 @@ export def system-pane [out: path] {
         --first
     )
     type-text $out unavailable-setting-query 'HeadphoneSettingsExtension' | ignore
-    poll
-    $out
-    unavailable-setting-query-value
-    {|r| $r.ok and $r.data?.match?.value? == 'HeadphoneSettingsExtension' }
-    find --app $DUPIN --role textfield --first
-    | ignore
-    let unavailable_result = ad
-    $out
-    unavailable-setting-result
-    find
-    --app
-    $DUPIN
-    --name
-    'HeadphoneSettingsExtension'
-    --exact
-    --first
+    (poll
+        $out
+        unavailable-setting-query-value
+        {|r| $r.ok and $r.data?.match?.value? == 'HeadphoneSettingsExtension' }
+        find --app $DUPIN --role textfield --first
+    ) | ignore
+    let unavailable_result = (ad
+        $out
+        unavailable-setting-result
+        find
+        --app
+        $DUPIN
+        --name
+        'HeadphoneSettingsExtension'
+        --exact
+        --first
+    )
     if (has-match $unavailable_result) {
         error make {
             msg: 'Unavailable HeadphoneSettingsExtension appeared in launcher results'
