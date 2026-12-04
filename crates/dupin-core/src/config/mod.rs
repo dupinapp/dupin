@@ -61,10 +61,6 @@ pub struct Config {
     pub up_key: String,
     pub down_key: String,
     pub auto_update: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_automatic_update: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_manual_update: Option<u64>,
     pub telemetry: bool,
     pub system_automation: bool,
     pub backdrop: Backdrop,
@@ -106,8 +102,6 @@ impl Default for Config {
             up_key: String::new(),
             down_key: String::new(),
             auto_update: updates::DEFAULT_ENABLED,
-            last_automatic_update: None,
-            last_manual_update: None,
             telemetry: telemetry::DEFAULT_ENABLED,
             system_automation: false,
             backdrop: Backdrop::default(),

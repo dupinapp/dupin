@@ -19,16 +19,8 @@ export def run-suite [
 ] {
     mkdir $out
     let out = $out | path expand
-    let source_app = $app | path expand
-    let app = $out | path join 'Dupin.app'
-    ^ditto $source_app $app
+    let app = $app | path expand
     let plist = $app | path join Contents Info.plist
-    ^chmod u+w $plist
-    let feed = (^plutil -extract DupinUpdateFeed raw -o - $plist | complete)
-    let inserted_feed = $feed.exit_code != 0
-    if $inserted_feed {
-        ^plutil -insert DupinUpdateFeed -string 'https://example.invalid/update.json' $plist
-    }
     let bundle_id = ^plutil -extract CFBundleIdentifier raw -o - $plist | str trim
     if $bundle_id != $DUPIN {
         error make {msg: $"($app) is ($bundle_id), not ($DUPIN)"}
@@ -67,7 +59,7 @@ export def run-suite [
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
     let calendar = if $recording { "\n[calendar]\nenabled = true\n" } else { '' }
-    $"hotkey = \"($HOTKEY)\"\nbackdrop = \"flow\"\nup_key = \"ctrl+p\"\ndown_key = \"ctrl+n\"\nposition = \"center\"\nrows = \"auto\"\nextensions = true\n($calendar)" | save --force ($config | path join dupin config.toml)
+    $"hotkey = \"($HOTKEY)\"\nbackdrop = \"flow\"\nup_key = \"ctrl+p\"\ndown_key = \"ctrl+n\"\nposition = \"center\"\nrows = \"auto\"\nextensions = true\nauto_update = false\n($calendar)" | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
         try { cleanup $out }
@@ -98,7 +90,6 @@ export def run-suite [
             XDG_DATA_HOME: $data
             XDG_RUNTIME_DIR: $runtime
             DUPIN_TRACE: '1'
-            DUPIN_DISABLE_UPDATES: '1'
             DUPIN_E2E_SCRIPT_OUT: ($out | path join script-fixtures)
         } | merge $recording) {
             ^($app | path join Contents MacOS dupin) o+e> $log
@@ -141,7 +132,6 @@ export def run-suite [
     } catch {|error|
         $error
     }
-    if $inserted_feed { ^plutil -remove DupinUpdateFeed $plist }
     if $failure != null { error make $failure }
     if $stop_failure != null { error make $stop_failure }
     if $script_cleanup_failure != null { error make $script_cleanup_failure }

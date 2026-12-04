@@ -51,15 +51,15 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         setting(
             k,
             &icons::INFO,
-            "Last automatic update",
-            Some(&timestamp(s.config.last_automatic_update)),
+            "Last automatic update check",
+            Some(&timestamp(s.updater.timestamps().automatic)),
             rune::el(),
         ),
         setting(
             k,
             &icons::INFO,
-            "Last manual update",
-            Some(&timestamp(s.config.last_manual_update)),
+            "Last manual update check",
+            Some(&timestamp(s.updater.timestamps().manual)),
             rune::el(),
         ),
     ];

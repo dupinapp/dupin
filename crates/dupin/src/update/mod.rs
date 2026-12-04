@@ -10,10 +10,12 @@ use crate::prefs::Prefs;
 use crate::ui::Ui;
 
 mod bundle;
+mod history;
 mod status;
 
 pub(crate) use bundle::developer_id_requirement;
 use bundle::{Installed, Method, Staged, remove_beside};
+use history::{Timestamps, UpdateChecks};
 pub use status::Status;
 
 const FIRST_CHECK: Duration = Duration::from_secs(60);
@@ -59,6 +61,30 @@ enum Trigger {
     Manual,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Requests {
+    automatic: bool,
+    manual: bool,
+}
+
+impl Requests {
+    fn add(&mut self, trigger: Trigger) {
+        match trigger {
+            Trigger::Automatic => self.automatic = true,
+            Trigger::Manual => self.manual = true,
+        }
+    }
+
+    fn is_empty(self) -> bool {
+        !self.automatic && !self.manual
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.automatic |= other.automatic;
+        self.manual |= other.manual;
+    }
+}
+
 #[derive(Clone)]
 pub struct Updater {
     shared: Arc<Shared>,
@@ -70,8 +96,9 @@ struct Shared {
     download_only: bool,
     version: String,
     inner: Mutex<Inner>,
-    wake: Mutex<Option<Trigger>>,
+    wake: Mutex<Requests>,
     signal: Condvar,
+    checks: UpdateChecks,
     prefs: AppHandle<Prefs>,
 }
 
@@ -107,8 +134,11 @@ impl Updater {
                     staging: Staging::Empty,
                     finished: 0,
                 }),
-                wake: Mutex::new(None),
+                wake: Mutex::new(Requests::default()),
                 signal: Condvar::new(),
+                checks: UpdateChecks::open(
+                    crate::store::data_dir().map(|dir| dir.join("update-checks.json")),
+                ),
                 prefs,
             }),
         };
@@ -146,9 +176,13 @@ impl Updater {
         self.shared.download_only
     }
 
+    pub fn timestamps(&self) -> Timestamps {
+        self.shared.checks.timestamps()
+    }
+
     pub fn set_enabled(&self, enabled: bool) {
         let was = self.shared.enabled.swap(enabled, Ordering::Relaxed);
-        if enabled && !was {
+        if enabled && !was && accepts_request(&self.status()) {
             self.wake(Trigger::Automatic);
         }
     }
@@ -170,14 +204,18 @@ impl Updater {
     }
 
     pub fn check_now(&self) {
-        if !self.status().can_check() {
+        if !accepts_request(&self.status()) {
             return;
         }
         self.wake(Trigger::Manual);
     }
 
     fn wake(&self, trigger: Trigger) {
-        *self.shared.wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(trigger);
+        self.shared
+            .wake
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .add(trigger);
         self.shared.signal.notify_all();
     }
 
@@ -227,6 +265,10 @@ impl Updater {
     }
 }
 
+fn accepts_request(status: &Status) -> bool {
+    !matches!(status, Status::Off | Status::Ready(_))
+}
+
 pub fn offered() -> bool {
     has_feed() && !off_by_env()
 }
@@ -245,22 +287,24 @@ impl Shared {
         self.prefs.update(|_, _| {});
     }
 
-    fn record(&self, trigger: Trigger) {
+    fn record(&self, requests: Requests, result: &Result<Option<Found>, String>) {
         let timestamp = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
-        self.prefs.update(move |prefs, _| {
-            prefs.set(|config| match trigger {
-                Trigger::Automatic => config.last_automatic_update = Some(timestamp),
-                Trigger::Manual => config.last_manual_update = Some(timestamp),
-            });
-        });
+        match self
+            .checks
+            .record(requests.automatic, requests.manual, result, timestamp)
+        {
+            Ok(true) => self.prefs.update(|_, _| {}),
+            Ok(false) => {}
+            Err(error) => crate::log::warn(&format!("couldn't save update check times: {error}")),
+        }
     }
 
-    fn wait(&self, delay: Duration) -> Option<Trigger> {
+    fn wait(&self, delay: Duration) -> Requests {
         let deadline = SystemTime::now() + delay;
         let mut asked = self.wake.lock().unwrap_or_else(|e| e.into_inner());
-        while asked.is_none() {
+        while asked.is_empty() {
             let wait = crate::wall_clock::wait_slice(deadline, SystemTime::now());
             if wait.is_zero() {
                 break;
@@ -271,12 +315,16 @@ impl Shared {
                 .unwrap_or_else(|e| e.into_inner())
                 .0;
         }
-        asked.take()
+        std::mem::take(&mut *asked)
+    }
+
+    fn take_requests(&self) -> Requests {
+        std::mem::take(&mut *self.wake.lock().unwrap_or_else(|error| error.into_inner()))
     }
 }
 
 fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
-    let mut trigger = shared.wait(FIRST_CHECK);
+    let mut requests = shared.wait(FIRST_CHECK);
     let mut announced = None;
     loop {
         let idle = match shared.lock().staging {
@@ -284,15 +332,17 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
             Staging::Ready(_) => false,
             Staging::Empty => true,
         };
-        let current_trigger = trigger.or_else(|| {
-            shared
-                .enabled
-                .load(Ordering::Relaxed)
-                .then_some(Trigger::Automatic)
-        });
-        if idle && let Some(current_trigger) = current_trigger {
+        if requests.is_empty() && shared.enabled.load(Ordering::Relaxed) {
+            requests.automatic = true;
+        }
+        if idle && !requests.is_empty() {
             shared.set_status(Status::Checking);
-            match check(shared, installed) {
+            let result = check(shared, installed);
+            if result.is_ok() {
+                requests.merge(shared.take_requests());
+            }
+            shared.record(requests, &result);
+            match result {
                 Ok(Some(Found::Staged(staged))) => adopt(shared, staged, panel),
                 Ok(Some(Found::Download { version, url })) => {
                     if announced.as_ref() != Some(&version) {
@@ -307,12 +357,9 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
                     shared.set_status(Status::Failed(e));
                 }
             }
-            if !matches!(shared.lock().status, Status::Failed(_)) {
-                shared.record(current_trigger);
-            }
             shared.lock().finished += 1;
         }
-        trigger = shared.wait(INTERVAL);
+        requests = shared.wait(INTERVAL);
     }
 }
 
@@ -377,6 +424,18 @@ mod tests {
         assert!(Feed::parse(r#"{"version":"0.2.0","build":42,"url":"u"}"#).is_err());
     }
 
+    #[test]
+    fn automatic_and_manual_requests_coalesce_without_replacing_each_other() {
+        let mut requests = Requests::default();
+        requests.add(Trigger::Manual);
+        let mut concurrent = Requests::default();
+        concurrent.add(Trigger::Automatic);
+        requests.merge(concurrent);
+
+        assert!(requests.automatic);
+        assert!(requests.manual);
+    }
+
     fn staged_updater(staged: Staged) -> Updater {
         let prefs: AppHandle<Prefs> = rune::App::new(rune::AppSpec::new(
             "test",
@@ -396,8 +455,9 @@ mod tests {
                     staging: Staging::Ready(staged),
                     finished: 0,
                 }),
-                wake: Mutex::new(None),
+                wake: Mutex::new(Requests::default()),
                 signal: Condvar::new(),
+                checks: UpdateChecks::open(None),
                 prefs,
             }),
         }
