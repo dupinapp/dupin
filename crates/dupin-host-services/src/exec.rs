@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -17,8 +16,12 @@ const MAX_ARG_BYTES: usize = 64 * 1024;
 const MAX_TEXT_BYTES: usize = 16 * 1024;
 const MAX_NAME_BYTES: usize = 64;
 const SCRIPT_PREFIX: &str = "@script:";
+#[cfg(unix)]
 const MINIMAL_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+#[cfg(unix)]
 const PASSED_VARIABLES: [&str; 4] = ["HOME", "TMPDIR", "LANG", "USER"];
+#[cfg(windows)]
+const PASSED_VARIABLES: [&str; 5] = ["USERPROFILE", "TEMP", "TMP", "LANG", "USERNAME"];
 const SSH_AGENT_VARIABLE: &str = "SSH_AUTH_SOCK";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -297,7 +300,7 @@ impl Profile {
             Target::Executable(path) => {
                 let metadata = std::fs::metadata(path)
                     .map_err(|error| ExecError::Unavailable(format!("{}: {error}", path.display())))?;
-                if !metadata.is_file() || metadata.permissions().mode() & 0o111 == 0 {
+                if !metadata.is_file() || !is_executable(path) {
                     return Err(ExecError::Unavailable(format!(
                         "{} is not an executable file",
                         path.display()
@@ -391,9 +394,40 @@ fn quote(text: &str) -> String {
 }
 
 pub fn minimal_environment() -> Vec<(String, OsString)> {
+    #[cfg(unix)]
     let mut environment = vec![("PATH".to_owned(), OsString::from(MINIMAL_PATH))];
+    #[cfg(windows)]
+    let mut environment = {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from(r"C:\Windows"));
+        let mut path = PathBuf::from(&root);
+        path.push("System32");
+        let mut environment = vec![
+            ("PATH".to_owned(), path.into_os_string()),
+            ("SystemRoot".to_owned(), root.clone()),
+            ("WINDIR".to_owned(), root),
+        ];
+        environment
+    };
     environment.extend(PASSED_VARIABLES.iter().filter_map(|name| passed(name)));
     environment
+}
+
+#[cfg(unix)]
+fn is_executable(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(windows)]
+fn is_executable(path: &std::path::Path) -> bool {
+    use std::ffi::OsStr;
+    matches!(
+        path.extension()
+            .and_then(OsStr::to_str)
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("exe" | "com")
+    )
 }
 
 fn passed(name: &str) -> Option<(String, OsString)> {
