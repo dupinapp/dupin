@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use block2::RcBlock;
@@ -156,16 +156,18 @@ impl Prompt {
 
 struct PromptsInner {
     prompts: Mutex<HashMap<Permission, Prompt>>,
-    changed: Box<dyn Fn(Permission) + Send + Sync>,
+    restore_settings: Mutex<HashSet<Permission>>,
+    changed: Box<dyn Fn(Permission, bool) + Send + Sync>,
 }
 
 #[derive(Clone)]
 pub struct Prompts(Arc<PromptsInner>);
 
 impl Prompts {
-    pub fn new(changed: impl Fn(Permission) + Send + Sync + 'static) -> Self {
+    pub fn new(changed: impl Fn(Permission, bool) + Send + Sync + 'static) -> Self {
         Self(Arc::new(PromptsInner {
             prompts: Mutex::default(),
+            restore_settings: Mutex::default(),
             changed: Box::new(changed),
         }))
     }
@@ -178,11 +180,15 @@ impl Prompts {
     }
 
     pub fn request(&self, permission: Permission) {
-        self.start(permission, true, || permission.status(), queue_request);
+        self.start(permission, true, false, || permission.status(), queue_request);
+    }
+
+    pub fn request_from_settings(&self, permission: Permission) {
+        self.start(permission, true, true, || permission.status(), queue_request);
     }
 
     pub fn request_on_use(&self, permission: Permission) -> PermissionStatus {
-        self.start(permission, false, || permission.status(), queue_request)
+        self.start(permission, false, false, || permission.status(), queue_request)
     }
 
     fn prompt(&self, permission: Permission) -> Prompt {
@@ -199,6 +205,7 @@ impl Prompts {
         &self,
         permission: Permission,
         explicit: bool,
+        restore_settings: bool,
         status: impl FnOnce() -> Access,
         request: impl FnOnce(Self, Permission) -> bool,
     ) -> PermissionStatus {
@@ -208,21 +215,28 @@ impl Prompts {
         if status != PermissionStatus::Access(Access::NotDetermined)
             && !(explicit && status == PermissionStatus::RequestIncomplete)
         {
+            if status == PermissionStatus::Requesting && restore_settings {
+                self.0.restore_settings.lock().unwrap().insert(permission);
+            }
             return status;
         }
         *prompt = Prompt::Pending;
+        if restore_settings {
+            self.0.restore_settings.lock().unwrap().insert(permission);
+        }
         drop(prompts);
         if request(self.clone(), permission) {
             PermissionStatus::Requesting
         } else {
-            self.finish(permission, Prompt::Unavailable);
+            self.finish(permission, Prompt::Unavailable, false);
             PermissionStatus::Unavailable
         }
     }
 
-    fn finish(&self, permission: Permission, prompt: Prompt) {
+    fn finish(&self, permission: Permission, prompt: Prompt, request_was_shown: bool) {
         self.0.prompts.lock().unwrap().insert(permission, prompt);
-        (self.0.changed)(permission);
+        let restore_settings = self.0.restore_settings.lock().unwrap().remove(&permission);
+        (self.0.changed)(permission, restore_settings && request_was_shown);
     }
 }
 
@@ -230,16 +244,23 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
     let Some(key) = permission.usage_description() else {
         return false;
     };
-    if NSBundle::mainBundle()
+    let has_usage_description = NSBundle::mainBundle()
         .objectForInfoDictionaryKey(&NSString::from_str(key))
-        .is_none()
-    {
+        .is_some();
+    trace_request(&format!(
+        "{} queued usage_description={has_usage_description}",
+        permission.name()
+    ));
+    if !has_usage_description {
         return false;
     }
 
     let request = RcBlock::new(move || {
-        if permission.status() != Access::NotDetermined {
-            prompts.finish(permission, Prompt::Finished);
+        let status = permission.status();
+        trace_request(&format!("{} running status={status:?}", permission.name()));
+        if status != Access::NotDetermined {
+            trace_request(&format!("{} finished without prompt", permission.name()));
+            prompts.finish(permission, Prompt::Finished, false);
             return;
         }
         let main = MainThreadMarker::new().expect("NSOperationQueue.mainQueue runs on the main thread");
@@ -247,9 +268,11 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
         if !app.isActive() {
             app.activate();
         }
+        trace_request(&format!("{} app active={}", permission.name(), app.isActive()));
         let prompts = prompts.clone();
         let completion = RcBlock::new(move |_: Bool, _: *mut NSError| {
-            prompts.finish(permission, Prompt::Finished);
+            trace_request(&format!("{} prompt completed", permission.name()));
+            prompts.finish(permission, Prompt::Finished, true);
         });
         thread_local! {
             static EVENTS: Retained<EKEventStore> = unsafe { EKEventStore::new() };
@@ -257,6 +280,7 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
         }
         // SAFETY: Each framework copies the completion block. Keep the stores on the main thread
         // for their lifetime.
+        trace_request(&format!("{} showing prompt", permission.name()));
         match permission {
             Permission::Calendars => EVENTS.with(|store| unsafe {
                 store.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&completion));
@@ -275,6 +299,12 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
     // SAFETY: The copied block only captures thread-safe state.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&request) };
     true
+}
+
+fn trace_request(message: &str) {
+    if std::env::var_os("DUPIN_TRACE").is_some_and(|value| value != "0") {
+        eprintln!("dupin-trace: permission {message}");
+    }
 }
 
 pub(crate) fn calendar_authorization() -> EKAuthorizationStatus {
@@ -324,7 +354,7 @@ mod tests {
         let notifications = Arc::new(AtomicUsize::new(0));
         let access = Prompts::new({
             let notifications = notifications.clone();
-            move |permission| {
+            move |permission, _| {
                 assert_eq!(permission, Permission::Calendars);
                 notifications.fetch_add(1, Ordering::Relaxed);
             }
@@ -339,18 +369,21 @@ mod tests {
         };
 
         assert_eq!(
-            access.start(calendars, false, || status.get(), request),
+            access.start(calendars, false, false, || status.get(), request),
             PermissionStatus::Requesting
         );
         assert_eq!(
-            access.clone().start(calendars, true, || status.get(), request),
+            access
+                .clone()
+                .start(calendars, true, false, || status.get(), request),
             PermissionStatus::Requesting
         );
-        pending.take().unwrap().finish(calendars, Prompt::Finished);
+        pending.take().unwrap().finish(calendars, Prompt::Finished, true);
         assert_eq!(notifications.load(Ordering::Relaxed), 1);
         assert_eq!(
             access.start(
                 calendars,
+                false,
                 false,
                 || status.get(),
                 |_, _| panic!("search retried the request")
@@ -358,15 +391,16 @@ mod tests {
             PermissionStatus::RequestIncomplete
         );
         assert_eq!(
-            access.start(calendars, true, || status.get(), request),
+            access.start(calendars, true, false, || status.get(), request),
             PermissionStatus::Requesting
         );
         status.set(Access::Allowed);
-        pending.take().unwrap().finish(calendars, Prompt::Finished);
+        pending.take().unwrap().finish(calendars, Prompt::Finished, true);
         assert_eq!(notifications.load(Ordering::Relaxed), 2);
         assert_eq!(
             access.start(
                 calendars,
+                false,
                 false,
                 || status.get(),
                 |_, _| panic!("asked after full access")
@@ -377,10 +411,11 @@ mod tests {
 
     #[test]
     fn each_permission_has_its_own_prompt() {
-        let access = Prompts::new(|_| {});
+        let access = Prompts::new(|_, _| {});
         assert_eq!(
             access.start(
                 Permission::Calendars,
+                false,
                 false,
                 || Access::NotDetermined,
                 |_, _| true
@@ -391,6 +426,7 @@ mod tests {
             access.start(
                 Permission::Contacts,
                 false,
+                false,
                 || Access::NotDetermined,
                 |_, permission| {
                     assert_eq!(permission, Permission::Contacts);
@@ -400,11 +436,12 @@ mod tests {
             PermissionStatus::Requesting,
             "a calendar request in flight doesn't hold back the one for contacts"
         );
-        access.finish(Permission::Contacts, Prompt::Finished);
+        access.finish(Permission::Contacts, Prompt::Finished, true);
         assert_eq!(
             access.start(
                 Permission::Calendars,
                 true,
+                false,
                 || Access::NotDetermined,
                 |_, _| panic!("asked again while the first was in flight")
             ),
@@ -417,8 +454,82 @@ mod tests {
     }
 
     #[test]
+    fn settings_restoration_is_scoped_to_pending_permission_requests() {
+        let completions = Arc::new(Mutex::new(Vec::new()));
+        let access = Prompts::new({
+            let completions = completions.clone();
+            move |permission, restore_settings| {
+                completions.lock().unwrap().push((permission, restore_settings));
+            }
+        });
+        assert_eq!(
+            access.start(
+                Permission::Calendars,
+                false,
+                false,
+                || Access::NotDetermined,
+                |_, _| true
+            ),
+            PermissionStatus::Requesting
+        );
+        assert_eq!(
+            access.start(
+                Permission::Calendars,
+                true,
+                true,
+                || Access::NotDetermined,
+                |_, _| panic!("the in-flight calendar request was duplicated")
+            ),
+            PermissionStatus::Requesting
+        );
+        assert_eq!(
+            access.start(
+                Permission::Contacts,
+                true,
+                false,
+                || Access::NotDetermined,
+                |_, _| true
+            ),
+            PermissionStatus::Requesting
+        );
+
+        access.finish(Permission::Contacts, Prompt::Finished, true);
+        assert_eq!(
+            completions.lock().unwrap().as_slice(),
+            &[(Permission::Contacts, false)]
+        );
+        access.finish(Permission::Calendars, Prompt::Finished, true);
+        assert_eq!(
+            completions.lock().unwrap().as_slice(),
+            &[(Permission::Contacts, false), (Permission::Calendars, true)]
+        );
+
+        assert_eq!(
+            access.start(
+                Permission::Contacts,
+                true,
+                false,
+                || Access::NotDetermined,
+                |_, _| true
+            ),
+            PermissionStatus::Requesting
+        );
+        access.finish(Permission::Contacts, Prompt::Finished, true);
+        assert_eq!(
+            completions.lock().unwrap().last(),
+            Some(&(Permission::Contacts, false))
+        );
+    }
+
+    #[test]
     fn settled_calendar_permissions_never_start_a_request() {
-        let access = Prompts::new(|_| {});
+        let completions = Arc::new(Mutex::new(Vec::new()));
+        let access = Prompts::new({
+            let completions = completions.clone();
+            move |permission, restore_settings| {
+                completions.lock().unwrap().push((permission, restore_settings));
+            }
+        });
         for status in [
             Access::Allowed,
             Access::Denied,
@@ -430,6 +541,7 @@ mod tests {
                     access.start(
                         Permission::Calendars,
                         explicit,
+                        true,
                         || status,
                         |_, _| panic!("asked after macOS decided")
                     ),
@@ -437,23 +549,38 @@ mod tests {
                 );
             }
         }
+        assert!(access.0.restore_settings.lock().unwrap().is_empty());
+        assert!(completions.lock().unwrap().is_empty());
     }
 
     #[test]
     fn calendar_request_unavailable_does_not_leave_a_pending_prompt() {
-        let access = Prompts::new(|_| {});
+        let completions = Arc::new(Mutex::new(Vec::new()));
+        let access = Prompts::new({
+            let completions = completions.clone();
+            move |permission, restore_settings| {
+                completions.lock().unwrap().push((permission, restore_settings));
+            }
+        });
         assert_eq!(
             access.start(
                 Permission::Calendars,
                 false,
+                true,
                 || Access::NotDetermined,
                 |_, _| false
             ),
             PermissionStatus::Unavailable
         );
+        assert!(access.0.restore_settings.lock().unwrap().is_empty());
+        assert_eq!(
+            completions.lock().unwrap().as_slice(),
+            &[(Permission::Calendars, false)]
+        );
         assert_eq!(
             access.start(
                 Permission::Calendars,
+                true,
                 true,
                 || Access::NotDetermined,
                 |_, _| panic!("retried unavailable request")

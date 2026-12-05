@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dupin_core::Config;
-use dupin_mac::privacy::{PermissionStatus, Prompts};
+use dupin_mac::privacy::{Permission, PermissionStatus, Prompts};
 use dupin_settings::{GUTTER, controls, page_content, page_panel};
 use rune::{AppHandle, Cx, El, Icon, ScrollSpec, Shortcut, ShortcutError, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
@@ -222,6 +222,17 @@ impl Prefs {
         }
     }
 
+    pub(crate) fn permission_request_completed(&mut self, permission: Permission, restore_settings: bool) {
+        crate::trace::settings(&format!(
+            "permission {} completed restore={restore_settings}",
+            permission.name()
+        ));
+        self.refresh_permissions();
+        if restore_settings {
+            self.open_settings();
+        }
+    }
+
     fn show(&mut self, page: Page) {
         self.welcome = None;
         self.page = page;
@@ -381,6 +392,7 @@ impl Prefs {
     }
 
     pub fn closed(&mut self, _: &mut Tx) {
+        crate::trace::settings("closed");
         self.welcome = None;
         self.find = Default::default();
         self.panel.update(Ui::resume_restart);
@@ -769,7 +781,7 @@ mod tests {
             updater,
             settings,
             welcome,
-            Prompts::new(|_| {}),
+            Prompts::new(|_, _| {}),
         )
     }
 

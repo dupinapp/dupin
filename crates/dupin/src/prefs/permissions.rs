@@ -114,6 +114,25 @@ fn request_access(prompts: &Prompts, capability: Capability) {
     }
 }
 
+fn request_access_from_settings(s: &mut Prefs, capability: Capability) {
+    if let Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) = capability {
+        crate::trace::settings(&format!(
+            "permission {} request headless={}",
+            permission.name(),
+            rune::tooling::is_headless()
+        ));
+    }
+    if cfg!(test) || rune::tooling::is_headless() {
+        return;
+    }
+    match capability {
+        Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) => {
+            s.prompts.request_from_settings(permission);
+        }
+        _ => request_access(&s.prompts, capability),
+    }
+}
+
 fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capability)) {
     for capability in REQUEST_ORDER {
         if permission_uses().any(|usage| {
@@ -128,9 +147,8 @@ fn request_enabled(before: &Config, after: &Config, mut request: impl FnMut(Capa
 }
 
 pub(super) fn settings_changed(s: &mut Prefs, before: &Config) {
-    request_enabled(before, &s.config, |request| {
-        request_access(&s.prompts, request);
-    });
+    let after = s.config.clone();
+    request_enabled(before, &after, |request| request_access_from_settings(s, request));
     s.refresh_permissions();
 }
 
@@ -142,20 +160,23 @@ fn entry_row(s: &Prefs, k: &Kit, index: usize, permission: Permission, status: P
             BadgeVariant::Neutral
         })
         .build(k)
+        .label(format!("{}: {}", permission.name(), status_title(status)))
         .key(format!("permission-{index}-status"));
     let action = match status {
         PermissionStatus::Access(Access::NotDetermined) | PermissionStatus::RequestIncomplete => {
             Button::new("Request Access")
                 .on_press(move |s: &mut Prefs| {
-                    request_access(&s.prompts, Capability::Permission(permission));
+                    request_access_from_settings(s, Capability::Permission(permission));
                     s.refresh_permissions();
                 })
                 .build(k)
+                .label(format!("Request Access for {}", permission.name()))
                 .key(format!("permission-{index}-request"))
         }
         PermissionStatus::Requesting | PermissionStatus::Unavailable => Button::new("Request Access")
             .disabled(true)
             .build(k)
+            .label(format!("Request Access for {}", permission.name()))
             .key(format!("permission-{index}-request")),
         PermissionStatus::Access(_) => Button::new("Open System Settings")
             .on_press(move |_: &mut Prefs| {
