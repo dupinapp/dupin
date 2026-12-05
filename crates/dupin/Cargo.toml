@@ -32,7 +32,7 @@ dupin-sync = { workspace = true }
 dupin-telemetry = { path = "../dupin-telemetry", default-features = false }
 zeroize = "1.8"
 dupin-core = { workspace = true }
-dupin-mac = { workspace = true }
+dupin-mac = { package = "dupin-platform", path = "../dupin-platform" }
 dupin-panel = { workspace = true }
 libc = { workspace = true }
 rune = { workspace = true, features = ["accessibility", "metal-backend", "svg"] }

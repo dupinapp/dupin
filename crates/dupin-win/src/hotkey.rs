@@ -3,9 +3,9 @@ use std::thread::{self, JoinHandle};
 
 use windows_sys::Win32::Foundation::GetLastError;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterHotKey, UnregisterHotKey,
-    WM_HOTKEY, WM_QUIT,
+    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
 };
 
 const HOTKEY_ID: i32 = 1;

@@ -925,8 +925,8 @@ dependencies = [
  "dupin-extension-install",
  "dupin-host-services",
  "dupin-js-runtime",
- "dupin-mac",
  "dupin-panel",
+ "dupin-platform",
  "dupin-plugin-protocol",
  "dupin-settings",
  "dupin-shader",
@@ -1129,6 +1129,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dupin-platform"
+version = "0.0.0"
+dependencies = [
+ "dupin-mac",
+ "dupin-win",
+]
+
+[[package]]
 name = "dupin-plugin-protocol"
 version = "0.0.0"
 dependencies = [
@@ -1244,7 +1252,16 @@ dependencies = [
 name = "dupin-win"
 version = "0.0.0"
 dependencies = [
+ "dupin-core",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "dupin-windows"
+version = "0.0.0"
+dependencies = [
+ "dupin-win",
+ "rune",
 ]
 
 [[package]]

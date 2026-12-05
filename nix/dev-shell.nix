@@ -13,6 +13,7 @@
           "rust-analyzer"
         ];
       });
+      windowsCompiler = pkgs.pkgsCross.mingwW64.stdenv.cc;
       extensionAuthoring = [
         config.packages.rolldown
         pkgs.typescript
@@ -44,6 +45,7 @@
           with pkgs;
           [
             rustWithEditorSupport
+            windowsCompiler
             nushell
             nodejs
             config.packages.pnpm
@@ -57,6 +59,7 @@
           ++ webDemoLinkers
           ++ config.pre-commit.settings.enabledPackages;
         DUPIN_CAPTION_FONT = "${pkgs.inter}/share/fonts/truetype/InterVariable.ttf";
+        CC_x86_64_pc_windows_gnu = "${windowsCompiler}/bin/x86_64-w64-mingw32-gcc";
         shellHook = config.gitHooks.shellHook;
       };
     };

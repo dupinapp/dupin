@@ -1,10 +1,15 @@
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
+use dupin_core::filter::SourceFilters;
+use dupin_core::kind::Kinds;
+use dupin_core::{Item, Provider, ProviderError, Request};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -14,6 +19,125 @@ const MAX_DEPTH: usize = 12;
 pub struct App {
     pub name: String,
     pub shortcut: PathBuf,
+}
+
+pub struct AppsProvider {
+    roots: Vec<PathBuf>,
+    filters: SourceFilters,
+    kinds: Kinds,
+    apps: RwLock<Option<Vec<App>>>,
+    pinned: RwLock<Vec<PathBuf>>,
+}
+
+pub type AppsWatcher = ();
+
+impl AppsProvider {
+    pub fn standard(rows: crate::kinds::Rows) -> Self {
+        let roots = ["ProgramData", "APPDATA"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .map(|root| root.join("Microsoft/Windows/Start Menu/Programs"))
+            .collect();
+        Self::with_roots(roots, rows)
+    }
+
+    pub fn with_roots(roots: Vec<PathBuf>, rows: crate::kinds::Rows) -> Self {
+        Self {
+            roots,
+            filters: rows.filters,
+            kinds: rows.kinds,
+            apps: RwLock::new(None),
+            pinned: RwLock::new(Vec::new()),
+        }
+    }
+
+    pub fn pinned(&self) -> Vec<PathBuf> {
+        self.pinned
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    pub fn set_pinned(&self, pinned: Vec<PathBuf>) -> bool {
+        let mut current = self
+            .pinned
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *current == pinned {
+            return false;
+        }
+        *current = pinned;
+        true
+    }
+
+    pub fn watch(&self, _: impl Fn() + Send + Sync + 'static) -> Result<AppsWatcher, &'static str> {
+        Err("watching Windows Start Menu changes is not implemented")
+    }
+
+    pub fn warm(&self) {
+        drop(self.apps());
+    }
+
+    pub(crate) fn catalog_items(&self) -> HashMap<PathBuf, Item> {
+        self.apps()
+            .into_iter()
+            .map(|app| {
+                let item = Item {
+                    icon: Some(dupin_core::Icon::File(app.shortcut.clone())),
+                    ..self.kinds.app(app.shortcut.clone(), app.name, Vec::new())
+                };
+                (app.shortcut, item)
+            })
+            .collect()
+    }
+
+    fn apps(&self) -> Vec<App> {
+        let mut current = self.apps.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        current
+            .get_or_insert_with(|| discover_from(self.roots.clone()).unwrap_or_default())
+            .clone()
+    }
+}
+
+impl Provider for AppsProvider {
+    fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
+        let matcher = self.filters.current().matcher;
+        let mut matches: Vec<_> = self
+            .apps()
+            .into_iter()
+            .filter_map(|app| {
+                if request.is_cancelled() {
+                    return None;
+                }
+                matcher.score(&request.query, &app.name).map(|score| {
+                    (
+                        score.score,
+                        Item {
+                            icon: Some(dupin_core::Icon::File(app.shortcut.clone())),
+                            ..self.kinds.app(app.shortcut, app.name, score.positions)
+                        },
+                    )
+                })
+            })
+            .collect();
+        matches.sort_by(|left, right| {
+            right
+                .0
+                .cmp(&left.0)
+                .then_with(|| left.1.display_title().cmp(right.1.display_title()))
+        });
+        if !request.is_cancelled() {
+            emit(
+                matches
+                    .into_iter()
+                    .take(request.limit)
+                    .map(|(_, item)| item)
+                    .collect(),
+            );
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

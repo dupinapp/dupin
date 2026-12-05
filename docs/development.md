@@ -1,6 +1,6 @@
 # Development
 
-Dupin targets Apple silicon macOS only. It builds with Nix, with the Rust toolchain `rust-toolchain.toml` names, from [rust-overlay](https://github.com/oxalica/rust-overlay).
+Dupin targets Apple silicon macOS and Windows. macOS builds use Nix and the Rust toolchain `rust-toolchain.toml` names, from [rust-overlay](https://github.com/oxalica/rust-overlay). The Windows entry point is `dupin-windows`; its first vertical slice launches the Rune panel with `Ctrl+Alt+Space`, searches Start Menu apps and opens the selected app. The rest of the macOS launcher, extension host and Windows packaging workflow are not ported yet.
 
 ## Build and run
 
@@ -29,6 +29,7 @@ just footprint   # the peak-footprint budget (see Peak memory)
 
 ```sh
 cargo run -p dupin
+cargo run -p dupin-windows # run on Windows; cross-check with --target x86_64-pc-windows-gnu
 cargo test --workspace
 cargo clippy --workspace --all-targets --config 'build.warnings="deny"'
 cargo run -p dupin-mac --example search -- in invoice # a provider from the terminal: apps, files or in
