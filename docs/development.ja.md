@@ -68,6 +68,7 @@ just repo-rules-apply  # create or update each by name; one that already matches
 ```
 どちらも `--repo <owner>/<name>` をとり、デフォルトでは git リモートのリポジトリになります。変更がマージされた後に適用し、`just repo-rules-diff` を再度実行して一致することを確認します。
 
+<a id="commits-and-pull-requests"></a>
 ## コミットとプルリクエスト
 
 コミットの件名とプル リクエストのタイトルは [従来のコミット ](https://www.conventionalcommits.org/): `<type>(<scope>): <description>` または `<type>: <description>` で、重大な変更の場合はコロンの前にオプションの `!` が付きます。タイプは`build`、`chore`、`ci`、`docs`、`feat`、`fix`、`perf`、`refactor`、`revert`、`style`、`test`のいずれかであり、スコープは小文字です。数字とハイフン。プル リクエストはスカッシュ マージされるため、タイトルは `main` のコミットになります。 `scripts/commit-title.nu` はこれの両方に当てはまります。`commit-msg` フックは各コミットの件名をチェックし、Git がマージ、リバート、または自動スカッシュのために自身で書き込んだものをスキップします。また、PR タイトル ワークフローは、プル リクエストが開かれるか、タイトルが変更されるか、新しいコミットを取得するたびにタイトルをチェックします。
@@ -78,6 +79,7 @@ just repo-rules-apply  # create or update each by name; one that already matches
 
 E2E は重要な証拠です。まずそれを拡張し、E2E が到達できない、または特定できないものに対してのみ単体テストを追加し、すでに表示されているものを決して繰り返さないようにします。
 
+<a id="remote-development-with-testbox"></a>
 ## Testbox を使用したリモート開発
 
 開発シェルには Blacksmith CLI 0.7.54 が含まれています。手動で発送された
@@ -150,6 +152,7 @@ source-edit は、元のビルダーに対してビルドします。 `dupin.bas
 ビルダー。ノンフレーク `default.nix` ビルドでもこれを使用しており、回転方向にクレーンが付いています
 `flake.lock` ピン。
 
+<a id="rune-updates"></a>
 ### ルーンのアップデート
 
 Rune にはリリースがないため、`Cargo.toml` は、Rune のデフォルト ブランチ `dev` の 1 回のコミットで、すべての Rune クレートとすべてのクレート Rune 独自のワークスペース パッチを固定します。アップデートは 3 つのステップを経て行われます。
@@ -163,9 +166,10 @@ Rune にはリリースがないため、`Cargo.toml` は、Rune のデフォル
 nix shell --inputs-from . nixpkgs#nushell .#rust-toolchain --command nu scripts/update-rune.nu
 ```
 
+<a id="build-caching"></a>
 ## ビルドキャッシュ
 
-[クレート境界実験](../experiments/crate-boundaries/README.md)]
+[クレート境界実験](../experiments/crate-boundaries/README.md)
 回の代表的な編集。 12 CPU macOS 27 テストボックスでは、増分
 UI ファイル編集後、`cargo build -p dupin`、`dupin-core` のセッション コード、または
 `dupin-mac` には 2.8 ～ 3.6 秒、`cargo test --workspace --no-run` には 3.1 ～ 4.9 秒かかります。
@@ -176,7 +180,7 @@ fat LTO はプログラム全体を再コンパイルするためです。これ
 ビルド時にクレートを分割: `dupin` クレートの編集がすでに最もコストが低くなります。新しい木箱
 拡張クレートのように、`serde` と `libc` に依存するリーフを維持する必要があります。
 `dupin-core`、`dupin-mac`、またはルーンではなく、そうしてください。例外はコードです
-2番目のターゲットのニーズ。 Web サイトの [ランチャーと背景のデモ](#backdrop-demo)]
+2番目のターゲットのニーズ。 Web サイトの [ランチャーと背景のデモ](#backdrop-demo)
 ルーンに依存する `dupin-shader` と `dupin-backdrop` を再利用し、
 `dupin-panel`、これはルーンと`dupin-core`に依存します。ウェブサイトの
 [外観デモ ](#appearance-demo) は `dupin-settings` を再利用しています。
@@ -221,6 +225,7 @@ RUSTC_WRAPPER="$PWD/target/sccache/bin/sccache" cargo build
 
 すべてのプル リクエストで、`autofix.ci` ワークフローは [Rune ステップ](#rune-updates) の後に `nix fmt` を実行し、autofix.ci は 1 回のコミットで両方の修正をコミットするため、フォーマットされていないファイルは CI に失敗するのではなくフォーマットされて戻ってきます。このフレークは aarch64-darwin のみをターゲットとしていますが、`formatter.x86_64-linux` と同じ Treefmt 設定をエクスポートするため、ワークフローは安価な Linux ランナーで実行されます。 CI の `treefmt` チェックは、autofix.ci がコミットできない場所（アプリがインストールされていないフォークからのプル リクエストなど）や、タイプミス、[コメント](#comments)、actionlint エラー、zizmor の検出結果など、フォーマッタが報告しても修正できないもの）では依然として失敗します。また、ワークフローは、Blacksmith がジョブの Nix ストアを `main` からのみ保存するため、フォーマットやコミットを行わずに `main` にプッシュするたびに実行されます。これがないと、すべてのプル リクエストでフォーマッタ、Nushell、カーゴが再度ダウンロードされます。
 
+<a id="comments"></a>
 ## コメント
 
 コードにはコメントがありません。コメントは古くなり、修正すべきコードを無視します。名前、タイプ、テスト、またはコミット メッセージでそれを言います。変化の中で読者が必要とするものは `docs/` に入ります。 Treefmt は、[ast-grep](https://ast-grep.github.io) と `nix/comment-lint.nix` のルールを使用して、ドキュメント コメントを含む 1 つで失敗します。抑制することはできず、報告のみであるため、コメントの内容は人によって移動または削除されます。ワークフローの `run` や `just` レシピの本体など、別の言語の文字列内のシェルはチェックされません。
@@ -243,15 +248,17 @@ PR のスクリーンショット: 本体内のローカル ファイルを参�
 
 dupin.app/docs はこのフォルダーで、Web サイトの構築時にレンダリングされます (`just website::build`): `website/src/docs/pages.ts` は公開するページをセクションごとにリストし、ox-content は各ページをレンダリングし、サイトの検索用に `docs/` にインデックスを付けます。別の公開されたページへのリンクはサイト上のそのページに移動し、このページ、設計ドキュメント、または `extensions/` などのその他のページへのリンクは GitHub に移動します。新しいユーザー向けページを `pages.ts` に追加します。 Dupin に取り組んでいる人向けのページは GitHub にのみ残ります。
 
+<a id="backdrop-demo"></a>
 ## 背景デモ
 
 ホーム ページの [Try it live] タブはランチャーのクエリ フィールドを実行し、結果は `scripts/search-quality/corpus.toml` のアプリ名に対して実行されます。 [シェーダーページ](./features/shaders.md) は、組み込み背景とサンプル背景の検索で同じパネルを開始します。 `dupin-web` は、Mac アプリと同じ Rust ビューとセッションを使用して、Rune の Web ターゲットの両方をホストします。ブラウザはプレーン カードを使用し、Return がページ内にメッセージを表示して開く内容を示します。デスクトップ サービス、詳細カード、フォーム、アクション画面は Mac アプリに属します。
 
 `just web-demo` は、`web` プロファイルを使用して `wasm32-unknown-unknown` のデモを構築し、wasm、そのバインディング、インターフェイス ルーンフェッチを `website/public/demo/launcher` に書き込み、[外観デモ ](#appearance-demo) を `website/public/demo/appearance` に書き込みます。 `website/public/demo` はデモごとに 1 つのフォルダーを保持します。サイトはこれを提供し、git は無視します。 Web サイトのワークフローは `website::check` より前に実行されます。ビルドなしでもページは動作し、デモを開始できなかったことを報告します。
 
+<a id="appearance-demo"></a>
 ## 外観デモ
 
-dupin.app の [Appearance](./features/appearance.md)] ページでは、ブラウザで [設定] → [外観] を実行します。ページはコピーではありません。`crates/dupin-settings` は設定のページ フレーム、そのカードが構成されている行、および `appearance::Host` に対して書き込まれる外観ページを保持し、アプリの設定 (`crates/dupin/src/prefs`) とデモ (`crates/dupin-web-appearance`) はそれぞれそれを実装します。アプリは config.toml と Mac から応答します。デモではテーマと背景がメモリ内に保持され、Rune の Web ビルドに埋め込まれた 2 つのフォント ファミリが提供され、Flow、Off、およびサンプル シェーダがリストされます。したがって、外観ページへの変更は両方に影響し、ホストからの新しい何かを必要とする変更は、両方が実装する新しい `Host` メソッドになります。
+dupin.app の [Appearance](./features/appearance.md) ページでは、ブラウザで [設定] → [外観] を実行します。ページはコピーではありません。`crates/dupin-settings` は設定のページ フレーム、そのカードが構成されている行、および `appearance::Host` に対して書き込まれる外観ページを保持し、アプリの設定 (`crates/dupin/src/prefs`) とデモ (`crates/dupin-web-appearance`) はそれぞれそれを実装します。アプリは config.toml と Mac から応答します。デモではテーマと背景がメモリ内に保持され、Rune の Web ビルドに埋め込まれた 2 つのフォント ファミリが提供され、Flow、Off、およびサンプル シェーダがリストされます。したがって、外観ページへの変更は両方に影響し、ホストからの新しい何かを必要とする変更は、両方が実装する新しい `Host` メソッドになります。
 
 デモにある 2 つのものはアプリのものではありません。そのプレビューは、アプリの小型パネル (`crates/dupin/src/view/theme.rs` の `theme_preview`) の代用 (`crates/dupin-web-appearance/src/preview.rs`) であり、まだアプリのクレート内にあります。選択した背景をミニチュア内で実行します。アプリのプレビューは静止しています。また、デモには 1 ページしかないため、設定のサイドバーはアプリ内に残ります。
 
@@ -349,7 +356,7 @@ CIによって検証されました。
 
 Dupin の物理的なフットプリントは、描画中に約 225 ～ 240 MB でピークに達しますが、その後約 30 MB に戻ります。ピークの大部分は Apple GPU ドライバーのものです。作業のサイズに関係なく、エンコーダーの種類ごとにプロセスに 1 回ずつ課金されます。レンダー パスの場合は約 185 MB、ブリット エンコーダーまたはコンピューティング エンコーダーの場合は約 135 MB です。 GPU がアイドル状態になってから 1 秒以内に充電が解放され、次のフレームで再び充電されます。 AppKit で描画されたランチャーは、WindowServer がプロセス外でレイヤーを合成するため、これを支払いません。
 
-Dupin のフレームはレンダー パスのみを開くため、レンダー パスの料金のみを支払い、Dupin が Metal で描画している限り料金は残ります。 Dupin 自体はブリットをエンコードせず、Rune 253f4d6b ([anomalyco/rune#1821](https://github.com/anomalyco/rune/pull/1821)、クローズ [anomalyco/rune#1753](https://github.com/anomalyco/rune/issues/1753)]) 以降、Rune の Metal バックエンドもエンコードしません。CPU が埋めるテクスチャは共有ストレージに存在し、所定の場所に書き込まれます ([anomalyco/rune#1764](https://github.com/anomalyco/rune/pull/1764))。プライベート レンダー ターゲット (オフスクリーン ターゲット、孤立したレイヤー、ブラー、背景のピラミッド) は、ゼロ化ブリットの代わりに最初のレンダー パスによってクリアされます。 `-[AGXG17XFamilyCommandBuffer blitCommandEncoder]` の lldb ブレークポイントは、`--snap` を使用しないヘッドレス実行中に停止しなくなりました。それまではフレームもブリットの料金を支払い、ピークは約 360 ～ 395 MB でした。フレームを読み戻すためのブリットはまだ `--snap` だけなので、これを使用したヘッドレス実行は、使用しない場合よりもピークで約 135 MB 高くなります。
+Dupin のフレームはレンダー パスのみを開くため、レンダー パスの料金のみを支払い、Dupin が Metal で描画している限り料金は残ります。 Dupin 自体はブリットをエンコードせず、Rune 253f4d6b ([anomalyco/rune#1821](https://github.com/anomalyco/rune/pull/1821)、クローズ [anomalyco/rune#1753](https://github.com/anomalyco/rune/issues/1753)) 以降、Rune の Metal バックエンドもエンコードしません。CPU が埋めるテクスチャは共有ストレージに存在し、所定の場所に書き込まれます ([anomalyco/rune#1764](https://github.com/anomalyco/rune/pull/1764))。プライベート レンダー ターゲット (オフスクリーン ターゲット、孤立したレイヤー、ブラー、背景のピラミッド) は、ゼロ化ブリットの代わりに最初のレンダー パスによってクリアされます。 `-[AGXG17XFamilyCommandBuffer blitCommandEncoder]` の lldb ブレークポイントは、`--snap` を使用しないヘッドレス実行中に停止しなくなりました。それまではフレームもブリットの料金を支払い、ピークは約 360 ～ 395 MB でした。フレームを読み戻すためのブリットはまだ `--snap` だけなので、これを使用したヘッドレス実行は、使用しない場合よりもピークで約 135 MB 高くなります。
 
 `scripts/footprint.nu` は、`--snap` なしで各ヘッドレス シナリオを実行し、ドライバーの料金を含むピーク フットプリント全体が `--budget` (デフォルトでは 270 MB) を超える場合、または `empty` シナリオよりも `--share` (30 MB) を超えて増加する場合に失敗します。設定されている M5 Max では、`empty` のピークは約 225 MB で、最もビジーなシナリオはその約 17 MB 上です。そのため、フレーム パスに戻るブリットは、各シナリオで約 135 MB のコストがかかり、予算を達成できません。どのシナリオでも同じドライバー料金が支払われるため、シェアは GPU ではなく Dupin 自身のメモリを測定します。ピーク全体の予算は 1 台の Mac とビルド構成にのみ適用されるため、他のものには `--budget` を渡します。
 ```sh
@@ -513,7 +520,7 @@ Rust 経由ではなくスキーマを使用します。
 Dupin は GPL-3.0 以降です。他の場所からのものに対するルール:
 
 - アイデアを借用するのは問題ありません。アルゴリズム、ランキング スキーム (`dupin-core` の歴史における頻度バケットは Firefox に倣っています)、別のランチャーが備えている機能などです。コードは自分で書きます。
-- コードまたはデータ (ソース、移植されたシェーダ、単語リスト、生成されたテーブル、フォント、アイコン) をコピーするには、GPL-3.0 以降と互換性のあるライセンスと、アプリの通知における帰属が必要です。オリジナルの著作権とライセンス通知をコピーと一緒に保管し、同じプル リクエストに以下のように記録します。ライセンス `deny.toml` に基づくデータは許可されませんが、`packaging/third-party.toml` の 4 では許可されます (CC BY 3.0 および 4.0)。アプリは読み取りのみを行うため、アプリ内で独自のファイルとして出荷する必要があり、バイナリにコンパイルされることはありません。ライセンスがない場合、または非営利または改変禁止のライセンスに基づいてコピーしないでください。
+- コードまたはデータ (ソース、移植されたシェーダ、単語リスト、生成されたテーブル、フォント、アイコン) をコピーするには、GPL-3.0 以降と互換性のあるライセンスと、アプリの通知における帰属が必要です。オリジナルの著作権とライセンス通知をコピーと一緒に保管し、同じプル リクエストに以下のように記録します。ライセンス `deny.toml` に基づくデータは許可されませんが、`packaging/third-party.toml` の `data-licences` では許可されます (CC BY 3.0 および 4.0)。アプリは読み取りのみを行うため、アプリ内で独自のファイルとして出荷する必要があり、バイナリにコンパイルされることはありません。ライセンスがない場合、または非営利または改変禁止のライセンスに基づいてコピーしないでください。
 
 アプリのビルドは、`Dupin.app/Contents/Resources/ThirdPartyNotices.txt` (`packaging/notices.nu`、`package.nix` によって実行) を書き込みます。つまり、すべてのクレートのライセンス テキストと著作権行が、cargo-about がベンダーのクレートから読み取ったバイナリ リンクに書き込まれ、その後、`packaging/third-party.toml` の各エントリが書き込まれます。 「設定」→「確認」をクリックすると開き、「4」で印刷されます。決してコミットされることはないため、`Cargo.lock` に遅れることはありません。
 
@@ -552,6 +559,7 @@ Android と iPhone のエミュレーションを含む、Chromium、Firefox、W
 共有ページ ヘッドは、正規 URL、ソーシャル カード、およびアプリケーション JSON-LD を提供します。
 すべてのページには独自の 1200 × 630 のソーシャル イメージが与えられます。これは、ビルド時に、Takumi によってページ タイトル (ホーム ページにはタグラインが表示されます) の `website/src/host/og.ts` によってアプリのロゴの上に描画され、Inter は `website/src/host/fonts/` から描画されます。カードは `/og/<page>.png` で提供され、各ページの `og:image` には `?v=` とカードのピクセルのハッシュが追加されるため、リンク プレビューはキャッシュされたカードを保持するのではなく、変更されたカードを取得します。デザインを変更するには、`og.ts`の`markup`を編集します。再生成するイメージはありません。
 
+<a id="deployment"></a>
 ## 展開
 
 GitHub Actions は、開発者の Mac からではなく、両方の Cloudflare Workers を `main` からデプロイします。

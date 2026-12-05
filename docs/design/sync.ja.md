@@ -143,7 +143,7 @@ deviceがnamespace switchをoffにするかextensionのstorage:syncをrevokeす�
 
 limitはmerge済みviewだけから決まる純粋関数です。全deviceが同じrecordをevictし、互いに通知する必要はありません。
 
-- **Age:** 勝者version stampの実時間部分から算出。上記clock上限で実時刻から5分以内。期限切れimport recordは表示しません。
+- **Age:** 勝者version stampの実時間部分から算出。上記clock上限で実時刻から5分以内。期限切れimport recordは表示しません。 [clock driftの規則](#hybrid-logical-clock)も参照してください。
 - **Entry／byte limit:** merge済みrecordを(stamp, key id)で並べ古い順にevict。表示前にlimit適用するため他deviceがまだ掃除していないrecordも復活しません。
 - 保持期間処理はtombstoneを書きません。deviceは自分の古い／evict済みfileだけ削除。他deviceのdirectory fileはownerが掃除するかretireされるまで無視。
 - 同期namespaceのlimit自体も同期recordなので全deviceで同じ。clipboard sync時はmax_entries／max_entry_bytesをそのrecordへ移します。
