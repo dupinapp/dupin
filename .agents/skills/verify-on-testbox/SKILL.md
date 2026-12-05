@@ -5,7 +5,7 @@ description: Run a change on a Blacksmith Testbox and record a video of it for t
 
 # Verify on Testbox
 
-1. Make the E2E scenario in `scripts/e2e/` exercise the change, so that the recording shows it. Don't add a unit test for what E2E already shows.
+1. Make the E2E scenario exercise the change, so that the recording shows it ([e2e](../e2e/SKILL.md)). Don't add a unit test for what E2E already shows.
 2. Commit and push the branch.
 3. From the worktree root, in the development shell, warm up a box. `origin` must name `dupinapp/dupin`.
 
