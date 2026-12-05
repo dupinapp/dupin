@@ -88,7 +88,7 @@ mod tests {
     fn replacing_a_tracked_file_changes_the_snapshot_without_changing_root_identity() {
         let root = std::env::temp_dir().join(format!("dupin-reconcile-file-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
-        let file = root.join("config.toml");
+        let file = root.join("config.jsonc");
         let replacement = root.join("replacement");
         std::fs::write(&file, "original").unwrap();
         std::fs::write(&replacement, "updated").unwrap();

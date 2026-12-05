@@ -43,21 +43,24 @@ Other keys: [Keys](../usage.md#keys).
 ## Notes
 
 - Off by default.
-- Needs Full Access to Calendars. Dupin requests it when you enable Calendar search in Settings, or on first use if you enabled it in `config.toml`; you can also request it in Settings → Permissions. If access is denied, the panel and the permission row open System Settings → Privacy & Security → Calendars; invoke `cal` again after granting access there.
+- Needs Full Access to Calendars. Dupin requests it when you enable Calendar search in Settings, or on first use if you enabled it in `config.jsonc`; you can also request it in Settings → Permissions. If access is denied, the panel and the permission row open System Settings → Privacy & Security → Calendars; invoke `cal` again after granting access there.
 - Calendar results stay out of Snapshots and search history.
 - **Join Meeting** opens the link that joins the event's Google Meet, Zoom, Microsoft Teams, FaceTime or Webex call, which Dupin finds in the event's URL, location or notes, in that order, and the row is tagged with whose call it is. Only an `https` link to one of those meetings counts, so a link to anything else in the notes, such as an agenda or a dial-in page, is never offered; an event whose call is elsewhere shows only **Open in Calendar**. Dupin looks through the first and last 8 KiB of long notes, where invitations put their call.
 - Dupin uses an undocumented Calendar link. If Calendar cannot resolve an event or recurring occurrence, it may open without selecting it.
 
 ## Configuration
 
-```toml
-[calendar]
-enabled = true # reserves the cal keyword
+```jsonc
+{
+	"calendar": {
+		"enabled": true, // reserves the cal keyword
+	},
+}
 ```
 
-| Key                  | Default | Meaning                                                                                                                                          |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `[calendar] enabled` | `false` | Turns Calendar search on and reserves the `cal` keyword; turning it off removes the command immediately. Settings → Search → **Calendar search** |
+| Key                | Default | Meaning                                                                                                                                          |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `calendar.enabled` | `false` | Turns Calendar search on and reserves the `cal` keyword; turning it off removes the command immediately. Settings → Search → **Calendar search** |
 
 Calendar has a second switch: its row in Settings → Extensions, which turns the `calendar` package on or off as it does any extension. `cal` answers only while both are on.
 

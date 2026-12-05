@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,7 @@ const MAX_ARRANGED: usize = 32;
 const MAX_TITLE_BYTES: usize = 128;
 const MAX_TEMPLATE_BYTES: usize = 4096;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields, try_from = "AdvancedValues")]
 pub struct Advanced {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -24,19 +25,26 @@ impl Advanced {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct SourceStages {
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", or a package's \"<package>/<filter>\"."
+    )]
     pub matcher: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "How the source orders its matches: \"builtin.relevance\", \"builtin.title\", or a package's \"<package>/<filter>\"."
+    )]
     pub sorter: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Routes {
     #[serde(skip_serializing_if = "Route::is_empty")]
+    #[schemars(description = "The main search.")]
     pub default: Route,
 }
 
@@ -46,10 +54,13 @@ impl Routes {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Route {
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Sources searched after the command's own: \"files\" and \"files.contents\" add Spotlight results below the apps."
+    )]
     pub append_sources: Vec<String>,
 }
 
@@ -59,16 +70,20 @@ impl Route {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct KindActions {
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
+    #[schemars(description = "Text rows.")]
     pub text: KindConfig,
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
+    #[schemars(description = "URL rows.")]
     pub url: KindConfig,
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
+    #[schemars(description = "File and folder rows.")]
     pub file: KindConfig,
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
+    #[schemars(description = "App rows.")]
     pub app: KindConfig,
 }
 
@@ -95,14 +110,23 @@ fn native_actions(kind: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct KindConfig {
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Up to 16 actions added to every row of this kind, after its own, each with a title and one of script, url or extension."
+    )]
     pub actions: Vec<KindAction>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Action IDs, or \"<package>/<action>\", left out of the action screen, up to 32; their keys still run them. File and app rows only."
+    )]
     pub hide: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Action IDs, or \"<package>/<action>\", listed first in this order, up to 32; the rest follow as usual. File and app rows only."
+    )]
     pub order: Vec<String>,
 }
 
@@ -148,15 +172,23 @@ impl KindConfig {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KindAction {
+    #[schemars(description = "The action's name in the action screen.")]
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The file name of a script command in the scripts folder, run with the row's value as its one argument."
+    )]
     pub(crate) script: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "An http or https URL with a host, opened with the row's value percent-encoded into its placeholders: {text}, {url}, {path} or {name}, by kind."
+    )]
     pub(crate) url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "An extension's kind action, as \"<package>/<name>\".")]
     pub(crate) extension: Option<String>,
 }
 
@@ -173,11 +205,18 @@ pub fn contribution(reference: &str) -> Option<(&str, &str)> {
     (package_ok && name_ok).then_some((package, name))
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 struct AdvancedValues {
+    #[schemars(
+        description = "The matcher and sorter of a source, \"apps\" (installed apps) or \"folder\" (folder browsing)."
+    )]
     sources: BTreeMap<String, SourceStages>,
+    #[schemars(description = "What a command searches; \"default\" is the main search.")]
     commands: Routes,
+    #[schemars(
+        description = "Actions added to every row of a kind, and which of a kind's actions the action screen hides and lists first."
+    )]
     kinds: KindActions,
 }
 
@@ -188,7 +227,7 @@ impl TryFrom<AdvancedValues> for Advanced {
         for (name, stages) in &values.sources {
             if stages.matcher.is_none() && stages.sorter.is_none() {
                 return Err(format!(
-                    "[advanced.sources.{name}] sets neither `matcher` nor `sorter`"
+                    "advanced.sources.{name} sets neither `matcher` nor `sorter`"
                 ));
             }
         }
@@ -314,17 +353,21 @@ mod tests {
     use super::*;
 
     fn problem(source: &str) -> String {
-        Config::parse(source).unwrap_err().message().to_owned()
+        Config::parse(source).unwrap_err().to_string()
     }
 
     #[test]
     fn absent_or_empty_advanced_is_the_default_composition_and_is_never_written() {
-        for source in ["", "[advanced]", "[advanced.kinds.file]\nactions = []"] {
+        for source in [
+            "",
+            r#"{ "advanced": {} }"#,
+            r#"{ "advanced": { "kinds": { "file": { "actions": [] } } } }"#,
+        ] {
             let config = Config::parse(source).unwrap();
             assert_eq!(config, Config::default(), "{source:?}");
             assert!(config.advanced.is_empty());
             assert!(
-                !toml::to_string(&config).unwrap().contains("advanced"),
+                serde_json::to_value(&config).unwrap().get("advanced").is_none(),
                 "{source:?}"
             );
         }
@@ -333,21 +376,16 @@ mod tests {
     #[test]
     fn the_designs_example_parses_and_round_trips() {
         let config = Config::parse(
-            r#"
-[advanced.commands.default]
-append_sources = ["recent"]
-
-[advanced.sources.apps]
-matcher = "builtin.prefix"
-
-[[advanced.kinds.file.actions]]
-title = "Open in Zed"
-script = "open-in-zed"
-
-[[advanced.kinds.url.actions]]
-title = "Archive"
-url = "https://web.archive.org/web/{url}"
-"#,
+            r#"{
+  "advanced": {
+    "commands": { "default": { "append_sources": ["recent"] } },
+    "sources": { "apps": { "matcher": "builtin.prefix" } },
+    "kinds": {
+      "file": { "actions": [{ "title": "Open in Zed", "script": "open-in-zed" }] },
+      "url": { "actions": [{ "title": "Archive", "url": "https://web.archive.org/web/{url}" }] }
+    }
+  }
+}"#,
         )
         .unwrap();
         let advanced = &config.advanced;
@@ -361,7 +399,10 @@ url = "https://web.archive.org/web/{url}"
             advanced.kinds.file.actions[0].script.as_deref(),
             Some("open-in-zed")
         );
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);
     }
@@ -370,121 +411,138 @@ url = "https://web.archive.org/web/{url}"
     fn invalid_composition_is_reported_where_it_is() {
         for (source, expected) in [
             (
-                "[advanced.source.apps]\nmatcher = \"x\"",
+                r#"{ "advanced": { "source": { "apps": { "matcher": "x" } } } }"#,
                 "unknown field `source`",
             ),
-            ("[advanced.sources.apps]\nmatch = \"x\"", "unknown field `match`"),
-            ("[advanced.sources.apps]", "[advanced.sources.apps] sets neither"),
             (
-                "[advanced.commands.files]\nappend_sources = []",
+                r#"{ "advanced": { "sources": { "apps": { "match": "x" } } } }"#,
+                "unknown field `match`",
+            ),
+            (
+                r#"{ "advanced": { "sources": { "apps": {} } } }"#,
+                "advanced.sources.apps sets neither",
+            ),
+            (
+                r#"{ "advanced": { "commands": { "files": { "append_sources": [] } } } }"#,
                 "unknown field `files`",
             ),
             (
-                "[advanced.commands.default]\nappend_sources = [\"files\", \"files\"]",
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["files", "files"] } } } }"#,
                 "names `files` more than once",
             ),
             (
-                "[[advanced.kinds.folder.actions]]\ntitle = \"x\"\nscript = \"x\"",
+                r#"{ "advanced": { "kinds": { "folder": { "actions": [{ "title": "x", "script": "x" }] } } } }"#,
                 "unknown field `folder`",
             ),
             (
-                "[[advanced.kinds.file.actions]]\ntitle = \"Both\"\nscript = \"x\"\nurl = \"https://e.example/{path}\"",
+                r#"{ "advanced": { "kinds": { "file": { "actions": [{ "title": "Both", "script": "x", "url": "https://e.example/{path}" }] } } } }"#,
                 "advanced.kinds.file.actions[0]: set exactly one of `script`, `url` and `extension`",
             ),
             (
-                "[[advanced.kinds.file.actions]]\ntitle = \"Neither\"",
+                r#"{ "advanced": { "kinds": { "file": { "actions": [{ "title": "Neither" }] } } } }"#,
                 "set exactly one of `script`, `url` and `extension`",
             ),
             (
-                "[[advanced.kinds.file.actions]]\ntitle = \"x\"\nextension = \"Uploader/upload\"",
+                r#"{ "advanced": { "kinds": { "file": { "actions": [{ "title": "x", "extension": "Uploader/upload" }] } } } }"#,
                 "`extension` must be `<package>/<action>`",
             ),
             (
-                "[[advanced.kinds.file.actions]]\ntitle = \"x\"\nextension = \"uploader\"",
+                r#"{ "advanced": { "kinds": { "file": { "actions": [{ "title": "x", "extension": "uploader" }] } } } }"#,
                 "`extension` must be `<package>/<action>`",
             ),
             (
-                "[[advanced.kinds.file.actions]]\ntitle = \"x\"\nextension = \"uploader/up-load\"",
+                r#"{ "advanced": { "kinds": { "file": { "actions": [{ "title": "x", "extension": "uploader/up-load" }] } } } }"#,
                 "`extension` must be `<package>/<action>`",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \" Padded\"\nscript = \"x\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": " Padded", "script": "x" }] } } } }"#,
                 "`title` must be one line",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nscript = \"../bin/sh\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "script": "../bin/sh" }] } } } }"#,
                 "`script` must be the file name",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nscript = \".hidden\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "script": ".hidden" }] } } } }"#,
                 "`script` must be the file name",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"https://e.example/{path}\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "https://e.example/{path}" }] } } } }"#,
                 "`url` uses {path}, which this kind doesn't fill; it fills {text}",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"file:///{text}\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "file:///{text}" }] } } } }"#,
                 "must be an http or https URL",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"https://{text}.example/\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "https://{text}.example/" }] } } } }"#,
                 "must be an http or https URL",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"https://u:p@e.example/{text}\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "https://u:p@e.example/{text}" }] } } } }"#,
                 "must be an http or https URL",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"https://e.example/\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "https://e.example/" }] } } } }"#,
                 "must be an http or https URL",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"https://:443/{text}\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "https://:443/{text}" }] } } } }"#,
                 "must be an http or https URL",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nurl = \"https://e.example/{text\"",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "url": "https://e.example/{text" }] } } } }"#,
                 "without a closing",
             ),
             (
-                "[[advanced.kinds.text.actions]]\ntitle = \"x\"\nscript = \"x\"\nextra = 1",
+                r#"{ "advanced": { "kinds": { "text": { "actions": [{ "title": "x", "script": "x", "extra": 1 }] } } } }"#,
                 "unknown field `extra`",
             ),
         ] {
             let message = problem(source);
             assert!(message.contains(expected), "{source:?}: {message}");
         }
-        let many =
-            "[[advanced.kinds.app.actions]]\ntitle = \"x\"\nscript = \"x\"\n".repeat(MAX_KIND_ACTIONS + 1);
+        let many = format!(
+            r#"{{ "advanced": {{ "kinds": {{ "app": {{ "actions": [{}] }} }} }} }}"#,
+            vec![r#"{ "title": "x", "script": "x" }"#; MAX_KIND_ACTIONS + 1].join(", ")
+        );
         assert!(problem(&many).contains("a kind takes at most 16"));
     }
 
     #[test]
     fn hide_and_order_name_native_actions_and_packages_kind_actions() {
         let config = Config::parse(
-            r#"
-[advanced.kinds.file]
-hide = ["quick-look", "uploader/upload"]
-order = ["reveal", "open"]
-
-[advanced.kinds.app]
-order = ["quick-look"]
-"#,
+            r#"{
+  "advanced": {
+    "kinds": {
+      "file": { "hide": ["quick-look", "uploader/upload"], "order": ["reveal", "open"] },
+      "app": { "order": ["quick-look"] }
+    }
+  }
+}"#,
         )
         .unwrap();
         let kinds = &config.advanced.kinds;
         assert_eq!(kinds.file.hide, ["quick-look", "uploader/upload"]);
         assert_eq!(kinds.file.order, ["reveal", "open"]);
         assert_eq!(kinds.app.order, ["quick-look"]);
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);
         for id in crate::kind::FILE_ACTIONS {
-            Config::parse(&format!("[advanced.kinds.file]\nhide = [{id:?}]")).unwrap();
+            Config::parse(&format!(
+                r#"{{ "advanced": {{ "kinds": {{ "file": {{ "hide": [{id:?}] }} }} }} }}"#
+            ))
+            .unwrap();
         }
         for id in crate::kind::APP_ACTIONS {
-            Config::parse(&format!("[advanced.kinds.app]\norder = [{id:?}]")).unwrap();
+            Config::parse(&format!(
+                r#"{{ "advanced": {{ "kinds": {{ "app": {{ "order": [{id:?}] }} }} }} }}"#
+            ))
+            .unwrap();
         }
     }
 
@@ -492,50 +550,56 @@ order = ["quick-look"]
     fn hide_and_order_reject_what_no_kind_action_is() {
         for (source, expected) in [
             (
-                "[advanced.kinds.file]\nhide = [\"quicklook\"]",
+                r#"{ "advanced": { "kinds": { "file": { "hide": ["quicklook"] } } } }"#,
                 "advanced.kinds.file.hide names `quicklook`, which isn't one of the file kind's actions (open, browse, open-with, reveal, quick-look, copy, copy-name, rename, move-to, copy-to, duplicate, compress, trash) or a package's kind action, written `<package>/<action>`",
             ),
             (
-                "[advanced.kinds.app]\norder = [\"trash\"]",
+                r#"{ "advanced": { "kinds": { "app": { "order": ["trash"] } } } }"#,
                 "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look, pin, unpin)",
             ),
             (
-                "[advanced.kinds.file]\norder = [\"configured-file-0\"]",
+                r#"{ "advanced": { "kinds": { "file": { "order": ["configured-file-0"] } } } }"#,
                 "names `configured-file-0`, which isn't one of the file kind's actions",
             ),
             (
-                "[advanced.kinds.file]\norder = [\"reveal\", \"reveal\"]",
+                r#"{ "advanced": { "kinds": { "file": { "order": ["reveal", "reveal"] } } } }"#,
                 "advanced.kinds.file.order names `reveal` more than once",
             ),
             (
-                "[advanced.kinds.file]\nhide = [\"reveal\"]\norder = [\"reveal\"]",
+                r#"{ "advanced": { "kinds": { "file": { "hide": ["reveal"], "order": ["reveal"] } } } }"#,
                 "advanced.kinds.file both hides and orders `reveal`",
             ),
             (
-                "[advanced.kinds.text]\nhide = [\"copy\"]",
+                r#"{ "advanced": { "kinds": { "text": { "hide": ["copy"] } } } }"#,
                 "advanced.kinds.text.hide: only `file` and `app` take `hide` and `order`",
             ),
             (
-                "[advanced.kinds.url]\norder = [\"open\"]",
+                r#"{ "advanced": { "kinds": { "url": { "order": ["open"] } } } }"#,
                 "advanced.kinds.url.order: only `file` and `app` take `hide` and `order`",
             ),
-            ("[advanced.kinds.file]\nshow = []", "unknown field `show`"),
+            (
+                r#"{ "advanced": { "kinds": { "file": { "show": [] } } } }"#,
+                "unknown field `show`",
+            ),
         ] {
             let message = problem(source);
             assert!(message.contains(expected), "{source:?}: {message}");
         }
         let many = Vec::from_fn(MAX_ARRANGED + 1, |index| format!("\"p/a{index}\""));
         assert!(
-            problem(&format!("[advanced.kinds.file]\nhide = [{}]", many.join(", ")))
-                .contains("it takes at most 32")
+            problem(&format!(
+                r#"{{ "advanced": {{ "kinds": {{ "file": {{ "hide": [{}] }} }} }} }}"#,
+                many.join(", ")
+            ))
+            .contains("it takes at most 32")
         );
     }
 
     #[test]
     fn a_problem_carries_its_location() {
-        let source = "show_recent = true\n\n[[advanced.kinds.file.actions]]\ntitle = \"Neither\"\n";
+        let source = "{\n  \"show_recent\": true,\n  \"advanced\": { \"kinds\": { \"file\": { \"actions\": [{ \"title\": \"Neither\" }] } } }\n}\n";
         let error = Config::parse(source).unwrap_err();
-        let span = error.span().unwrap();
-        assert!(span.start >= source.find("[[advanced").unwrap(), "{span:?}");
+        let offset = error.offset().unwrap();
+        assert!(offset >= source.find("\"advanced\"").unwrap(), "{offset}");
     }
 }

@@ -50,21 +50,24 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Turn it on with the switch in Settings → Search, or in `config.toml`. Below it, Settings sets how long copies are kept and whether images and files are recorded; when `[clipboard]` is set in a read-only config layer, these rows are locked.
+Turn it on with the switch in Settings → Search, or in `config.jsonc`. Below it, Settings sets how long copies are kept and whether images and files are recorded; when `clipboard` is set in a read-only config layer, these rows are locked.
 
-In **Clipboard exclusions** on the same page, Apple Passwords, Keychain Access, 1Password (including 1Password 7) and Bitwarden start excluded: Dupin never reads their copies, neither for the history nor for an extension that reads or watches the clipboard. Turn off any of them, or use **Add App…** to exclude another installed app. This changes what is read from now on; it does not remove copies already in your history. You can set exclusions before turning history on. For browsers this applies to the whole app, not just private windows. When `[clipboard]` is set in a read-only config layer, these settings are locked.
+In **Clipboard exclusions** on the same page, Apple Passwords, Keychain Access, 1Password (including 1Password 7) and Bitwarden start excluded: Dupin never reads their copies, neither for the history nor for an extension that reads or watches the clipboard. Turn off any of them, or use **Add App…** to exclude another installed app. This changes what is read from now on; it does not remove copies already in your history. You can set exclusions before turning history on. For browsers this applies to the whole app, not just private windows. When `clipboard` is set in a read-only config layer, these settings are locked.
 
-```toml
-[clipboard]
-enabled = false # keep what you copy, searchable with `clip`
-retention = "7d" # 1d, 7d, 30d, 90d or forever
-include_images = true # images and screenshots, converted to PNG
-include_files = true # files copied in Finder, kept by their location
-max_entries = 200 # 1 to 10000; the oldest entry goes first
-max_entry_bytes = 65536 # 1024 to 1048576; larger text is skipped, never truncated
-max_image_bytes = 4194304 # 65536 to 33554432; the largest image kept, after converting it to PNG
-add_ignored_apps = [] # bundle identifiers excluded besides the defaults
-remove_ignored_apps = [] # default exclusions turned off
+```jsonc
+{
+	"clipboard": {
+		"enabled": false, // keep what you copy, searchable with `clip`
+		"retention": "7d", // 1d, 7d, 30d, 90d or forever
+		"include_images": true, // images and screenshots, converted to PNG
+		"include_files": true, // files copied in Finder, kept by their location
+		"max_entries": 200, // 1 to 10000; the oldest entry goes first
+		"max_entry_bytes": 65536, // 1024 to 1048576; larger text is skipped, never truncated
+		"max_image_bytes": 4194304, // 65536 to 33554432; the largest image kept, after converting it to PNG
+		"add_ignored_apps": [], // bundle identifiers excluded besides the defaults
+		"remove_ignored_apps": [], // default exclusions turned off
+	},
+}
 ```
 
 The default exclusions are `com.apple.keychainaccess`, `com.apple.Passwords`, `com.1password.1password`, `com.agilebits.onepassword7` and `com.bitwarden.desktop`. Dupin excludes those, less `remove_ignored_apps`, plus `add_ignored_apps`, so an app the defaults gain in a later release is excluded for you too. Settings writes only these two keys.
@@ -130,7 +133,7 @@ The history is kept across restarts in the extension's own [encrypted storage](.
 <details>
 <summary>Deleting</summary>
 
-Deleting an entry, clearing the history and turning it off delete what storage holds as well as what Dupin shows: turning the history off deletes the whole namespace, the bundled extension's and that of a copy of it in the extensions folder. Dupin deletes both again each time it starts with the history off, so turning it off in `config.toml` while Dupin is quit, or quitting before a deletion has finished, leaves nothing behind either.
+Deleting an entry, clearing the history and turning it off delete what storage holds as well as what Dupin shows: turning the history off deletes the whole namespace, the bundled extension's and that of a copy of it in the extensions folder. Dupin deletes both again each time it starts with the history off, so turning it off in `config.jsonc` while Dupin is quit, or quitting before a deletion has finished, leaves nothing behind either.
 
 </details>
 

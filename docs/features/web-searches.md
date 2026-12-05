@@ -42,33 +42,37 @@ Other keys: [Keys](../usage.md#keys).
 
 - Typing a query sends no network request. Dupin encodes the query into the URL when it builds the result and opens the browser or Maps only on activation.
 - Web results do not count towards usage ranking. Query recall behaves as it does for other app-mode searches.
-- A custom `web_searches` table replaces the defaults, so add the `maps` entry below to keep [Apple Maps](./maps.md).
+- A custom `web_searches` object replaces the defaults, so add the `maps` entry below to keep [Apple Maps](./maps.md).
 - Turning off the **Web Search** extension in Settings → Extensions turns every web search off.
 
 ## Configuration
 
-```toml
-web_fallbacks = ["gh"]
-
-[web_searches.gh]
-name = "GitHub"
-url = "https://github.com/search?q={query}"
-
-[web_searches.maps]
-name = "Apple Maps"
-url = "maps://?q={query}"
-
-[web_searches.docs]
-name = "Rust documentation"
-url = "https://doc.rust-lang.org/std/?search={query}"
+```jsonc
+{
+	"web_fallbacks": ["gh"],
+	"web_searches": {
+		"gh": {
+			"name": "GitHub",
+			"url": "https://github.com/search?q={query}",
+		},
+		"maps": {
+			"name": "Apple Maps",
+			"url": "maps://?q={query}",
+		},
+		"docs": {
+			"name": "Rust documentation",
+			"url": "https://doc.rust-lang.org/std/?search={query}",
+		},
+	},
+}
 ```
 
-| Key                      | Default                                                          | Meaning                                                                                                                                                |
-| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `web_searches.<keyword>` | `g` (Google), `gh` (GitHub), `maps` (Apple Maps), `yt` (YouTube) | A web search: a display `name` and a `url` template with one `{query}`. An explicit table replaces the defaults; `web_searches = {}` disables them all |
-| `web_fallbacks`          | `[]`                                                             | Keywords, in display order (up to 20), shown only when app-mode providers finish without a match                                                       |
+| Key                      | Default                                                          | Meaning                                                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web_searches.<keyword>` | `g` (Google), `gh` (GitHub), `maps` (Apple Maps), `yt` (YouTube) | A web search: a display `name` and a `url` template with one `{query}`. An explicit object replaces the defaults; `"web_searches": {}` disables them all |
+| `web_fallbacks`          | `[]`                                                             | Keywords, in display order (up to 20), shown only when app-mode providers finish without a match                                                         |
 
-An [alias](./keywords.md#aliases) such as `goo = "web:g"` gives a web search another keyword. File and Dictionary modes keep their own providers.
+An [alias](./keywords.md#aliases) such as `"goo": "web:g"` gives a web search another keyword. File and Dictionary modes keep their own providers.
 
 <details>
 <summary>URL templates</summary>
@@ -93,6 +97,6 @@ Invalid or conflicting web searches, the default ones included, and fallbacks wi
 
 Web searches are the bundled **Web Search** extension, [`extensions/web-search`](../../extensions/web-search), which lists them as [web search items](./extension-api.md#web-searches). Dupin matches the keyword and fills the URL itself, so typing never waits on the extension. When another command, such as a Dictionary or snippet alias or a `web` entry in `web_searches`, uses its keyword `web`, Settings says so and only typing `web` to list every search stops working.
 
-`dupin ext eject web-search` copies it into the extensions folder. An unchanged copy behaves as the bundled one. Once you change it, it is a third-party extension: it no longer receives `web_searches` or `web_fallbacks` from config.toml, and its web searches are listed only under its keyword `web`. Only the bundled package, or an unchanged copy, adds aliases and fallbacks to the main search and searches to Send to, so no other extension can put a search there that receives what you type.
+`dupin ext eject web-search` copies it into the extensions folder. An unchanged copy behaves as the bundled one. Once you change it, it is a third-party extension: it no longer receives `web_searches` or `web_fallbacks` from config.jsonc, and its web searches are listed only under its keyword `web`. Only the bundled package, or an unchanged copy, adds aliases and fallbacks to the main search and searches to Send to, so no other extension can put a search there that receives what you type.
 
 </details>

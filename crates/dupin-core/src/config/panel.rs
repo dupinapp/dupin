@@ -1,6 +1,10 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[schemars(
+    description = "\"ascii\", \"keep\", or an input source identifier such as \"com.apple.keylayout.ABC\"."
+)]
 #[serde(from = "String", into = "String")]
 pub enum InputSource {
     #[default]
@@ -29,7 +33,7 @@ impl From<InputSource> for String {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Position {
     #[default]
@@ -59,6 +63,22 @@ pub enum Rows {
 impl Rows {
     pub const MIN: u8 = 3;
     pub const MAX: u8 = 16;
+}
+
+impl JsonSchema for Rows {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Rows".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "\"auto\", or a count of rows from 3 to 16.",
+            "anyOf": [
+                { "const": "auto" },
+                { "type": "integer", "minimum": Rows::MIN, "maximum": Rows::MAX }
+            ]
+        })
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -95,7 +115,7 @@ impl From<Rows> for RowsValue {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DisplaySelection {
     #[default]
@@ -117,33 +137,33 @@ mod tests {
             ("main", DisplaySelection::Main),
             ("active", DisplaySelection::Active),
         ] {
-            let config = Config::parse(&format!("display = \"{name}\"")).unwrap();
+            let config = Config::parse(&format!(r#"{{ "display": "{name}" }}"#)).unwrap();
             assert_eq!(config.display, expected);
             assert_eq!(serde_json::to_value(&config).unwrap()["display"], name);
         }
-        assert!(Config::parse("display = \"other\"").is_err());
+        assert!(Config::parse(r#"{ "display": "other" }"#).is_err());
     }
 
     #[test]
     fn reads_the_position() {
         assert_eq!(Config::default().position, Position::Center);
         assert_eq!(
-            Config::parse("position = \"top\"").unwrap().position,
+            Config::parse(r#"{ "position": "top" }"#).unwrap().position,
             Position::Top
         );
         assert_eq!(
-            Config::parse("position = \"bottom\"").unwrap().position,
+            Config::parse(r#"{ "position": "bottom" }"#).unwrap().position,
             Position::Bottom
         );
         assert!(Position::Bottom.grows_up());
         assert!(!Position::Top.grows_up() && !Position::Center.grows_up());
-        assert!(Config::parse("position = \"middle\"").is_err());
+        assert!(Config::parse(r#"{ "position": "middle" }"#).is_err());
     }
 
     #[test]
     fn reads_the_row_count() {
         assert_eq!(Config::default().rows, Rows::Auto);
-        let read = |v: &str| Config::parse(&format!("rows = {v}")).map(|config| config.rows);
+        let read = |v: &str| Config::parse(&format!(r#"{{ "rows": {v} }}"#)).map(|config| config.rows);
         assert_eq!(read("\"auto\"").unwrap(), Rows::Auto);
         assert_eq!(read("3").unwrap(), Rows::Count(3));
         assert_eq!(read("16").unwrap(), Rows::Count(16));
@@ -155,13 +175,14 @@ mod tests {
                 rows,
                 ..Config::default()
             };
-            assert!(
-                toml::to_string(&config)
-                    .unwrap()
-                    .contains(&format!("rows = {written}\n"))
+            assert_eq!(
+                serde_json::to_value(&config).unwrap()["rows"],
+                serde_json::from_str::<serde_json::Value>(written).unwrap()
             );
             assert_eq!(
-                Config::parse(&toml::to_string(&config).unwrap()).unwrap().rows,
+                Config::parse(&serde_json::to_string(&config).unwrap())
+                    .unwrap()
+                    .rows,
                 rows
             );
         }
@@ -171,7 +192,7 @@ mod tests {
     fn reads_the_input_source() {
         assert_eq!(Config::default().input_source, InputSource::Ascii);
         let read = |v: &str| {
-            Config::parse(&format!("input_source = \"{v}\""))
+            Config::parse(&format!(r#"{{ "input_source": "{v}" }}"#))
                 .unwrap()
                 .input_source
         };

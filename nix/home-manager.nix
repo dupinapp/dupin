@@ -9,7 +9,7 @@
     }:
     let
       cfg = config.programs.dupin;
-      toml = pkgs.formats.toml { };
+      json = pkgs.formats.json { };
       bundledPackages = lib.filterAttrs (_: package: package != { }) (
         lib.mapAttrs' (
           name: extension:
@@ -193,7 +193,7 @@
         };
 
         settings = lib.mkOption {
-          inherit (toml) type;
+          inherit (json) type;
           default = { };
           example = lib.literalExpression ''
             {
@@ -212,7 +212,8 @@
             }
           '';
           description = ''
-            Written to {file}`$XDG_CONFIG_HOME/dupin/config.toml`. Leave it empty to keep the
+            Written to {file}`$XDG_CONFIG_HOME/dupin/config.jsonc`, with a `$schema` key naming
+            <https://dupin.app/config.schema.json>. Leave it empty to keep the
             file out of Nix, so Dupin's Settings window can change it. When set, the keys it
             contains are locked in Settings and other edits are saved, encrypted, in
             Dupin's data directory. `aliases` maps shorthands to commands, apps, web searches and
@@ -278,8 +279,10 @@
 
         xdg.configFile = lib.mkMerge [
           {
-            "dupin/config.toml" = lib.mkIf (cfg.settings != { }) {
-              source = toml.generate "dupin-config.toml" cfg.settings;
+            "dupin/config.jsonc" = lib.mkIf (cfg.settings != { }) {
+              source = json.generate "dupin-config.jsonc" (
+                { "$schema" = "https://dupin.app/config.schema.json"; } // cfg.settings
+              );
             };
             "dupin/extension-grants.toml" = lib.mkIf (cfg.extensions != [ ] || bundledPackages != { }) {
               source = grantsFile;

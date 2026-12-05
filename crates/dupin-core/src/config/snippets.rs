@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(super) const DEFAULT_PASTE: bool = false;
@@ -6,11 +7,13 @@ pub(super) fn default_keywords() -> Vec<String> {
     vec!["snip".into()]
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Snippet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "An optional display name, up to 80 characters.")]
     pub name: Option<String>,
+    #[schemars(description = "The text to copy, up to 64 KiB.")]
     pub text: String,
 }
 
@@ -26,17 +29,14 @@ mod tests {
         assert!(!defaults.snippet_paste);
 
         let config = Config::parse(
-            r#"
-snippet_keywords = ["s"]
-snippet_paste = true
-
-[snippets.sig]
-name = "Signature"
-text = "Best wishes,\nDupin"
-
-[snippets.today]
-text = "{date}"
-"#,
+            r#"{
+  "snippet_keywords": ["s"],
+  "snippet_paste": true,
+  "snippets": {
+    "sig": { "name": "Signature", "text": "Best wishes,\nDupin" },
+    "today": { "text": "{date}" }
+  }
+}"#,
         )
         .unwrap();
         assert_eq!(config.snippet_keywords, ["s"]);
@@ -44,11 +44,14 @@ text = "{date}"
         assert_eq!(config.snippets["sig"].name.as_deref(), Some("Signature"));
         assert_eq!(config.snippets["sig"].text, "Best wishes,\nDupin");
         assert_eq!(config.snippets["today"].name, None);
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);
 
-        assert!(Config::parse("[snippets.sig]\nname = \"Signature\"").is_err());
-        assert!(Config::parse("[snippets.sig]\ntext = \"x\"\nkeyword = \"y\"").is_err());
+        assert!(Config::parse(r#"{ "snippets": { "sig": { "name": "Signature" } } }"#).is_err());
+        assert!(Config::parse(r#"{ "snippets": { "sig": { "text": "x", "keyword": "y" } } }"#).is_err());
     }
 }

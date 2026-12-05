@@ -19,6 +19,7 @@ let
     (root + /examples/extensions)
     (root + /scripts/search-quality)
     (root + /telemetry/src/v1/ping-schema.gen.ts)
+    (root + /website/public/config.schema.json)
   ];
   cargoFiles = lib.fileset.unions (
     [

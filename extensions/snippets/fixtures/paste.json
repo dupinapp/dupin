@@ -37,7 +37,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [

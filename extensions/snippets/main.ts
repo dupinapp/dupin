@@ -89,7 +89,7 @@ function item(snippet: Snippet, paste: boolean, full: boolean): CatalogueItem {
 		title,
 		subtitle: `${snippet.keyword}  ·  ${preview(snippet.text)}`,
 		aliases: snippet.keyword === title ? [] : [snippet.keyword],
-		accessories: snippet.source === 'config' ? [{ tag: 'config.toml' }] : [],
+		accessories: snippet.source === 'config' ? [{ tag: 'config.jsonc' }] : [],
 		actions,
 	};
 }

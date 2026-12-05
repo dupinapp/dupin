@@ -27,20 +27,20 @@ fn case(name: &str) -> Option<Override> {
     Some(match name {
         "calendar" => Override::built_in(
             "calendar",
-            Config::parse("[calendar]\nenabled = true").unwrap(),
+            Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap(),
             Some(Config::default()),
             Some(Use::Search),
         ),
         "clipboard-history" => Override::built_in(
             "clipboard-history",
-            Config::parse("[clipboard]\nenabled = true").unwrap(),
+            Config::parse(r#"{ "clipboard": { "enabled": true } }"#).unwrap(),
             Some(Config::default()),
             Some(Use::Effect(Request::Clipboard(ClipboardAccess::Paste))),
         ),
         "calculator" => Override::built_in(
             "calculator",
             Config::default(),
-            Some(Config::parse("calculator = false").unwrap()),
+            Some(Config::parse(r#"{ "calculator": false }"#).unwrap()),
             Some(Use::Search),
         ),
         "dictionary" => Override::built_in("dictionary", Config::default(), None, Some(Use::Search)),
