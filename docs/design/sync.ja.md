@@ -1,4 +1,4 @@
-+# Mac間のDupin同期
+# Mac間のDupin同期
 
 <a id="problem-and-goals"></a>
 ## 課題と目標
