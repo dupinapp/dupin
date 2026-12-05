@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Without web_searches in config.toml, Google, GitHub, Apple Maps and YouTube are listed; Apple Maps needs a query.",
+	"description": "Without web_searches in config.jsonc, Google, GitHub, Apple Maps and YouTube are listed; Apple Maps needs a query.",
 	"steps": [
 		{
 			"query": "",

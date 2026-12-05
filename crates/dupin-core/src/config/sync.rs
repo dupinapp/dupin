@@ -1,17 +1,25 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Sync {
     #[serde(skip_serializing_if = "String::is_empty")]
+    #[schemars(
+        description = "The folder this Mac syncs through; set here, it wins over the one chosen with dupin sync on."
+    )]
     pub folder: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(description = "Allows a sync folder on an NFS share.")]
     pub allow_nfs: bool,
     #[serde(skip_serializing_if = "is_true")]
+    #[schemars(description = "Syncs usage history.")]
     pub usage: bool,
     #[serde(skip_serializing_if = "is_true")]
+    #[schemars(description = "Syncs the snippets you add in Dupin.")]
     pub snippets: bool,
     #[serde(skip_serializing_if = "is_true")]
+    #[schemars(description = "Syncs shared settings stored over a read-only config.jsonc.")]
     pub settings: bool,
 }
 
@@ -54,10 +62,10 @@ mod tests {
     fn sync_is_off_and_unwritten_by_default() {
         let config = Config::default();
         assert!(config.sync.is_empty());
-        assert!(!toml::to_string(&config).unwrap().contains("[sync]"));
-        let set = Config::parse("[sync]\nfolder = \"/Users/me/Sync\"").unwrap();
+        assert!(serde_json::to_value(&config).unwrap().get("sync").is_none());
+        let set = Config::parse(r#"{ "sync": { "folder": "/Users/me/Sync" } }"#).unwrap();
         assert_eq!(set.sync.folder, "/Users/me/Sync");
-        assert!(Config::parse("[sync]\nunknown = 1").is_err());
+        assert!(Config::parse(r#"{ "sync": { "unknown": 1 } }"#).is_err());
     }
 
     #[test]
@@ -69,9 +77,12 @@ mod tests {
                 .all(|name| config.sync.includes(name))
         );
         assert!(!config.sync.includes("snapshots"));
-        let off = Config::parse("[sync]\nsnippets = false").unwrap();
+        let off = Config::parse(r#"{ "sync": { "snippets": false } }"#).unwrap();
         assert!(!off.sync.includes("snippets"));
         assert!(off.sync.includes("usage"));
-        assert!(toml::to_string(&off).unwrap().contains("snippets = false"));
+        assert_eq!(
+            serde_json::to_value(&off).unwrap()["sync"]["snippets"],
+            serde_json::Value::Bool(false)
+        );
     }
 }

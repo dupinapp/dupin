@@ -365,8 +365,8 @@ def draw-landscape [
 export def recording-environment [clip: record, manifest: record, tmp: path]: nothing -> record {
     let name = image-id $clip | str replace --all / -
     let environment = scratch-environment ($clip.fixtures? | default ($tmp | path join none.json)) ($clip | reject --optional backdrop) $manifest $tmp
-    let config = $environment.XDG_CONFIG_HOME | path join dupin config.toml
-    open $config | upsert hotkey "" | upsert auto_update false | to toml | save --force $config
+    let config = $environment.XDG_CONFIG_HOME | path join dupin config.jsonc
+    open --raw $config | from json | upsert hotkey "" | upsert auto_update false | to json --indent 2 | save --force $config
     let runtime = $tmp | path join $"($name)-runtime"
     mkdir $runtime
     ^chmod 700 $runtime

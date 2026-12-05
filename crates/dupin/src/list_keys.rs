@@ -149,9 +149,11 @@ mod tests {
             "{error}"
         );
         let bound = Config {
-            bindings: Config::parse("[bindings.\"ctrl+alt+l\"]\ntarget = \"command\"\ncommand = \"true\"")
-                .unwrap()
-                .bindings,
+            bindings: Config::parse(
+                r#"{ "bindings": { "ctrl+alt+l": { "target": "command", "command": "true" } } }"#,
+            )
+            .unwrap()
+            .bindings,
             ..config("ctrl+alt+l", "")
         };
         assert!(check(&bound).unwrap_err().contains("a command binding"));

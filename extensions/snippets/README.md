@@ -14,12 +14,12 @@ A port of the former native Snippets; see [Built-ins as bundled extensions](../.
 
 The bundled example of a form.
 
-- **`items(ctx)`**: **Add Snippet**, then every snippet Dupin hands over in `ctx.preferences.snippets`, from config.toml and from Dupin's own store, each marked with its source. Sent in parts within Dupin's limits on rows and bytes.
-- **Actions:** **Copy to Clipboard**, a `copy` action with `template: true`, so Dupin fills `{date}`, `{time}`, `{datetime}` and `{clipboard}` when it is chosen; with `ctx.preferences.paste` (`snippet_paste`) on, **Paste into Front App**, a `paste` template, comes first. A stored snippet also gets **Edit Snippet**, a `push` of the `edit` view (up to 16 KiB of text), and **Delete Snippet**, a `run` with `confirm`. config.toml's are never offered for editing.
+- **`items(ctx)`**: **Add Snippet**, then every snippet Dupin hands over in `ctx.preferences.snippets`, from config.jsonc and from Dupin's own store, each marked with its source. Sent in parts within Dupin's limits on rows and bytes.
+- **Actions:** **Copy to Clipboard**, a `copy` action with `template: true`, so Dupin fills `{date}`, `{time}`, `{datetime}` and `{clipboard}` when it is chosen; with `ctx.preferences.paste` (`snippet_paste`) on, **Paste into Front App**, a `paste` template, comes first. A stored snippet also gets **Edit Snippet**, a `push` of the `edit` view (up to 16 KiB of text), and **Delete Snippet**, a `run` with `confirm`. config.jsonc's are never offered for editing.
 - **`views.edit`**: a `form` with name, keyword and text fields, filled in from the snippet being edited (its keyword is the page's `state`).
 - **`actions.save`** returns `fieldErrors` for what `snippets.save` refuses, such as a keyword already taken, or `pop` with a toast; **`actions.remove`** calls `snippets.delete`.
 - **Capabilities:**
-  - `snippets: ["write"]`, for `snippets.save` and `snippets.delete`. It works only from an action you chose or a form you submitted, and can't read snippets or touch config.toml's.
+  - `snippets: ["write"]`, for `snippets.save` and `snippets.delete`. It works only from an action you chose or a form you submitted, and can't read snippets or touch config.jsonc's.
   - `clipboard: ["paste"]`, for the Paste action.
 
 ## Files

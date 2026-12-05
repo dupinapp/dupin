@@ -188,7 +188,14 @@ mod tests {
     #[test]
     fn settings_reach_the_package_as_its_preferences() {
         let config = Config::parse(
-            "[clipboard]\nenabled = true\nretention = \"30d\"\ninclude_images = false\nmax_entries = 5000",
+            r#"{
+  "clipboard": {
+    "enabled": true,
+    "retention": "30d",
+    "include_images": false,
+    "max_entries": 5000
+  }
+}"#,
         )
         .unwrap();
         assert_eq!(

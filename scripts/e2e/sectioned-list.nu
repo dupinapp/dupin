@@ -11,7 +11,7 @@ use driver.nu [
 use ../e2e-state.nu [has-match is-focused-query]
 
 export def sectioned-list-stage [out: path] {
-    let config = $out | path join config dupin config.toml
+    let config = $out | path join config dupin config.jsonc
     let original = open --raw $config
     let log = $out | path join dupin.log
     let ready = {|r| has-match $r }
@@ -25,8 +25,8 @@ export def sectioned-list-stage [out: path] {
         let applied = log-count $log $'dupin-trace: config applied position=($label)'
         if $position != center {
             let updated = $original
-            | str replace --regex '(?m)^position = "[^"]*"$' $'position = "($position)"'
-            | str replace 'rows = "auto"' 'rows = 12'
+            | str replace --regex '"position": "[^"]*"' $'"position": "($position)"'
+            | str replace '"rows": "auto"' '"rows": 12'
             $updated | save --force $config
         }
 

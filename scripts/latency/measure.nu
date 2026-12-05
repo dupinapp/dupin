@@ -82,11 +82,11 @@ def measure [
     {events: $script.events} | to json | save $script_path
     let config = $dir | path join config
     mkdir ($config | path join dupin)
-    let target = $config | path join dupin config.toml
+    let target = $config | path join dupin config.jsonc
     if $job.setup.settings? == null {
         cp $job.setup.config $target
     } else {
-        open $job.setup.config | merge deep $job.setup.settings | to toml | save $target
+        open --raw $job.setup.config | from json | merge deep $job.setup.settings | to json --indent 2 | save $target
     }
     if $job.setup.extensions? != null {
         cp --recursive $job.setup.extensions ($config | path join dupin extensions)

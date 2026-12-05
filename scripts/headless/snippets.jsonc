@@ -1,0 +1,24 @@
+{
+	"hotkey": "",
+	"auto_update": false,
+	"input_source": "keep",
+	"web_searches": {},
+	"snippets": {
+		"addr": {
+			"name": "Home address",
+			"text": "221B Baker Street, London NW1 6XE",
+		},
+		"sig": {
+			"name": "Email signature",
+			"text": "Best wishes,\nSherlock",
+		},
+		"stamp": {
+			"name": "Checked stamp",
+			"text": "Checked on {datetime}",
+		},
+		"quote": {
+			"name": "Quote the clipboard",
+			"text": "> {clipboard}",
+		},
+	},
+}

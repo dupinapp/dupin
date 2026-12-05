@@ -1008,7 +1008,7 @@ mod action_screen_tests {
         let kinds = dupin_mac::kinds::native();
         kinds.configure(
             &dupin_core::Config::parse(
-                "[advanced.kinds.file]\nhide = [\"open\", \"quick-look\"]\norder = [\"reveal\"]",
+                r#"{ "advanced": { "kinds": { "file": { "hide": ["open", "quick-look"], "order": ["reveal"] } } } }"#,
             )
             .unwrap()
             .advanced

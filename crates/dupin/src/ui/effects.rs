@@ -193,7 +193,7 @@ mod tests {
     use super::*;
 
     fn session() -> Session {
-        let config = Config::parse("[calendar]\nenabled = true").unwrap();
+        let config = Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap();
         Session::new(
             History::default(),
             crate::commands::configured(&config).unwrap().registry,

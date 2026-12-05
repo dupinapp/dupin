@@ -24,7 +24,7 @@ A package that is off by default waits for its switch in Settings → Extensions
 | `search(query)` and nothing else                       | [dupin](./dupin/), then [dictionary](./dictionary/) for a host service and a detail pane.                                  |
 | `search` with sections and `emptyQuery`                | [calendar](./calendar/).                                                                                                   |
 | An `items()` catalogue, sent in parts                  | [emoji](./emoji/).                                                                                                         |
-| Web search items and config.toml preferences           | [web-search](./web-search/).                                                                                               |
+| Web search items and config.jsonc preferences          | [web-search](./web-search/).                                                                                               |
 | The main search (`defaultSearch`) and `run` actions    | [window-management](../examples/extensions/window-management/), an example.                                                |
 | Pushed views and forms                                 | [snippets](./snippets/) for a form, the [proc](../examples/extensions/proc/) example for a detail page.                    |
 | A view pushed from a `run` action, with sections       | [contacts](./contacts/).                                                                                                   |

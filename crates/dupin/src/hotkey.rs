@@ -356,7 +356,7 @@ impl Binding {
             || binding_targets(config).contains_key(shortcut)
         {
             return Some(format!(
-                "{} is assigned to a binding in config.toml.",
+                "{} is assigned to a binding in config.jsonc.",
                 shortcut.keycaps().join("")
             ));
         }
@@ -510,7 +510,7 @@ fn configured_targets(config: &Config) -> Result<HashMap<Shortcut, Target>, Stri
     for (accelerator, target) in &config.bindings {
         let shortcut = accelerator
             .parse::<Shortcut>()
-            .map_err(|_| "A shortcut in [bindings] is invalid.")?;
+            .map_err(|_| "A shortcut in bindings is invalid.")?;
         let problem = match target {
             HotkeyTarget::App { bundle_id, .. }
                 if bundle_id.is_empty() || bundle_id.contains(char::is_whitespace) =>
