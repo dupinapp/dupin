@@ -29,7 +29,7 @@ permissions: {}
 
 jobs:
   package:
-    runs-on: ${{ inputs.channel == 'nightly' && github.event_name == 'schedule' && 'blacksmith-12vcpu-macos-latest;scheduling=flex' || 'blacksmith-12vcpu-macos-latest' }}
+    runs-on: ${{ inputs.channel == 'nightly' && github.event_name == 'schedule' && 'blacksmith-12vcpu-macos-26;scheduling=flex' || 'blacksmith-12vcpu-macos-26' }}
     timeout-minutes: 60
     permissions:
       contents: write
