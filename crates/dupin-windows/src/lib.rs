@@ -1,3 +1,5 @@
+#![cfg(target_os = "windows")]
+
 use dupin_win::apps::{App as WindowsApp, discover};
 use rune::tok::{self, type_};
 use rune::{

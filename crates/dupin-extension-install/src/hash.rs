@@ -120,6 +120,7 @@ pub fn content_hash(folder: &Path) -> io::Result<String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn the_hash_follows_paths_bytes_and_modes() {

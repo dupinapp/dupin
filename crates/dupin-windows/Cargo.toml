@@ -12,7 +12,7 @@ license.workspace = true
 name = "dupin"
 path = "src/main.rs"
 
-[dependencies]
+[target.'cfg(target_os = "windows")'.dependencies]
 dupin-win = { path = "../dupin-win" }
 rune = { workspace = true, features = ["accessibility", "svg"] }
 

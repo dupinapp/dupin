@@ -45,7 +45,6 @@
           with pkgs;
           [
             rustWithEditorSupport
-            windowsCompiler
             nushell
             nodejs
             config.packages.pnpm
