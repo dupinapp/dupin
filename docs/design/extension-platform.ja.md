@@ -1,4 +1,4 @@
-+# Dupinの拡張機能プラットフォーム
+# Dupinの拡張機能プラットフォーム
 
 <a id="problem-and-goals"></a>
 
