@@ -292,7 +292,7 @@ Check in a pinned experiment modeled on `experiments/wasm-app-size`. Compare sig
 
 ## Platform scope
 
-Dupin targets macOS. Windows is out of scope. A Linux port is deferred: it is kept in mind, so the guest contract, helper mode, socket protocol, fixtures and limits stay free of macOS assumptions, but it is not planned now. The sandbox is macOS-only (`sandbox_init`), and on any other platform the host refuses to compile or run extensions with `sandbox-unavailable`, so a port would need its own confinement for the helper before any extension runs there. Executable resolution, file handles, process cleanup, clipboard and permissions stay in platform adapters, and macOS uses Dupin.app for TCC. [Linux PR #166](https://github.com/dupinapp/dupin/pull/166)
+Dupin targets macOS and Windows. The extension host sandbox is currently macOS-only (`sandbox_init`); on Windows the host continues to refuse compiling or running extensions with `sandbox-unavailable` until Windows helper confinement is implemented and reviewed. Executable resolution, file handles, process cleanup, clipboard and permissions stay in platform adapters, and macOS uses Dupin.app for TCC. A Linux port remains deferred; the guest contract, helper mode, socket protocol, fixtures and limits stay free of macOS assumptions. [Linux PR #166](https://github.com/dupinapp/dupin/pull/166)
 
 ## Sync
 

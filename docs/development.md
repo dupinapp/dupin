@@ -1,6 +1,6 @@
 # Development
 
-Dupin targets Apple silicon macOS only. It builds with Nix, with the Rust toolchain `rust-toolchain.toml` names, from [rust-overlay](https://github.com/oxalica/rust-overlay).
+Dupin targets Apple silicon macOS and Windows. macOS builds use Nix and the Rust toolchain `rust-toolchain.toml` names, from [rust-overlay](https://github.com/oxalica/rust-overlay). The Windows build of the `dupin` binary currently launches the Rune panel with `Ctrl+Alt+Space`, searches Start Menu apps and opens the selected app. The rest of the macOS launcher and Windows packaging workflow are not ported yet.
 
 ## Build and run
 
@@ -29,6 +29,7 @@ just footprint   # the peak-footprint budget (see Peak memory)
 
 ```sh
 cargo run -p dupin
+cargo run -p dupin-windows # run on Windows; cross-check with --target x86_64-pc-windows-gnu
 cargo test --workspace
 cargo clippy --workspace --all-targets --config 'build.warnings="deny"'
 cargo run -p dupin-mac --example search -- in invoice # a provider from the terminal: apps, files or in
@@ -44,7 +45,7 @@ Every workflow step that builds, tests, measures or formats calls a `just` recip
 
 | Workflow and job          | Recipes                                                                                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CI `check`                | `just ci-check`: every flake check except the Rust builds                                                                                                                          |
+| CI `check`                | `just ci-check`: every non-Rust flake check plus Windows cross-compilation of the launcher and platform-service crates                                                             |
 | CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just cache-push` (on `main`), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
 | CI `extension-host`       | `just extension-host-test`                                                                                                                                                         |
 | CI `search-quality`       | `just search-quality-build`, `just search-quality-measure`, `just search-quality-report`                                                                                           |

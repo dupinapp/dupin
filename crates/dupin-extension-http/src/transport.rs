@@ -1,5 +1,6 @@
 use std::io::{self, Read, Write};
 use std::net::IpAddr;
+#[cfg(unix)]
 use std::os::fd::{OwnedFd, RawFd};
 use std::process::ExitStatus;
 use std::sync::mpsc;
@@ -14,7 +15,9 @@ use crate::{CancelToken, HttpError, Limits, Method};
 const POLL: Duration = Duration::from_millis(20);
 const STDERR_CAP: usize = 4096;
 
+#[cfg(unix)]
 const CONFIG_FD: RawFd = 3;
+#[cfg(unix)]
 const HEADERS_FD: RawFd = 4;
 
 pub(crate) struct Exchange<'a> {
@@ -39,8 +42,14 @@ pub(crate) struct Raw {
 struct Curl(Child);
 
 impl Curl {
+    #[cfg(unix)]
     fn wait(&mut self) -> io::Result<ExitStatus> {
         self.0.wait()
+    }
+
+    #[cfg(windows)]
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.0.try_wait()
     }
 }
 
@@ -87,15 +96,11 @@ impl Config {
 }
 
 impl Exchange<'_> {
-    fn arguments() -> [String; 3] {
-        [
-            "--disable".to_owned(),
-            "--config".to_owned(),
-            format!("/dev/fd/{CONFIG_FD}"),
-        ]
+    fn arguments(config: &str) -> [String; 3] {
+        ["--disable".to_owned(), "--config".to_owned(), config.to_owned()]
     }
 
-    fn config(&self, remaining: Duration) -> String {
+    fn config(&self, remaining: Duration, headers_target: &str, body_target: &str) -> String {
         let limits = self.limits;
         let mut config = Config::default();
         for flag in ["silent", "show-error", "no-buffer", "globoff"] {
@@ -107,7 +112,7 @@ impl Exchange<'_> {
         config.option("connect-timeout", &seconds(limits.connect_time.min(remaining)));
         config.option("max-time", &seconds(remaining));
         config.option("user-agent", self.user_agent);
-        config.option("dump-header", &format!("/dev/fd/{HEADERS_FD}"));
+        config.option("dump-header", headers_target);
         match self.method {
             Method::Head => {
                 config.flag("head");
@@ -132,7 +137,7 @@ impl Exchange<'_> {
             {
                 config.drop_header("Content-Type");
             }
-            config.option("data-binary", "@-");
+            config.option("data-binary", body_target);
         }
         if let Host::Domain(name) = &self.url.origin.host {
             let pinned: Vec<String> = self
@@ -161,6 +166,14 @@ impl Exchange<'_> {
     }
 
     pub(crate) fn run(self) -> Result<Raw, HttpError> {
+        #[cfg(unix)]
+        return self.run_unix();
+        #[cfg(windows)]
+        return self.run_windows();
+    }
+
+    #[cfg(unix)]
+    fn run_unix(self) -> Result<Raw, HttpError> {
         let remaining = self.deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(HttpError::Timeout);
@@ -180,7 +193,7 @@ impl Exchange<'_> {
         let (headers_reader, headers_writer) = io::pipe().map_err(start_failed)?;
         let mut child = Curl(
             Command::new(self.curl)
-                .args(Self::arguments())
+                .args(Self::arguments(&format!("/dev/fd/{CONFIG_FD}")))
                 .env_clear()
                 .stdin(stdin)
                 .stdout(OwnedFd::from(stdout_writer))
@@ -191,7 +204,7 @@ impl Exchange<'_> {
                 .map_err(start_failed)?,
         );
 
-        let config = self.config(remaining);
+        let config = self.config(remaining, &format!("/dev/fd/{HEADERS_FD}"), "@-");
         thread::spawn(move || {
             let _ = config_writer.write_all(config.as_bytes());
         });
@@ -229,6 +242,107 @@ impl Exchange<'_> {
         }
         let status = child.wait().map_err(|e| HttpError::Network(e.to_string()))?;
         let stderr = errors.join().unwrap_or_default();
+        match status.code() {
+            Some(0) => parser.finish(),
+            Some(code) => Err(curl_error(code, stderr, self.limits)),
+            None => Err(HttpError::Network(format!("curl was stopped by {status}"))),
+        }
+    }
+
+    #[cfg(windows)]
+    fn run_windows(self) -> Result<Raw, HttpError> {
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(HttpError::Timeout);
+        }
+        let start_failed =
+            |error: io::Error| HttpError::Network(format!("couldn't start {}: {error}", self.curl.display()));
+        let headers_file = tempfile::NamedTempFile::new().map_err(start_failed)?;
+        let headers_path = headers_file.into_temp_path();
+        let body_file = match self.body {
+            Some(body) => {
+                let mut file = tempfile::NamedTempFile::new().map_err(start_failed)?;
+                file.write_all(body).map_err(start_failed)?;
+                Some(file.into_temp_path())
+            }
+            None => None,
+        };
+        let headers_path_text = headers_path.as_os_str().to_string_lossy();
+        let body_path = body_file
+            .as_ref()
+            .map(|path| format!("@{}", path.as_os_str().to_string_lossy()))
+            .unwrap_or_else(|| "@-".to_owned());
+        if headers_path_text.contains(['\r', '\n']) || body_path.contains(['\r', '\n']) {
+            return Err(HttpError::Network(
+                "the temporary HTTP path contains a line break".into(),
+            ));
+        }
+        let config = self.config(remaining, &headers_path_text, &body_path);
+        let mut child = Curl(
+            Command::new(self.curl)
+                .args(Self::arguments("-"))
+                .env_clear()
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(start_failed)?,
+        );
+        let mut config_stdin = child
+            .0
+            .stdin
+            .take()
+            .ok_or_else(|| HttpError::Network("curl stdin pipe was not created".into()))?;
+        let config_writer = thread::spawn(move || config_stdin.write_all(config.as_bytes()));
+        let stdout = child
+            .0
+            .stdout
+            .take()
+            .ok_or_else(|| HttpError::Network("curl stdout pipe was not created".into()))?;
+        let stderr = child
+            .0
+            .stderr
+            .take()
+            .ok_or_else(|| HttpError::Network("curl stderr pipe was not created".into()))?;
+        let (chunks, received) = mpsc::sync_channel::<Chunk>(4);
+        thread::spawn(move || pump(stdout, Chunk::Body, chunks));
+        let errors = thread::spawn(move || {
+            let mut text = Vec::new();
+            let _ = stderr.take(STDERR_CAP as u64).read_to_end(&mut text);
+            String::from_utf8_lossy(&text).trim().to_owned()
+        });
+        let mut parser = Parser::new(self.limits);
+        let mut status = None;
+        loop {
+            if self.cancel.is_cancelled() {
+                return Err(HttpError::Cancelled);
+            }
+            let now = Instant::now();
+            if now >= self.deadline {
+                return Err(HttpError::Timeout);
+            }
+            if status.is_none() {
+                status = child
+                    .try_wait()
+                    .map_err(|error| HttpError::Network(error.to_string()))?;
+            }
+            match received.recv_timeout(POLL.min(self.deadline - now)) {
+                Ok(chunk) => parser.feed(chunk)?,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) if status.is_some() => break,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {}
+            }
+        }
+        let status = status.ok_or_else(|| HttpError::Network("curl exited without a status".into()))?;
+        let _ = config_writer.join();
+        let stderr = errors.join().unwrap_or_default();
+        let mut header_bytes = Vec::new();
+        std::fs::File::open(&headers_path)
+            .map_err(|error| HttpError::Network(error.to_string()))?
+            .take(self.limits.max_header_bytes as u64 + 1)
+            .read_to_end(&mut header_bytes)
+            .map_err(|error| HttpError::Network(error.to_string()))?;
+        parser.feed(Chunk::Head(header_bytes))?;
         match status.code() {
             Some(0) => parser.finish(),
             Some(code) => Err(curl_error(code, stderr, self.limits)),
