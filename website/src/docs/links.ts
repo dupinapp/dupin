@@ -76,8 +76,8 @@ export function linkedImages(root: string, document: string, source: string): st
 			return !inFence;
 		})
 		.join('\n');
-	const urls = [...renderedSource.matchAll(htmlUrl), ...renderedSource.matchAll(markdownUrl)].map((match) =>
-		match.at(-1)!,
+	const urls = [...renderedSource.matchAll(htmlUrl), ...renderedSource.matchAll(markdownUrl)].map(
+		(match) => match.at(-1)!,
 	);
 	return urls.flatMap((url) => {
 		const repoPath = resolve(root, document, url)?.repoPath;
