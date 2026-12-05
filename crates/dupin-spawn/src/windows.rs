@@ -11,13 +11,17 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandl
 use std::os::windows::process::CommandExt;
 use std::os::windows::process::ExitStatusExt;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, HANDLE, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, GetLastError, HANDLE, INVALID_HANDLE_VALUE, SetHandleInformation, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
 };
 use windows_sys::Win32::Security::{FreeSid, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES};
 use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, OPEN_EXISTING};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
@@ -27,9 +31,10 @@ use windows_sys::Win32::System::JobObjects::{
 use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
     CREATE_SUSPENDED, CreateProcessW, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
-    GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-    PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES,
-    STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+    GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, OpenThread,
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION,
+    ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, THREAD_SUSPEND_RESUME, TerminateProcess,
+    UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
 pub use std::os::windows::io::OwnedHandle as OwnedFd;
@@ -265,14 +270,57 @@ impl Command {
                 .map_or_else(|| Ok(defaults.of(2)), Stdio::to_process)?,
         );
         if self.process_group == Some(0) {
-            command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+            command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED);
         }
         let mut child = command.spawn()?;
-        let stdin = child.stdin.take();
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
+        let mut process = if self.process_group == Some(0) {
+            let job = match create_process_group_job() {
+                Ok(job) => job,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(error);
+                }
+            };
+            // SAFETY: The child handle is live and the job is privately owned by this wrapper.
+            if unsafe {
+                AssignProcessToJobObject(job.as_raw_handle() as HANDLE, child.as_raw_handle() as HANDLE)
+            } == 0
+            {
+                let error = last_error();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+            let thread = match suspended_thread(child.id()) {
+                Ok(thread) => thread,
+                Err(error) => {
+                    // SAFETY: The child is still suspended and assigned to this private job.
+                    unsafe { TerminateJobObject(job.as_raw_handle() as HANDLE, 1) };
+                    let _ = child.wait();
+                    return Err(error);
+                }
+            };
+            // SAFETY: Resume only after the suspended child has joined its private job.
+            if unsafe { ResumeThread(thread.as_raw_handle() as HANDLE) } == u32::MAX {
+                let error = last_error();
+                // SAFETY: The child remains assigned to the private job.
+                unsafe { TerminateJobObject(job.as_raw_handle() as HANDLE, 1) };
+                let _ = child.wait();
+                return Err(error);
+            }
+            Process::Grouped { process: child, job }
+        } else {
+            Process::Standard(child)
+        };
+        let (stdin, stdout, stderr) = match &mut process {
+            Process::Standard(child) | Process::Grouped { process: child, .. } => {
+                (child.stdin.take(), child.stdout.take(), child.stderr.take())
+            }
+            Process::AppContainer { .. } => unreachable!(),
+        };
         Ok(Child {
-            process: Process::Standard(child),
+            process,
             stdin: stdin.map(file_from_child),
             stdout: stdout.map(file_from_child),
             stderr: stderr.map(file_from_child),
@@ -489,6 +537,10 @@ pub struct Child {
 #[derive(Debug)]
 enum Process {
     Standard(std::process::Child),
+    Grouped {
+        process: std::process::Child,
+        job: OwnedHandle,
+    },
     AppContainer {
         process: OwnedHandle,
         job: OwnedHandle,
@@ -499,7 +551,7 @@ enum Process {
 impl Child {
     pub fn id(&self) -> u32 {
         match &self.process {
-            Process::Standard(process) => process.id(),
+            Process::Standard(process) | Process::Grouped { process, .. } => process.id(),
             Process::AppContainer { id, .. } => *id,
         }
     }
@@ -507,6 +559,14 @@ impl Child {
     pub fn kill(&mut self) -> io::Result<()> {
         match &mut self.process {
             Process::Standard(process) => process.kill(),
+            Process::Grouped { job, .. } => {
+                // SAFETY: The job handle belongs to this child wrapper and contains its process tree.
+                if unsafe { TerminateJobObject(job.as_raw_handle() as HANDLE, 1) } == 0 {
+                    Err(last_error())
+                } else {
+                    Ok(())
+                }
+            }
             Process::AppContainer { job, .. } => {
                 // SAFETY: The handle is an owned job created for this process tree.
                 if unsafe { TerminateJobObject(job.as_raw_handle() as HANDLE, 1) } == 0 {
@@ -631,6 +691,61 @@ fn create_job() -> io::Result<OwnedHandle> {
     Ok(job)
 }
 
+fn create_process_group_job() -> io::Result<OwnedHandle> {
+    // SAFETY: A null name and security descriptor request a private unnamed job object.
+    let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if raw.is_null() {
+        return Err(last_error());
+    }
+    let job = owned(raw);
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    // SAFETY: `limits` is the structure required by this information class and lives through the call.
+    if unsafe {
+        SetInformationJobObject(
+            job.as_raw_handle() as HANDLE,
+            JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+    } == 0
+    {
+        return Err(last_error());
+    }
+    Ok(job)
+}
+
+fn suspended_thread(process_id: u32) -> io::Result<OwnedHandle> {
+    // SAFETY: This requests a read-only snapshot of system thread metadata.
+    let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if raw == INVALID_HANDLE_VALUE {
+        return Err(last_error());
+    }
+    let snapshot = owned(raw);
+    let mut entry = THREADENTRY32 {
+        dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `entry` is initialized with the required size and the snapshot is live.
+    let mut found = unsafe { Thread32First(snapshot.as_raw_handle() as HANDLE, &mut entry) };
+    while found != 0 {
+        if entry.th32OwnerProcessID == process_id {
+            // SAFETY: The process is suspended, so the matching primary thread remains alive.
+            let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
+            if thread.is_null() {
+                return Err(last_error());
+            }
+            return Ok(owned(thread));
+        }
+        // SAFETY: `entry` remains initialized and the snapshot is live.
+        found = unsafe { Thread32Next(snapshot.as_raw_handle() as HANDLE, &mut entry) };
+    }
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "the suspended process has no primary thread",
+    ))
+}
+
 fn command_line(program: &OsStr, args: &[OsString]) -> Vec<u16> {
     let mut result = Vec::new();
     for (index, arg) in std::iter::once(program)
@@ -704,7 +819,7 @@ fn sandbox_environment(system_root: &[u16]) -> Vec<u16> {
 
 fn wait_process(process: &mut Process) -> io::Result<ExitStatus> {
     match process {
-        Process::Standard(process) => process.wait(),
+        Process::Standard(process) | Process::Grouped { process, .. } => process.wait(),
         Process::AppContainer { process, .. } => {
             // SAFETY: The process handle is valid and owned by this child wrapper.
             if unsafe { WaitForSingleObject(process.as_raw_handle() as HANDLE, INFINITE) } != WAIT_OBJECT_0 {
@@ -717,7 +832,7 @@ fn wait_process(process: &mut Process) -> io::Result<ExitStatus> {
 
 fn try_wait_process(process: &mut Process) -> io::Result<Option<ExitStatus>> {
     match process {
-        Process::Standard(process) => process.try_wait(),
+        Process::Standard(process) | Process::Grouped { process, .. } => process.try_wait(),
         Process::AppContainer { process, .. } => {
             // SAFETY: The process handle is valid and owned by this child wrapper.
             match unsafe { WaitForSingleObject(process.as_raw_handle() as HANDLE, 0) } {

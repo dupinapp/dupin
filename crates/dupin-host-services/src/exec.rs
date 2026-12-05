@@ -401,7 +401,7 @@ pub fn minimal_environment() -> Vec<(String, OsString)> {
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from(r"C:\Windows"));
         let mut path = PathBuf::from(&root);
         path.push("System32");
-        let mut environment = vec![
+        let environment = vec![
             ("PATH".to_owned(), path.into_os_string()),
             ("SystemRoot".to_owned(), root.clone()),
             ("WINDIR".to_owned(), root),

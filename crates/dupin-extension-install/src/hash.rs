@@ -1,5 +1,5 @@
+use std::collections::BTreeMap;
 use std::io;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -16,7 +16,40 @@ pub(crate) fn files(folder: &Path) -> io::Result<Vec<File>> {
     let mut files = Vec::new();
     walk(folder, "", &mut files)?;
     files.sort_by(|a, b| a.path.cmp(&b.path));
+    if let Some(modes) = mode_manifest(folder)? {
+        if modes.len() != files.len() || files.iter().any(|file| !modes.contains_key(&file.path)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "package executable-mode metadata does not match its files",
+            ));
+        }
+        for file in &mut files {
+            file.executable = modes[&file.path];
+        }
+    }
     Ok(files)
+}
+
+pub(crate) fn mode_manifest(folder: &Path) -> io::Result<Option<BTreeMap<String, bool>>> {
+    let path = folder.join(crate::tree::MODE_MANIFEST);
+    let metadata = match path.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "package executable-mode metadata is not a regular file",
+        ));
+    }
+    let modes: BTreeMap<String, bool> = serde_json::from_slice(&std::fs::read(path)?)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    for name in modes.keys() {
+        crate::tree::check_path(name)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+    }
+    Ok(Some(modes))
 }
 
 fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
@@ -26,6 +59,9 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
             .file_name()
             .into_string()
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a file name isn't UTF-8"))?;
+        if prefix.is_empty() && name == crate::tree::MODE_MANIFEST {
+            continue;
+        }
         let path = if prefix.is_empty() {
             name
         } else {
@@ -37,7 +73,7 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
         } else if metadata.is_file() {
             files.push(File {
                 path,
-                executable: metadata.permissions().mode() & 0o111 != 0,
+                executable: executable(&entry.path()),
                 len: metadata.len(),
                 modified: metadata.modified()?,
             });
@@ -49,6 +85,23 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(windows)]
+fn executable(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("exe" | "com" | "bat" | "cmd" | "ps1")
+    )
 }
 
 pub fn content_hash(folder: &Path) -> io::Result<String> {
@@ -64,7 +117,7 @@ pub fn content_hash(folder: &Path) -> io::Result<String> {
     Ok(format!("{PREFIX}{}", hasher.finalize().to_hex()))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

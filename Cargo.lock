@@ -970,6 +970,7 @@ dependencies = [
  "dupin-storage",
  "dupin-sync",
  "dupin-telemetry",
+ "dupin-windows",
  "fend-core",
  "libc",
  "naga",
@@ -1076,6 +1077,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1098,11 +1100,13 @@ name = "dupin-host-services"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "cap-std",
  "dupin-broker",
  "libc",
  "serde",
  "serde_json",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

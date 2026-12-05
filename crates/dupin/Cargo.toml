@@ -1,6 +1,6 @@
 [package]
 name = "dupin"
-description = "A lightweight resident launcher for Apple silicon Macs, built with Rune."
+description = "A lightweight resident launcher for macOS and Windows, built with Rune."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ license.workspace = true
 default = ["tooling"]
 tooling = ["rune/tooling"]
 
-[dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
 blake3 = "1.8.7"
 fend-core = "1.5.9"
 pico-args = "0.5"
@@ -60,8 +60,10 @@ objc2-metal = { workspace = true, features = [
 	"MTLRenderPipeline",
 ] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { workspace = true, features = ["NSWindow"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+dupin-windows = { path = "../dupin-windows" }
 
 [build-dependencies]
 dupin-extension-install = { path = "../dupin-extension-install" }
