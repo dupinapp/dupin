@@ -349,4 +349,3 @@ third-party kind／filterも完了。説明済みrows:<kind>／query scope、bat
 | View／state | 名前付きview／action、host保持context。 | broker完了相関付き任意event reducer。 | 名前付きview／action、host保持JSON、guest job queue。 | 名前付きhandler、Session内state、上限付きPromise bridge。 |
 | Authority | 単純manifest grant、信頼tool、inbound MCP。 | scope付きexec profile、resource binding、producer横断grant、任意outbound MCP。 | policy無効化再利用、名前付きexec、inbound MCP。 | V1はHTTP、script込みexec、files。Dupinがinstall単位でgrantを保持し実行中処理を無効化。outbound MCPは後回し。 |
 | 製品構成 | host所有data viewとnative built-in。 | 明示field projection／追加式advanced設定も同様。 | cache静的list／共通native filterも同様。 | 単純entry、cache items()のnative照合、feature別Settings、opt-in構成。 |
-
