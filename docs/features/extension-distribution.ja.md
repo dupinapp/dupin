@@ -19,7 +19,7 @@ dupin ext install github:someone/my-extension   # 最新のバージョンタグ
 
 ## バンドルの作成
 
-`dupin ext build <dir> [--sourcemap]`は、`source`を持つパッケージをRolldownで単一のESモジュールにまとめ、npm依存と一緒に`dupin.main`へ出力します。`source`がないパッケージはJavaScriptまたはTypeScriptをそのまま実行できるため、ビルド不要です。`build`は内容を検査します。
+`dupin ext build <dir> [--sourcemap]`は、`source`を持つパッケージを[Rolldown](https://rolldown.rs)で単一のESモジュールにまとめ、npm依存と一緒に`dupin.main`へ出力します。`source`がないパッケージはJavaScriptまたはTypeScriptをそのまま実行できるため、ビルド不要です。`build`は内容を検査します。
 
 npmパッケージを使う場合は`--bundle`ひな形から始めます。Rolldownのバージョンを固定し、設定ファイルと、`main`へのpushで`dist/main.js`を再ビルドしてコミットするワークフローを作成します（[パッケージひな形の`--bundle`](./extension-testing.md#creating-a-package)）。[`examples/extensions/change-case`](../../examples/extensions/change-case)は依存が1つの例です。
 
