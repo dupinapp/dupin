@@ -9,6 +9,7 @@ Dupin は Alfred の系譜を引き継ぎながら、その出発点にあたる
 Dupin はフランス語の名前で、発音は /dy.pɛ̃/ です（[Wiktionary](https://en.wiktionary.org/wiki/Dupin)）。Dupin が目指すものと、ここに挙げるランチャーから受け継いだものは[設計方針](./philosophy.md)に記載しています。
 
 <a id="the-detective-at-the-source"></a>
+
 ## 出発点となった探偵
 
 Poe は C. Auguste Dupin を主人公にした3つの物語を書きました。パリに住む素人探偵が推理で事件を解決します。語り手は同じ部屋に住む、名前の明かされていない友人です。
@@ -23,14 +24,14 @@ Dupin は一般に、フィクションに登場した最初の探偵とされ�
 
 ## Dupin から Alfred までの名前
 
-| 年 | 名前 |
-| --- | --- |
-| 1841–1844 | Poe の3作品に登場する [Dupin](#the-detective-at-the-source) |
-| 1887 | [_A Study in Scarlet_](#sherlock) の Holmes。Dupin を「ひどく劣った人物」と評します |
-| 1998 | Mac OS 8.5 に登場した Apple の [Sherlock](#sherlock) |
-| 2001 | Karelia の [Watson](#watson-and-sherlocked) |
-| 2010 | パブリックベータ版として登場した [Alfred](#alfred) |
-| 2026 | ランチャー Dupin。最初のコミットは11月21日 |
+| 年        | 名前                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| 1841–1844 | Poe の3作品に登場する [Dupin](#the-detective-at-the-source)                         |
+| 1887      | [_A Study in Scarlet_](#sherlock) の Holmes。Dupin を「ひどく劣った人物」と評します |
+| 1998      | Mac OS 8.5 に登場した Apple の [Sherlock](#sherlock)                                |
+| 2001      | Karelia の [Watson](#watson-and-sherlocked)                                         |
+| 2010      | パブリックベータ版として登場した [Alfred](#alfred)                                  |
+| 2026      | ランチャー Dupin。最初のコミットは11月21日                                          |
 
 ### 名前の由来について記録されていること
 
@@ -43,6 +44,7 @@ Dupin は一般に、フィクションに登場した最初の探偵とされ�
 - **Sherlock → Watson → Alfred → Dupin：Dupin の作者による解釈です。** 順にたどると、探偵、相棒、執事へと続きます。Dupin はその流れをさかのぼり、出発点となった探偵に戻ると同時に、Alfred の使い方を引き継ぎます。
 
 <a id="sherlock"></a>
+
 ### Sherlock
 
 Apple の Mac 用検索ツールには Holmes の名前が付いていました。[Sherlock](<https://en.wikipedia.org/wiki/Sherlock_(software)>) は1998年、Mac OS 8.5 とともに登場しました。Finder の検索を拡張し、1つのウィンドウからファイル検索とウェブ検索を行えるツールでした。Sherlock 2 は1999年の [Mac OS 9](https://en.wikipedia.org/wiki/Mac_OS_9) とともに登場し、channels を導入しました。
@@ -52,6 +54,7 @@ Sherlock 3 は2002年8月24日に公開された [Mac OS X 10.2 Jaguar](https://
 2005年4月の Mac OS X 10.4 Tiger では、ファイル検索が Spotlight に移りました。Sherlock は Tiger にも含まれていましたが、Apple 独自の channel の大半は動作しなくなっていました。2007年の Mac OS X 10.5 Leopard では削除されました。
 
 <a id="watson-and-sherlocked"></a>
+
 ### Watson と「Sherlocked」
 
 Dan Wood が開発し、2001年11月に公開した [Karelia Software](https://www.karelia.com/) の [Watson](https://en.wikipedia.org/wiki/Karelia_Watson) は、Sherlock 2 の channels を Mac OS X アプリとして発展させました。それぞれの機能がウェブサービスから特定の情報を取得し、独自のネイティブ画面に表示します。2002年の Apple Design Award では、最も革新的な Mac OS X 製品として受賞しました。
@@ -64,32 +67,36 @@ Dan Wood が開発し、2001年11月に公開した [Karelia Software](https://w
 
 Sherlock と Watson は検索ツールでした。ランチャーは、自分の Mac 上にある目的のものを見つけ、キーボードから操作します。
 
-| 年 | ランチャー |
-| --- | --- |
+| 年   | ランチャー                                                                              |
+| ---- | --------------------------------------------------------------------------------------- |
 | 1996 | NeXTSTEP 版 [LaunchBar](#launchbar) が初公開。2001年には Mac OS X 版 LaunchBar 3 が登場 |
-| 2003 | [Quicksilver](#quicksilver)。2007年にソースコードを公開 |
-| 2004 | [Butler](#butler-and-quick-search-box) が登場 |
-| 2005 | Mac OS X 10.4 Tiger に [Spotlight](#spotlight) が登場 |
-| 2009 | Mac 向け Google [Quick Search Box](#butler-and-quick-search-box) |
-| 2010 | [Alfred](#alfred) のパブリックベータ。1.0 は2011年11月 |
-| 2020 | [Raycast](#raycast) のパブリックベータ。2021年にストアを開始 |
+| 2003 | [Quicksilver](#quicksilver)。2007年にソースコードを公開                                 |
+| 2004 | [Butler](#butler-and-quick-search-box) が登場                                           |
+| 2005 | Mac OS X 10.4 Tiger に [Spotlight](#spotlight) が登場                                   |
+| 2009 | Mac 向け Google [Quick Search Box](#butler-and-quick-search-box)                        |
+| 2010 | [Alfred](#alfred) のパブリックベータ。1.0 は2011年11月                                  |
+| 2020 | [Raycast](#raycast) のパブリックベータ。2021年にストアを開始                            |
 
 <a id="launchbar"></a>
+
 ### LaunchBar
 
 Objective Development の [LaunchBar](https://www.obdev.at/products/launchbar/index.html) は NeXTSTEP から始まりました。構想は1995年、初公開は1996年です。ホットキーも当初からありました。Norbert Heger によると、同僚の Johannes Tiefenbrunner が1995年に Command-Space を考案しました。現在 Spotlight を開き、Dupin でも初期設定になっているキー操作です。2001年に Mac OS X 向け LaunchBar 3 が登場しました。短い略称を入力すると項目を選べます。選択に使った略称を学習し、次回はその項目をより上位に表示します。
 
 <a id="quicksilver"></a>
+
 ### Quicksilver
 
 Nicholas Jitkoff が Blacktree で2003年から開発した [Quicksilver](https://qsapp.com/) は、操作に文法を持ち込みました。ウィンドウには、文の主語、動詞、目的語のように、オブジェクト、アクション、任意の2つ目のオブジェクトを表示する3つの領域があります。ファイルを選び、メールで送るなどのアクションを選び、宛先を指定します。trigger でコマンドをホットキーに割り当て、プラグインでオブジェクトとアクションを追加できます。Jitkoff は2007年に Apache License 2.0 でソースを公開し、その後は[コミュニティ](https://github.com/quicksilver/Quicksilver)が保守しています。
 
 <a id="butler-and-quick-search-box"></a>
+
 ### Butler と Quick Search Box
 
 Peter Maurer の [Butler](https://manytricks.com/butler/) は、当初 Another Launcher という名前で、2004年には同時代のランチャーとして登場していました。現在も Many Tricks から販売されています。Jitkoff は Google に移り、Dave MacLachlan とともに2009年1月、Quicksilver と同じ考え方のオープンソースランチャー [Quick Search Box](https://en.wikipedia.org/wiki/Google_Quick_Search_Box) を Mac 向けに公開しました。最後のビルドは2010年で、未完成のまま開発が終わりました。
 
 <a id="alfred"></a>
+
 ### Alfred
 
 Andrew と Vero Pepperrell が運営する Running with Crayons の [Alfred](https://www.alfredapp.com/) は、2010年2月にパブリックベータを開始し、2011年11月29日に1.0を公開しました。執事の名前と山高帽のアイコンを持つランチャーです。短いキーワードからさまざまな機能を呼び出します。`in` はファイル内検索、`define` は単語の検索、ウェブ検索のキーワードはウェブ検索を実行します。よく使う項目を上位に表示し、入力した検索語と選択結果を結び付けるため、次回は同じ検索語でその結果が先頭に出ます。
@@ -97,11 +104,13 @@ Andrew と Vero Pepperrell が運営する Running with Crayons の [Alfred](htt
 有料の Powerpack では、クリップボード履歴、スニペット、そして2013年3月に Alfred 2 で加わった workflow を利用できます。workflow は共有され、[Alfred Gallery](https://alfred.app/)で拡張されています。Alfred 3 は2016年5月、Alfred 4 は2019年5月、Alfred 5 は2022年7月、Alfred 6 は2026年11月に登場しました。
 
 <a id="spotlight"></a>
+
 ### Spotlight
 
 [Spotlight](<https://en.wikipedia.org/wiki/Spotlight_(Apple)>) は2005年、Mac OS X 10.4 Tiger でメニューバーから使うファイル検索として登場し、ランチャーへと成長しました。現在は Command-Space で開きます。2014年の OS X 10.10 Yosemite では画面中央のウィンドウに移り、Wikipedia、Maps、ウェブの検索結果を表示するようになりました。2025年の macOS 26 Tahoe では、アプリのアクション、クイックキー、クリップボード履歴が追加されました。いずれもサードパーティーのランチャーが以前から提供していた機能です。
 
 <a id="raycast"></a>
+
 ### Raycast
 
 Thomas Paul Mann と Petr Nikolaev が2020年に設立した [Raycast](https://www.raycast.com/) は、同年10月にパブリックベータを開始しました。[拡張機能](https://developers.raycast.com/)は React を使った TypeScript プログラムで、Node 上で動き、独自の画面を描画します。2021年11月以降は Raycast Store で公開され、拡張機能は[公開 GitHub リポジトリ](https://github.com/raycast/extensions)に保存されています。

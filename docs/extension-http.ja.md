@@ -21,25 +21,25 @@
 
 broker は worker thread で `HttpService::fetch(request, &scope, &cancel)` を呼び出します。`Response` または `HttpError` を返します。ゲストに渡すエラー object の `code()` は安定した値です。
 
-| 確認項目 | ルール |
-| --- | --- |
-| Scope | 解決や送信を始める前に、リクエストの origin と method が許可された項目に完全一致する必要があります。不一致の場合は `out-of-scope` です |
-| URL | 絶対形式の ASCII `https` URL だけを許可します。ユーザー情報、バックスラッシュ、空白、末尾のドット、`127.1` や `0x7f.0.0.1` などの省略形式の数値ホストは拒否します。Dupin が検査したホストと curl が接続するホストを一致させるためです。不正な場合は `invalid-request` です |
-| リダイレクト | 最大5回まで許可し、各移動先を使用する method で scope と照合します。不一致は `redirect-out-of-scope` です。303 と、POST 後の301または302では、body を付けずに GET に切り替えます。別 origin へのリダイレクトではゲストの `Authorization` と `Cookie` を削除します |
-| アドレス | 各 hop の host 名を Dupin が解決し、すべてのアドレスが公開アドレスであることを確認します。loopback、private、carrier-grade NAT、link-local（cloud metadata を含む）、multicast、予約済みアドレス、それらを埋め込んだ IPv6 は拒否し、`blocked-address` を返します。curl は検査済みアドレスだけに接続するため、2回目の DNS 応答で接続先が変わることはありません |
-| Private network | 将来 LAN サービス向けの許可を追加するとき、`PrivateNetworks::Allow` は RFC 1918、carrier-grade NAT、IPv6 unique local address を許可します。loopback と link-local は引き続き拒否します |
-| 環境由来の状態 | Cookie、保存済み認証情報、`.curlrc`、`.netrc`、proxy 設定、環境変数をリクエストに引き継ぎません。User-Agent は Dupin の値です |
-| リクエスト header | 有効な token 名と、改行を含まず8 KiB以下の値を持つ header を最大64個送れます。`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Expect`、`Upgrade`、`TE`、`Trailer`、`Keep-Alive`、`Proxy-*` は transport が管理します。`User-Agent` は Dupin が設定します |
-| レスポンス header | 名前を小文字にします。`Set-Cookie`、`Set-Cookie2`、hop-by-hop header を削除し、trailer は破棄します |
-| キャンセル | `CancelToken` をキャンセルすると、約20 ms以内に通信を停止して `cancelled` を返します。その後に完了しても結果を届けません |
+| 確認項目          | ルール                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope             | 解決や送信を始める前に、リクエストの origin と method が許可された項目に完全一致する必要があります。不一致の場合は `out-of-scope` です                                                                                                                                                                                                                        |
+| URL               | 絶対形式の ASCII `https` URL だけを許可します。ユーザー情報、バックスラッシュ、空白、末尾のドット、`127.1` や `0x7f.0.0.1` などの省略形式の数値ホストは拒否します。Dupin が検査したホストと curl が接続するホストを一致させるためです。不正な場合は `invalid-request` です                                                                                    |
+| リダイレクト      | 最大5回まで許可し、各移動先を使用する method で scope と照合します。不一致は `redirect-out-of-scope` です。303 と、POST 後の301または302では、body を付けずに GET に切り替えます。別 origin へのリダイレクトではゲストの `Authorization` と `Cookie` を削除します                                                                                             |
+| アドレス          | 各 hop の host 名を Dupin が解決し、すべてのアドレスが公開アドレスであることを確認します。loopback、private、carrier-grade NAT、link-local（cloud metadata を含む）、multicast、予約済みアドレス、それらを埋め込んだ IPv6 は拒否し、`blocked-address` を返します。curl は検査済みアドレスだけに接続するため、2回目の DNS 応答で接続先が変わることはありません |
+| Private network   | 将来 LAN サービス向けの許可を追加するとき、`PrivateNetworks::Allow` は RFC 1918、carrier-grade NAT、IPv6 unique local address を許可します。loopback と link-local は引き続き拒否します                                                                                                                                                                       |
+| 環境由来の状態    | Cookie、保存済み認証情報、`.curlrc`、`.netrc`、proxy 設定、環境変数をリクエストに引き継ぎません。User-Agent は Dupin の値です                                                                                                                                                                                                                                 |
+| リクエスト header | 有効な token 名と、改行を含まず8 KiB以下の値を持つ header を最大64個送れます。`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Expect`、`Upgrade`、`TE`、`Trailer`、`Keep-Alive`、`Proxy-*` は transport が管理します。`User-Agent` は Dupin が設定します                                                                                        |
+| レスポンス header | 名前を小文字にします。`Set-Cookie`、`Set-Cookie2`、hop-by-hop header を削除し、trailer は破棄します                                                                                                                                                                                                                                                           |
+| キャンセル        | `CancelToken` をキャンセルすると、約20 ms以内に通信を停止して `cancelled` を返します。その後に完了しても結果を届けません                                                                                                                                                                                                                                      |
 
-| 上限 | 初期値 |
-| --- | --- |
-| リダイレクトを含む合計時間 | 30秒 |
-| 接続 | 10秒 |
-| リクエスト body | 1 MiB |
-| レスポンス header | 32 KiB |
-| レスポンス body | 8 MiB |
+| 上限                       | 初期値 |
+| -------------------------- | ------ |
+| リダイレクトを含む合計時間 | 30秒   |
+| 接続                       | 10秒   |
+| リクエスト body            | 1 MiB  |
+| レスポンス header          | 32 KiB |
+| レスポンス body            | 8 MiB  |
 
 broker は `Limits` を使って各上限を下げられます。body は stream として読み込み、上限を超えた時点で停止します（`headers-too-large`、`response-too-large`、`timeout`）。上限を超えるデータは buffer に保持しません。
 

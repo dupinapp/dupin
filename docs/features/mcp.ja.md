@@ -19,15 +19,15 @@
 
 ## 操作
 
-| キー／操作 | 内容 |
-| --- | --- |
-| `read_config`、`validate_config` | ランチャーを開かずに設定ファイルを返す、または検証します |
-| `get_active_config` | ランチャーが適用中の設定値を返します |
-| `open_panel` | パネルを開き、任意で検索語を入力します |
-| `pick` | パネルに`values`を表示して選択を待ちます |
-| `pick`上で<kbd>↩</kbd>／<kbd>Esc</kbd> | 選択した値を返すか、閉じて「Cancelled」を返します |
-| `list_snapshots`、`read_snapshot` | 保存済み[スナップショット](./snapshots.md)を一覧表示するか、内容を読み取ります |
-| `open_snapshot` | 設定のSnapshotsページを開きます |
+| キー／操作                                       | 内容                                                                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `read_config`、`validate_config`                 | ランチャーを開かずに設定ファイルを返す、または検証します                             |
+| `get_active_config`                              | ランチャーが適用中の設定値を返します                                                 |
+| `open_panel`                                     | パネルを開き、任意で検索語を入力します                                               |
+| `pick`                                           | パネルに`values`を表示して選択を待ちます                                             |
+| `pick`上で<kbd>↩</kbd>／<kbd>Esc</kbd>           | 選択した値を返すか、閉じて「Cancelled」を返します                                    |
+| `list_snapshots`、`read_snapshot`                | 保存済み[スナップショット](./snapshots.md)を一覧表示するか、内容を読み取ります       |
+| `open_snapshot`                                  | 設定のSnapshotsページを開きます                                                      |
 | `ext_check`、`ext_run`、`ext_test`、`ext_render` | 拡張機能パッケージを操作します。[拡張機能ツール](#extension-tools)を参照してください |
 
 パネル内のほかのキーは[キー操作](../usage.md#keys)を参照してください。
@@ -35,16 +35,16 @@
 <details>
 <summary>各ツールの詳細</summary>
 
-| ツール | 内容 |
-| --- | --- |
-| `read_config` | 2つの設定ファイルと、読み取り専用`config.toml`の`lockedKeys`を返します。ランチャー不要です |
-| `validate_config` | ホットキーを含む`config.toml`全体をDupinと同じ方法で検証し、何も書き込みません。ランチャー不要です |
-| `get_active_config` | ランチャーが適用した値を、`dupin config get`と同じ形式で返します |
-| `open_panel` | `dupin open --query`と同じようにパネルを開き、任意で検索語を入力します |
-| `pick` | 1～1000個のJSON値を表示し、最大5分間選択を待ちます。`dupin pick`と同じです |
-| `list_snapshots` | 保存済みスナップショットのメタデータを新しい順で返します。`dupin snapshots list --json`と同じです |
-| `read_snapshot` | `id`を受け取り、Snapshotsページに表示する保存内容を返します |
-| `open_snapshot` | `dupin snapshots open [--id]`と同じように設定のSnapshotsページを開き、指定時はそのIDを選びます |
+| ツール              | 内容                                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `read_config`       | 2つの設定ファイルと、読み取り専用`config.toml`の`lockedKeys`を返します。ランチャー不要です         |
+| `validate_config`   | ホットキーを含む`config.toml`全体をDupinと同じ方法で検証し、何も書き込みません。ランチャー不要です |
+| `get_active_config` | ランチャーが適用した値を、`dupin config get`と同じ形式で返します                                   |
+| `open_panel`        | `dupin open --query`と同じようにパネルを開き、任意で検索語を入力します                             |
+| `pick`              | 1～1000個のJSON値を表示し、最大5分間選択を待ちます。`dupin pick`と同じです                         |
+| `list_snapshots`    | 保存済みスナップショットのメタデータを新しい順で返します。`dupin snapshots list --json`と同じです  |
+| `read_snapshot`     | `id`を受け取り、Snapshotsページに表示する保存内容を返します                                        |
+| `open_snapshot`     | `dupin snapshots open [--id]`と同じように設定のSnapshotsページを開き、指定時はそのIDを選びます     |
 
 `read_config`はトップレベルにベース設定の`path`、`exists`、`readOnly`、TOMLの`source`を返します。`overlay`には、読み取り専用ベースに対して設定画面が保存した内容を含みます。暗号化ストレージまたは保持中のランチャーから読んだ`exists`とTOMLの`source`、ベースが読み取り専用なら`true`となる`active`があります。書き込み可能なベースでは`lockedKeys`は空です。読み取り専用ベースのTOML構文が無効な場合は`null`です。
 
@@ -86,9 +86,9 @@
 }
 ```
 
-| 引数 | 既定値 | 意味 |
-| --- | --- | --- |
-| `--workspace DIR` | なし | `DIR`内のパッケージ用に[拡張機能ツール](#extension-tools)も提供します |
+| 引数              | 既定値 | 意味                                                                  |
+| ----------------- | ------ | --------------------------------------------------------------------- |
+| `--workspace DIR` | なし   | `DIR`内のパッケージ用に[拡張機能ツール](#extension-tools)も提供します |
 
 <details>
 <summary>Nix、Claude Code、仕組み</summary>
@@ -121,11 +121,11 @@ claude mcp add --scope user dupin -- dupin mcp
 }
 ```
 
-| ツール | 引数 | 内容 |
-| --- | --- | --- |
-| `ext_check` | `package` | `dupin ext check`と同様に読み込みとコンパイルを行い、`id`、`name`、`version`、`keyword`を返します |
-| `ext_run` | `package`、`query` | `dupin ext run --json`と同じように検索を実行します。ホストへの要求は`unavailable`として失敗します |
-| `ext_test` | `package` | `dupin ext test --json`と同じようにfixtureを再生してレポートを返します。fixtureは書き換えません |
+| ツール       | 引数                         | 内容                                                                                                                                                |
+| ------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ext_check`  | `package`                    | `dupin ext check`と同様に読み込みとコンパイルを行い、`id`、`name`、`version`、`keyword`を返します                                                   |
+| `ext_run`    | `package`、`query`           | `dupin ext run --json`と同じように検索を実行します。ホストへの要求は`unavailable`として失敗します                                                   |
+| `ext_test`   | `package`                    | `dupin ext test --json`と同じようにfixtureを再生してレポートを返します。fixtureは書き換えません                                                     |
 | `ext_render` | `package`、`fixture`、`step` | fixtureのstep後にパネルを描画します。画像コンテンツとしてPNGと`step`、`width`、`height`、`scale`を返します。`fixture`はパッケージからの相対パスです |
 
 `package`はworkspaceからの相対フォルダーです。`--workspace`がない場合はツールを表示せず、呼び出しも未知のツールとして扱います。
@@ -146,20 +146,20 @@ claude mcp add --scope user dupin -- dupin mcp
 <details>
 <summary>ツールの失敗とJSON-RPCコード</summary>
 
-| 失敗 | 理由 |
-| --- | --- |
-| Dupinが起動していない状態でランチャーのツールを呼び出す | `Dupin is not running` |
-| 不明なIDで`read_snapshot`または`open_snapshot`を呼び出す | `NotFound: snapshot` |
+| 失敗                                                         | 理由                      |
+| ------------------------------------------------------------ | ------------------------- |
+| Dupinが起動していない状態でランチャーのツールを呼び出す      | `Dupin is not running`    |
+| 不明なIDで`read_snapshot`または`open_snapshot`を呼び出す     | `NotFound: snapshot`      |
 | スナップショット読み込み中にスナップショットツールを呼び出す | `Busy: snapshots loading` |
-| ユーザーが`pick`を閉じる | `Cancelled` |
-| 受け付けない引数 | 問題の内容 |
+| ユーザーが`pick`を閉じる                                     | `Cancelled`               |
+| 受け付けない引数                                             | 問題の内容                |
 
-| コード | 対象 |
-| --- | --- |
-| `-32700` | 無効なJSON |
+| コード   | 対象                                            |
+| -------- | ----------------------------------------------- |
+| `-32700` | 無効なJSON                                      |
 | `-32600` | 不正な要求、バッチ、または512 KiB超のメッセージ |
-| `-32601` | 不明なメソッド |
-| `-32602` | 不明なツール、または不正な`tools/call`引数 |
+| `-32601` | 不明なメソッド                                  |
+| `-32602` | 不明なツール、または不正な`tools/call`引数      |
 
 </details>
 

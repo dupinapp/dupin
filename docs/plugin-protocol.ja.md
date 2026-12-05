@@ -29,23 +29,23 @@ host は decode 後に request と response の対応、および結果件数を
 
 ## 上限
 
-| 値 | 上限 |
-| --- | ---: |
-| encode 済み request | 16 KiB |
-| encode 済み response | 256 KiB |
-| query と pair source | 各4 KiB |
-| request／response の item 数 | 500 |
-| ID と command | 各128 UTF-8 byte |
-| title と action label | 各512 UTF-8 byte |
-| subtitle と error message | 各2 KiB |
-| detail body | 64 KiB |
-| pair result | 16 KiB |
-| item あたりの action 数 | 8 |
-| copy text | 16 KiB |
-| URL | 2,048 UTF-8 byte |
-| encode 済み不透明 state data | 8 KiB、depth 64 |
-| encode 済み view context | 4 KiB、depth 16 |
-| View ID | 128 UTF-8 byte |
+| 値                           |             上限 |
+| ---------------------------- | ---------------: |
+| encode 済み request          |           16 KiB |
+| encode 済み response         |          256 KiB |
+| query と pair source         |          各4 KiB |
+| request／response の item 数 |              500 |
+| ID と command                | 各128 UTF-8 byte |
+| title と action label        | 各512 UTF-8 byte |
+| subtitle と error message    |          各2 KiB |
+| detail body                  |           64 KiB |
+| pair result                  |           16 KiB |
+| item あたりの action 数      |                8 |
+| copy text                    |           16 KiB |
+| URL                          | 2,048 UTF-8 byte |
+| encode 済み不透明 state data |  8 KiB、depth 64 |
+| encode 済み view context     |  4 KiB、depth 16 |
+| View ID                      |   128 UTF-8 byte |
 
 state schema version は正の値で、意味は各機能が定義します。depth は入れ子になった array と object を数え、1つの path 上で最大64個までです。state は解析済み JSON 値を保持します。`state.data` 内の object key が重複した場合は、最後の値を使います。型が決まっているプロトコル field の重複は拒否します。string の長さは UTF-8 byte 数で測り、ID に制御文字を含めることはできません。結果数の上限が0でも有効です。calculator はこの場合、評価する前に空の結果を返します。データは黙って切り詰めず、上限を超えた場合は拒否します。
 

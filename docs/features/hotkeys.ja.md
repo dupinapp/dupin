@@ -15,16 +15,16 @@
 
 ## できること
 
-| キー／操作 | 内容 |
-| --- | --- |
-| パネルのホットキー（<kbd>⌘Space</kbd>） | パネルを表示／非表示にします |
-| コマンドに割り当てた`dupin` | 指定したコマンドでパネルを開き、必要なら検索語も入力します。同じコマンドを表示中にもう一度押すと閉じます |
-| Web検索に割り当てた`dupin` | Web検索のキーワードと検索語を入力した状態でメイン検索を開きます。もう一度押すと閉じます |
-| 行に割り当てた`dupin` | <kbd>↩</kbd>を押したときと同じように、行をすぐ実行します |
-| アプリやファイルに割り当てた`dupin` | 別名の行で<kbd>↩</kbd>を押したときと同じように開きます |
-| `app`への割り当て | アプリを起動するか前面に表示します。`hide_if_frontmost = true`なら、すでに前面の場合は隠します |
-| `command`への割り当て | CLIなどのシェルコマンドをバックグラウンドで実行します |
-| `script`への割り当て | 引数を指定して[スクリプトコマンド](./scripts.md#hotkeys)を実行します |
+| キー／操作                              | 内容                                                                                                     |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| パネルのホットキー（<kbd>⌘Space</kbd>） | パネルを表示／非表示にします                                                                             |
+| コマンドに割り当てた`dupin`             | 指定したコマンドでパネルを開き、必要なら検索語も入力します。同じコマンドを表示中にもう一度押すと閉じます |
+| Web検索に割り当てた`dupin`              | Web検索のキーワードと検索語を入力した状態でメイン検索を開きます。もう一度押すと閉じます                  |
+| 行に割り当てた`dupin`                   | <kbd>↩</kbd>を押したときと同じように、行をすぐ実行します                                                 |
+| アプリやファイルに割り当てた`dupin`     | 別名の行で<kbd>↩</kbd>を押したときと同じように開きます                                                   |
+| `app`への割り当て                       | アプリを起動するか前面に表示します。`hide_if_frontmost = true`なら、すでに前面の場合は隠します           |
+| `command`への割り当て                   | CLIなどのシェルコマンドをバックグラウンドで実行します                                                    |
+| `script`への割り当て                    | 引数を指定して[スクリプトコマンド](./scripts.md#hotkeys)を実行します                                     |
 
 その他のキー操作は[キー操作](../usage.md#keys)を参照してください。
 
@@ -47,12 +47,12 @@ hotkey = "cmd+space" # cmd、alt、ctrl、shiftなどの修飾キーを + でキ
 
 `hotkey`を空にすると、パネルのショートカットを無効にします。ほかのショートカットは、それぞれ`[bindings."<キーの組み合わせ>"]`テーブルで追加します。
 
-| `target` | キー | 意味 |
-| --- | --- | --- |
-| `"dupin"` | `command`、任意で`query` | [別名](./keywords.md#aliases)の転送先と同じ形式、または`<command>/<row>`形式の[行](#rows)。`query`はコマンドやWeb検索の検索欄に入力します |
-| `"app"` | `bundle_id`、任意で`hide_if_frontmost` | macOSのBundle IDでアプリを指定します。`hide_if_frontmost`の既定値は`false`です |
-| `"command"` | `command` | シェルコマンド |
-| `"script"` | `script`、任意で`args` | 実行ファイル名（拡張子を含む）で[スクリプト](./scripts.md#hotkeys)を指定し、引数の配列を渡します |
+| `target`    | キー                                   | 意味                                                                                                                                      |
+| ----------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `"dupin"`   | `command`、任意で`query`               | [別名](./keywords.md#aliases)の転送先と同じ形式、または`<command>/<row>`形式の[行](#rows)。`query`はコマンドやWeb検索の検索欄に入力します |
+| `"app"`     | `bundle_id`、任意で`hide_if_frontmost` | macOSのBundle IDでアプリを指定します。`hide_if_frontmost`の既定値は`false`です                                                            |
+| `"command"` | `command`                              | シェルコマンド                                                                                                                            |
+| `"script"`  | `script`、任意で`args`                 | 実行ファイル名（拡張子を含む）で[スクリプト](./scripts.md#hotkeys)を指定し、引数の配列を渡します                                          |
 
 ```toml
 [bindings."cmd+shift+v"]
@@ -95,10 +95,10 @@ args = ["Hello from Dupin"]
 
 ### 行
 
-| `command` | 実行するもの |
-| --- | --- |
-| `system/<row>` | [システム操作](./system-commands.md)：`sleep`、`lock-screen`、`sleep-displays`、`toggle-dark-mode`、`restart`、`shut-down`、`log-out`、`empty-trash`、`restart-dupin`、`update-dupin` |
-| `<package>/<row>` | 拡張機能の`items()`カタログがその`id`で登録する行。例：`running-apps/com.apple.Safari`はSafariを終了します。[起動中のアプリ](./running-apps.md)を参照してください |
+| `command`         | 実行するもの                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `system/<row>`    | [システム操作](./system-commands.md)：`sleep`、`lock-screen`、`sleep-displays`、`toggle-dark-mode`、`restart`、`shut-down`、`log-out`、`empty-trash`、`restart-dupin`、`update-dupin` |
+| `<package>/<row>` | 拡張機能の`items()`カタログがその`id`で登録する行。例：`running-apps/com.apple.Safari`はSafariを終了します。[起動中のアプリ](./running-apps.md)を参照してください                     |
 
 システム操作の行名は、タイトルを小文字にし、空白をハイフンに置き換えたものです。拡張機能の行IDは、[`items()`](./extension-api.md#itemsctx)が返す`id`です。`search`だけを持つパッケージには割り当てられる行がありません。クリップボード履歴やカレンダー予定など、組み込みコマンドの行には割り当てられません。
 

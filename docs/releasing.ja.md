@@ -18,10 +18,10 @@ tagpr は `GITHUB_TOKEN` ではなく、リリース用 GitHub App のトーク�
 
 秘密鍵を生成し、リポジトリの secrets に次の値を設定します。
 
-| Secret | 値 |
-| --- | --- |
-| `RELEASE_APP_CLIENT_ID` | App の設定画面にある Client ID |
-| `RELEASE_APP_PRIVATE_KEY` | `.pem` 形式の秘密鍵全体 |
+| Secret                    | 値                             |
+| ------------------------- | ------------------------------ |
+| `RELEASE_APP_CLIENT_ID`   | App の設定画面にある Client ID |
+| `RELEASE_APP_PRIVATE_KEY` | `.pem` 形式の秘密鍵全体        |
 
 ## CI
 
@@ -42,13 +42,13 @@ Nix パッケージは署名されず、自動更新もしません。リリー�
 
 ### Secrets
 
-| Secret | 値 |
-| --- | --- |
-| `DEVELOPER_ID_P12` | Keychain Access から `.p12` 形式で書き出し、Base64 にした Developer ID Application 証明書と秘密鍵 |
-| `DEVELOPER_ID_P12_PASSWORD` | `.p12` の書き出し時に設定したパスワード |
-| `NOTARY_KEY` | App Store Connect API キー（Developer ロール）の `.p8` ファイルの内容 |
-| `NOTARY_KEY_ID` | そのキーの ID |
-| `NOTARY_ISSUER` | App Store Connect の issuer ID |
+| Secret                      | 値                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `DEVELOPER_ID_P12`          | Keychain Access から `.p12` 形式で書き出し、Base64 にした Developer ID Application 証明書と秘密鍵 |
+| `DEVELOPER_ID_P12_PASSWORD` | `.p12` の書き出し時に設定したパスワード                                                           |
+| `NOTARY_KEY`                | App Store Connect API キー（Developer ロール）の `.p8` ファイルの内容                             |
+| `NOTARY_KEY_ID`             | そのキーの ID                                                                                     |
+| `NOTARY_ISSUER`             | App Store Connect の issuer ID                                                                    |
 
 ### Homebrew
 

@@ -16,12 +16,12 @@
 
 ## 操作
 
-| キー／操作 | 内容 |
-| --- | --- |
-| 入力欄の末尾で<kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd> | 操作画面を開き、行の種類に追加した操作を指定順に表示します |
-| `script`操作 | 行の値を唯一の引数として[スクリプトコマンド](./scripts.md)を実行します |
-| `url`操作 | 行の値を埋め込んだURLを開きます |
-| `extension`操作 | 許可後、行の値を使って拡張機能の種類別操作を実行します |
+| キー／操作                                               | 内容                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 入力欄の末尾で<kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd> | 操作画面を開き、行の種類に追加した操作を指定順に表示します               |
+| `script`操作                                             | 行の値を唯一の引数として[スクリプトコマンド](./scripts.md)を実行します   |
+| `url`操作                                                | 行の値を埋め込んだURLを開きます                                          |
+| `extension`操作                                          | 許可後、行の値を使って拡張機能の種類別操作を実行します                   |
 | <kbd>↩</kbd>、<kbd>⌘↩</kbd>、<kbd>⌘Y</kbd>、**Send to…** | 非表示にした操作を実行する場合も含め、行の種類が元々行う操作を維持します |
 
 その他のキーは[キー操作](../usage.md#keys)を参照してください。
@@ -56,12 +56,12 @@ hide = ["quick-look"]
 order = ["reveal"]
 ```
 
-| テーブル | 変更内容 |
-| --- | --- |
-| `[advanced.sources.<source>]` | データソースの[matcherとsorter](#sources) |
-| `[advanced.commands.default]` | アプリ以外に[メイン検索](#the-main-search)で検索する対象 |
-| `[[advanced.kinds.<kind>.actions]]` | 種類のすべての行に追加する[操作](#kind-actions) |
-| `[advanced.kinds.<kind>]` | 操作画面で種類の操作を[非表示にする、または先頭に表示する](#hide-and-order) |
+| テーブル                            | 変更内容                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `[advanced.sources.<source>]`       | データソースの[matcherとsorter](#sources)                                   |
+| `[advanced.commands.default]`       | アプリ以外に[メイン検索](#the-main-search)で検索する対象                    |
+| `[[advanced.kinds.<kind>.actions]]` | 種類のすべての行に追加する[操作](#kind-actions)                             |
+| `[advanced.kinds.<kind>]`           | 操作画面で種類の操作を[非表示にする、または先頭に表示する](#hide-and-order) |
 
 <details>
 <summary>構成の仕組みと詳しい例</summary>
@@ -90,30 +90,30 @@ url = "https://web.archive.org/web/{url}"
 
 `[advanced.sources.<source>]`で`apps`（インストール済みアプリ）または`folder`（[フォルダー閲覧](./folder-browsing.md)）の`matcher`と`sorter`を設定します。
 
-| キー | 既定値 | 値 |
-| --- | --- | --- |
-| `matcher` | `builtin.fuzzy` | `builtin.fuzzy`、`builtin.prefix`、または[パッケージ](#extensions)の`<package>/<filter>` |
-| `sorter` | `builtin.relevance` | `builtin.relevance`、`builtin.title`、または[パッケージ](#extensions)の`<package>/<filter>` |
+| キー      | 既定値              | 値                                                                                          |
+| --------- | ------------------- | ------------------------------------------------------------------------------------------- |
+| `matcher` | `builtin.fuzzy`     | `builtin.fuzzy`、`builtin.prefix`、または[パッケージ](#extensions)の`<package>/<filter>`    |
+| `sorter`  | `builtin.relevance` | `builtin.relevance`、`builtin.title`、または[パッケージ](#extensions)の`<package>/<filter>` |
 
 <details>
 <summary>データソース一覧と組み込み処理</summary>
 
-| データソース | 内容 | フィルターステージ |
-| --- | --- | --- |
-| `apps` | インストール済みアプリ、メイン検索 | 対応 |
-| `files` | Spotlightのファイル検索 | 非対応 |
-| `files.contents` | Spotlightの内容検索、`in` | 非対応 |
-| `folder` | [フォルダー閲覧](./folder-browsing.md) | 対応 |
-| `recent` | [最近使った項目](./recent-items.md) | 非対応 |
+| データソース     | 内容                                   | フィルターステージ |
+| ---------------- | -------------------------------------- | ------------------ |
+| `apps`           | インストール済みアプリ、メイン検索     | 対応               |
+| `files`          | Spotlightのファイル検索                | 非対応             |
+| `files.contents` | Spotlightの内容検索、`in`              | 非対応             |
+| `folder`         | [フォルダー閲覧](./folder-browsing.md) | 対応               |
+| `recent`         | [最近使った項目](./recent-items.md)    | 非対応             |
 
 `apps`と`folder`だけが自身の候補を照合します。Spotlightと最近使った項目は独自の索引で検索し、どちらのステージも使いません。
 
-| 組み込み機能 | 内容 |
-| --- | --- |
-| `builtin.fuzzy` | 検索語の文字を順番に含む結果を探します。先頭一致、単語の先頭、連続文字を優先し、使用回数に関係なく、検索語で始まる名前や単語をほかの一致より上に表示します |
-| `builtin.prefix` | 大文字・小文字を区別せず、検索語で始まる名前または名前内の単語だけを探します |
-| `builtin.relevance` | 最適な一致を先に表示します。利用履歴により選択した項目が上がります |
-| `builtin.title` | 大文字・小文字を区別せず名前順に表示します。利用履歴は順序に影響しません |
+| 組み込み機能        | 内容                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `builtin.fuzzy`     | 検索語の文字を順番に含む結果を探します。先頭一致、単語の先頭、連続文字を優先し、使用回数に関係なく、検索語で始まる名前や単語をほかの一致より上に表示します |
+| `builtin.prefix`    | 大文字・小文字を区別せず、検索語で始まる名前または名前内の単語だけを探します                                                                               |
+| `builtin.relevance` | 最適な一致を先に表示します。利用履歴により選択した項目が上がります                                                                                         |
+| `builtin.title`     | 大文字・小文字を区別せず名前順に表示します。利用履歴は順序に影響しません                                                                                   |
 
 フォルダー閲覧ではどちらのsorterでも、フォルダーを先に表示します。
 
@@ -139,18 +139,18 @@ url = "https://web.archive.org/web/{url}"
 
 Enter、⌘Enter、Send to…の動作は変わりません。
 
-| 種類 | 行 | 渡す値 | URLのプレースホルダー |
-| --- | --- | --- | --- |
-| `text` | テキスト | テキスト | `{text}` |
-| `url` | URL | URL | `{url}` |
-| `file` | ファイルとフォルダー | ファイルのパス | `{path}`、`{name}` |
-| `app` | アプリ | アプリのパス | `{path}`、`{name}` |
+| 種類   | 行                   | 渡す値         | URLのプレースホルダー |
+| ------ | -------------------- | -------------- | --------------------- |
+| `text` | テキスト             | テキスト       | `{text}`              |
+| `url`  | URL                  | URL            | `{url}`               |
+| `file` | ファイルとフォルダー | ファイルのパス | `{path}`、`{name}`    |
+| `app`  | アプリ               | アプリのパス   | `{path}`、`{name}`    |
 
-| キー | 実行内容 |
-| --- | --- |
-| `script` | scriptsフォルダーにある[スクリプトコマンド](./scripts.md)のファイル名。行の値を唯一の引数として渡すため、`# @dupin.argument path`のように引数を宣言します |
-| `url` | ホスト名を含む`http`または`https` URLを開きます。行の値をパーセントエンコードして、ホスト名より後ろにあるプレースホルダーへ埋め込みます。`{name}`はファイル名です |
-| `extension` | `<package>/<name>`形式で指定する[拡張機能](#extensions)の種類別操作 |
+| キー        | 実行内容                                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `script`    | scriptsフォルダーにある[スクリプトコマンド](./scripts.md)のファイル名。行の値を唯一の引数として渡すため、`# @dupin.argument path`のように引数を宣言します         |
+| `url`       | ホスト名を含む`http`または`https` URLを開きます。行の値をパーセントエンコードして、ホスト名より後ろにあるプレースホルダーへ埋め込みます。`{name}`はファイル名です |
+| `extension` | `<package>/<name>`形式で指定する[拡張機能](#extensions)の種類別操作                                                                                               |
 
 </details>
 
@@ -173,36 +173,36 @@ hide = ["quick-look", "compress"]
 order = ["reveal", "open"]
 ```
 
-| キー | 指定内容 | 動作 |
-| --- | --- | --- |
-| `hide` | 種類のアクションIDまたは`<package>/<action>`を最大32個 | 操作画面から隠します。キー操作からは実行できます |
-| `order` | 同じ形式 | 指定順に先頭へ表示し、残りを通常順で続けます。Send to…は常に最後です |
+| キー    | 指定内容                                               | 動作                                                                 |
+| ------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `hide`  | 種類のアクションIDまたは`<package>/<action>`を最大32個 | 操作画面から隠します。キー操作からは実行できます                     |
+| `order` | 同じ形式                                               | 指定順に先頭へ表示し、残りを通常順で続けます。Send to…は常に最後です |
 
 <details>
 <summary>アクションID一覧</summary>
 
 IDは固定されており、どのリリースでも同じ操作を示します。
 
-| 種類 | ID | 操作 |
-| --- | --- | --- |
-| `file` | `open` | Open。<kbd>↩</kbd>で実行 |
-| `file` | `browse` | Browse。フォルダーのみ |
-| `file` | `open-with` | Open with… |
-| `file` | `reveal` | Reveal in Finder。<kbd>⌘↩</kbd>で実行 |
-| `file` | `quick-look` | Quick Look。<kbd>⌘Y</kbd>で実行 |
-| `file` | `copy` | Copy |
-| `file` | `copy-name` | Copy name |
-| `file` | `rename` | Rename… |
-| `file` | `move-to` | Move to… |
-| `file` | `copy-to` | Copy to… |
-| `file` | `duplicate` | Duplicate |
-| `file` | `compress` | Compress |
-| `file` | `trash` | Move to Trash |
-| `app` | `open` | Open。<kbd>↩</kbd>で実行 |
-| `app` | `reveal` | Reveal in Finder。<kbd>⌘↩</kbd>で実行 |
-| `app` | `quick-look` | Quick Look。<kbd>⌘Y</kbd>で実行 |
-| `app` | `pin` | Pin to Recent Items |
-| `app` | `unpin` | Unpin from Recent Items |
+| 種類   | ID           | 操作                                  |
+| ------ | ------------ | ------------------------------------- |
+| `file` | `open`       | Open。<kbd>↩</kbd>で実行              |
+| `file` | `browse`     | Browse。フォルダーのみ                |
+| `file` | `open-with`  | Open with…                            |
+| `file` | `reveal`     | Reveal in Finder。<kbd>⌘↩</kbd>で実行 |
+| `file` | `quick-look` | Quick Look。<kbd>⌘Y</kbd>で実行       |
+| `file` | `copy`       | Copy                                  |
+| `file` | `copy-name`  | Copy name                             |
+| `file` | `rename`     | Rename…                               |
+| `file` | `move-to`    | Move to…                              |
+| `file` | `copy-to`    | Copy to…                              |
+| `file` | `duplicate`  | Duplicate                             |
+| `file` | `compress`   | Compress                              |
+| `file` | `trash`      | Move to Trash                         |
+| `app`  | `open`       | Open。<kbd>↩</kbd>で実行              |
+| `app`  | `reveal`     | Reveal in Finder。<kbd>⌘↩</kbd>で実行 |
+| `app`  | `quick-look` | Quick Look。<kbd>⌘Y</kbd>で実行       |
+| `app`  | `pin`        | Pin to Recent Items                   |
+| `app`  | `unpin`      | Unpin from Recent Items               |
 
 file行の既定順です。`rename`から`compress`まではUTF-8として有効な名前がある行だけ、`browse`はフォルダーだけ、`pin`と`unpin`は[最近使った項目](./recent-items.md)が有効なときだけ表示します。行にないIDを指定しても、その行には影響しません。
 
@@ -262,19 +262,19 @@ export const filters = {
 };
 ```
 
-| 宣言 | 定義 | 構成先 | 必要な許可 |
-| --- | --- | --- | --- |
-| `provides.filters.<name>` | `stage`に`matcher`または`sorter` | `apps`または`folder`の`matcher`／`sorter` | `title`を読む`rows:app`または`rows:file`。matcherでは`query`も必要 |
-| `provides.kinds.<kind>.<name>` | `field`に`text`、`url`、`name`、`path` | 種類別操作の`extension = "<package>/<name>"` | 該当フィールドの`rows:<kind>` |
+| 宣言                           | 定義                                   | 構成先                                       | 必要な許可                                                         |
+| ------------------------------ | -------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| `provides.filters.<name>`      | `stage`に`matcher`または`sorter`       | `apps`または`folder`の`matcher`／`sorter`    | `title`を読む`rows:app`または`rows:file`。matcherでは`query`も必要 |
+| `provides.kinds.<kind>.<name>` | `field`に`text`、`url`、`name`、`path` | 種類別操作の`extension = "<package>/<name>"` | 該当フィールドの`rows:<kind>`                                      |
 
 種類別操作には、`title`、`default`、`confirm`、app操作には`when`も宣言できます。
 
-| キー | 意味 |
-| --- | --- |
-| `title` | Dupinが既定構成で使う操作画面の名前。1行、最大128バイト。`default`に必要です |
-| `default` | `true`ならパッケージが有効な間、その種類のすべての行に追加します |
+| キー      | 意味                                                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `title`   | Dupinが既定構成で使う操作画面の名前。1行、最大128バイト。`default`に必要です                                                        |
+| `default` | `true`ならパッケージが有効な間、その種類のすべての行に追加します                                                                    |
 | `confirm` | `true`なら、構成場所に関係なくMove to Trashのように実行前に確認します（例：「Safariを強制終了しますか？」。ボタンにタイトルを表示） |
-| `when` | `"running"`なら、アプリ起動中だけ、構成場所に関係なく表示します |
+| `when`    | `"running"`なら、アプリ起動中だけ、構成場所に関係なく表示します                                                                     |
 
 matcherは候補ごとに`{ index, score?, positions? }`を返します。sorterはすべてのindexを並び順に1回ずつ返します。`dupin.d.ts`に`Provides`、`Filters`、`FilterInput`、`FilterMatch`、`KindActionData`を定義しています。
 

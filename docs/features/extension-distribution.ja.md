@@ -8,12 +8,12 @@ dupin ext build .                          # npm依存があるパッケージ�
 dupin ext install github:someone/my-extension   # 最新のバージョンタグを使います
 ```
 
-| 手順 | ルール |
-| --- | --- |
+| 手順       | ルール                                                                                                                                                                                                                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | エントリー | `dupin.main`をコミットします。JavaScriptや型消去可能なTypeScriptはそのまま、またはビルドしたバンドルを使います。`--bundle`のひな形はワークフローがバンドルをコミットします。[シェーダーパック](./shaders.md#sharing-shaders)にはエントリーがなく、登録した`.wgsl`ファイルをコミットします |
-| バージョン | `v1.2.3`や`1.2.3`などのタグを使います。タグがなければ既定ブランチからインストールします |
-| 検索 | GitHubの`dupin-extension`トピックを使います。[`dupin ext new`](./extension-testing.md#creating-a-package)も`"keywords": ["dupin-extension"]`を作ります |
-| サイズ | 最大1024ファイル、1ファイル4 MiB、全体で16 MiBです。[インストール時の検査](#what-an-install-checks)を参照してください |
+| バージョン | `v1.2.3`や`1.2.3`などのタグを使います。タグがなければ既定ブランチからインストールします                                                                                                                                                                                                   |
+| 検索       | GitHubの`dupin-extension`トピックを使います。[`dupin ext new`](./extension-testing.md#creating-a-package)も`"keywords": ["dupin-extension"]`を作ります                                                                                                                                    |
+| サイズ     | 最大1024ファイル、1ファイル4 MiB、全体で16 MiBです。[インストール時の検査](#what-an-install-checks)を参照してください                                                                                                                                                                     |
 
 インストーラーは[拡張機能プラットフォームの設計](../design/extension-platform.md#packaging-and-distribution)に従ってパッケージを読み込みます。
 
@@ -54,11 +54,11 @@ Dupinはパッケージ内の`node_modules/.bin/rolldown`、または`PATH`上�
 
 `dupin ext install`には`github:`リポジトリー、Git URL、またはフォルダーを指定します。コマンドは[拡張機能](./extensions.md#installing-and-updating)を参照してください。
 
-| 配布元 | ref | 必要なもの |
-| --- | --- | --- |
-| `github:owner/repo` | `@tag`、`@branch`、`@<full SHA>`。省略時は最新のバージョンタグ | なし |
-| `https://`、`ssh://`、`file://` URLまたは`user@host:path` | 同上 | Git |
-| `./word-count`などのフォルダー | なし。現在の内容をコピーします | なし |
+| 配布元                                                    | ref                                                            | 必要なもの |
+| --------------------------------------------------------- | -------------------------------------------------------------- | ---------- |
+| `github:owner/repo`                                       | `@tag`、`@branch`、`@<full SHA>`。省略時は最新のバージョンタグ | なし       |
+| `https://`、`ssh://`、`file://` URLまたは`user@host:path` | 同上                                                           | Git        |
+| `./word-count`などのフォルダー                            | なし。現在の内容をコピーします                                 | なし       |
 
 > [!NOTE]
 > URLにパスワードやトークンは含められません。インストール済み拡張機能一覧に記録されるためです。Gitの認証ヘルパーまたはSSHキーからGitへ渡してください。
@@ -126,9 +126,9 @@ dupin ext search clipboard  # "clipboard"にも一致するもの
 
 `dupin ext install`で配置した拡張機能を、Dupinは[暗号化ストレージ](./storage.md#built-in-namespaces)に1パッケージ1レコードで固定します。`dupin ext list`で一覧表示できます。インストールできるパッケージは最大256個です。
 
-| 名前空間 | 保存内容 |
-| --- | --- |
-| `extensions` | GitHubまたはGitから取得したパッケージ |
+| 名前空間           | 保存内容                                                        |
+| ------------------ | --------------------------------------------------------------- |
+| `extensions`       | GitHubまたはGitから取得したパッケージ                           |
 | `extensions-local` | フォルダーからコピーしたパッケージ。パスは別のMacでは使えません |
 
 ```json

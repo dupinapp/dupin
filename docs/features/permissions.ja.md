@@ -19,15 +19,15 @@ Settings → Permissions では、どの機能が macOS の各権限を使うか
 
 ## できること
 
-| キー／操作 | 動作 |
-| --- | --- |
-| **Request Access** | 機能が無効な状態でも、初回の権限を macOS に要求します |
-| **Open System Settings** | System Settings で既存の許可を管理します |
-| **Calendar search** を有効にする | 必要な場合に Calendars へのアクセスを要求します |
-| Settings → Extensions で **Contacts** を有効にする | 必要な場合に Contacts へのアクセスを要求します |
-| **Paste snippets** を有効にする | 必要な場合に Accessibility を要求します |
-| 初めて **Selection hotkey** を記録する | 必要な場合に Accessibility を要求します |
-| 拡張機能の検索結果にある **Allow**／**Deny**、Settings → Extensions の **Allow**／**Revoke** | [拡張機能](#extensions)が使える機能を設定します |
+| キー／操作                                                                                   | 動作                                                  |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Request Access**                                                                           | 機能が無効な状態でも、初回の権限を macOS に要求します |
+| **Open System Settings**                                                                     | System Settings で既存の許可を管理します              |
+| **Calendar search** を有効にする                                                             | 必要な場合に Calendars へのアクセスを要求します       |
+| Settings → Extensions で **Contacts** を有効にする                                           | 必要な場合に Contacts へのアクセスを要求します        |
+| **Paste snippets** を有効にする                                                              | 必要な場合に Accessibility を要求します               |
+| 初めて **Selection hotkey** を記録する                                                       | 必要な場合に Accessibility を要求します               |
+| 拡張機能の検索結果にある **Allow**／**Deny**、Settings → Extensions の **Allow**／**Revoke** | [拡張機能](#extensions)が使える機能を設定します       |
 
 ## 補足
 

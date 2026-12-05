@@ -11,16 +11,16 @@ dupin ext test greeter                     # フィクスチャを再生
 dupin ext render greeter greeter/fixtures/search.json search.png
 ```
 
-| コマンド | 内容 |
-| --- | --- |
-| [`dupin ext new <dir> [--ts \| --bundle]`](#パッケージの作成) | 新規または空のフォルダーにパッケージを作成します。 |
-| [`dupin ext dev <dir> [--sourcemap]`](#開発中のライブ更新) | 開発用コピーを extensions フォルダーに配置し、変更を反映し続けます。 |
-| [`dupin ext types <dir> [--check] [--json]`](#dupin dts-の更新) | パッケージの `dupin.d.ts` を、この Dupin に付属する定義に置き換えます。 |
-| [`dupin ext check <dir>`](#検査と実行) | パッケージを読み込んでコンパイルし、エクスポート内容を表示します。 |
-| [`dupin ext run <dir> --query Q [--json]`](#検査と実行) | ランチャーと同様にクエリを1件実行します。 |
-| [`dupin ext test <dir> [--update] [--json]`](#テストと描画) | すべてのフィクスチャを再生し、各ステップを `expect` と比較します。 |
+| コマンド                                                                                            | 内容                                                                                  |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [`dupin ext new <dir> [--ts \| --bundle]`](#パッケージの作成)                                       | 新規または空のフォルダーにパッケージを作成します。                                    |
+| [`dupin ext dev <dir> [--sourcemap]`](#開発中のライブ更新)                                          | 開発用コピーを extensions フォルダーに配置し、変更を反映し続けます。                  |
+| [`dupin ext types <dir> [--check] [--json]`](#dupin dts-の更新)                                     | パッケージの `dupin.d.ts` を、この Dupin に付属する定義に置き換えます。               |
+| [`dupin ext check <dir>`](#検査と実行)                                                              | パッケージを読み込んでコンパイルし、エクスポート内容を表示します。                    |
+| [`dupin ext run <dir> --query Q [--json]`](#検査と実行)                                             | ランチャーと同様にクエリを1件実行します。                                             |
+| [`dupin ext test <dir> [--update] [--json]`](#テストと描画)                                         | すべてのフィクスチャを再生し、各ステップを `expect` と比較します。                    |
 | [`dupin ext render <dir> <fixture> <output.png> [--step N] [--record DIR] [--json]`](#テストと描画) | フィクスチャのステップ後のパネルを描画します。`--record` を付けると再生も記録します。 |
-| [`dupin ext build <dir> [--sourcemap]`](./extension-distribution.md#building-a-bundle) | npm 依存関係を含めてパッケージをバンドルします。 |
+| [`dupin ext build <dir> [--sourcemap]`](./extension-distribution.md#building-a-bundle)              | npm 依存関係を含めてパッケージをバンドルします。                                      |
 
 <details>
 <summary>パッケージとホスト</summary>
@@ -33,10 +33,10 @@ dupin ext render greeter greeter/fixtures/search.json search.png
 
 `dupin ext new <dir>` は、マニフェスト、クエリに挨拶を返す `search`、エディター用の `dupin.d.ts`、フィクスチャを含むパッケージを作成します。`dupin ext new .` は現在のフォルダー名をパッケージ名にします。
 
-| オプション | `dupin.main` | 用途 |
-| --- | --- | --- |
-| なし | `src/main.js` | 通常の JavaScript。 |
-| `--ts` | `src/main.ts` | Dupin がそのまま実行する TypeScript。 |
+| オプション | `dupin.main`   | 用途                                                        |
+| ---------- | -------------- | ----------------------------------------------------------- |
+| なし       | `src/main.js`  | 通常の JavaScript。                                         |
+| `--ts`     | `src/main.ts`  | Dupin がそのまま実行する TypeScript。                       |
 | `--bundle` | `dist/main.js` | `src/main.ts` からバンドルする npm 依存関係付きパッケージ。 |
 
 <details>
@@ -44,17 +44,17 @@ dupin ext render greeter greeter/fixtures/search.json search.png
 
 フォルダーは新規または空である必要があります。フォルダー名が ID になり、小文字の英字、数字、ハイフンを1〜64文字使えます。
 
-| ファイル | 用途 |
-| --- | --- |
-| `package.json` | 名前、バージョン `0.1.0`、`"keywords": ["dupin-extension"]`、`dupin` キー。ID がキーワードになり、アイコンは `sf:puzzlepiece.extension` です（[マニフェスト](./extension-manifest.md#icons)を参照）。 |
-| `src/main.js`, `src/main.ts` | クエリに挨拶を返す `search`。標準は JavaScript、`--ts` または `--bundle` では TypeScript です。 |
-| `dupin.d.ts` | エディターと `tsc --noEmit` 用の API 宣言。 |
-| `fixtures/search.json` | [フィクスチャ](#フィクスチャ)。クエリ、回答の行、Enter を押したときの動作を記述します。 |
-| `README.md` | 開発、ビルド、共有の方法。 |
-| `jsconfig.json` | オプションなしの場合に作成します。ゲストと同じく ES2023 のみを使う JavaScript ファイルに `dupin.d.ts` の型を適用します。 |
-| `tsconfig.json`, `.gitignore` | `--ts` と `--bundle` の場合に作成します。コンパイラーが参照するのはゲストと同じ ES2023 のみです。 |
-| `rolldown.config.ts` | `--bundle` の場合のみ作成します。`dupin ext build`、`dupin ext dev`、ワークフローで `src/main.ts` をバンドルする設定です。 |
-| `.github/workflows/build.yml` | `--bundle` の場合のみ作成します。`main` への push でソースが変わると Rolldown で `dist/main.js` を再ビルドしてコミットします。 |
+| ファイル                      | 用途                                                                                                                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`                | 名前、バージョン `0.1.0`、`"keywords": ["dupin-extension"]`、`dupin` キー。ID がキーワードになり、アイコンは `sf:puzzlepiece.extension` です（[マニフェスト](./extension-manifest.md#icons)を参照）。 |
+| `src/main.js`, `src/main.ts`  | クエリに挨拶を返す `search`。標準は JavaScript、`--ts` または `--bundle` では TypeScript です。                                                                                                       |
+| `dupin.d.ts`                  | エディターと `tsc --noEmit` 用の API 宣言。                                                                                                                                                           |
+| `fixtures/search.json`        | [フィクスチャ](#フィクスチャ)。クエリ、回答の行、Enter を押したときの動作を記述します。                                                                                                               |
+| `README.md`                   | 開発、ビルド、共有の方法。                                                                                                                                                                            |
+| `jsconfig.json`               | オプションなしの場合に作成します。ゲストと同じく ES2023 のみを使う JavaScript ファイルに `dupin.d.ts` の型を適用します。                                                                              |
+| `tsconfig.json`, `.gitignore` | `--ts` と `--bundle` の場合に作成します。コンパイラーが参照するのはゲストと同じ ES2023 のみです。                                                                                                     |
+| `rolldown.config.ts`          | `--bundle` の場合のみ作成します。`dupin ext build`、`dupin ext dev`、ワークフローで `src/main.ts` をバンドルする設定です。                                                                            |
+| `.github/workflows/build.yml` | `--bundle` の場合のみ作成します。`main` への push でソースが変わると Rolldown で `dist/main.js` を再ビルドしてコミットします。                                                                        |
 
 </details>
 
@@ -159,10 +159,10 @@ FAIL fixtures/search.json
 
 `test` はランチャーと同様にパッケージを読み込んでコンパイルし、サンドボックス化された拡張機能ホストで各ステップを実行します。ホストへのリクエストも、ランチャーと同様にブローカーを経由します。
 
-| オプション | 内容 |
-| --- | --- |
+| オプション | 内容                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--update` | すべてのステップを実行できたフィクスチャについて、各ステップの期待値を実際の結果に書き換えます。変更があった場合のみ更新して成功扱いにします。 |
-| `--json` | レポートを JSON で出力します。 |
+| `--json`   | レポートを JSON で出力します。                                                                                                                 |
 
 差分には結果内のパスと、期待値・実際の値が示されます。期待値にない結果は `unexpected`、結果にない値は `got nothing` です。回答にない行を選択するなど、実行できないステップがあるとそのフィクスチャを中断します。フィクスチャの失敗または読み込み失敗が1件でもあれば、`test` はゼロ以外で終了します。
 
@@ -194,14 +194,14 @@ FAIL fixtures/search.json
 }
 ```
 
-| キー | 値 |
-| --- | --- |
-| `fixture` | 必須。形式バージョン `1`。 |
-| `description` | 任意。人向けの説明。 |
-| `environment` | 任意。時計、タイムゾーン、描画設定。[環境](#環境)を参照。 |
-| `replies` | 任意。ホストサービスからの応答。[応答](#応答)を参照。 |
-| `preferences` | 任意。すべての呼び出しで `ctx.preferences` に渡す値。 |
-| `steps` | 必須。1〜64個の[ステップ](#ステップ)。最初は `query` です。 |
+| キー          | 値                                                          |
+| ------------- | ----------------------------------------------------------- |
+| `fixture`     | 必須。形式バージョン `1`。                                  |
+| `description` | 任意。人向けの説明。                                        |
+| `environment` | 任意。時計、タイムゾーン、描画設定。[環境](#環境)を参照。   |
+| `replies`     | 任意。ホストサービスからの応答。[応答](#応答)を参照。       |
+| `preferences` | 任意。すべての呼び出しで `ctx.preferences` に渡す値。       |
+| `steps`       | 必須。1〜64個の[ステップ](#ステップ)。最初は `query` です。 |
 
 <details>
 <summary>全キーと詳細な例</summary>
@@ -231,14 +231,14 @@ FAIL fixtures/search.json
 }
 ```
 
-| キー | 値 |
-| --- | --- |
-| `fixture` | 必須。形式バージョン `1`。異なるバージョンは推測で処理せず、エラーとして報告します。 |
-| `description` | 任意。人向けの説明。 |
-| `environment` | 任意。通常はこの Mac から取得する実行環境。[環境](#環境)を参照。 |
-| `replies` | 任意。ホストサービスの応答。省略すると、ホストへのリクエストはすべて `unavailable` で失敗します。[応答](#応答)を参照。 |
+| キー          | 値                                                                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixture`     | 必須。形式バージョン `1`。異なるバージョンは推測で処理せず、エラーとして報告します。                                                                                                           |
+| `description` | 任意。人向けの説明。                                                                                                                                                                           |
+| `environment` | 任意。通常はこの Mac から取得する実行環境。[環境](#環境)を参照。                                                                                                                               |
+| `replies`     | 任意。ホストサービスの応答。省略すると、ホストへのリクエストはすべて `unavailable` で失敗します。[応答](#応答)を参照。                                                                         |
 | `preferences` | 任意。宣言された既定値に重ねて、すべての呼び出しの [`ctx.preferences`](./extension-manifest.md#preferences) に渡す値。バンドルされた移植版の config.toml 設定などを指定します。省略時は `{}`。 |
-| `steps` | 必須。1〜64個。最初は `query` です。各ステップには `query`、`select`、`activate`、`event`、`back`、`fill`、`submit` のいずれか1つと `expect` を指定します。 |
+| `steps`       | 必須。1〜64個。最初は `query` です。各ステップには `query`、`select`、`activate`、`event`、`back`、`fill`、`submit` のいずれか1つと `expect` を指定します。                                    |
 
 フィクスチャの `preferences.snippets`（各項目の `source` は `config` または `stored`）は、[`snippets`](./extension-permissions.md#snippets) サービスが確認・変更する値です。変更後の値は次の呼び出しの preferences に反映されます。これは Dupin が同梱パッケージに値を渡す方法と同じです。
 
@@ -248,28 +248,28 @@ FAIL fixtures/search.json
 
 各ステップは1つの操作を行い、結果を `expect` で指定できます。比較するのは `expect` に記載したキーだけです。
 
-| ステップ | 内容 |
-| --- | --- |
-| `{ "query": "…" }` | クエリを入力して回答を待ちます。 |
-| `{ "select": 2 }` | 0始まりの番号で行を選択します。 |
-| `{ "activate": "Copy" }` | 選択中の行のアクションをタイトルまたは ID で実行します。 |
-| `{ "event": "clipboard", "data": … }` | イベントをパッケージに送ります。 |
-| `{ "back": true }` | Esc キーと同様に、最前面のページを閉じます。 |
-| `{ "fill": { "title": "Tea" } }` | 画面上のフォームにフィールド ID で値を入力します。 |
-| `{ "submit": true }` | ⌘Enter と同様に、画面上のフォームを送信します。 |
+| ステップ                              | 内容                                                     |
+| ------------------------------------- | -------------------------------------------------------- |
+| `{ "query": "…" }`                    | クエリを入力して回答を待ちます。                         |
+| `{ "select": 2 }`                     | 0始まりの番号で行を選択します。                          |
+| `{ "activate": "Copy" }`              | 選択中の行のアクションをタイトルまたは ID で実行します。 |
+| `{ "event": "clipboard", "data": … }` | イベントをパッケージに送ります。                         |
+| `{ "back": true }`                    | Esc キーと同様に、最前面のページを閉じます。             |
+| `{ "fill": { "title": "Tea" } }`      | 画面上のフォームにフィールド ID で値を入力します。       |
+| `{ "submit": true }`                  | ⌘Enter と同様に、画面上のフォームを送信します。          |
 
 <details>
 <summary>各ステップの動作と結果</summary>
 
-| ステップ | 動作 | 結果 |
-| --- | --- | --- |
-| `{ "query": "…" }` | キーワードの後、または最前面のページで、前の入力を置き換えてクエリを入力し、回答を待ちます。最初の行が選択されます。 | 行がある場合は `rows` と `selected`、ページ上では `view`、検索または表示の失敗時は `error`。 |
-| `{ "select": 2 }` | 0始まりの番号で行を選択します。 | `selected`。 |
-| `{ "activate": "Copy" }` | タイトルまたは ID で選択行のアクションを実行します。`run` は Enter と同様にパッケージの `actions` ハンドラーを呼び、`push` はビューを開きます。Copy と Open URL は記録のみで実行しません。 | `effect`。`run` では `toasts` または `error`、`push` またはページを移動・変更する `run` では `rows`、`selected`、`view` も含みます。 |
-| `{ "event": "clipboard", "data": … }` | Dupin がパッケージを監視している場合と同様に `events[event](data)` を呼びます。 | ハンドラーがカタログを無効化した場合は `invalidated`、失敗した場合は `error`。 |
-| `{ "back": true }` | Esc と同様に最前面のページを閉じます。 | `rows`、`selected`。ページに残る場合は `view` も含みます。 |
-| `{ "fill": { "title": "Tea" } }` | フィールド ID でフォームに入力します。テキスト、チェックボックスの `true` / `false`、または選択肢の `value` を指定します。 | `rows` と `view`。 |
-| `{ "submit": true }` | ⌘Enter と同様にフォームを送信します。まず Dupin 自身の検証を行い、その後フォームの `submit` アクションを実行します。 | 各フィールドの `error` を含む `view`、または `activate` と同様のアクション結果。 |
+| ステップ                              | 動作                                                                                                                                                                                       | 結果                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `{ "query": "…" }`                    | キーワードの後、または最前面のページで、前の入力を置き換えてクエリを入力し、回答を待ちます。最初の行が選択されます。                                                                       | 行がある場合は `rows` と `selected`、ページ上では `view`、検索または表示の失敗時は `error`。                                         |
+| `{ "select": 2 }`                     | 0始まりの番号で行を選択します。                                                                                                                                                            | `selected`。                                                                                                                         |
+| `{ "activate": "Copy" }`              | タイトルまたは ID で選択行のアクションを実行します。`run` は Enter と同様にパッケージの `actions` ハンドラーを呼び、`push` はビューを開きます。Copy と Open URL は記録のみで実行しません。 | `effect`。`run` では `toasts` または `error`、`push` またはページを移動・変更する `run` では `rows`、`selected`、`view` も含みます。 |
+| `{ "event": "clipboard", "data": … }` | Dupin がパッケージを監視している場合と同様に `events[event](data)` を呼びます。                                                                                                            | ハンドラーがカタログを無効化した場合は `invalidated`、失敗した場合は `error`。                                                       |
+| `{ "back": true }`                    | Esc と同様に最前面のページを閉じます。                                                                                                                                                     | `rows`、`selected`。ページに残る場合は `view` も含みます。                                                                           |
+| `{ "fill": { "title": "Tea" } }`      | フィールド ID でフォームに入力します。テキスト、チェックボックスの `true` / `false`、または選択肢の `value` を指定します。                                                                 | `rows` と `view`。                                                                                                                   |
+| `{ "submit": true }`                  | ⌘Enter と同様にフォームを送信します。まず Dupin 自身の検証を行い、その後フォームの `submit` アクションを実行します。                                                                       | 各フィールドの `error` を含む `view`、または `activate` と同様のアクション結果。                                                     |
 
 ステップの結果には、パッケージがクリップボードに書き込んだテキスト `clipboard`、フォーカス中のウィンドウを移動した各フレーム `windows`、ストレージが変更された場合は古い順の全レコード（blob を除く）の `data` を持つ `storage` も含まれます。
 
@@ -299,26 +299,26 @@ FAIL fixtures/search.json
 
 ### 環境
 
-| `environment` のキー | 既定値 | 固定するもの |
-| --- | --- | --- |
-| `now` | `"2026-01-01T09:00:00Z"` | 進まない時計。 |
-| `seed` | `1` | `Math.random`。 |
-| `timeZone` | `"UTC"` | 拡張機能ホストのタイムゾーン。 |
-| `locale` | `"en-GB"` | ヘッドレス描画の `LANG`。 |
-| `theme` | `"dark"` | `render` の外観。 |
-| `window` | `{ "width": 680, "scale": 2 }` | `render` のパネルサイズとスケール。 |
+| `environment` のキー | 既定値                         | 固定するもの                        |
+| -------------------- | ------------------------------ | ----------------------------------- |
+| `now`                | `"2026-01-01T09:00:00Z"`       | 進まない時計。                      |
+| `seed`               | `1`                            | `Math.random`。                     |
+| `timeZone`           | `"UTC"`                        | 拡張機能ホストのタイムゾーン。      |
+| `locale`             | `"en-GB"`                      | ヘッドレス描画の `LANG`。           |
+| `theme`              | `"dark"`                       | `render` の外観。                   |
+| `window`             | `{ "width": 680, "scale": 2 }` | `render` のパネルサイズとスケール。 |
 
 <details>
 <summary>各キーの詳細</summary>
 
-| `environment` のキー | 既定値 | 固定するもの |
-| --- | --- | --- |
-| `now` | `"2026-01-01T09:00:00Z"` | UTC の時刻。ミリ秒は任意です。`Date.now()` と `new Date()` はこの値を返し、時刻は進みません。 |
-| `seed` | `1` | `Math.random`。同じ seed なら同じ数列を返します。 |
-| `timeZone` | `"UTC"` | 拡張機能ホストのタイムゾーン。ローカル時刻を扱う `Date` メソッドに使う、この Mac にある tz データベース名です。 |
-| `locale` | `"en-GB"` | ヘッドレス描画の `LANG`。ゲストには `Intl` がないため、現時点で結果には影響しません。 |
-| `theme` | `"dark"` | `render` の外観。`dark` または `light`。 |
-| `window` | `{ "width": 680, "scale": 2 }` | `render` のパネル幅（400〜1200ポイント）、スケール（1〜3）、任意の高さ（60〜2000ポイント）。 |
+| `environment` のキー | 既定値                         | 固定するもの                                                                                                    |
+| -------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `now`                | `"2026-01-01T09:00:00Z"`       | UTC の時刻。ミリ秒は任意です。`Date.now()` と `new Date()` はこの値を返し、時刻は進みません。                   |
+| `seed`               | `1`                            | `Math.random`。同じ seed なら同じ数列を返します。                                                               |
+| `timeZone`           | `"UTC"`                        | 拡張機能ホストのタイムゾーン。ローカル時刻を扱う `Date` メソッドに使う、この Mac にある tz データベース名です。 |
+| `locale`             | `"en-GB"`                      | ヘッドレス描画の `LANG`。ゲストには `Intl` がないため、現時点で結果には影響しません。                           |
+| `theme`              | `"dark"`                       | `render` の外観。`dark` または `light`。                                                                        |
+| `window`             | `{ "width": 680, "scale": 2 }` | `render` のパネル幅（400〜1200ポイント）、スケール（1〜3）、任意の高さ（60〜2000ポイント）。                    |
 
 </details>
 
@@ -331,21 +331,21 @@ FAIL fixtures/search.json
 
 各リクエストは必ずブローカーを経由し、`package.json` で宣言された scope に照らして検査されます。宣言されていない接続先、許可範囲外のメソッドやパス、入力中のクリップボード読み取りは、応答を検索する前にランチャーと同じように失敗します。
 
-| `replies` のキー | 値 |
-| --- | --- |
-| `http` | `[{ "request": { "method", "url" }, "response": { "status", "headers", "body" または "json" } }]`。既定の `method` は `GET`、`status` は `200` です。URL は完全一致が必要です。それ以外のリクエストは `network` で失敗します。 |
-| `files` | 宣言された各 `files` scope の内容を名前で指定します。`file` scope は文字列、`directory` scope は相対パスとテキストのオブジェクトです。各 scope は指定したファイルだけを含む一時フォルダーに割り当てられ、省略時は空です。`files.root` は `~/` 以下のパスを指定する scope に対し、ホームを `/Users/dupin` として報告します。それ以外は `/fixture/<name>` です。これにより Mac ごとに結果が変わりません。パスを指定する scope が未決定の場合は、この Mac にフォルダーがない場合と同様に見つからない扱いです。 |
-| `exec` | `[{ "profile", "args", "status", "stdout", "stderr" }]`。`profile` は宣言した名前（`@script:` を含む）です。`args` を指定した場合は、入力でテンプレートを埋めた後の引数と一致する必要があります。実際には何も実行しません。 |
-| `storage` | フィクスチャ開始時にパッケージのストレージが持つ各レコードの `data`。古い順に並び、宣言済み容量内に一時ストアとして保存され、フィクスチャ終了時に破棄されます。 |
-| `clipboard` | クリップボード読み取りの戻り値。例：`{ "type": "text", "text": "…" }`。空の場合は `null`。監視中のコピーは `event` ステップとして渡します。 |
-| `dictionary` | 各語句の項目を[辞書](./extension-permissions.md#dictionary)の形式で指定します。それ以外の語句は `unavailable` で失敗します。 |
-| `calculator` | 各式の回答を[計算機](./extension-permissions.md#calculator)の形式で指定します。回答できない式には `null` を指定します。それ以外の式は `unavailable` で失敗します。 |
-| `calendar` | 読み取りで参照できるイベントを[カレンダー](./extension-permissions.md#calendar)の形式で指定します。範囲と重なり `query` に一致するものを `order` に従って返します。日数は `now` から UTC で数えます。 |
-| `contacts` | `[{ "id", "name", "organization", "emails": [{ "label", "value" }], "phones": [{ "label", "value" }] }]`。読み取り可能な連絡先カードを、連絡先アプリの表示順に指定します。サービスが件数を制限してリンクを作成する前の値です。`id` 以外は省略できます。キー自体を省略すると、すべての読み取りが `unavailable` で失敗します。 |
-| `windows` | `{ "displays": [...], "focused": … }`。ディスプレイとフォーカス中ウィンドウを[windows サービス](./extension-permissions.md#windows)の形式で指定します。ウィンドウがない場合は `null`。移動は Mac 上と同じ範囲検査を通り、`focused` を更新するため次のステップでは移動後の状態が見えます。 |
-| `context` | `{ "frontmost": …, "document": … }`。[context サービス](./extension-permissions.md#context)の形式でアプリとファイルを指定します。該当なしの場合は `null` または省略します。 |
-| `audio` | `{ "outputs": [...], "inputs": [...], "volumeSteps": 16 }`。[audio サービス](./extension-permissions.md#audio)の形式でオーディオデバイスを指定します。デバイスが音量を丸める段階数も任意で指定できます。既定デバイス、音量、ミュートの変更は Mac 上と同じ検査を通り、状態が更新されるため次のステップで変更を確認できます。 |
-| `consent` | grant ファイルと同じ scope 名で、各 scope への判断を指定します。`"allow"`、`"deny"`（許可後に取り消す）、`"pending"`（`needs-consent`）を指定します。省略した scope は許可済みとして扱い、macOS のアクセス権も許可済みとします。パッケージが宣言していない scope を指定するとエラーです。 |
+| `replies` のキー | 値                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `http`           | `[{ "request": { "method", "url" }, "response": { "status", "headers", "body" または "json" } }]`。既定の `method` は `GET`、`status` は `200` です。URL は完全一致が必要です。それ以外のリクエストは `network` で失敗します。                                                                                                                                                                                                                                                                              |
+| `files`          | 宣言された各 `files` scope の内容を名前で指定します。`file` scope は文字列、`directory` scope は相対パスとテキストのオブジェクトです。各 scope は指定したファイルだけを含む一時フォルダーに割り当てられ、省略時は空です。`files.root` は `~/` 以下のパスを指定する scope に対し、ホームを `/Users/dupin` として報告します。それ以外は `/fixture/<name>` です。これにより Mac ごとに結果が変わりません。パスを指定する scope が未決定の場合は、この Mac にフォルダーがない場合と同様に見つからない扱いです。 |
+| `exec`           | `[{ "profile", "args", "status", "stdout", "stderr" }]`。`profile` は宣言した名前（`@script:` を含む）です。`args` を指定した場合は、入力でテンプレートを埋めた後の引数と一致する必要があります。実際には何も実行しません。                                                                                                                                                                                                                                                                                 |
+| `storage`        | フィクスチャ開始時にパッケージのストレージが持つ各レコードの `data`。古い順に並び、宣言済み容量内に一時ストアとして保存され、フィクスチャ終了時に破棄されます。                                                                                                                                                                                                                                                                                                                                             |
+| `clipboard`      | クリップボード読み取りの戻り値。例：`{ "type": "text", "text": "…" }`。空の場合は `null`。監視中のコピーは `event` ステップとして渡します。                                                                                                                                                                                                                                                                                                                                                                 |
+| `dictionary`     | 各語句の項目を[辞書](./extension-permissions.md#dictionary)の形式で指定します。それ以外の語句は `unavailable` で失敗します。                                                                                                                                                                                                                                                                                                                                                                                |
+| `calculator`     | 各式の回答を[計算機](./extension-permissions.md#calculator)の形式で指定します。回答できない式には `null` を指定します。それ以外の式は `unavailable` で失敗します。                                                                                                                                                                                                                                                                                                                                          |
+| `calendar`       | 読み取りで参照できるイベントを[カレンダー](./extension-permissions.md#calendar)の形式で指定します。範囲と重なり `query` に一致するものを `order` に従って返します。日数は `now` から UTC で数えます。                                                                                                                                                                                                                                                                                                       |
+| `contacts`       | `[{ "id", "name", "organization", "emails": [{ "label", "value" }], "phones": [{ "label", "value" }] }]`。読み取り可能な連絡先カードを、連絡先アプリの表示順に指定します。サービスが件数を制限してリンクを作成する前の値です。`id` 以外は省略できます。キー自体を省略すると、すべての読み取りが `unavailable` で失敗します。                                                                                                                                                                                |
+| `windows`        | `{ "displays": [...], "focused": … }`。ディスプレイとフォーカス中ウィンドウを[windows サービス](./extension-permissions.md#windows)の形式で指定します。ウィンドウがない場合は `null`。移動は Mac 上と同じ範囲検査を通り、`focused` を更新するため次のステップでは移動後の状態が見えます。                                                                                                                                                                                                                   |
+| `context`        | `{ "frontmost": …, "document": … }`。[context サービス](./extension-permissions.md#context)の形式でアプリとファイルを指定します。該当なしの場合は `null` または省略します。                                                                                                                                                                                                                                                                                                                                 |
+| `audio`          | `{ "outputs": [...], "inputs": [...], "volumeSteps": 16 }`。[audio サービス](./extension-permissions.md#audio)の形式でオーディオデバイスを指定します。デバイスが音量を丸める段階数も任意で指定できます。既定デバイス、音量、ミュートの変更は Mac 上と同じ検査を通り、状態が更新されるため次のステップで変更を確認できます。                                                                                                                                                                                 |
+| `consent`        | grant ファイルと同じ scope 名で、各 scope への判断を指定します。`"allow"`、`"deny"`（許可後に取り消す）、`"pending"`（`needs-consent`）を指定します。省略した scope は許可済みとして扱い、macOS のアクセス権も許可済みとします。パッケージが宣言していない scope を指定するとエラーです。                                                                                                                                                                                                                   |
 
 </details>
 

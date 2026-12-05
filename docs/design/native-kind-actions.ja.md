@@ -21,36 +21,36 @@
 
 ## 判断一覧
 
-| アクション | 種類／場所 | 判断 | 理由／前提 |
-| --- | --- | --- | --- |
-| Open（<kbd>↩</kbd>） | file、app | ネイティブのまま | 既定操作です。Enterでヘルパー起動を待てず、ゲストはパスを`NSWorkspace`へ転送するだけです |
-| Reveal in Finder（<kbd>⌘↩</kbd>） | file、app | ネイティブのまま | 同じ遅延があり、ゲストが判断する処理もありません |
-| Quick Look（<kbd>⌘Y</kbd>） | file、app | ネイティブのまま | [Quick Look](#quick-look)を参照。ショートカットはアクションIDに紐づき、ランチャーがキーウィンドウの間にパネルを表示する必要があります |
-| Browse | file（フォルダー） | ネイティブのまま | ホスト検証済みの`file`行を返すネイティブ`folder`ソースへ移動します |
-| Open with… | file | ネイティブのまま | LaunchServicesハンドラーを一覧表示し、`OpenWith`を使います。どちらもネイティブで、ゲストはタイトルを転送するだけです |
-| Copy | file | ネイティブのまま | `clipboard:write`でファイルを扱うにはホスト発行ハンドルが必要ですが、アクションに渡るのはパスです。行ハンドルを追加しても、ゲストは行を転送するだけです |
-| Copy name | file | **移行** | `clipboard:write`と`rows:file`の`name`で足り、パッケージがコピー内容を決められます。位置と利用可否を指定した既定構成が必要です（#381） |
-| Rename… | file | ネイティブのまま | クエリー欄で拡張子より前を選択して名前を編集し、APFS規則で検証して行を置き換えます。セッションUIと安全なファイル操作が必要で、ゲストはラベルしか扱えません |
-| Move to…、Copy to… | file | ネイティブのまま | ネイティブのSpotlightフォルダー検索で移動先を選びます。別ボリュームへの移動（コピー、検証、元の削除）はホストの安全処理です |
-| Duplicate | file | 先にホストサービス | Finder形式の名前と完了通知はパッケージ側にできますが、行ファイルへの書き込み機能がありません |
-| Compress | file | 先にホストサービス | Duplicateと同様にホストが`ditto`を実行します。`exec`で`/usr/bin/ditto`を呼ぶ方法はパス文字列を扱い、同名ファイルとの競合が起きます |
-| Move to Trash | file | 先にホストサービス | 復元可能な操作なので、ホストの事前確認と実行後の行削除があればパッケージが担えます |
-| Pin to Recent Items、Unpin from Recent Items | app | ネイティブのまま | Dupin自身の`pinned_apps`設定を編集し、Recent itemsを更新します。パッケージ化しても転送だけです |
-| Quit、Hide、Force Quit | app | **移行** | 同梱`running-apps`パッケージとして実装中です（#381） |
-| Copy（<kbd>↩</kbd>） | text | ネイティブのまま | text種類の既定操作で、拡張機能のtext行も対象です。生成元をまたぐ規則により、パッケージの種類別アクションでは受け取れません |
-| Open URL（<kbd>↩</kbd>） | url | ネイティブのまま | url種類の既定操作で、拡張機能のURL行も対象です |
-| Send to… → Copy | textペイロード | ネイティブのまま | DictionaryやCalculatorなど拡張機能の行が持つペイロードにも使います。パッケージの種類別アクションでは受け取れません |
-| Send to… → Share…、AirDrop、New Mail with Attachment | file／appペイロード | ネイティブのまま | `NSSharingServicePicker`はランチャーのビューに固定され、表示中はフォーカスを保持します（`dismiss_if_unfocused`） |
-| Send to… → Copy path | file／appペイロード | **移行** | `clipboard:write`と`rows:file`の`path`で実現できます。Send to…への追加と既定構成が必要です |
-| Send to… → Web検索 | textペイロード | **移行済み** | 同梱`web-search`パッケージがデータを提供し、Dupinがネイティブ処理します |
-| Sleep、Lock Screen、Sleep Displays、Toggle Dark Mode | system commands | ネイティブのまま | [組み込み機能](./extension-platform.md#built-ins-as-bundled-extensions)で判断済みです。パッケージは名前を持つだけです |
-| Restart、Shut Down、Log Out、Empty Trash | system commands | ネイティブのまま | 同様です。移行するとMacの再起動やログアウト権限を余計に追加します |
-| Dupin Settings、Snapshots（open、resume）、Restart Dupin、Update Dupin | Dupin自身の行 | ネイティブのまま | ウィンドウ、保存済み結果、Dupinのプロセスを操作します |
-| スクリプトコマンド、引数、設定済み`script`アクション | script commands | ネイティブのまま | 信頼済みランナーはホスト基盤で、パッケージにはブローカーを介した`exec`や`@script`の実行を提供します |
-| Allow、Deny、Request Access、Turn On、Review、Request Clipboard Access | consent行 | ネイティブのまま | ブローカー自身の許可画面です。パッケージが自分に権限を付与することはできません |
-| キーワード行、別名行 | コマンドレジストリー | ネイティブのまま | レジストリーがすべてのコマンドの経路と競合（パッケージの競合を含む）を決定します |
-| 選択テキスト検索、ホットキー、設定検索、スナップショット作成 | ホスト基盤 | ネイティブのまま | いずれもDupin自体を操作します |
-| Recent items、フォルダーブラウズ | ネイティブソース | ネイティブのまま | 利用履歴とホスト検証済み`file`行を扱います |
+| アクション                                                             | 種類／場所           | 判断               | 理由／前提                                                                                                                                                 |
+| ---------------------------------------------------------------------- | -------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open（<kbd>↩</kbd>）                                                   | file、app            | ネイティブのまま   | 既定操作です。Enterでヘルパー起動を待てず、ゲストはパスを`NSWorkspace`へ転送するだけです                                                                   |
+| Reveal in Finder（<kbd>⌘↩</kbd>）                                      | file、app            | ネイティブのまま   | 同じ遅延があり、ゲストが判断する処理もありません                                                                                                           |
+| Quick Look（<kbd>⌘Y</kbd>）                                            | file、app            | ネイティブのまま   | [Quick Look](#quick-look)を参照。ショートカットはアクションIDに紐づき、ランチャーがキーウィンドウの間にパネルを表示する必要があります                      |
+| Browse                                                                 | file（フォルダー）   | ネイティブのまま   | ホスト検証済みの`file`行を返すネイティブ`folder`ソースへ移動します                                                                                         |
+| Open with…                                                             | file                 | ネイティブのまま   | LaunchServicesハンドラーを一覧表示し、`OpenWith`を使います。どちらもネイティブで、ゲストはタイトルを転送するだけです                                       |
+| Copy                                                                   | file                 | ネイティブのまま   | `clipboard:write`でファイルを扱うにはホスト発行ハンドルが必要ですが、アクションに渡るのはパスです。行ハンドルを追加しても、ゲストは行を転送するだけです    |
+| Copy name                                                              | file                 | **移行**           | `clipboard:write`と`rows:file`の`name`で足り、パッケージがコピー内容を決められます。位置と利用可否を指定した既定構成が必要です（#381）                     |
+| Rename…                                                                | file                 | ネイティブのまま   | クエリー欄で拡張子より前を選択して名前を編集し、APFS規則で検証して行を置き換えます。セッションUIと安全なファイル操作が必要で、ゲストはラベルしか扱えません |
+| Move to…、Copy to…                                                     | file                 | ネイティブのまま   | ネイティブのSpotlightフォルダー検索で移動先を選びます。別ボリュームへの移動（コピー、検証、元の削除）はホストの安全処理です                                |
+| Duplicate                                                              | file                 | 先にホストサービス | Finder形式の名前と完了通知はパッケージ側にできますが、行ファイルへの書き込み機能がありません                                                               |
+| Compress                                                               | file                 | 先にホストサービス | Duplicateと同様にホストが`ditto`を実行します。`exec`で`/usr/bin/ditto`を呼ぶ方法はパス文字列を扱い、同名ファイルとの競合が起きます                         |
+| Move to Trash                                                          | file                 | 先にホストサービス | 復元可能な操作なので、ホストの事前確認と実行後の行削除があればパッケージが担えます                                                                         |
+| Pin to Recent Items、Unpin from Recent Items                           | app                  | ネイティブのまま   | Dupin自身の`pinned_apps`設定を編集し、Recent itemsを更新します。パッケージ化しても転送だけです                                                             |
+| Quit、Hide、Force Quit                                                 | app                  | **移行**           | 同梱`running-apps`パッケージとして実装中です（#381）                                                                                                       |
+| Copy（<kbd>↩</kbd>）                                                   | text                 | ネイティブのまま   | text種類の既定操作で、拡張機能のtext行も対象です。生成元をまたぐ規則により、パッケージの種類別アクションでは受け取れません                                 |
+| Open URL（<kbd>↩</kbd>）                                               | url                  | ネイティブのまま   | url種類の既定操作で、拡張機能のURL行も対象です                                                                                                             |
+| Send to… → Copy                                                        | textペイロード       | ネイティブのまま   | DictionaryやCalculatorなど拡張機能の行が持つペイロードにも使います。パッケージの種類別アクションでは受け取れません                                         |
+| Send to… → Share…、AirDrop、New Mail with Attachment                   | file／appペイロード  | ネイティブのまま   | `NSSharingServicePicker`はランチャーのビューに固定され、表示中はフォーカスを保持します（`dismiss_if_unfocused`）                                           |
+| Send to… → Copy path                                                   | file／appペイロード  | **移行**           | `clipboard:write`と`rows:file`の`path`で実現できます。Send to…への追加と既定構成が必要です                                                                 |
+| Send to… → Web検索                                                     | textペイロード       | **移行済み**       | 同梱`web-search`パッケージがデータを提供し、Dupinがネイティブ処理します                                                                                    |
+| Sleep、Lock Screen、Sleep Displays、Toggle Dark Mode                   | system commands      | ネイティブのまま   | [組み込み機能](./extension-platform.md#built-ins-as-bundled-extensions)で判断済みです。パッケージは名前を持つだけです                                      |
+| Restart、Shut Down、Log Out、Empty Trash                               | system commands      | ネイティブのまま   | 同様です。移行するとMacの再起動やログアウト権限を余計に追加します                                                                                          |
+| Dupin Settings、Snapshots（open、resume）、Restart Dupin、Update Dupin | Dupin自身の行        | ネイティブのまま   | ウィンドウ、保存済み結果、Dupinのプロセスを操作します                                                                                                      |
+| スクリプトコマンド、引数、設定済み`script`アクション                   | script commands      | ネイティブのまま   | 信頼済みランナーはホスト基盤で、パッケージにはブローカーを介した`exec`や`@script`の実行を提供します                                                        |
+| Allow、Deny、Request Access、Turn On、Review、Request Clipboard Access | consent行            | ネイティブのまま   | ブローカー自身の許可画面です。パッケージが自分に権限を付与することはできません                                                                             |
+| キーワード行、別名行                                                   | コマンドレジストリー | ネイティブのまま   | レジストリーがすべてのコマンドの経路と競合（パッケージの競合を含む）を決定します                                                                           |
+| 選択テキスト検索、ホットキー、設定検索、スナップショット作成           | ホスト基盤           | ネイティブのまま   | いずれもDupin自体を操作します                                                                                                                              |
+| Recent items、フォルダーブラウズ                                       | ネイティブソース     | ネイティブのまま   | 利用履歴とホスト検証済み`file`行を扱います                                                                                                                 |
 
 27項目のうち、4件を移行（1件完了、1件実装中）、3件はホストサービスを先に用意し、20件はネイティブに残します。現在Dupinにドラッグ＆ドロップはありません。実装する場合もAppKitのドラッグセッションが必要なため、ネイティブ機能になります。
 

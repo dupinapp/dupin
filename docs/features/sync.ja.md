@@ -23,16 +23,16 @@ Dupinの同期は、iCloud Drive、Dropbox、Syncthingなど、ほかのツー�
 
 ## 操作
 
-| キー／操作 | 内容 |
-| --- | --- |
-| **Turn On Sync**、`dupin sync on` | iCloud Driveが設定済みなら、その中の`Dupin`フォルダーに新しいVaultを作り、パスフレーズを生成します |
-| **Choose Folder…**、`dupin sync on --folder ~/Dropbox/Dupin` | 別のフォルダーを使います |
-| **Turn On With Passphrase…**、`dupin sync on --passphrase-stdin` | 自分で決めたパスフレーズを使います（コマンドラインでは標準入力から読みます） |
-| **Join…**、`dupin sync join [--folder …]` | 同じフォルダーにある別のMacのVaultに参加します。パスフレーズは画面に表示しない入力欄で求めます |
-| **Sync Now**、`dupin sync now` | すぐ同期します。それ以外は、変更から約2秒後にフォルダーへ書き込み、他のMacの変更をフォルダーに現れた時点で読み込み、5分ごとに全体を同期します |
-| `dupin sync status` | フォルダー、キーの受け渡し方法、このMacのデバイスID、他のMacの最終同期時刻、問題を表示します |
-| 他のMacの行にある**Remove This Mac**、`dupin sync remove-device ID` | 使わなくなったMacを削除します |
-| **Turn Off**、`dupin sync off` | このMacの同期を停止します |
+| キー／操作                                                          | 内容                                                                                                                                          |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Turn On Sync**、`dupin sync on`                                   | iCloud Driveが設定済みなら、その中の`Dupin`フォルダーに新しいVaultを作り、パスフレーズを生成します                                            |
+| **Choose Folder…**、`dupin sync on --folder ~/Dropbox/Dupin`        | 別のフォルダーを使います                                                                                                                      |
+| **Turn On With Passphrase…**、`dupin sync on --passphrase-stdin`    | 自分で決めたパスフレーズを使います（コマンドラインでは標準入力から読みます）                                                                  |
+| **Join…**、`dupin sync join [--folder …]`                           | 同じフォルダーにある別のMacのVaultに参加します。パスフレーズは画面に表示しない入力欄で求めます                                                |
+| **Sync Now**、`dupin sync now`                                      | すぐ同期します。それ以外は、変更から約2秒後にフォルダーへ書き込み、他のMacの変更をフォルダーに現れた時点で読み込み、5分ごとに全体を同期します |
+| `dupin sync status`                                                 | フォルダー、キーの受け渡し方法、このMacのデバイスID、他のMacの最終同期時刻、問題を表示します                                                  |
+| 他のMacの行にある**Remove This Mac**、`dupin sync remove-device ID` | 使わなくなったMacを削除します                                                                                                                 |
+| **Turn Off**、`dupin sync off`                                      | このMacの同期を停止します                                                                                                                     |
 
 スクリプトで使う場合は`dupin sync`コマンドに`--json`を付けます。
 
@@ -94,13 +94,13 @@ snippets = true # Dupinで追加したスニペット
 settings = true # 読み取り専用config.tomlに重ねて保存した共有設定
 ```
 
-| キー | 既定値 | 意味 |
-| --- | --- | --- |
-| `folder` | `dupin sync on`で選んだフォルダー | 同期フォルダー。ここで設定すると選択したフォルダーより優先します |
-| `allow_nfs` | `false` | NFS共有上のフォルダーを許可します |
-| `usage` | `true` | 利用履歴を同期します |
-| `snippets` | `true` | Dupinで追加したスニペットを同期します |
-| `settings` | `true` | 読み取り専用`config.toml`に重ねて保存した共有設定を同期します |
+| キー        | 既定値                            | 意味                                                             |
+| ----------- | --------------------------------- | ---------------------------------------------------------------- |
+| `folder`    | `dupin sync on`で選んだフォルダー | 同期フォルダー。ここで設定すると選択したフォルダーより優先します |
+| `allow_nfs` | `false`                           | NFS共有上のフォルダーを許可します                                |
+| `usage`     | `true`                            | 利用履歴を同期します                                             |
+| `snippets`  | `true`                            | Dupinで追加したスニペットを同期します                            |
+| `settings`  | `true`                            | 読み取り専用`config.toml`に重ねて保存した共有設定を同期します    |
 
 同期中は設定 → Syncにも同じスイッチがあります。
 

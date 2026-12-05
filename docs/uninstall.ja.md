@@ -8,12 +8,12 @@
 2. Settings → General で **Launch at login** を無効にします（パネルで <kbd>⌘,</kbd>）。パネルで <kbd>⌘Q</kbd> を押して Dupin を終了します。
 3. インストール方法に応じてアプリを削除します。
 
-| インストール方法 | 削除方法 |
-| --- | --- |
-| Homebrew | `brew uninstall --cask dupin@nightly`（または `dupin`） |
-| `nix profile install` | `nix profile remove dupin`（名前は `nix profile list` で確認できます） |
-| home-manager モジュール | `programs.dupin` を削除して switch します。`launchd` agent も削除されます |
-| zip または disk image | `/Applications` または `~/Applications` の `Dupin.app` をゴミ箱に移動します。作成した場合は `dupin` のリンクも削除してください |
+| インストール方法        | 削除方法                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Homebrew                | `brew uninstall --cask dupin@nightly`（または `dupin`）                                                                        |
+| `nix profile install`   | `nix profile remove dupin`（名前は `nix profile list` で確認できます）                                                         |
+| home-manager モジュール | `programs.dupin` を削除して switch します。`launchd` agent も削除されます                                                      |
+| zip または disk image   | `/Applications` または `~/Applications` の `Dupin.app` をゴミ箱に移動します。作成した場合は `dupin` のリンクも削除してください |
 
 ## データを削除する
 
@@ -32,15 +32,15 @@ tccutil reset All app.dupin.Dupin
 <details>
 <summary>各手順で削除されるもの</summary>
 
-| 場所 | 内容 |
-| --- | --- |
-| `~/.config/dupin` | `config.toml`、[スクリプト](./features/scripts.md)、[拡張機能](./features/extensions.md)、`extension-grants.toml` |
-| `~/Library/Application Support/Dupin` | `storage/` 内の暗号化ストレージ、同期状態、完了前のファイル操作が残したコピー |
-| `~/Library/Caches/Dupin` | 計算機の為替レート |
-| `~/Library/Logs/Dupin` | `dupin.log` |
-| Keychain：`app.dupin.Dupin.storage` | data key。account は `data-key`、名前は「Dupin storage key」です |
-| `defaults` domain：`app.dupin.Dupin` | Dupin がアクセシビリティ許可を求めたかどうか、Settings と Script Output のウィンドウを最後に開いた場所 |
-| `tccutil reset` | Dupin に対して macOS が記録したアクセシビリティ、オートメーション、Bluetooth、カレンダー、連絡先、ほかのアプリへの Paste の許可 |
+| 場所                                  | 内容                                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `~/.config/dupin`                     | `config.toml`、[スクリプト](./features/scripts.md)、[拡張機能](./features/extensions.md)、`extension-grants.toml`               |
+| `~/Library/Application Support/Dupin` | `storage/` 内の暗号化ストレージ、同期状態、完了前のファイル操作が残したコピー                                                   |
+| `~/Library/Caches/Dupin`              | 計算機の為替レート                                                                                                              |
+| `~/Library/Logs/Dupin`                | `dupin.log`                                                                                                                     |
+| Keychain：`app.dupin.Dupin.storage`   | data key。account は `data-key`、名前は「Dupin storage key」です                                                                |
+| `defaults` domain：`app.dupin.Dupin`  | Dupin がアクセシビリティ許可を求めたかどうか、Settings と Script Output のウィンドウを最後に開いた場所                          |
+| `tccutil reset`                       | Dupin に対して macOS が記録したアクセシビリティ、オートメーション、Bluetooth、カレンダー、連絡先、ほかのアプリへの Paste の許可 |
 
 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME` が設定されている場合、設定は `$XDG_CONFIG_HOME/dupin`、ストレージは `$XDG_DATA_HOME/dupin`、キャッシュは `$XDG_CACHE_HOME/dupin` にあります。これらも削除してください。
 

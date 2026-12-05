@@ -26,23 +26,23 @@ Settings は Dupin の環境設定ウィンドウです。macOS の設定パネ�
 
 ## できること
 
-| キー／操作 | 動作 |
-| --- | --- |
-| パネルで <kbd>⌘,</kbd> | Settings を開きます |
-| `bluetooth` などの設定パネル名を入力して <kbd>↩</kbd> | System Settings の該当パネルを開きます |
-| **Search settings**／<kbd>⌘F</kbd> | **Search settings** にフォーカスします。Snapshots と Extensions では、ページ内検索が使える場合、<kbd>⌘F</kbd> でページ専用の検索欄にフォーカスします。<kbd>Tab</kbd> またはクリックでサイドバーの検索欄に移動できます。 |
-| 設定検索で <kbd>↑</kbd>／<kbd>↓</kbd>、<kbd>Return</kbd>、<kbd>Esc</kbd> | 検索結果を選択、移動、または検索語を消去します |
-| Settings → Keywords | すべてのキーワードを表示し、各コマンドを開く[ショートカット](./keywords.md#shortcuts)を記録します。[エイリアス](./keywords.md#aliases)、Dictionary と snippet のキーワードも編集できます |
-| Settings → Snippets | すべての[スニペット](./snippets.md#adding-and-editing)を表示します。Dupin に保存したスニペットの追加、編集、削除ができ、`config.toml` が読み取り専用かどうかも確認できます |
-| **Rows** | リストがスクロールする前にパネルへ表示する検索結果の行数、または **Auto** を設定します。**Use N** は、パネルを開いたディスプレイに推奨される行数を選びます。[行数](../configuration.md#rows)を参照してください |
-| General → **Up key / Down key** | リスト内で <kbd>↑</kbd>／<kbd>↓</kbd> として使うキーの組み合わせを記録します。[上下移動キー](../configuration.md#up-and-down-keys)を参照してください |
-| **Launch at login** | ログイン時に Dupin を起動します。[ログイン時に起動](#launch-at-login)を参照してください |
-| **Anonymous usage ping** | 公式リリースが1日1回送る匿名 ping を無効にします。**Details** から[テレメトリー](./telemetry.md)を開けます |
-| **Relaunch** | Dupin を再起動します。ダウンロード済みの更新があれば、先に適用します |
-| General → Advanced → Configuration → **Open file** | 既定のエディターで config.toml を開きます |
-| General → Advanced → Configuration → **Open folder** | Finder でファイルのあるフォルダーを表示します。存在しない場合は作成します。`extensions/` と `shaders/` もここにあります |
-| **Show Welcome** | [初回起動時](#first-run)の案内をもう一度表示します |
-| **Acknowledgements** | Dupin に含まれるオープンソースコードやデータのライセンスと著作権表示を開きます |
+| キー／操作                                                               | 動作                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| パネルで <kbd>⌘,</kbd>                                                   | Settings を開きます                                                                                                                                                                                                     |
+| `bluetooth` などの設定パネル名を入力して <kbd>↩</kbd>                    | System Settings の該当パネルを開きます                                                                                                                                                                                  |
+| **Search settings**／<kbd>⌘F</kbd>                                       | **Search settings** にフォーカスします。Snapshots と Extensions では、ページ内検索が使える場合、<kbd>⌘F</kbd> でページ専用の検索欄にフォーカスします。<kbd>Tab</kbd> またはクリックでサイドバーの検索欄に移動できます。 |
+| 設定検索で <kbd>↑</kbd>／<kbd>↓</kbd>、<kbd>Return</kbd>、<kbd>Esc</kbd> | 検索結果を選択、移動、または検索語を消去します                                                                                                                                                                          |
+| Settings → Keywords                                                      | すべてのキーワードを表示し、各コマンドを開く[ショートカット](./keywords.md#shortcuts)を記録します。[エイリアス](./keywords.md#aliases)、Dictionary と snippet のキーワードも編集できます                                |
+| Settings → Snippets                                                      | すべての[スニペット](./snippets.md#adding-and-editing)を表示します。Dupin に保存したスニペットの追加、編集、削除ができ、`config.toml` が読み取り専用かどうかも確認できます                                              |
+| **Rows**                                                                 | リストがスクロールする前にパネルへ表示する検索結果の行数、または **Auto** を設定します。**Use N** は、パネルを開いたディスプレイに推奨される行数を選びます。[行数](../configuration.md#rows)を参照してください          |
+| General → **Up key / Down key**                                          | リスト内で <kbd>↑</kbd>／<kbd>↓</kbd> として使うキーの組み合わせを記録します。[上下移動キー](../configuration.md#up-and-down-keys)を参照してください                                                                    |
+| **Launch at login**                                                      | ログイン時に Dupin を起動します。[ログイン時に起動](#launch-at-login)を参照してください                                                                                                                                 |
+| **Anonymous usage ping**                                                 | 公式リリースが1日1回送る匿名 ping を無効にします。**Details** から[テレメトリー](./telemetry.md)を開けます                                                                                                              |
+| **Relaunch**                                                             | Dupin を再起動します。ダウンロード済みの更新があれば、先に適用します                                                                                                                                                    |
+| General → Advanced → Configuration → **Open file**                       | 既定のエディターで config.toml を開きます                                                                                                                                                                               |
+| General → Advanced → Configuration → **Open folder**                     | Finder でファイルのあるフォルダーを表示します。存在しない場合は作成します。`extensions/` と `shaders/` もここにあります                                                                                                 |
+| **Show Welcome**                                                         | [初回起動時](#first-run)の案内をもう一度表示します                                                                                                                                                                      |
+| **Acknowledgements**                                                     | Dupin に含まれるオープンソースコードやデータのライセンスと著作権表示を開きます                                                                                                                                          |
 
 ## 補足
 

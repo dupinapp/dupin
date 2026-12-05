@@ -10,21 +10,21 @@
 }
 ```
 
-| キー | 既定値 | 意味 |
-| --- | --- | --- |
-| `name` | 必須 | 拡張機能のID。小文字、数字、ハイフンを1～64文字使い、拡張機能間で一意にします。npmスコープは使えません |
-| `version` | 必須 | 空白なしで1～32文字です |
-| `dupin.title` | 必須 | キーワードのチップと設定画面に表示する名前。最大80文字です |
-| `dupin.keyword` | 必須 | 空白なしで最大32バイトです。[シェーダー](#shaders)だけを提供するパッケージは指定しません。メイン検索から入力内容を受け取るCalculatorも指定せず、そのコピーでも省略します |
-| `dupin.icon` | なし | `sf:`とSF Symbol名、またはフォルダー内の画像ファイル。[アイコン](#icons)を参照してください |
-| `dupin.main` | `main.js` | `search`または`items`をエクスポートするモジュール。パッケージ内の`.js`、`.mjs`、`.ts`、`.mts`、`.tsx`ファイルを指定します（例：`dist/index.js`、`src/main.ts`） |
-| `dupin.defaultSearch` | `false` | `true`なら、パッケージの[`items()`](./extension-api.md#itemsctx)カタログも[メイン検索](./extension-api.md#the-main-search)に表示し、アプリと同じように順位付けします |
-| `dupin.emptyQuery` | `false` | `true`なら、キーワードを入力した時点で空の検索語を使って[`search`](./extension-api.md#searchquery-ctx)を呼びます。予定など、入力前から表示する情報があるパッケージ向けです |
-| `dupin.match` | `"fuzzy"` | `"words"`なら、履歴検索と同様にカタログを照合します。[単語の照合](./extension-api.md#matching-words)を参照してください |
-| `dupin.preferences` | なし | 各呼び出しが`ctx.preferences`として受け取る選択肢。[設定項目](#preferences)を参照してください |
-| `dupin.capabilities` | なし | 拡張機能が要求できる機能。[拡張機能のアクセス許可](./extension-permissions.md)を参照してください |
-| `dupin.provides` | なし | `[advanced]`用のフィルターと種類別アクション。[高度な構成](./advanced.md#extensions)を参照してください |
-| `dupin.shaders` | なし | パッケージが提供する背景シェーダー。[シェーダー](#shaders)を参照してください |
+| キー                  | 既定値    | 意味                                                                                                                                                                       |
+| --------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                | 必須      | 拡張機能のID。小文字、数字、ハイフンを1～64文字使い、拡張機能間で一意にします。npmスコープは使えません                                                                     |
+| `version`             | 必須      | 空白なしで1～32文字です                                                                                                                                                    |
+| `dupin.title`         | 必須      | キーワードのチップと設定画面に表示する名前。最大80文字です                                                                                                                 |
+| `dupin.keyword`       | 必須      | 空白なしで最大32バイトです。[シェーダー](#shaders)だけを提供するパッケージは指定しません。メイン検索から入力内容を受け取るCalculatorも指定せず、そのコピーでも省略します   |
+| `dupin.icon`          | なし      | `sf:`とSF Symbol名、またはフォルダー内の画像ファイル。[アイコン](#icons)を参照してください                                                                                 |
+| `dupin.main`          | `main.js` | `search`または`items`をエクスポートするモジュール。パッケージ内の`.js`、`.mjs`、`.ts`、`.mts`、`.tsx`ファイルを指定します（例：`dist/index.js`、`src/main.ts`）            |
+| `dupin.defaultSearch` | `false`   | `true`なら、パッケージの[`items()`](./extension-api.md#itemsctx)カタログも[メイン検索](./extension-api.md#the-main-search)に表示し、アプリと同じように順位付けします       |
+| `dupin.emptyQuery`    | `false`   | `true`なら、キーワードを入力した時点で空の検索語を使って[`search`](./extension-api.md#searchquery-ctx)を呼びます。予定など、入力前から表示する情報があるパッケージ向けです |
+| `dupin.match`         | `"fuzzy"` | `"words"`なら、履歴検索と同様にカタログを照合します。[単語の照合](./extension-api.md#matching-words)を参照してください                                                     |
+| `dupin.preferences`   | なし      | 各呼び出しが`ctx.preferences`として受け取る選択肢。[設定項目](#preferences)を参照してください                                                                              |
+| `dupin.capabilities`  | なし      | 拡張機能が要求できる機能。[拡張機能のアクセス許可](./extension-permissions.md)を参照してください                                                                           |
+| `dupin.provides`      | なし      | `[advanced]`用のフィルターと種類別アクション。[高度な構成](./advanced.md#extensions)を参照してください                                                                     |
+| `dupin.shaders`       | なし      | パッケージが提供する背景シェーダー。[シェーダー](#shaders)を参照してください                                                                                               |
 
 > [!NOTE]
 > `dupin`内にこれ以外のキーがあるとエラーになります。`scripts`、`dependencies`、`devDependencies`など`package.json`のほかのキーは無視します。
@@ -52,11 +52,11 @@
 }
 ```
 
-| `type` | 設定項目 |
-| --- | --- |
-| `checkbox` | `default` |
-| `select` | `options`、`default` |
-| `number` | `min`、`max`、`default` |
+| `type`     | 設定項目                |
+| ---------- | ----------------------- |
+| `checkbox` | `default`               |
+| `select`   | `options`、`default`    |
+| `number`   | `min`、`max`、`default` |
 
 `items`、アクション、イベントの呼び出しはそれぞれ`ctx.preferences`として設定を受け取ります。値は呼び出し中に変更できません。設定を変更するとカタログを破棄し、次に使うとき新しい設定で再登録します。
 

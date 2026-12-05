@@ -1,6 +1,7 @@
 # 拡張API
 
 拡張機能のモジュールは Dupin が呼び出すものをエクスポートします。`search` は各クエリに応答し、`items` はそれ自体に一致するカタログを Dupin に渡し、`actions`、`views`、`events` は選択したもの、パッケージが開くページ、および Dupin が監視する内容を処理します。 [`sdk/dupin.d.ts`](../../sdk/dupin.d.ts)はすべてを宣言します。
+
 ```js
 export function search(query) {
 	const input = query.trim();
@@ -9,14 +10,15 @@ export function search(query) {
 	return [{ title: `${count} words`, text: String(count) }];
 }
 ```
-|輸出 | デュパンはそれをそう呼んでいます | 返品|
+
+| 輸出                 | デュパンはそれをそう呼んでいます                           | 返品                                                       |
 | -------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
-|`search(query, ctx)` | キーワードの後のキーストロークごとに | [Items](#searchquery-ctx), a list or sections|
-|`items(ctx)` | On first use, then after `ttl` or `items.invalidate()` | A [catalogue](#itemsctx) Dupin matches itself|
-|`actions` | When you choose a `run` action or submit a form | A toast, `hide`, `paste` or an [effect](#effects-on-pages)|
-|`views` | When a `push` opens a page | A [list, detail or form](#views-and-forms)|
-|`events` | デュパンが荷物を監視している何かが起こるとき | Nothing; see [Events](#events)|
-|`filters` | When [`[advanced]`](./advanced.md#extensions) composes one | 試合または注文|
+| `search(query, ctx)` | キーワードの後のキーストロークごとに                       | [Items](#searchquery-ctx), a list or sections              |
+| `items(ctx)`         | On first use, then after `ttl` or `items.invalidate()`     | A [catalogue](#itemsctx) Dupin matches itself              |
+| `actions`            | When you choose a `run` action or submit a form            | A toast, `hide`, `paste` or an [effect](#effects-on-pages) |
+| `views`              | When a `push` opens a page                                 | A [list, detail or form](#views-and-forms)                 |
+| `events`             | デュパンが荷物を監視している何かが起こるとき               | Nothing; see [Events](#events)                             |
+| `filters`            | When [`[advanced]`](./advanced.md#extensions) composes one | 試合または注文                                             |
 
 マニフェストの説明は[拡張機能マニフェスト](./extension-manifest.md)、host serviceの説明は[拡張機能の機能](./extension-permissions.md)を参照してください。
 
@@ -28,19 +30,20 @@ export function search(query) {
 </details>
 
 <a id="searchquery-ctx"></a>
+
 ## `search(query, ctx)`
 
 `search` は、キーワードの後に​​入力されたテキストを受け取り、項目を返します。結果がない場合は `[]` を返します。
 
-|アイテムフィールド | 意味|
-| ---------- | ---------------------------------------------------------- |
-|`title` | 必須。 1 行、最大 512 バイト。|
-|`subtitle` | 最大2,048バイト。|
-|`url` | **URLを開く**で開きます。|
-|`text` | **コピー** は、最大 16 KiB までコピーします。|
-|`icon` | An image in the package, or `sf:` and an SF Symbol's name.|
-|`detail` | Shown while the row is selected; see [Details](#details).|
-|`actions` | More actions; see [Actions](#actions).|
+| アイテムフィールド | 意味                                                       |
+| ------------------ | ---------------------------------------------------------- |
+| `title`            | 必須。 1 行、最大 512 バイト。                             |
+| `subtitle`         | 最大2,048バイト。                                          |
+| `url`              | **URLを開く**で開きます。                                  |
+| `text`             | **コピー** は、最大 16 KiB までコピーします。              |
+| `icon`             | An image in the package, or `sf:` and an SF Symbol's name. |
+| `detail`           | Shown while the row is selected; see [Details](#details).  |
+| `actions`          | More actions; see [Actions](#actions).                     |
 
 <details>
 <summary>受信するものと返すもの</summary>
@@ -54,20 +57,20 @@ Enter を押すと最初のアクションが実行されます。項目に `url
 <details>
 <summary>各項目フィールド</summary>
 
-|アイテムフィールド | 限界 | 意味|
-| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|`title` | 1行、512バイト | 必須。|
-|`subtitle` | 2,048バイト | |
-|`id` | 128バイト | Unique among the items. Optional for `search`, where Dupin numbers items without one; required for `items`.|
-|`url` | 2,048バイト | An `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar) or [contacts](./extension-permissions.md#contacts) reads gave: **Open URL** opens it.|
-|`text` | 16 KiB | **コピー** でコピーします。|
-|`icon` |  | An image in the package or `sf:` and an SF Symbol's name, such as `sf:star.fill`.|
-|`image` |  | A stored image, by its handle, in place of `icon`; see [Images](#images).|
-|`section` | 1行、128バイト | アイテムがその下にリストされる見出し。|
-|`detail` |  | `{ image, markdown, metadata }`, shown while the row is selected; see [Details](#details).|
-|`actions` | 全部で8つ | More actions, after the ones `url` and `text` add; see [Actions](#actions).|
-|`accessories` | 三つ | At the row's end; see [Accessories](#accessories).|
-|`answer` | 1行または2行、512バイト | From `search` or a [view](#views-and-forms) only: shown beside the `title` as two values, as a calculation is.|
+| アイテムフィールド | 限界                    | 意味                                                                                                                                                                                                                         |
+| ------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`            | 1行、512バイト          | 必須。                                                                                                                                                                                                                       |
+| `subtitle`         | 2,048バイト             |                                                                                                                                                                                                                              |
+| `id`               | 128バイト               | Unique among the items. Optional for `search`, where Dupin numbers items without one; required for `items`.                                                                                                                  |
+| `url`              | 2,048バイト             | An `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar) or [contacts](./extension-permissions.md#contacts) reads gave: **Open URL** opens it. |
+| `text`             | 16 KiB                  | **コピー** でコピーします。                                                                                                                                                                                                  |
+| `icon`             |                         | An image in the package or `sf:` and an SF Symbol's name, such as `sf:star.fill`.                                                                                                                                            |
+| `image`            |                         | A stored image, by its handle, in place of `icon`; see [Images](#images).                                                                                                                                                    |
+| `section`          | 1行、128バイト          | アイテムがその下にリストされる見出し。                                                                                                                                                                                       |
+| `detail`           |                         | `{ image, markdown, metadata }`, shown while the row is selected; see [Details](#details).                                                                                                                                   |
+| `actions`          | 全部で8つ               | More actions, after the ones `url` and `text` add; see [Actions](#actions).                                                                                                                                                  |
+| `accessories`      | 三つ                    | At the row's end; see [Accessories](#accessories).                                                                                                                                                                           |
+| `answer`           | 1行または2行、512バイト | From `search` or a [view](#views-and-forms) only: shown beside the `title` as two values, as a calculation is.                                                                                                               |
 
 </details>
 
@@ -82,21 +85,23 @@ Enter を押すと最初のアクションが実行されます。項目に `url
 </details>
 
 <a id="accessories"></a>
+
 ### アクセサリ
 
 最大 3 つのアクセサリが列の端にあり、それぞれが 1 つのキーを持つオブジェクトです。
 
-|アクセサリー | ショー|
+| アクセサリー    | ショー                                                                                                                                    |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-|`{ text }` | テキストそのまま: 1 行最大 64 バイト。|
-|`{ tag }` | アクセントカラーのラベルとしてのテキスト: 1 行最大 64 バイト。|
-|`{ freshness }` | How long ago the row's data was read, from milliseconds since the epoch as `Date.now()` gives them: `12 s ago`, `5 min ago`, `2 h ago`.|
-|`{ state }` | `"offline"`, shown as a red **Offline** label, for a source that can't be reached, or `"stale"`, an orange **Stale** label, for old data.|
+| `{ text }`      | テキストそのまま: 1 行最大 64 バイト。                                                                                                    |
+| `{ tag }`       | アクセントカラーのラベルとしてのテキスト: 1 行最大 64 バイト。                                                                            |
+| `{ freshness }` | How long ago the row's data was read, from milliseconds since the epoch as `Date.now()` gives them: `12 s ago`, `5 min ago`, `2 h ago`.   |
+| `{ state }`     | `"offline"`, shown as a red **Offline** label, for a source that can't be reached, or `"stale"`, an orange **Stale** label, for old data. |
 
 <details>
 <summary>鮮度と状態</summary>
 
 デュパンは、行を描画するたびに、独自のクロックによって新鮮さを書き込みます。そのため、デュパンが保持しているカタログの行は、`items` が答えたときではなく、現在何年かを示します。時計より進んだ時間は `0 s ago` と読み取られます。 `dupin ext render` および `dupin ext test` は器具のクロックを使用します。言葉と色はデュパンのもので、明るいときも暗いときもすべてのパッケージで同じです。したがって、パッケージには、その行をどのように描画するかではなく、その行がどのような状態にあるかが示されます。
+
 ```js
 export async function items() {
 	const read = Date.now();
@@ -111,12 +116,15 @@ export async function items() {
 	};
 }
 ```
+
 </details>
 
 <a id="itemsctx"></a>
+
 ## `items(ctx)`
 
 `items` はカタログ全体を返します。Dupin はカタログ全体を保持し、入力時に照合し、アプリと同様に使用状況に応じてランク付けします。すべての項目には、リストが変更されても保持される `id` が必要です。
+
 ```js
 export function items() {
 	return {
@@ -132,12 +140,13 @@ export function items() {
 	};
 }
 ```
-|分野 | 意味|
+
+| 分野        | 意味                                                         |
 | ----------- | ------------------------------------------------------------ |
-|`ttl` | デュパンが再度尋ねるまでの秒数、1 ～ 86,400。|
-|`keywords` | 項目を検索する単語をさらに 16 個追加します。|
-|`time` | When the item is from; the subtitle starts with `5 min ago`.|
-|`webSearch` | Makes the item a [web search](#web-searches).|
+| `ttl`       | デュパンが再度尋ねるまでの秒数、1 ～ 86,400。                |
+| `keywords`  | 項目を検索する単語をさらに 16 個追加します。                 |
+| `time`      | When the item is from; the subtitle starts with `5 min ago`. |
+| `webSearch` | Makes the item a [web search](#web-searches).                |
 
 <details>
 <summary>カタログのリストとランク付け方法</summary>
@@ -153,33 +162,33 @@ export function items() {
 <details>
 <summary>リストフィールドとctx</summary>
 
-|リストフィールド | 価値|
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-|`ttl` | 秒、1 ～ 86,400。デュパンは、上と同じように、彼らが通り過ぎると、後ろでもう一度尋ねます。これがないと、カタログは無効になるまで残ります。|
-|`cursor` | Up to 256 bytes of the package's choosing, handed back as `ctx.cursor` the next time Dupin asks.|
-|`more` | `true` when this is only the first part: Dupin asks again at once with `ctx.reason` `"more"` and the cursor, and keeps the parts together.|
+| リストフィールド | 価値                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ttl`            | 秒、1 ～ 86,400。デュパンは、上と同じように、彼らが通り過ぎると、後ろでもう一度尋ねます。これがないと、カタログは無効になるまで残ります。  |
+| `cursor`         | Up to 256 bytes of the package's choosing, handed back as `ctx.cursor` the next time Dupin asks.                                           |
+| `more`           | `true` when this is only the first part: Dupin asks again at once with `ctx.reason` `"more"` and the cursor, and keeps the parts together. |
 
 `ctx` は凍結されています:
 
-|`ctx` field | 価値|
+| `ctx` field   | 価値                                                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|`cursor` | The last answer's, or `null` when Dupin holds nothing.|
-|`reason` | `"load"` when Dupin holds no catalogue, `"more"`, `"expired"` after `ttl`, or `"invalidated"` after an action or event handler called `items.invalidate()`.|
-|`preferences` | The package's [preferences](./extension-manifest.md#preferences).|
+| `cursor`      | The last answer's, or `null` when Dupin holds nothing.                                                                                                      |
+| `reason`      | `"load"` when Dupin holds no catalogue, `"more"`, `"expired"` after `ttl`, or `"invalidated"` after an action or event handler called `items.invalidate()`. |
+| `preferences` | The package's [preferences](./extension-manifest.md#preferences).                                                                                           |
 
 </details>
 
 <details>
 <summary>カタログアイテムフィールド</summary>
 
-|アイテムフィールド | 価値|
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-|`keywords` | 同様にアイテムを検索する最大 64 バイトの最大 16 ワード。アプリのエイリアスと同様に、一致はタイトル上の同じ一致のすぐ下にランクされます。|
-|`aliases` | ショートコードなどの他の名前は、同じ制限の下で、タイトルと同じランクになります。|
-|`matchText` | Up to 64 KiB of text that [matching words](#matching-words) finds the item by; it never shows.|
-|`time` | Milliseconds since the epoch, as `Date.now()` gives them. The subtitle starts with how long ago that was, written each time: `5 min ago · …`.|
-|`file` | 絶対パス: 項目にはそのファイルの Finder アイコンが表示され、ファイルが存在しない間は **使用不可** として表示されます。|
-|`webSearch` | Makes the item a [web search](#web-searches).|
+| アイテムフィールド | 価値                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keywords`         | 同様にアイテムを検索する最大 64 バイトの最大 16 ワード。アプリのエイリアスと同様に、一致はタイトル上の同じ一致のすぐ下にランクされます。      |
+| `aliases`          | ショートコードなどの他の名前は、同じ制限の下で、タイトルと同じランクになります。                                                              |
+| `matchText`        | Up to 64 KiB of text that [matching words](#matching-words) finds the item by; it never shows.                                                |
+| `time`             | Milliseconds since the epoch, as `Date.now()` gives them. The subtitle starts with how long ago that was, written each time: `5 min ago · …`. |
+| `file`             | 絶対パス: 項目にはそのファイルの Finder アイコンが表示され、ファイルが存在しない間は **使用不可** として表示されます。                        |
+| `webSearch`        | Makes the item a [web search](#web-searches).                                                                                                 |
 
 `file` が付いた項目には、`icon` または `image` がない限り、そのファイルの Finder アイコンが表示されます。また、ファイルがなくなると、そのアイコンや画像、または `needsFile` アクションは表示されず、**利用不可**として表示されます。この項目にはファイルのみが表示されます。Dupin は、Dupin ではなく拡張機能がパスを選択しているため、自分で見つけたファイルに対して提供するアクション (開く、ゴミ箱に移動する、送信先から共有するなど) を追加しません。
 
@@ -237,6 +246,7 @@ export function items() {
 <summary>フィールド、例、エッジケースを更新する</summary>
 
 クリップボード履歴などの長くて忙しいリストでは、すべてが再送信されることはありません。
+
 ```js
 export function items(ctx) {
 	if (ctx.reason === 'load') return { items: everything(), cursor: latest() };
@@ -248,18 +258,20 @@ export function items(ctx) {
 	};
 }
 ```
-|更新フィールド | する|
-| ------------ | ------------------------------------------------------------------ |
-|`prepend` | Dupin が保持していないアイテムを、独自の順序で他のアイテムより先に追加します。|
-|`append` | それらを他のものの後に追加します。|
-|`replace` | それらの ID を持つアイテムを所定の位置に交換します。|
-|`remove` | ドロップする ID をリストします。|
+
+| 更新フィールド | する                                                                           |
+| -------------- | ------------------------------------------------------------------------------ |
+| `prepend`      | Dupin が保持していないアイテムを、独自の順序で他のアイテムより先に追加します。 |
+| `append`       | それらを他のものの後に追加します。                                             |
+| `replace`      | それらの ID を持つアイテムを所定の位置に交換します。                           |
+| `remove`       | ドロップする ID をリストします。                                               |
 
 Dupin が保持しない ID は `remove` では無視され、削除された ID は同じ更新で再び表示される可能性があるため、削除して先頭に追加すると先頭に移動します。 Dupin が既に保持している ID を追加する更新、または保持していない ID を置き換える更新は完全に拒否されます。Dupin は失敗を示し、カタログを削除し、カーソルなしで `reason` `"load"` を使用して最初から再質問します。 `items` の障害も同様です。
 
 </details>
 
 <a id="matching-words"></a>
+
 ### 一致する単語
 
 マニフェストに `"match": "words"` を指定すると、入力されたすべての単語を保持する項目がカタログ独自の順序で保持されます。
@@ -285,12 +297,15 @@ Dupin が保持しない ID は `remove` では無視され、削除された ID
 </details>
 
 <a id="web-searches"></a>
+
 ### ウェブ検索
 
 `webSearch` のカタログ アイテムは [Web 検索](./web-searches.md): Dupin が URL 自体を入力して開くため、URL を入力してもパッケージは呼び出されません。
+
 ```js
 webSearch: { alias: 'docs', url: 'https://doc.rust-lang.org/std/?search={query}', title: 'Search Rust documentation for {query}' }
 ```
+
 <details>
 <summary>フィールド、例およびルール</summary>
 ```js
@@ -321,7 +336,7 @@ export function items() {
 
 - `url` は最大 4,096 バイトで、ホストがあり、資格情報はなく、パス、クエリ、またはフラグメントに 1 つの `{query}` があり、Dupin はこれを UTF-8 としてパーセント エンコードします。
 - バンドルされた [Web Search](./web-searches.md) パッケージの Web 検索、または変更されていないコピーのみがメインの検索に到達し、送信先: 他のパッケージがそのキーワードの下に留まると、Dupin はそれを 1 回ログに記録します。
-メイン検索で -  と入力すると、最初に項目が表示され、その項目自体に `title` が表示され、Tab キーを押すと `docs` とスペースが完成します。 `docs rust` は `Search Rust documentation for rust` を示し、Enter を押すとブラウザで URL が開きます。
+  メイン検索で - と入力すると、最初に項目が表示され、その項目自体に `title` が表示され、Tab キーを押すと `docs` とスペースが完成します。 `docs rust` は `Search Rust documentation for rust` を示し、Enter を押すとブラウザで URL が開きます。
 - マップ検索にはクエリが必要です。
 - このような各 Web 検索は、テキストの送信先でも提供されます。
 - Web 検索は使用率ランキングにカウントされません。
@@ -329,6 +344,7 @@ export function items() {
 </details>
 
 <a id="details"></a>
+
 ## 詳細
 
 項目のタイトルの下に辞書のエントリが `{ image, markdown, metadata }` であるため、項目が選択されている間はその行の代わりに項目の `detail` が表示されます。
@@ -336,15 +352,16 @@ export function items() {
 <details>
 <summary>詳細フィールド</summary>
 
-|詳細フィールド | 限界 | 価値|
-| ------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|`image` |  | A stored image, by its handle, shown large above the metadata; see [Images](#images).|
-|`markdown` | 32 KiB | Headings, paragraphs, bold, italic, lists, inline and fenced code and `http` or `https` links, which Dupin opens when you press them. Raw HTML stays text.|
-|`metadata` | 12件のエントリー | `{ label, text }`, each one line, `label` up to 64 bytes and `text` up to 512, shown above the Markdown.|
+| 詳細フィールド | 限界             | 価値                                                                                                                                                       |
+| -------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`        |                  | A stored image, by its handle, shown large above the metadata; see [Images](#images).                                                                      |
+| `markdown`     | 32 KiB           | Headings, paragraphs, bold, italic, lists, inline and fenced code and `http` or `https` links, which Dupin opens when you press them. Raw HTML stays text. |
+| `metadata`     | 12件のエントリー | `{ label, text }`, each one line, `label` up to 64 bytes and `text` up to 512, shown above the Markdown.                                                   |
 
 </details>
 
 <a id="images"></a>
+
 ## 画像
 
 アイテムの `image` とその詳細は、パッケージが保持するピクチャの名前をバイトではなくハンドルで指定します。保存された BLOB の `handle` または [クリップボード ウォッチ ](#events) が配信したファイルの `{ path, handle }`] です。
@@ -366,18 +383,20 @@ Dupin は、macOS の ImageIO を使用して PNG、TIFF、HEIC、HEIF、JPEG、
 </details>
 
 <a id="actions"></a>
+
 ## アクション
 
 項目の `actions` は、`url` と `text` が行うアクションを含めて、最大 8 つのアクションを追加します。それぞれに `title` と次のいずれかがあります。
 
-|アクション | する|
-| -------- | --------------------------------------------------------------- |
-|`copy` | テキストをコピーします。|
-|`paste` | テキストをアプリの Dupin の前に貼り付けます。|
-|`open` | URLを開きます。|
-|`reveal` | Finder にファイルを表示します。|
-|`run` | Calls `actions[run](data, ctx)` in the package.|
-|`push` | Opens one of the package's [views](#views-and-forms) on a page.|
+| アクション | する                                                            |
+| ---------- | --------------------------------------------------------------- |
+| `copy`     | テキストをコピーします。                                        |
+| `paste`    | テキストをアプリの Dupin の前に貼り付けます。                   |
+| `open`     | URLを開きます。                                                 |
+| `reveal`   | Finder にファイルを表示します。                                 |
+| `run`      | Calls `actions[run](data, ctx)` in the package.                 |
+| `push`     | Opens one of the package's [views](#views-and-forms) on a page. |
+
 ```js
 export const actions = {
 	async save({ text }) {
@@ -386,27 +405,28 @@ export const actions = {
 	},
 };
 ```
+
 <details>
 <summary>すべてのアクションとオプション</summary>
 
 各アクションには、最大 512 バイトの 1 行 `title` と次のいずれかが含まれます。
 
-|アクション | する|
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|`copy` | テキストを 1 バイトから 16 KiB までコピーします。|
-|`paste` | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).|
-|`open` | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar), [reminders](./extension-permissions.md#reminders) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`.|
-|`reveal` | Finder で選択した絶対パスのファイルを表示します。それは何も開かない。|
-|`run` | Calls `actions[run](data, ctx)` in the package.|
-|`push` | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.|
+| アクション | する                                                                                                                                                                                                                                                                                                                 |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy`     | テキストを 1 バイトから 16 KiB までコピーします。                                                                                                                                                                                                                                                                    |
+| `paste`    | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                                                                            |
+| `open`     | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar), [reminders](./extension-permissions.md#reminders) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`. |
+| `reveal`   | Finder で選択した絶対パスのファイルを表示します。それは何も開かない。                                                                                                                                                                                                                                                |
+| `run`      | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                                                                      |
+| `push`     | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                                                                                                                                                                               |
 
-|オプション | の上 | する|
-| ----------- | --------------- | --------------------------------------------------------------------------------------- |
-|`data` | `run` | 最大 4 KiB の JSON、16 レベルの深さでネストされ、関数に渡されます。|
-|`alternate` | どれでも | `true` makes ⌘Enter choose it, for one action of an item.|
-|`confirm` | `run` | Dupin が最初に尋ねる質問。アクションのタイトルがボタンで、[キャンセル] が選択されています。|
-|`needsFile` | `run` | In a catalogue, `true` leaves it out while the item's `file` is gone.|
-|`template` | `copy`, `paste` | Only for a bundled extension that replaces a built-in; see [Templates](#templates).|
+| オプション  | の上            | する                                                                                        |
+| ----------- | --------------- | ------------------------------------------------------------------------------------------- |
+| `data`      | `run`           | 最大 4 KiB の JSON、16 レベルの深さでネストされ、関数に渡されます。                         |
+| `alternate` | どれでも        | `true` makes ⌘Enter choose it, for one action of an item.                                   |
+| `confirm`   | `run`           | Dupin が最初に尋ねる質問。アクションのタイトルがボタンで、[キャンセル] が選択されています。 |
+| `needsFile` | `run`           | In a catalogue, `true` leaves it out while the item's `file` is gone.                       |
+| `template`  | `copy`, `paste` | Only for a bundled extension that replaces a built-in; see [Templates](#templates).         |
 
 </details>
 
@@ -415,13 +435,13 @@ export const actions = {
 
 `run` アクションはランチャーを開いたままにします。その関数は `data` (アクションに何もない場合は `null`) と `preferences` を保持する凍結された `ctx` を受け取り、パッケージの [ページ](#views-and-forms)の 1 つでアクションが選択された場合、そのページの `query` と `state` (他の場所では `""` と `null`) を受け取ることはありません。メイン検索で入力された内容が表示されます)。次のものが返される場合があります:
 
-|戻る | する|
+| 戻る                      | する                                                                                                      |
 | ------------------------- | --------------------------------------------------------------------------------------------------------- |
-|何もない | |
-|`{ type: "toast", text }` | パネルに最大 512 バイトの 1 行を表示します。|
-|`{ type: "hide" }` | コピーと同様にパネルを非表示にします。|
-|`{ type: "paste" }` | Hides it and pastes what the action put on the clipboard into the app in front, as a `paste` action does.|
-|効果 | One of the [effects on pages](#effects-on-pages).|
+| 何もない                  |                                                                                                           |
+| `{ type: "toast", text }` | パネルに最大 512 バイトの 1 行を表示します。                                                              |
+| `{ type: "hide" }`        | コピーと同様にパネルを非表示にします。                                                                    |
+| `{ type: "paste" }`       | Hides it and pastes what the action put on the clipboard into the app in front, as a `paste` action does. |
+| 効果                      | One of the [effects on pages](#effects-on-pages).                                                         |
 
 Dupin はアクションが終了すると現在のクエリを再度検索するため、変更がすぐに表示されます。
 
@@ -433,24 +453,25 @@ Dupin はアクションが終了すると現在のクエリを再度検索す�
 import { items as catalogue, storage } from 'dupin';
 
 export async function search(query) {
-	const { records } = await storage.list({ limit: 20 });
-	return [
-		{ title: `Save “${query}”`, actions: [{ title: 'Save', run: 'save', data: { text: query } }] },
-		...records.map((note) => ({ title: note.data, text: note.data })),
-	];
+const { records } = await storage.list({ limit: 20 });
+return [
+{ title: `Save “${query}”`, actions: [{ title: 'Save', run: 'save', data: { text: query } }] },
+...records.map((note) => ({ title: note.data, text: note.data })),
+];
 }
 
 export const actions = {
-	async save({ text }) {
-		await storage.put(text);
-		return { type: 'toast', text: 'Saved' };
-	},
-	forget(data) {
-		forgetEntry(data.id);
-		catalogue.invalidate();
-	},
+async save({ text }) {
+await storage.put(text);
+return { type: 'toast', text: 'Saved' };
+},
+forget(data) {
+forgetEntry(data.id);
+catalogue.invalidate();
+},
 };
-```
+
+````
 </details>
 
 <details>
@@ -513,13 +534,14 @@ export const views = {
 		};
 	},
 };
-```
-|鍵 | 何をするのか|
-| ------------------------------------------------- | --------------------------------------------------------- |
-|<kbd>↩</kbd> | 選択した行の最初のアクション、または詳細ページのアクションを実行します。|
-|<kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field | ページを閉じて、そのページを開いた行を再度選択します。|
-|<kbd>Tab</kbd> / <kbd>⇧Tab</kbd> | 次または前のフォームフィールドに移動します。|
-|<kbd>⌘↩</kbd> | フォームを送信します。|
+````
+
+| 鍵                                                | 何をするのか                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------ |
+| <kbd>↩</kbd>                                      | 選択した行の最初のアクション、または詳細ページのアクションを実行します。 |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field | ページを閉じて、そのページを開いた行を再度選択します。                   |
+| <kbd>Tab</kbd> / <kbd>⇧Tab</kbd>                  | 次または前のフォームフィールドに移動します。                             |
+| <kbd>⌘↩</kbd>                                     | フォームを送信します。                                                   |
 
 [`examples/extensions/notes-js`](../../examples/extensions/notes-js)は、この方法で構築された完全なノート拡張機能であり、ノートの書き込み、読み取り、編集、削除を行うフィクスチャを備えています。
 
@@ -528,23 +550,23 @@ export const views = {
 
 ページ上:
 
-|鍵 | 何をするのか|
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-|<kbd>↩</kbd> | 選択した行の最初のアクション、または詳細ページの最初のアクションを実行します。|
-|<kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | 行のアクションをリストします。|
-|<kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field | ページを閉じて、そのページを開いた行を再度選択します。|
+| 鍵                                                                   | 何をするのか                                                                   |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| <kbd>↩</kbd>                                                         | 選択した行の最初のアクション、または詳細ページの最初のアクションを実行します。 |
+| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | 行のアクションをリストします。                                                 |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | ページを閉じて、そのページを開いた行を再度選択します。                         |
 
 フォームの場合:
 
-|鍵 | 何をするのか|
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-|<kbd>Tab</kbd> / <kbd>⇧Tab</kbd> | 次または前のフィールドに移動し、折り返します。|
-|<kbd>↓</kbd> / <kbd>↑</kbd> | 複数行フィールドを除いて同じです。|
-|<kbd>Space</kbd> | チェックボックスを切り替えるか、選択を次のオプションに移動します。|
-|<kbd>→</kbd> / <kbd>←</kbd> | 選択を次または前のオプションに移動し、折り返します。チェックボックスを切り替えます。|
-|<kbd>↩</kbd> in a multi-line field | 行を開始します。|
-|<kbd>⌘↩</kbd>, or <kbd>↩</kbd> in any other field | 提出します。|
-|<kbd>Esc</kbd> | 下書きをキャンセルして削除します。|
+| 鍵                                                | 何をするのか                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| <kbd>Tab</kbd> / <kbd>⇧Tab</kbd>                  | 次または前のフィールドに移動し、折り返します。                                       |
+| <kbd>↓</kbd> / <kbd>↑</kbd>                       | 複数行フィールドを除いて同じです。                                                   |
+| <kbd>Space</kbd>                                  | チェックボックスを切り替えるか、選択を次のオプションに移動します。                   |
+| <kbd>→</kbd> / <kbd>←</kbd>                       | 選択を次または前のオプションに移動し、折り返します。チェックボックスを切り替えます。 |
+| <kbd>↩</kbd> in a multi-line field                | 行を開始します。                                                                     |
+| <kbd>⌘↩</kbd>, or <kbd>↩</kbd> in any other field | 提出します。                                                                         |
+| <kbd>Esc</kbd>                                    | 下書きをキャンセルして削除します。                                                   |
 
 </details>
 
@@ -555,11 +577,11 @@ export const views = {
 
 ビューは、`query` (ページに入力された内容)、`state`、および `preferences` を保持する固定された `ctx` を受け取り、次のいずれかを返します。
 
-|ビュー | ショー|
+| ビュー                                                          | ショー                                                                                                                                |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-|An array of items, or `{ type: "list", … }` | A list, as `search` returns one, up to 50 items, which may push further pages. `emptyText`, one line of 256 bytes, shows while empty.|
-|`{ type: "detail", title, markdown, metadata, image, actions }` | The [detail](#details) filling the page under its `title` (one line, 512 bytes), with up to eight `actions`; Enter runs the first.|
-|`{ type: "form", title, fields, submit, submitTitle }` | A form of 1 to 16 `fields`. `submit` is a key of the module's `actions`; `submitTitle` names its key, `Submit` without it.|
+| An array of items, or `{ type: "list", … }`                     | A list, as `search` returns one, up to 50 items, which may push further pages. `emptyText`, one line of 256 bytes, shows while empty. |
+| `{ type: "detail", title, markdown, metadata, image, actions }` | The [detail](#details) filling the page under its `title` (one line, 512 bytes), with up to eight `actions`; Enter runs the first.    |
+| `{ type: "form", title, fields, submit, submitTitle }`          | A form of 1 to 16 `fields`. `submit` is a key of the module's `actions`; `submitTitle` names its key, `Submit` without it.            |
 
 ビューはパッケージの常駐ホストで `search` と同様に最大 2 秒間実行され、ページのクエリまたは状態が変化するたびに再度実行されるため、ビューは独自の `storage` の読み取りと書き込みのみを行うことができ、 `items.invalidate()` を呼び出すことはできません。各呼び出しは新しいモジュール状態から開始されるため、ページは必要なものをその 3 に保持し、モジュール変数には保持しません。
 
@@ -568,12 +590,12 @@ export const views = {
 <details>
 <summary>フォームフィールドとフォームの動作</summary>
 
-|分野 | ホールド|
+| 分野                                                          | ホールド                                                                                                                |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-|`{ type: "text", id, title, required, default, placeholder }` | 1 行最大 1 KiB。|
-|`{ type: "textarea", … }` | 合計で最大 16 KiB の複数の行として同じです。|
-|`{ type: "checkbox", id, title, default }` | `true` or `false`, `false` without a `default`.|
-|`{ type: "select", id, title, options, default }` | The `value` of one of 1 to 32 `options`, each `{ value, title }` of up to 128 bytes; the first one without a `default`.|
+| `{ type: "text", id, title, required, default, placeholder }` | 1 行最大 1 KiB。                                                                                                        |
+| `{ type: "textarea", … }`                                     | 合計で最大 16 KiB の複数の行として同じです。                                                                            |
+| `{ type: "checkbox", id, title, default }`                    | `true` or `false`, `false` without a `default`.                                                                         |
+| `{ type: "select", id, title, options, default }`             | The `value` of one of 1 to 32 `options`, each `{ value, title }` of up to 128 bytes; the first one without a `default`. |
 
 各フィールドはその `title` の横に配置され、クエリ フィールドには代わりにフォームの `title` が表示されます。フィールドの `id` は 1 ～ 64 文字の文字、数字、`_` または `-` でフィールドごとに異なり、その `title` と `placeholder` は最大 128 バイトの 1 行になります。
 
@@ -587,59 +609,60 @@ Dupin は、そのページが開いている間 (その上のページが開い
 import { storage } from 'dupin';
 
 export async function search() {
-	const { records } = await storage.list();
-	return records.map((note) => ({
-		id: note.id,
-		title: note.data.title,
-		accessories: note.data.pinned ? [{ tag: 'Pinned' }] : [],
-		actions: [{ title: 'Read', push: { view: 'note', state: { id: note.id } } }],
-	}));
+const { records } = await storage.list();
+return records.map((note) => ({
+id: note.id,
+title: note.data.title,
+accessories: note.data.pinned ? [{ tag: 'Pinned' }] : [],
+actions: [{ title: 'Read', push: { view: 'note', state: { id: note.id } } }],
+}));
 }
 
 export const views = {
-	async note(ctx) {
-		const note = await storage.get(ctx.state.id);
-		if (!note) return { type: 'list', items: [], emptyText: 'This note was deleted.' };
-		return {
-			type: 'detail',
-			title: note.data.title,
-			markdown: note.data.body,
-			actions: [
-				{ title: 'Edit', push: { view: 'edit', state: { id: note.id } } },
-				{ title: 'Delete', run: 'remove', data: { id: note.id }, confirm: 'Delete this note?' },
-			],
-		};
-	},
-	async edit(ctx) {
-		const note = await storage.get(ctx.state.id);
-		return {
-			type: 'form',
-			title: 'Edit Note',
-			submit: 'save',
-			fields: [
-				{ type: 'text', id: 'title', title: 'Title', required: true, default: note.data.title },
-				{ type: 'textarea', id: 'body', title: 'Note', default: note.data.body },
-				{ type: 'checkbox', id: 'pinned', title: 'Pinned', default: note.data.pinned },
-			],
-		};
-	},
+async note(ctx) {
+const note = await storage.get(ctx.state.id);
+if (!note) return { type: 'list', items: [], emptyText: 'This note was deleted.' };
+return {
+type: 'detail',
+title: note.data.title,
+markdown: note.data.body,
+actions: [
+{ title: 'Edit', push: { view: 'edit', state: { id: note.id } } },
+{ title: 'Delete', run: 'remove', data: { id: note.id }, confirm: 'Delete this note?' },
+],
+};
+},
+async edit(ctx) {
+const note = await storage.get(ctx.state.id);
+return {
+type: 'form',
+title: 'Edit Note',
+submit: 'save',
+fields: [
+{ type: 'text', id: 'title', title: 'Title', required: true, default: note.data.title },
+{ type: 'textarea', id: 'body', title: 'Note', default: note.data.body },
+{ type: 'checkbox', id: 'pinned', title: 'Pinned', default: note.data.pinned },
+],
+};
+},
 };
 
 export const actions = {
-	async save(values, ctx) {
-		if (values.title.trim() === 'Untitled')
-			return { type: 'fieldErrors', errors: { title: 'Name it' } };
-		const { data } = await storage.get(ctx.state.id);
-		// Storing under the same key replaces the note and keeps its ID.
-		await storage.put({ ...values, key: data.key }, { key: data.key });
-		return { type: 'pop', toast: 'Saved' };
-	},
-	async remove({ id }) {
-		await storage.delete(id);
-		return { type: 'pop', toast: 'Deleted' };
-	},
+async save(values, ctx) {
+if (values.title.trim() === 'Untitled')
+return { type: 'fieldErrors', errors: { title: 'Name it' } };
+const { data } = await storage.get(ctx.state.id);
+// Storing under the same key replaces the note and keeps its ID.
+await storage.put({ ...values, key: data.key }, { key: data.key });
+return { type: 'pop', toast: 'Saved' };
+},
+async remove({ id }) {
+await storage.delete(id);
+return { type: 'pop', toast: 'Deleted' };
+},
 };
-```
+
+````
 </details>
 
 <a id="effects-on-pages"></a>
@@ -668,15 +691,18 @@ export const actions = {
 		return { type: 'enter', command: 'port', query: String(pid) };
 	},
 };
-```
+````
+
 各効果は、アクションが選択されたページがまだ画面上にある間にのみ適用されます。そのため、次のページに移動した後にアクションが終了したり、最初にページを移動した後に同じページで 2 番目のアクションを実行したりしても、何も変わりません。乾杯の音はまだ表示されています。他の形状、9 ページ目、または送信以外の `fieldErrors` の効果は、通知として失敗し、何も変更されません。
 
 </details>
 
 <a id="events"></a>
+
 ## イベント
 
 `events` エクスポートは、Dupin がパッケージを監視している内容を受け取ります。 `events.clipboard(change)` は、パッケージがオンになっている間に新しいコピーをそれぞれ取得し、[`clipboard:watch`](./extension-permissions.md#clipboard):
+
 ```js
 export const events = {
 	async clipboard(change) {
@@ -684,6 +710,7 @@ export const events = {
 	},
 };
 ```
+
 <details>
 <summary>ハンドラーが受け取るもの</summary>
 
@@ -706,6 +733,7 @@ export const events = {
 <summary>例: クリップボード履歴</summary>
 
 履歴はこの方法で保存される 1 つのカタログです。各コピーはその内容に名前を付けた `key` で保存されるため、再度コピーすると置き換えられ、最新としてリストされます。カーソルは最新のレコードの ID であり、その前にリストされているレコードのみ `items` を付加するか、カタログがなくなったりカタログの有効期限が切れた場合にはすべてを再送信します。 [`extensions/clipboard-history`](../../extensions/clipboard-history/main.ts)はデュパン自身の全体です：
+
 ```js
 import { items as catalogue, storage } from 'dupin';
 
@@ -731,6 +759,7 @@ export const events = {
 	},
 };
 ```
+
 </details>
 
 ## モジュールが到達できる範囲
@@ -742,12 +771,12 @@ export const events = {
 
 エンジンにはモジュール `async`/`await`、正規表現 `Date` および `JSON` がありますが、`Intl` はなく、独自のファイル、ネットワーク、プロセス、クリップボード、タイマー、コンソールはありません。 [imports](./extension-manifest.md#modules-and-typescript)は、独自のフォルダとホストモジュール`dupin`にのみ到達します。
 
-|`dupin` export | それは何ですか|
+| `dupin` export                                                                                                                                | それは何ですか                                                                       |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-|`apiVersion` | `5`|
-|`DupinError` | What a failed request rejects with; see [Errors](./extension-permissions.md#errors).|
-|`items` | Its `invalidate()` is called from an action or event handler.|
-|`http`, `files`, `exec`, `storage`, `clipboard`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts`, `windows`, `context`, `apps` | 機能ごとに 1 つのオブジェクト。その関数は Promise を返します。|
+| `apiVersion`                                                                                                                                  | `5`                                                                                  |
+| `DupinError`                                                                                                                                  | What a failed request rejects with; see [Errors](./extension-permissions.md#errors). |
+| `items`                                                                                                                                       | Its `invalidate()` is called from an action or event handler.                        |
+| `http`, `files`, `exec`, `storage`, `clipboard`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts`, `windows`, `context`, `apps` | 機能ごとに 1 つのオブジェクト。その関数は Promise を返します。                       |
 
 各機能はパッケージで宣言されているものに対してのみ機能し、`search`、`items` からのアクションとイベントを同様に許可します。各クエリ、`items` 呼び出し、ビュー、アクション、イベントは新しいエンジンで実行されるため、モジュール レベルの変数が 1 つの呼び出しから次の呼び出しに引き継がれることはありません。 `cursor` は、`items` がどこで中断したかを認識し、`storage` が他に継続する必要があるものを保持する方法です。エンジンは別のサンドボックス プロセスで実行されます。 [セキュリティモデル](./extension-permissions.md#security-model)を参照。
 
@@ -760,18 +789,18 @@ export const events = {
 <details>
 <summary>すべての制限</summary>
 
-|限界 | 価値|
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
-|Modules (`.js` and `.ts`) | 256 および 4 MiB|
-|ヒープ | 16 MiB、またはコンパイル中は 64 MiB|
-|スタック | 512 KiB|
-|Time per query, `items` load, action or compile | 2秒|
-|Time per `run` action | 30秒|
-|通話ごとに仕事を約束する | 10,000|
-|1 つの回答内の項目とテキスト | 50 and 256 KiB; for `items`, 500 and 1 MiB|
-|カタログ | 10,000 のアイテムと 8 MiB のテキスト。すべての拡張子で 24 MiB|
-|拡張機能の読み取り | 64 フォルダー|
-|拡張ホストメモリ | 64 MiB に加えてバイトコードの 2 倍、またはコンパイル ヒープとコンパイル中のソースの 4 倍|
+| 限界                                            | 価値                                                                                     |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Modules (`.js` and `.ts`)                       | 256 および 4 MiB                                                                         |
+| ヒープ                                          | 16 MiB、またはコンパイル中は 64 MiB                                                      |
+| スタック                                        | 512 KiB                                                                                  |
+| Time per query, `items` load, action or compile | 2秒                                                                                      |
+| Time per `run` action                           | 30秒                                                                                     |
+| 通話ごとに仕事を約束する                        | 10,000                                                                                   |
+| 1 つの回答内の項目とテキスト                    | 50 and 256 KiB; for `items`, 500 and 1 MiB                                               |
+| カタログ                                        | 10,000 のアイテムと 8 MiB のテキスト。すべての拡張子で 24 MiB                            |
+| 拡張機能の読み取り                              | 64 フォルダー                                                                            |
+| 拡張ホストメモリ                                | 64 MiB に加えてバイトコードの 2 倍、またはコンパイル ヒープとコンパイル中のソースの 4 倍 |
 
 </details>
 

@@ -1,6 +1,7 @@
 # Mac間のDupin同期
 
 <a id="problem-and-goals"></a>
+
 ## 課題と目標
 
 所有者は複数のMacでDupinを使い、同じスニペット、設定、拡張機能、順位付け、必要ならクリップボード履歴も共有したいと考えています。現在はMacごとに設定、使用履歴、インストール済み拡張機能がローカルデータ領域にあり、手作業でコピーすると別のMacでの変更を上書きします。
@@ -10,6 +11,7 @@ Dupinサーバーやアカウントなしで同期でき、同期先の提供者
 **状態：** 承認済み、実装中。storage format変更、dupin-sync engine／vault、dupin syncを含むsync host service、使用履歴が実装済みです。完了項目は[ロールアウト](#rollout)、未決定だった設計項目は[実装時の決定](#decisions-made-while-building)を参照してください。
 
 <a id="decision-summary"></a>
+
 ## 決定事項
 
 - **サーバーを使わずfolderで同期。** Dupinはユーザーが選んだfolderを読み書きし、iCloud Drive、Dropbox、Syncthingなど他のツールが同期します。Dupin serverもCloudKitも使いません。CloudKitにはiCloud container entitlementが必要でad-hoc／Nix buildには付与できず、Linuxでも利用できません。Dupinの対象はmacOSで、Windows対象外、Linux移植保留ですが、folder方式ならLinuxにも同じ仕組みを移植できます。
@@ -21,6 +23,7 @@ Dupinサーバーやアカウントなしで同期でき、同期先の提供者
 - **#230がデータを書き込む前にdupin-storageを変更。** record identity、version stamp、tombstone、blob nonce、key derivation／tag、key check、store全体のstate fileを先に変更します（[dupin-storageの必須変更](#required-changes-to-dupin-storage)）。後から同期を有効にしてもformat migrationが不要です。
 
 <a id="where-the-folder-lives"></a>
+
 ## Folderの場所
 
 設定 → Sync → **Turn On Sync**では、利用可能ならiCloud Drive（~/Library/Mobile Documents/com~apple~CloudDocs/Dupin）を提示し、その他の場所には**Choose Folder…**を使います。将来Linuxへ移植しても既定値はなく、Dropbox、Syncthingなどのfolderを選びます。pathはdevice-localの[sync] folderに保存します。
@@ -28,29 +31,33 @@ Dupinサーバーやアカウントなしで同期でき、同期先の提供者
 Dupinは自分のdata directory内、storage/内、atomic renameに対応しないnetwork filesystem上（SMB／AFPは拒否、NFSはoverrideなしでは拒否）、または別vaultのvault.dupinが存在してこのMacで開けないfolderを拒否します。
 
 <a id="keys"></a>
+
 ## Key
 
 <a id="vault-key"></a>
+
 ### Vault key
 
 最初のMacで同期を有効化するとvaultを作ります。random 256-bit vault keyとrandom 128-bit vault IDを生成します。vault keyは既存device data keyとは別で、後者はthis device onlyのまま同期しないnamespaceを保護します。同期namespaceはlocal／folderともvault key由来のkeyで暗号化するため、record exportは再暗号化ではなくbyte copyになります。
 
-| Mode | Vault keyの保存場所 | 使用条件 |
-| --- | --- | --- |
-| iCloud Keychain | data-protection keychainのgeneric password item。service app.dupin.Dupin.sync、account vault-<vault id>-<epoch>、kSecAttrSynchronizable=true、初回unlock後アクセス可能（ThisDeviceOnlyではない）。iCloud Keychainがownerの他Macへend-to-end暗号化で共有します。itemにはkeyだけを入れ、参加後は各Macがlocal copyも保持します。iCloud logout／Keychain無効化後もlocal dataが読めます。 | buildにkeychain-access-groups entitlementがありiCloud Keychainが有効。provisioning profileなし（ad-hoc、Nix、profileなしDeveloper ID）のbuildは同期できないlogin keychainへfallbackするためpassphraseを使います。 |
-| Passphrase | vault.dupinにvault keyを保存し、Argon2id導出keyでXChaCha20-Poly1305 wrap。各Macは参加時にpassphraseを一度入力し、unwrap後のkeyをlocal copyとして保持。keychain利用時はvault-<vault id>-<epoch>.localをThisDeviceOnly／非同期属性で保存。keychainのない将来Linuxではstorage.key隣の0600 vault.keyにepochごとに保持し、FileKeyと同じ規則を使います。 | iCloud Keychainなし、またはユーザーが選択した場合。 |
-| iCloud Keychain＋backup | 同期itemに加えvault.dupinにpassphrase-wrapped copyを保存。iCloud Keychainをoffにしたり全Macを失ったりしたときのvault喪失を避けるためSettingsで推奨します。 | iCloud Keychain利用中にrecovery passphraseを設定。 |
+| Mode                    | Vault keyの保存場所                                                                                                                                                                                                                                                                                                                                                                  | 使用条件                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| iCloud Keychain         | data-protection keychainのgeneric password item。service app.dupin.Dupin.sync、account vault-<vault id>-<epoch>、kSecAttrSynchronizable=true、初回unlock後アクセス可能（ThisDeviceOnlyではない）。iCloud Keychainがownerの他Macへend-to-end暗号化で共有します。itemにはkeyだけを入れ、参加後は各Macがlocal copyも保持します。iCloud logout／Keychain無効化後もlocal dataが読めます。 | buildにkeychain-access-groups entitlementがありiCloud Keychainが有効。provisioning profileなし（ad-hoc、Nix、profileなしDeveloper ID）のbuildは同期できないlogin keychainへfallbackするためpassphraseを使います。 |
+| Passphrase              | vault.dupinにvault keyを保存し、Argon2id導出keyでXChaCha20-Poly1305 wrap。各Macは参加時にpassphraseを一度入力し、unwrap後のkeyをlocal copyとして保持。keychain利用時はvault-<vault id>-<epoch>.localをThisDeviceOnly／非同期属性で保存。keychainのない将来Linuxではstorage.key隣の0600 vault.keyにepochごとに保持し、FileKeyと同じ規則を使います。                                   | iCloud Keychainなし、またはユーザーが選択した場合。                                                                                                                                                               |
+| iCloud Keychain＋backup | 同期itemに加えvault.dupinにpassphrase-wrapped copyを保存。iCloud Keychainをoffにしたり全Macを失ったりしたときのvault喪失を避けるためSettingsで推奨します。                                                                                                                                                                                                                           | iCloud Keychain利用中にrecovery passphraseを設定。                                                                                                                                                                |
 
 vault key自体はrandomなままにし、passphraseから直接導出しません。これにより再暗号化なしでpassphraseを変更できます。
 
 **KDF：Argon2id（RFC 9106）、m=256 MiB、t=3、p=4、random salt 16 byte、output 32 byte。** Apple silicon Macで約0.5秒かかりますが、参加／passphrase変更時の各Macで一度だけです。日常操作を遅らせずoffline推測を難しくします。parameterとsaltはvault.dupinに保存されるため、将来wrapし直して強化できます。参加時にはm=64 MiB、t=3未満を拒否し、改ざんheaderによるKDF downgradeを防ぎます。SettingsはEFF long word listから生成する6語（約77 bit）を提案し、12文字以上で同梱common-password listにないユーザー指定passphraseも受け付けます。
 
 <a id="device-identity"></a>
+
 ### Device identity
 
 各Macはrandom 128-bit device IDを持ち、hardware identityのhashとともにstorage.stateへ保存（[必須変更](#required-changes-to-dupin-storage)）。macOSではIOPlatformUUID、将来Linuxなら/etc/machine-idを使います。保存hashとmachineが違えば新IDを発行するため、Migration Assistantや別hardwareへのbackup restore後に旧Macとして書き込みません。検査対象はhashです。ThisDeviceOnly keychain itemではありません。access groupなしbuildではlogin keychainがaccessibility classを無視しMigration Assistantで移動するためです。storage.stateには再発行前のIDも保存します。device IDはsecretではなくdirectory名とtie-break用です。
 
 <a id="what-derives-from-vault-key"></a>
+
 ### Vault keyから導出するもの
 
 HKDF-SHA256を使います。saltはdupin-storage v2、infoには用途、vault ID、key epoch、namespace名を指定します。
@@ -62,9 +69,10 @@ HKDF-SHA256を使います。saltはdupin-storage v2、infoには用途、vault 
 **Key epoch**は1から始まり、vault keyをrotationすると増加します。
 
 <a id="folder-layout"></a>
+
 ## Folder構成
 
-~~~text
+```text
 <folder>/
   vault.dupin                         平文header：format、vault ID、epoch、key mode、KDF parameter／salt、
                                       passphrase modeのwrapped key、vault keyでsealしたcheck値
@@ -74,7 +82,7 @@ HKDF-SHA256を使います。saltはdupin-storage v2、infoには用途、vault 
     <device id>/0000…0000.rec         namespace clear marker（予約key ID）
     blobs/<blob id>.blob              content-addressed blob（決定的ciphertext）
   tmp.nosync/<device id>/             localにstageできないwriteの仮置き
-~~~
+```
 
 IDはすべて小文字16進数32文字です。大小文字を区別するfilesystem間で同じ名前になり、sync toolも書き換えません。grammarに完全一致しない名前は無視し、sync toolの残したfileを通り越します。例外はvault header（[競合vault](#files-sync-tools-leave-behind)）。
 
@@ -85,9 +93,11 @@ IDはすべて小文字16進数32文字です。大小文字を区別するfiles
 **Blob。** #230同様、plaintextのkeyed hashを名前にし、blob nonce keyとhashから導出するnonceでseal。2台が同じimageを保存すれば同pathに同一byte fileを書きます。sync toolは同じ内容を維持します。conflict copyを作るtoolでも有効なfileが2つでき、同plaintextの余分なcopyは無視して後で削除。決定的暗号化で漏れるのはblobの等価性だけで、content-addressed名から既に分かります。
 
 <a id="versions-and-conflicts"></a>
+
 ## Versionと競合
 
 <a id="hybrid-logical-clock"></a>
+
 ### Hybrid logical clock
 
 version stampは(hlc, device id)。hlcは64 bitで、上位48 bitがUnix milliseconds、下位16 bitがcounterです。各Macは全namespace共通のclockをstorage.stateに保存し、再起動時にwall clockが戻っても既に書いたversionより小さいstampを生成しません。
@@ -99,11 +109,13 @@ version stampは(hlc, device id)。hlcは64 bitで、上位48 bitがUnix millise
 **Clockずれの上限。** local wall clockより5分以上未来のstampは保留し、適用もlastへの取り込みもしません。Settings → Syncに進みすぎたdeviceを表示します。local clockが5分以内に近づくと適用します。上限がないと未来stampが全deviceのclockを永久に進め、後続writeも未来時刻となりage limitが全Macで機能せず、まだimportしていないMacで実時間上後に行った編集も負けます。保留により影響をずれたdevice自身のwriteに限定。自分のlastがwall clockより5分以上未来で、時計修正済みならlastをwall clockへ戻し、自分の超過stamp versionを付け直して再exportします。他Macでは保留versionを置換します。
 
 <a id="why-last-writer-wins"></a>
+
 ### Last-writer-winsを使う理由
 
 同期recordはsettingひとつ、snippetひとつ、clipboard entryひとつ、extension pinひとつといった全体値です。1 sync interval内に同recordを複数Macで同時編集することはまれで、起きた場合は後の編集を望むと考えられます。field-level CRDTはownerごとのmerge formatを増やす一方、利用者に見える利点がありません。使用履歴は別で、各deviceがcount／visit時刻を加算するため、片方の値を採ると他Macの訪問を失います。device別logをmergeします（[Merge mode](#merge-modes)）。
 
 <a id="merge-modes"></a>
+
 ### Merge mode
 
 namespaceは次のいずれかを宣言します。
@@ -113,6 +125,7 @@ namespaceは次のいずれかを宣言します。
 - **per_device:** 各deviceが自分のkey下にのみ書き、ownerが全device recordを読みmerge。hostはどれかを選びません。
 
 <a id="deletions-and-tombstones"></a>
+
 ### 削除とtombstone
 
 同期namespaceのrecord削除は、bodyなし、headerにdeleted=trueを持つtombstone versionを書きます。tombstoneも新しいversionとして勝つため、遅れて届く古いcopyが復活しません。
@@ -128,6 +141,7 @@ Macが数か月後に戻ってもrecordを復活させないため、それま�
 **Clear History**は予約key ID 0000…0000のclear markerを書き、clear_before=<stamp>を保持します。全device中の最新markerより古いversionを個別tombstoneなしで削除します。clear後に作られたcopyは残ります。
 
 <a id="leaving-and-rejoining"></a>
+
 ### 離脱と再参加
 
 deviceがnamespace switchをoffにするかextensionのstorage:syncをrevokeするとそのnamespaceから離れます。retireされた場合は全namespaceから離脱します。他deviceは自分の古いfileを削除し、import内容を再exportしないため、勝者versionや自分が書いたtombstoneのfolder内唯一のcopyが離脱device directoryに残ることがあります。他deviceが引き継ぐまで削除しません。
@@ -139,6 +153,7 @@ deviceがnamespace switchをoffにするかextensionのstorage:syncをrevokeす�
 離脱deviceはtombstone collectionの対象から外れるので、離脱中の削除を取り逃がします。namespace再有効化時またはretiredと判明した時はlocal stateをexportせず再参加します。retired deviceはまず新device IDを発行します。folderをimportし、他deviceが書いたversion、または自分が離脱前に書いたversionのうち、folderに同versionかそれ以降があるkeyだけlocalに残します。それ以外は他所で削除済みなので破棄。離脱後に自分が書いたversionは旧IDから再発行した場合adoptedとしてexportします。離脱時stampはstorage.stateに保存。retired deviceではadopterが取得した最大stampをretirement entryに記録します。
 
 <a id="retention-and-quotas-with-several-devices"></a>
+
 ### 複数deviceでの保持期間と容量
 
 limitはmerge済みviewだけから決まる純粋関数です。全deviceが同じrecordをevictし、互いに通知する必要はありません。
@@ -151,6 +166,7 @@ limitはmerge済みviewだけから決まる純粋関数です。全deviceが同
 **Blob**にownerはいないためどのdeviceも削除できます。全device recordから未参照と7日連続で観測した後だけ削除。削除とrecord参照が競合した場合、recordを書いたdeviceがfolderからblob消失を検知しlocal copyを再upload。local blobを持ちlive recordから参照を確認したdeviceもmissing blobを再uploadします。
 
 <a id="partial-sync"></a>
+
 ### 部分同期
 
 同期toolはfileを任意の順番／時刻で届けます。Dupinはすべての組み合わせに耐えます。
@@ -160,15 +176,16 @@ limitはmerge済みviewだけから決まる純粋関数です。全deviceが同
 - **Descriptor／vault header未着**の場合は参加を保留し、推測で進めません。
 
 <a id="files-sync-tools-leave-behind"></a>
+
 ### Sync toolが残すfile
 
-| File | 処理 |
-| --- | --- |
+| File                                                                                                              | 処理                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Conflict copy（iCloudのname 2.rec、Dropboxのname (… conflicted copy …).rec、Syncthingのname.sync-conflict-….rec） | grammarに合わないため無視。canonical fileが開けた後なら自device directory／blobs内の該当copyを削除。自directory内にconflict copyがあるのは2台が同device IDで書いた証拠なので新IDを発行（[失敗ケース](#failure-modes)）。 |
-| iCloud placeholder（.name.icloud stub、macOS 14以降のFile Provider dataless file） | 未着として扱う。読む前にstatでSF_DATALESSを確認し、blockするworkerでreadせずstartDownloadingUbiquitousItem(at:)でdownload要求。Finderでfolderの**Keep Downloaded**を推奨。 |
-| 書きかけfile／同期toolの一時名（.syncthing.*.tmp、~syncthing~*、.dropbox*） | 一時名はgrammar外。正式名での途中fileはauthenticationに失敗し再試行。 |
-| 「version history」やundeleteから戻ったfile | 古いversionまたはtombstoneの復活。最新stampを優先し、保持versionより古いものはadoptしません。 |
-| .DS_Storeなど無関係file | 無視。 |
+| iCloud placeholder（.name.icloud stub、macOS 14以降のFile Provider dataless file）                                | 未着として扱う。読む前にstatでSF_DATALESSを確認し、blockするworkerでreadせずstartDownloadingUbiquitousItem(at:)でdownload要求。Finderでfolderの**Keep Downloaded**を推奨。                                               |
+| 書きかけfile／同期toolの一時名（.syncthing._.tmp、~syncthing~_、.dropbox*）                                       | 一時名はgrammar外。正式名での途中fileはauthenticationに失敗し再試行。                                                                                                                                                    |
+| 「version history」やundeleteから戻ったfile                                                                       | 古いversionまたはtombstoneの復活。最新stampを優先し、保持versionより古いものはadoptしません。                                                                                                                            |
+| .DS_Storeなど無関係file                                                                                           | 無視。                                                                                                                                                                                                                   |
 
 **Atomic write。** Folderと同じvolumeにあるかst_devを比較し、可能ならlocal storage/tmp/でstageしてrename。そうでなければfolder内tmp.nosync/<device id>/を使います。iCloud Driveは.nosyncで終わるnameをuploadせず、他toolが途中tempをuploadしてもreaderは開きません。rename後は#230同様directoryをflush。起動時に自分のtmp.nosyncを掃除します。
 
@@ -179,26 +196,29 @@ limitはmerge済みviewだけから決まる純粋関数です。全deviceが同
 - Folder参加Macはすべてのheaderを確認して勝者へ参加し、敗者には参加しません。
 
 <a id="when-sync-runs"></a>
+
 ## 同期の実行タイミング
 
 Sync engineはapp process内の専用workerで動き、UI threadでもextension-host helperでも実行しません。最後のwriteから2秒後に変更recordをexportします。folderのfilesystem event（FSEvents、inotify）でimportし、5分ごとのfull scanとwake時にも実行します。full importはdevice directoryを列挙し、前回scan後にsize／modification timeが変わったfileのheaderだけを開き、勝者をlocal storeに適用します。scanは検索を止めません。
 
 <a id="what-syncs"></a>
+
 ## 同期対象
 
-| Data | Namespace／mode | 方針 |
-| --- | --- | --- |
-| Settings | settings、lww | 共有top-level keyごとにrecord（[theme]等のtableも現在のlayeringと同様ひとつのkey）。device-local keyは同期しないsettings-local。config.toml自体は同期しません。[Settings](#settings)。 |
-| Snippets | snippets、lww | snippetごとのrecordでkeywordをkeyにします。[Snippets](#snippets)。 |
-| Extensions | extensions、lww | installed extensions list内のGit packageごとsource、ref、commit、content_hash、version、keyword、requestedを保存。grantは同期しません。[Extensions](#extensions)。 |
-| Usage history | usage、per_device | deviceごと1 recordでfrecency entryを記録しreaderがmerge。[使用履歴](#usage-history)。 |
-| Clipboard history | clipboard、lww | opt-in、既定off。clipboard history自体の有効設定とは別。[Clipboard history](#clipboard-history)。 |
-| Extension storage | ext.<package>、宣言mode | 各Macでpackageのstorage.sync scopeを許可した場合だけ。[Platform統合](#how-it-plugs-into-the-platform)。 |
-| 同期しないもの | — | macOS permission／TCC、extension grant、device-specific hotkey、display選択、sync設定自身、vault key以外のkeychain item、snapshot、log、cache、extensions folderの内容。 |
+| Data              | Namespace／mode         | 方針                                                                                                                                                                                   |
+| ----------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings          | settings、lww           | 共有top-level keyごとにrecord（[theme]等のtableも現在のlayeringと同様ひとつのkey）。device-local keyは同期しないsettings-local。config.toml自体は同期しません。[Settings](#settings)。 |
+| Snippets          | snippets、lww           | snippetごとのrecordでkeywordをkeyにします。[Snippets](#snippets)。                                                                                                                     |
+| Extensions        | extensions、lww         | installed extensions list内のGit packageごとsource、ref、commit、content_hash、version、keyword、requestedを保存。grantは同期しません。[Extensions](#extensions)。                     |
+| Usage history     | usage、per_device       | deviceごと1 recordでfrecency entryを記録しreaderがmerge。[使用履歴](#usage-history)。                                                                                                  |
+| Clipboard history | clipboard、lww          | opt-in、既定off。clipboard history自体の有効設定とは別。[Clipboard history](#clipboard-history)。                                                                                      |
+| Extension storage | ext.<package>、宣言mode | 各Macでpackageのstorage.sync scopeを許可した場合だけ。[Platform統合](#how-it-plugs-into-the-platform)。                                                                                |
+| 同期しないもの    | —                       | macOS permission／TCC、extension grant、device-specific hotkey、display選択、sync設定自身、vault key以外のkeychain item、snapshot、log、cache、extensions folderの内容。               |
 
 各namespaceには設定 → Syncのdevice-local switchがあります。syncを有効にするとsettings、snippets、extensions、usage historyはon、clipboard historyはoff。namespace offのMacはimport／exportせず、tombstone回収の参加deviceにも数えません。switchをoffにすると離脱し、再度onにすると[離脱・再参加](#leaving-and-rejoining)に従います。
 
 <a id="settings"></a>
+
 ### Settings
 
 各設定keyはfeature manifestで**shared**または**device-local**に分類します。未分類keyはdevice-localなので、新しいkeyが意図せず同期することはありません。device-local keyはhotkey（hotkey、selection_hotkey、[bindings]）、display設定（display、position、input_source、backdrop。local WGSL fileを参照する場合あり）、このMacでmacOS access／authorityを要求するkey（calendar、system_automation、snippet_paste、extensions、[clipboard]。Settings → PermissionsもMac単位で扱う）、auto_update（Nix Macへ継承させない）、telemetry（このMacについての選択）、[sync]、script folder等のpathです。
@@ -211,11 +231,13 @@ Sync engineはapp process内の専用workerで動き、UI threadでもextension-
 - **baseに隠れたoverlay entryを消してもtombstoneを作らない。** baseにkeyがありoverlayにもある場合、次回saveでoverlay entryを削除するのが現在の動作です。同期時はこの削除をlocalだけに適用し、synced recordを残すため、Nix baseがthemeをlockしたMacがlockなしMacのthemeを削除しません。
 
 <a id="snippets"></a>
+
 ### Snippets
 
 ユーザーsnippetはconfig fileでなくsnippets namespaceへ保存します。record keyはkeywordのため、2台で同じkeywordを作ると1 recordとなり後の編集が勝ちます。keyword renameは旧recordを削除し新recordを作成。[snippets]がread-only config.tomlにあればbaseとして残り、exportせず同keywordの同期snippetより優先。sync有効化時、writable config.tomlまたはSettings overlay内snippetをnamespaceへ移す選択肢を一度提示し、残したsnippetは同期しません。namespaceはkeywordごとに{ keyword, name, text }を持ちます。hostはsync前mode off、sync有効時lwwで開きます。同梱Snippets packageだけがactivation必須snippets: ["write"] scope経由で到達し、storageを直接読みません。
 
 <a id="extensions"></a>
+
 ### Extensions
 
 Installed extensions listはlocal storageにpackage名ごとのupsert recordを保持します。Git sourceはextensions namespace（syncまでoff、後にlww）、folder sourceは同期しないextensions-localです。Grantは同期しないextension-grantsです。全て稼働launcherが所有し、dupin extはlauncher稼働中にcontrol socketから依頼します。dupin extによるGit package install／update／removeはrecordを書きます。他Macではengineがlocked commitをfetchしcontent hashを確認して、dupin ext syncと同様に配置します。package codeは実行しません。到着packageは**grantなし・無効**で、Settings → Extensionsに「Installed from <device>」と表示し、有効化時にこのMacで要求scopeすべてを尋ねます。他MacでのupdateでこのMacのcodeを勝手に切り替えません。新commitをfetch／検査しても承認revisionを実行し続け、「Update from <device>」と表示。こちらで承認すると新commitへ切替え、local du pin ext update同様にscopeを調整。継続scopeのgrant維持、削除scope取消、追加scopeは同意待ちです。grantはinstallと承認revisionに紐付き、同期updateはこのMacでのユーザー操作ではありません。他Macでremoveするとこちらのpackageとgrantも削除し通知。
@@ -223,6 +245,7 @@ Installed extensions listはlocal storageにpackage名ごとのupsert recordを�
 Folder source packageはpathが別Macで意味を持たないため同期しません。Nix宣言packageはinstalled list外で同期されません。同期package名がNix packageと一致するMacでは無視して通知します。Settings → Syncで**Install extensions added on other Macs**をoffにできます。record同期は継続し、手動install用に一覧表示します。
 
 <a id="usage-history"></a>
+
 ### 使用履歴
 
 history.jsonをlocal storeのusage namespaceへ移すため、保存時も暗号化します。以前history.jsonがあると表示しなかったwelcome画面はusage namespaceの有無を見ます。
@@ -232,6 +255,7 @@ deviceごとにdevice IDをkeyとする1 recordを書き、自身のitem別count
 home以下のpathを持つitem IDは~からの相対pathで保存。mergeはfilesystemへアクセスしません。他Mac由来itemはlocal sourceが同itemを返した時だけrankingへ影響し、別Macのpathを確認したりmacOS privacy promptを起こしたりしません。
 
 <a id="clipboard-history"></a>
+
 ### Clipboard history
 
 Clipboard syncは独立switchの**Sync clipboard history**で、既定off。設定 → Syncにあり、clipboard history自体がonの時だけ表示。onにした後のcopyだけexportし、clipboard historyもon後のcopyだけ記録します。非表示、transient、auto-generated、ignored-app規則は記録前に適用するため除外copyは保存も同期もしません。
@@ -246,17 +270,18 @@ Clipboard syncにより約束が変わります。現状clipboard historyは同�
 - **Rich text**はclipboard historyが記録するまで対象外。記録後はimage同様に扱います。
 
 <a id="how-it-plugs-into-the-platform"></a>
+
 ## Platformへの統合
 
 同期は新crate dupin-syncのhost serviceで、dupin-storageに依存しOS依存はありません。platform adapterはvault key provider（Keychain／file）、filesystem event、iCloud download requestを提供します。namespace ownerがopen時にsync modeを選びます。ownerにfolder、device directory、stampは見えません。読み取り専用fieldで勝者versionを書いたdeviceを示し、per_device modeでは全device recordを見せます。
 
 組み込み機能はnamespaceを直接openします。extensionはbrokerのstorage capability（#230）経由でのみaccessし、syncは別scopeです。
 
-~~~json
+```json
 "capabilities": {
 	"storage": { "sync": true }
 }
-~~~
+```
 
 - sync指定がなければnamespace mode off。指定時、installed extension listはrequestedにstorage:syncを記録し、このMacでユーザーが許可した後だけnamespaceを同期します。grantは各Macで再同意。consentはextension保存dataが暗号化されてsync folderとユーザーの他Macへcopyされると説明します。
 - namespace名はinstallation IDでなくpackageのlock sourceと名前から作るため、2台の同packageは同namespaceを使います。Folder source／Nix packageは移植可能なidentityがなくstorage:syncを許可できません。
@@ -264,6 +289,7 @@ Clipboard syncにより約束が変わります。現状clipboard historyは同�
 - extension merge modeはlww。per_deviceはextension需要が出るまでbuilt-in用に維持。
 
 <a id="required-changes-to-dupin-storage"></a>
+
 ## dupin-storageの必須変更
 
 #230のstorage formatを変更します。#230またはデータ書き込みrelease前に反映すれば、後のsync時にdevice keyからvault keyへ再sealするだけでformat migration不要です。
@@ -282,6 +308,7 @@ Clipboard syncにより約束が変わります。現状clipboard historyは同�
 12. **Store全体state file。** storage.keyの隣のstorage.stateをdevice data keyでseal。namespaceでなくdeviceに属するhybrid clock、hardware hash付きdevice IDとprevious ID、namespaceごとの離脱stamp、最終scan情報を保持。storage/下は引き続きnamespaceのみ。
 
 <a id="threat-model"></a>
+
 ## Threat model
 
 **資産:** 最も機密性の高いclipboard history、secretを含み得るsnippets、習慣を示すusage history／query、settings、extension list。
@@ -307,23 +334,25 @@ Clipboard syncにより約束が変わります。現状clipboard historyは同�
 - #230のlocal storage同様、同Mac上の同一user codeからのアクセス。
 
 <a id="failure-modes"></a>
+
 ## 失敗ケース
 
-| 失敗 | 結果 |
-| --- | --- |
-| Folder欠落、未mount、offline | local使用を継続。Settings → SyncにFolder unavailableと表示しevent／5分ごとに再試行。local dataを削除しません。 |
-| iCloudがfileをevict | 未着扱いでdownload要求。local dataに影響なし。 |
-| Vault key利用不可（iCloud Keychain off／未同期） | 参加Macは参加せずvault.dupinにbackup passphraseがあれば要求。参加済みMacはlocal copyを保持するため同期item喪失でlocal dataを失いません。 |
-| Passphrase不一致 | 何も変更せず拒否。脅威となる攻撃者はofflineのため試行回数制限なし。 |
-| 全Macでvault key喪失、passphrase backupなし | vaultを開けません。各Macはlocal copyを保持し新vault開始可能。旧folder内容は読めず、Start Overで削除。 |
-| 同時にvaultを2つ作成 | 競合発見時はvault IDが小さい方を採用しheader書き換え。敗者Macは参加、再seal、再export。 |
-| Clone Macが他deviceとして書く | hardware hash不一致、自device directoryのconflict copy、または自分で書かずadoptもしないversionを見つけたら新device ID発行し再export。旧ID directoryは元Macのもの。 |
-| Clockずれ | 5分超の未来versionを保留し他Mac clock／age limitへの影響を防ぐ。Settingsに該当device表示。時計修正後に再stampして適用。 |
-| 30日超offline | deviceがackするまでtombstone維持。removeまたはnamespace offなら回収可能。復帰時に再参加し不在中に削除されたdataをdrop。 |
-| Folder容量不足／quota超過 | write失敗後に再試行。namespace sync limit超過時はexport停止しSettingsに表示。 |
-| Folderに未知の新format | 古いDupinは理解可能versionだけ読みexport停止、Settingsでupdateを案内。 |
+| 失敗                                             | 結果                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Folder欠落、未mount、offline                     | local使用を継続。Settings → SyncにFolder unavailableと表示しevent／5分ごとに再試行。local dataを削除しません。                                                     |
+| iCloudがfileをevict                              | 未着扱いでdownload要求。local dataに影響なし。                                                                                                                     |
+| Vault key利用不可（iCloud Keychain off／未同期） | 参加Macは参加せずvault.dupinにbackup passphraseがあれば要求。参加済みMacはlocal copyを保持するため同期item喪失でlocal dataを失いません。                           |
+| Passphrase不一致                                 | 何も変更せず拒否。脅威となる攻撃者はofflineのため試行回数制限なし。                                                                                                |
+| 全Macでvault key喪失、passphrase backupなし      | vaultを開けません。各Macはlocal copyを保持し新vault開始可能。旧folder内容は読めず、Start Overで削除。                                                              |
+| 同時にvaultを2つ作成                             | 競合発見時はvault IDが小さい方を採用しheader書き換え。敗者Macは参加、再seal、再export。                                                                            |
+| Clone Macが他deviceとして書く                    | hardware hash不一致、自device directoryのconflict copy、または自分で書かずadoptもしないversionを見つけたら新device ID発行し再export。旧ID directoryは元Macのもの。 |
+| Clockずれ                                        | 5分超の未来versionを保留し他Mac clock／age limitへの影響を防ぐ。Settingsに該当device表示。時計修正後に再stampして適用。                                            |
+| 30日超offline                                    | deviceがackするまでtombstone維持。removeまたはnamespace offなら回収可能。復帰時に再参加し不在中に削除されたdataをdrop。                                            |
+| Folder容量不足／quota超過                        | write失敗後に再試行。namespace sync limit超過時はexport停止しSettingsに表示。                                                                                      |
+| Folderに未知の新format                           | 古いDupinは理解可能versionだけ読みexport停止、Settingsでupdateを案内。                                                                                             |
 
 <a id="rollout"></a>
+
 ## Rollout
 
 1. #230またはrelease data保存前に[format変更](#required-changes-to-dupin-storage)。
@@ -332,17 +361,20 @@ Clipboard syncにより約束が変わります。現状clipboard historyは同�
 4. まず全buildで使えるpassphrase vault、次にaccess group entitlement付きbuild向け同期Keychain itemを追加。dupin sync init|join|status|remove-device|rotateと--json。**Vault／CLI完了。ただしrotate除く。** CLIはdupin sync status|now|on|join|off|remove-deviceと--json。設計のinitに相当するvault作成はon。稼働launcherのsync workerがvault／engineを所有し、CLIはそこへ通信。passphrase modeと、keychain-access-groups entitlementを持つ場合のiCloud Keychain（dupin-mac::keychain::ICloudKeychain::available）に対応。release buildにはentitlementがなくpassphraseを使います。このMacのlocal copyはVaultKeychainによるvault-<vault id>-<epoch>.local。vault.keyはLinux移植待ち。
 
    **Settings → Sync完了:** iCloud Driveまたは選択folderでTurn On Sync。生成passphraseは一度だけ表示するか、ユーザー指定をsecure promptで2度入力。Join…はsecure prompt passphraseまたはiCloud Keychain。status、last sync、Sync Now、他Mac一覧とRemove This Mac、問題表示、Turn Offを提供。welcome最終stepで案内するが質問しません。Rune text fieldにsecure modeがないためpassphraseは常にAppKit NSSecureTextField alertで入力しSettings windowへ入力しません。
+
 5. shared／device-local分類とlayering変更を伴うsettings同期。**一部完了:** read-only config.toml上のSettings overlay（settings namespace、dupin_core::config::is_shared）はregistry経由で同期し、変更pass後settings workerがlayerを再読込。未完了はwritable config.toml時もshared keyをoverlayに持たせ、そのMacの設定も同期すること。**Local部分完了:** read-only config.toml上overlayはsettings／settings-local namespaceで保持しis_sharedで分類、settings.tomlは作りません。launcher settings workerが両方を所有し他processはlauncher経由（ConfigOverlay）で参照。
 6. snippetとextension recordを同期しMacごとにreinstall。**Snippets完了。** 同期対象built-in namespaceは一つのregistry（crate::synced）経由で開き、sync中vault key、非同期時data keyでseal。ownerがstoreを登録しsync on／off時に開き直し、他Mac version import後に再読込。**Extensions local部分完了:** installed listはGit packageのextensions、folder packageのextensions-localにpackageごとrecord。grantはextension-grantsにpackageごとrecord。unreleased appなのでextensions.lock／grants.tomlなし、移行対象なし。launcherが全て管理しdupin extは稼働中control socket経由。extensionsをlwwにしrecord同期／Mac別reinstallは未完了。
 7. Usage historyを同期。**完了:** per_device、device ID keyで各device 1 record。rankingで全recordをmerge（count加算、query最新選択、各item最新10 visitsのunion、frecent上位500）。home pathは相対化。最低IDの残存Macがretired Mac recordを自分に統合。各pick時にlocal recordを書き、他namespace同様最後のwriteから2秒後export。folder FSEventsがquiet後0.5秒でimport開始。wakeは5分pass以外のtriggerとして未実装。
 
    **Usage history、snippets、settings switch完了:** [sync] usage／snippets／settingsは既定on、Settings → Syncに表示。off namespaceはdata key下で開き、[離脱と再参加](#leaving-and-rejoining)に従って離脱。
+
 8. textとfile参照のopt-in clipboard sync、次にimageを実装し、docs/features/clipboard.mdのdisk保存に関する説明を更新。
 9. consent付きstorage.syncをextensionへ追加。**完了。** scopeはstorage:sync、manifestはstorage.sync: true。namespaceのlocal directoryはinstallation名で維持し、同期名ext-s-<Git sourceとpackage nameのhash>を使いkey／folder名を導出（Storage::open_synced_as）。grant前保存dataも再sealで移動。bridgeはgrantがありpackageがGit sourceの間だけsynced open。hostのsynced::ExtensionSyncはvault下にopen／registerし、sync on／off時に再open、grant revoke時にnamespaceからleave。
 
 LinuxでSyncthing／Dropbox folderを使うtest suite実行は保留中Linux portを待ち、現時点で予定なし。
 
 <a id="decisions-made-while-building"></a>
+
 ## 実装時に決めたこと
 
 設計で選択肢が残った項目は、より制限的な側を採用します。
@@ -359,6 +391,7 @@ LinuxでSyncthing／Dropbox folderを使うtest suite実行は保留中Linux por
 - **upsert recordはseal header内にlogical keyを保持。** 再sealで新key由来のkey IDへ移せます。format変更でなくoptional header fieldを追加。
 
 <a id="open-questions"></a>
+
 ## 未解決の問い
 
 - Release buildにkeychain-access-groups entitlement／provisioning profileを付けてiCloud Keychain modeを使うか、それともpassphraseを標準にするか。
