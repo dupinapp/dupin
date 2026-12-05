@@ -131,9 +131,7 @@ export const isPublished = (path: string): path is DocPath => published.has(path
 export const docRoute = (path: DocPath) => {
 	if (path.endsWith('.ja.md')) {
 		const englishPath = path.replace(/\.ja\.md$/, '.md');
-		return englishPath === 'usage.md'
-			? '/ja/'
-			: `/ja/docs/${englishPath.replace(/\.md$/, '')}/`;
+		return englishPath === 'usage.md' ? '/ja/' : `/ja/docs/${englishPath.replace(/\.md$/, '')}/`;
 	}
 	return path === 'usage.md' ? '/docs/' : `/docs/${path.replace(/\.md$/, '')}/`;
 };

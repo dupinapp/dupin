@@ -57,8 +57,5 @@ await test('Japanese docs use locale-prefixed routes and prefer translated links
 	assert.ok(isPublished('features/advanced.ja.md'));
 	assert.equal(docRoute('usage.ja.md'), '/ja/');
 	assert.equal(docRoute('features/advanced.ja.md'), '/ja/docs/features/advanced/');
-	assert.equal(
-		siteUrl(root, japaneseAdvanced, '../configuration.md'),
-		'/ja/docs/configuration/',
-	);
+	assert.equal(siteUrl(root, japaneseAdvanced, '../configuration.md'), '/ja/docs/configuration/');
 });
