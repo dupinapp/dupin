@@ -275,6 +275,9 @@ impl Command {
         let [stdin, stdout, stderr] = parent_ends;
         Ok(Child {
             pid,
+            process_group: self
+                .process_group
+                .map(|group| if group == 0 { pid } else { group }),
             status: None,
             stdin: stdin.map(ChildStdin::from),
             stdout: stdout.map(ChildStdout::from),
@@ -349,6 +352,7 @@ enum Plan {
 #[derive(Debug)]
 pub struct Child {
     pid: libc::pid_t,
+    process_group: Option<libc::pid_t>,
     status: Option<ExitStatus>,
     pub stdin: Option<ChildStdin>,
     pub stdout: Option<ChildStdout>,
@@ -364,8 +368,13 @@ impl Child {
         if self.status.is_some() {
             return Ok(());
         }
-        // SAFETY: the child is not yet reaped, so its pid can't belong to another process.
-        if unsafe { libc::kill(self.pid, libc::SIGKILL) } != 0 {
+        // SAFETY: the group id was used to start this child.
+        let result = if let Some(group) = self.process_group {
+            unsafe { libc::killpg(group, libc::SIGKILL) }
+        } else {
+            unsafe { libc::kill(self.pid, libc::SIGKILL) }
+        };
+        if result != 0 {
             return Err(io::Error::last_os_error());
         }
         Ok(())
