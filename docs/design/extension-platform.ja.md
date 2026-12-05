@@ -96,6 +96,54 @@ script = "open-in-zed"
 
 一般queryを受けるextensionには別同意が必要。他producer結果をfilter／操作するextensionへ明示承認fieldだけ渡します。private payload／file handleはhost保持。guest filterに外部副作用や永続stateなし。brokerがscope強制。queryはmatcher構成箇所の入力文字列、rows:<kind>はfilter／kind actionへ渡す種類別row field（titleとtext、url、name、pathのいずれか）。packageが見られるproducerはDupin自身のsourceのみ。他packageのrowは別packageへ渡りません。filterには対象kindのtitleを含むrows、matcherにはqueryも必要。各batch前にquery triggerで確認し、回答も利用前に検証します。kind actionのfieldはuserが選択したactionとして確認。拒否時はsource独自stageを使うかactionを実行せず理由を表示し、requestはSettings → Extensionsに残します。
 
+<a id="built-ins-as-bundled-extensions"></a>
+## 同梱拡張機能としての組み込み機能
+
+native APIを必要としない組み込み機能は、repositoryのextensions/<name>/に置くbundled extensionにできます。TypeScriptはhostが型消去後に実行し、JavaScriptは// @ts-checkを使います。どちらもsdk/dupin.d.tsに基づき、CIでtsc --noEmit検査します。Nix packageは各folderをDupin.app/Contents/Resources/extensionsへ読み取り専用でコピーし、code signature内に含めます。scripts/package-app.nuはそのコピーを署名します。source treeからのbuildはextensions/を直接読みます。crates/dupin/build.rsは各package folderのcontent hashをbinaryへ埋め込み、登録されていない／内容が一致しないfolderは無効にします。bundled packageへの信頼はfolderの配置先でなくbinaryに基づきます。実行hostとlimitは他のextensionと同じです。
+
+| 判断 | 規則 |
+| --- | --- |
+| 発見 | bundled packageは常にscanします。有効なextensions folderに同じnameのpackageがあれば置き換わり、削除するとbundled版が復帰。bundled packageを先に登録しfolder packageはscan完了後に読むため、ユーザーpackageが一時的にもbundled keywordを奪いません。dupin ext installはbundled name／keywordを拒否。 |
+| Identity | revisionはmanifest byteとguest codeのhash。brokerはbundled packageをbundled:<name>として認識し、revisionごとにbundled機構で登録します。そのrevisionの間は既定有効で宣言capabilityを事前許可。配布時と同じrevisionのcopyは同package。変更copyは通常名の別revisionとなるthird-partyであり、folder package同様、事前許可もbundled grant／consent／switchも引き継ぎません。 |
+| 編集 | dupin ext eject <name>はbundled packageを書き込み可能な状態でextensions folderへcopy。Settings → Extensionsは未変更／変更済みcopyを表示。 |
+| Switch | Settings → Extensionsにbundled／user packageごとのswitchを表示し、brokerが暗号化storageのextension-grants namespaceに保存。bundledはbrokerで有効な間、folder packageはfolderが有効で個別switchがoffでない間に実行。bundled grantはmacOS accessを意味しません。初期無効のbundled packageを有効にすると、代替元feature switch同様に必要なOS許可を要求します（[権限の方針](https://github.com/dupinapp/dupin/issues/12)）。 |
+
+native feature移植後も既存feature switchとcommand IDを維持し、各移植がswitchをpackage enableに対応させます。core対象外と所有者が決定したbuilt-inはbundling条件を満たせば任意bundled extension、満たさなければexample extensionとします。任意bundled extensionは専用feature switchを持たず、初期無効でSettings → Extensionsの個別switchを待ち、package全体が機能です。[議論](https://github.com/dupinapp/dupin/issues/218)
+
+| 組み込み機能 | 実装 | 理由 |
+| --- | --- | --- |
+| App／file検索 | native source／kind | LaunchServices、Spotlightなどのplatform indexを毎key照合し、default routeを担います。 |
+| Recent items／folder閲覧 | native source | Recent itemsはDupin自身の使用履歴で空query routeを所有。folder閲覧はhost検証済file rowとしてfilesystemを列挙し、guestならfolderごとに選択するfiles scopeが必要です。 |
+| File action／Send to… | native kind | file、app、text、url kindの共通action listです。packageもadvanced kind actionとして追加できます。bundled移行対象と前提条件は[native kind actionの説明](./native-kind-actions.md)を参照。 |
+| Script command | native host機構 | package用exec／@script brokerがユーザー自身の権限でscriptを実行し、host runnerがそれを起動します。 |
+| 選択文字検索、hotkey、Settings検索、snapshot | native host機構 | Accessibilityで選択文字をqueryへ読むhotkey、global shortcut、Settings pane、保存結果などDupin自身を動かす機能です。packageが回答するrow sourceではありません。 |
+| System command | native | Macのsleep、display sleep、lock、appearance変更、restart／shutdown／logout／Trash空にするApple Event等のnative操作です。broker service化してもpackageには8つの名前しか見えず、hostから処理を移さず不要なrestart／logout capabilityを追加します。 |
+| Calculator | 既存設定配下のbundled extension | 式評価はcalculator service（fendと欧州中央銀行rate）。guestはbackground実行できませんがDupinは従来どおりrateを更新。計算判定と表示にnative API不要。main searchへ応答するためquery scope下で数字を含むinputだけ受け取り、配布copyはqueryを事前保持、変更copyにはgrantが必要です。 |
+| Maps | bundled Web searchの一部 | Apple Mapsは既定Web検索mapsであり、他のnative機能は不要。 |
+| Calendar検索 | 既存設定配下のbundled extension | calendar serviceでeventを読み、整形／分類にnative APIは不要。 |
+| Clipboard history | 既存設定配下のbundled extension | clipboard serviceでcopyを監視し、保持期間設定に基づいて画像もpackage独自暗号化storageへ保存。Dupinがcatalogueをnative照合し、guestに渡さず保存imageからthumbnailを描画。 |
+| Dictionary | 既存設定配下のbundled extension | dictionary serviceで検索しentry整形にnative API不要。 |
+| Snippets | 既存設定配下のbundled extension | Dupinはconfig.tomlとhost snippets namespace（[同期設計](./sync.md#snippets)、現時点ではlocal）のsnippetをsource付きpreferencesとして配布copyへ渡します。両者が同keywordを持つ場合はconfig.tomlを優先。items()で列挙し、activation必須snippets: ["write"] scope経由formから保存分を追加／編集／削除。copy／paste時はDupinがtemplate placeholderを展開。Settings → Snippetsも編集可能。config.tomlはread-only宣言source。 |
+| Web search | 有効状態のbundled extension | config.tomlのweb_searches／web_fallbacksをpackageに渡し、aliasを持つWeb search itemとして列挙。Dupinがalias照合とURL補完をnative処理するので入力はguestを待ちません。 |
+| Emoji & Symbols | 有効状態のbundled extension | static catalogueで置き換えるnative機能はありません。 |
+| Dupin | 有効状態のbundled extension | Dupinのdocs、issue、sourceへのlinkを提供し、置き換えるnative機能はありません。 |
+| Running Apps | 任意bundled、初期無効 | appのhide／quitは検索でなくactionで、Accessibility／Automation不要。apps serviceがNSWorkspaceで通常appを列挙し、NSRunningApplicationでhide／quitします。controlにはactivationが必要。Hide、Quit、Force Quit…は実行中app rowのdefault kind actionとなり、quit keywordは実行中appを列挙。coreにはdefault kind actionとaction panel表示時の実行可否確認だけを残します。 |
+| Contacts | 任意bundled、初期無効 | contacts serviceがmacOS Contacts許可の下Contacts.frameworkから統合cardを列挙しmailto／tel／facetime／addressbook linkを作成。Dupinにnative contacts検索はありません。個人情報を読むため初期無効。linkはreadを返したviewからのみ開くためcatalogue rowはviewへpushします。 |
+| Window management | example extension | 以前は任意bundledでしたがbundling ruleにより移動。commandはactionでframeはguestが計算し、focused windowのread／moveだけをcoreのwindows serviceで提供。arrange scopeはactivation必須。scopeはinstallでもuser許可なのでbundlingによる利点がありません。 |
+| Repositories／Processes／Ports | example extension | 以前は任意bundled。表示を続けて使うlistで、ghq／Git／ps／lsofのexec profileやRepositoriesのpath-bound files scopeが必要なため、bundleでもほとんど事前grantできません。Processes／Ports間のenter effectはbundled packageだけが他package commandを指定できるため、example版から削除。 |
+
+SSH hostを対象に検索するRemote extensionは短期間optional bundledでしたが再度除外され、[#385](https://github.com/dupinapp/dupin/issues/385)で追跡しています。
+
+packageをbundledにするには次の3条件をすべて満たす必要があります。
+
+1. Alfred／Raycastから移行する人が、初期設定でも使えると期待する。
+2. 一度の操作で終わる。hotkey、数文字、Enterで終了し、見続けるlistではない。
+3. built-in setting、main search／kind actionとの統合、事前許可capabilityなど、installでは得られない価値をbundlingが提供する。
+
+3つ目を機械的に判定する方法として、execまたはpath-bound files scopeに価値が依存するpackageは、どちらも個別許可が必要でbundlingの利点がないため同梱しません。cargo test -p dupin no_bundled_package_declares_exec_or_filesで全bundled packageを検査します。条件を満たさないpackageはexamples/extensions/に置き、cargo test -p dupin every_example_with_fixtures_passes_themでfixtureを再生してSDK変更の破損を防ぎます。以前bundled時に有効化していたユーザーの設定はbundled:<name>に残りますが対応packageがなくbrokerは読み込みません。Home Manager moduleもbundling対象外nameを拒否します。ps／lsofでcoding agentを列挙したCoding Agents（agent）も同じ方法で除外し、exampleにはしません。
+
+入力に応答するnative featureを移植する場合、置き換え後のlatencyをnative同等に保ちます。native削除前にLatency workflowが最後のcommitで計測した値をscripts/latency/native-baseline.jsonへ記録。bundled extensionのp95がbaselineよりmax（10%、0.5 ms）以上悪化するとworkflow失敗します。全key入力でmain searchに応答する移植はCalculatorのみで、式／単位変換を入力するscenarioと、数字なしでguest callをしないnative searchをcontrolにします。
+
 ## 拡張機能の例
 
 ### Queryからlistを返す
