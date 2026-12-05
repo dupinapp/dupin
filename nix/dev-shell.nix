@@ -57,10 +57,10 @@
           ++ formatters
           ++ docsImageEncoders
           ++ webDemoLinkers
-          ++ config.pre-commit.settings.enabledPackages;
+          ++ [ config.repo-hooks.runner ];
         DUPIN_CAPTION_FONT = "${pkgs.inter}/share/fonts/truetype/InterVariable.ttf";
         CC_x86_64_pc_windows_gnu = "${windowsCompiler}/bin/x86_64-w64-mingw32-gcc";
-        shellHook = config.gitHooks.shellHook;
+        inherit (config.repo-hooks) shellHook;
       };
     };
 }
