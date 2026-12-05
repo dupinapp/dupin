@@ -27,10 +27,6 @@ pub struct SourceError {
 }
 
 impl SourceError {
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
     pub fn path(&self) -> &[Segment] {
         &self.path
     }
@@ -134,7 +130,7 @@ pub fn read(source: &str) -> Result<Map<String, Value>, SourceError> {
     }
 }
 
-pub fn deserialize<T: DeserializeOwned>(value: &Value) -> Result<T, SourceError> {
+pub(crate) fn deserialize<T: DeserializeOwned>(value: &Value) -> Result<T, SourceError> {
     serde_path_to_error::deserialize(value).map_err(|error| {
         let mut path: Vec<Segment> = error
             .path()
@@ -200,7 +196,7 @@ pub fn remove(object: &mut Map<String, Value>, path: &[Segment]) -> Option<Value
     }
 }
 
-pub fn locate(source: &str, path: &[Segment], at_key: bool) -> Option<usize> {
+fn locate(source: &str, path: &[Segment], at_key: bool) -> Option<usize> {
     let parsed = jsonc_parser::parse_to_ast(source, &Default::default(), &options()).ok()?;
     let mut value = parsed.value?;
     let mut key_start = None;

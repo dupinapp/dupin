@@ -353,7 +353,7 @@ mod tests {
     use super::*;
 
     fn problem(source: &str) -> String {
-        Config::parse(source).unwrap_err().message().to_owned()
+        Config::parse(source).unwrap_err().to_string()
     }
 
     #[test]
