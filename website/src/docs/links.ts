@@ -37,7 +37,14 @@ export function siteUrl(root: string, document: string, url: string): string {
 	if (!resolved) {
 		return url;
 	}
-	const { repoPath, fragment } = resolved;
+	let { repoPath, fragment } = resolved;
+	if (document.endsWith('.ja.md') && repoPath.endsWith('.md') && !repoPath.endsWith('.ja.md')) {
+		const translatedPath = repoPath.replace(/\.md$/, '.ja.md');
+		const exists = statSync(path.join(root, translatedPath), { throwIfNoEntry: false })?.isFile();
+		if (exists && isPublished(translatedPath.replace(/^docs\//, ''))) {
+			repoPath = translatedPath;
+		}
+	}
 	if (isImage(repoPath)) {
 		return imageRoute(repoPath);
 	}
