@@ -26,6 +26,9 @@ cache-push:
 build-debug:
     cargo build -p dupin
 
+build-windows:
+    cargo build --release -p dupin-windows --target x86_64-pc-windows-msvc
+
 run: build
     open result/Applications/Dupin.app
 

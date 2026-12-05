@@ -47,6 +47,7 @@ Every workflow step that builds, tests, measures or formats calls a `just` recip
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CI `check`                | `just ci-check`: every non-Rust flake check plus Windows cross-compilation of the launcher and platform-service crates                                                             |
 | CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just cache-push` (on `main`), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
+| CI `windows-artifact`     | `just build-windows` (x86_64 MSVC release binary, packaged as a downloadable artifact)                                                                                             |
 | CI `extension-host`       | `just extension-host-test`                                                                                                                                                         |
 | CI `search-quality`       | `just search-quality-build`, `just search-quality-measure`, `just search-quality-report`                                                                                           |
 | CI `e2e-tests`            | `just e2e <Dupin.app> --record`                                                                                                                                                    |
