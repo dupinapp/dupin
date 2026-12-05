@@ -94,8 +94,8 @@ silicon runner, then keeps it available for commands. It follows ccusage's
 Testbox setup and uses the same macOS runner and Nix setup as CI.
 
 CI jobs that do any real work (build, test, lint, format, record) run on the largest
-Blacksmith instance for their OS; jobs that only post comments may use `ubuntu-slim`. Check
-https://docs.blacksmith.sh when adding a job or when Blacksmith adds larger runners.
+Blacksmith instance for their OS; jobs that only call the GitHub API, with no Nix and no
+build, use `ubuntu-slim`. Check https://docs.blacksmith.sh when adding a job or when Blacksmith adds larger runners.
 On macOS that is `blacksmith-12vcpu-macos-26`, not the same-sized macOS 27 runner, because
 27 is slower per core. At one commit and one cache state, CI's `build` job took 9–14% longer on
 12 vCPU macOS 27 than on 26, the release build's fat LTO step 12–17% longer and the
@@ -315,7 +315,7 @@ The wallpaper is the manifest's `wallpaper`, a clip's own `wallpaper`, or `--wal
 
 `docs/images/glass.json` lists each clip recorded this way, with the macOS version, wallpaper and screen scale. `just docs-clips` keeps those and renders the rest headless over their `backdrop` (Flow) in their place, and the website says which tabs are headless recordings over Flow. `check` fails if it lists a clip that isn't `glass = true`.
 
-The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on a `blacksmith-6vcpu-macos-latest` runner, which runs macOS 26 with a GUI session and grants its runner Screen Recording and Accessibility, as the E2E job relies on. Dispatch it (optionally with `only` or `wallpaper`), then `gh run download <run> --name docs-glass --dir docs/images`, run `just docs-composites` and commit the result. A pull request that changes the recorder runs it too. The runner's own display is a 1920×1200 framebuffer at 1× with no 2× mode, so on CI the recorder adds a 1440×1000 virtual display, tall enough for every clip to be cut to the demo frame's shape, at 2× (the private `CGVirtualDisplay`, which needs no permission), makes it the main display and mirrors the runner's to it, so the clips are as sharp as a Retina Mac's. It does this only when `CI` is `true`, never on a Mac in use. The runner also has Reduce Transparency on (`defaults read com.apple.universalaccess reduceTransparency` prints `1`), which makes Liquid Glass a solid panel, so on CI the recorder turns it and Increase Contrast off for the job; on a Mac in use it only reports them.
+The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on a `blacksmith-12vcpu-macos-26` runner with a GUI session and grants its runner Screen Recording and Accessibility, as the E2E job relies on. Dispatch it (optionally with `only` or `wallpaper`), then `gh run download <run> --name docs-glass --dir docs/images`, run `just docs-composites` and commit the result. A pull request that changes the recorder runs it too. The runner's own display is a 1920×1200 framebuffer at 1× with no 2× mode, so on CI the recorder adds a 1440×1000 virtual display, tall enough for every clip to be cut to the demo frame's shape, at 2× (the private `CGVirtualDisplay`, which needs no permission), makes it the main display and mirrors the runner's to it, so the clips are as sharp as a Retina Mac's. It does this only when `CI` is `true`, never on a Mac in use. The runner also has Reduce Transparency on (`defaults read com.apple.universalaccess reduceTransparency` prints `1`), which makes Liquid Glass a solid panel, so on CI the recorder turns it and Increase Contrast off for the job; on a Mac in use it only reports them.
 
 ## Native E2E evidence
 
