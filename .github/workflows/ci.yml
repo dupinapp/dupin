@@ -159,21 +159,18 @@ jobs:
         with:
           cache-scope: extension-host
 
-      - name: Put the pinned Rust toolchain on PATH
-        shell: nix develop --command bash -eo pipefail {0}
-        run: dirname "$(command -v cargo)" >> "$GITHUB_PATH"
-
       - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         with:
           version: 2.0.0
+          cache-generation: ${{ hashFiles('rust-toolchain.toml') }}
           save-on-pull-request: true
-
-      - name: Install the mbx Cargo shim
-        run: mbx setup
 
       - name: Test the extension host outside the Nix sandbox
         shell: nix develop --command bash -eo pipefail {0}
-        run: PATH="$HOME/Library/Application Support/mbx/bin:$PATH" just extension-host-test
+        run: |
+          dirname "$(command -v cargo)" >> "$GITHUB_PATH"
+          mbx setup
+          PATH="$HOME/Library/Application Support/mbx/bin:$PATH" just extension-host-test
 
   latency:
     needs: changes
