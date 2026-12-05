@@ -99,7 +99,7 @@ Dupinがユーザーについて学習する情報は、[同期設計](../design
 
 | 名前空間 | 保存内容 | 同期 |
 | --- | --- | --- |
-| `snippets` | Dupinで追加した[スニペット](./snippets.md) | 同期中は`lww` |
+| `snippets` | Dupinで追加した[スニペット](./snippets.md) | [同期](./sync.md)中は`lww` |
 | `settings`、`settings-local` | 読み取り専用`config.toml`に重ねた[設定](./settings.md) | 同期中は`settings`が`lww`、`settings-local`は同期しない |
 | `snapshots` | [保存済みスナップショット](./snapshots.md) | しない |
 | `extension-grants` | [アクセス許可ブローカー](../capability-broker.md)のローカル許可 | しない |
