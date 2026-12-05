@@ -40,7 +40,7 @@ await test('images outside docs/images that a page links to are listed for the s
 		linkedImages(
 			root,
 			name,
-			'<img src="../assets/logo/dupin.svg" /> ![a](images/usage/search-dark.png) [b](./usage.md) ![c](<../assets/x.png>) <img src="https://example.com/a.png">',
+			'<img src="../assets/logo/dupin.svg" /> ![a](images/usage/search-dark.png) [b](./usage.md) ![c](<../assets/x.png>) <img src="https://example.com/a.png">\n\n```html\n<img src="../assets/example-only.png">\n```',
 		),
 		['assets/logo/dupin.svg', 'assets/x.png'],
 	);
