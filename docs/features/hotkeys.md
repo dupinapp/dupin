@@ -22,7 +22,7 @@ Press the chord from any app: <kbd>⌘Space</kbd> for the panel by default, or o
 | A `dupin` binding to a web search    | Show the main search with the web search's keyword and the query typed; press again to hide it                    |
 | A `dupin` binding to a row           | Run the row at once, as <kbd>↩</kbd> on it does                                                                   |
 | A `dupin` binding to an app or file  | Open it, as <kbd>↩</kbd> on its alias's row does                                                                  |
-| An `app` binding                     | Launch the app or bring it to the front; with `hide_if_frontmost = true`, hide it if it is already frontmost      |
+| An `app` binding                     | Launch the app or bring it to the front; with `"hide_if_frontmost": true`, hide it if it is already frontmost     |
 | A `command` binding                  | Run a shell command line silently in the background, such as a CLI                                                |
 | A `script` binding                   | Run a [script command](./scripts.md#hotkeys) with optional arguments                                              |
 
@@ -41,11 +41,13 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-```toml
-hotkey = "cmd+space" # modifiers cmd, alt, ctrl, shift, joined with + to a key
+```jsonc
+{
+	"hotkey": "cmd+space", // modifiers cmd, alt, ctrl, shift, joined with + to a key
+}
 ```
 
-An empty `hotkey` disables the panel shortcut. Add a `[bindings."<chord>"]` table for each other shortcut:
+An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed by its chord, for each other shortcut:
 
 | `target`    | Keys                                      | Meaning                                                                                                                                                                               |
 | ----------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,41 +56,46 @@ An empty `hotkey` disables the panel shortcut. Add a `[bindings."<chord>"]` tabl
 | `"command"` | `command`                                 | A shell command line                                                                                                                                                                  |
 | `"script"`  | `script`, optional `args`                 | A [script](./scripts.md#hotkeys) by its executable's filename, including its extension, with an array of arguments                                                                    |
 
-```toml
-[bindings."cmd+shift+v"]
-target = "dupin"
-command = "clipboard" # ⇧⌘V opens clipboard history
-
-[bindings."alt+cmd+d"]
-target = "dupin"
-command = "dictionary"
-query = "serendipity" # optional: typed into the command's search
-
-[bindings."alt+cmd+s"]
-target = "dupin"
-command = "system/sleep" # ⌥⌘S puts the Mac to sleep
-
-[bindings."ctrl+alt+q"]
-target = "dupin"
-command = "running-apps/com.apple.Safari" # an extension's row, by its package and ID
-
-[bindings."alt+cmd+y"]
-target = "dupin"
-command = "web:yt" # the YouTube search, ready for a query
-
-[bindings."ctrl+alt+c"]
-target = "app"
-bundle_id = "com.apple.calculator"
-hide_if_frontmost = true # optional, defaults to false
-
-[bindings."alt+cmd+g"]
-target = "command"
-command = "say 'Back to work'"
-
-[bindings."alt+cmd+t"]
-target = "script"
-script = "echo-message.sh"
-args = ["Hello from Dupin"]
+```jsonc
+{
+	"bindings": {
+		"cmd+shift+v": {
+			"target": "dupin",
+			"command": "clipboard", // ⇧⌘V opens clipboard history
+		},
+		"alt+cmd+d": {
+			"target": "dupin",
+			"command": "dictionary",
+			"query": "serendipity", // optional: typed into the command's search
+		},
+		"alt+cmd+s": {
+			"target": "dupin",
+			"command": "system/sleep", // ⌥⌘S puts the Mac to sleep
+		},
+		"ctrl+alt+q": {
+			"target": "dupin",
+			"command": "running-apps/com.apple.Safari", // an extension's row, by its package and ID
+		},
+		"alt+cmd+y": {
+			"target": "dupin",
+			"command": "web:yt", // the YouTube search, ready for a query
+		},
+		"ctrl+alt+c": {
+			"target": "app",
+			"bundle_id": "com.apple.calculator",
+			"hide_if_frontmost": true, // optional, defaults to false
+		},
+		"alt+cmd+g": {
+			"target": "command",
+			"command": "say 'Back to work'",
+		},
+		"alt+cmd+t": {
+			"target": "script",
+			"script": "echo-message.sh",
+			"args": ["Hello from Dupin"],
+		},
+	},
+}
 ```
 
 Settings → Keywords records Dupin bindings for its commands, web searches, aliased apps and files, and system commands (see [Keywords › Settings](./keywords.md#settings)).
@@ -110,7 +117,7 @@ A system command's row is its title in lowercase with hyphens for spaces. An ext
 
 The panel shows the command at once, without starting a process. Pressing the shortcut again while the panel shows that command hides it, as the panel's own hotkey does.
 
-A command name is lowercase letters, digits and hyphens, a row ID after the slash is 1 to 256 bytes on one line, and a query is at most 1024 bytes on one line; anything else makes `config.toml` invalid. A `query` beside a row, an app or a file makes the configuration fail to apply, naming the shortcut.
+A command name is lowercase letters, digits and hyphens, a row ID after the slash is 1 to 256 bytes on one line, and a query is at most 1024 bytes on one line; anything else makes `config.jsonc` invalid. A `query` beside a row, an app or a file makes the configuration fail to apply, naming the shortcut.
 
 </details>
 
@@ -135,7 +142,7 @@ programs.dupin.settings.bindings."cmd+shift+v" = {
 };
 ```
 
-`bindings` is then set in a read-only `config.toml`, so Settings shows the recorders on Keywords locked, **Managed by Nix**. If the script is missing, unavailable or its arguments are invalid, Dupin skips that binding and applies the rest of the configuration. Fixing the script or binding makes the shortcut available automatically.
+`bindings` is then set in a read-only `config.jsonc`, so Settings shows the recorders on Keywords locked, **Managed by Nix**. If the script is missing, unavailable or its arguments are invalid, Dupin skips that binding and applies the rest of the configuration. Fixing the script or binding makes the shortcut available automatically.
 
 </details>
 

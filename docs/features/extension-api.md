@@ -11,14 +11,14 @@ export function search(query) {
 }
 ```
 
-| Export               | Dupin calls it                                             | Returns                                                    |
-| -------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
-| `search(query, ctx)` | On every keystroke after the keyword                       | [Items](#searchquery-ctx), a list or sections              |
-| `items(ctx)`         | On first use, then after `ttl` or `items.invalidate()`     | A [catalogue](#itemsctx) Dupin matches itself              |
-| `actions`            | When you choose a `run` action or submit a form            | A toast, `hide`, `paste` or an [effect](#effects-on-pages) |
-| `views`              | When a `push` opens a page                                 | A [list, detail or form](#views-and-forms)                 |
-| `events`             | When something Dupin watches for the package happens       | Nothing; see [Events](#events)                             |
-| `filters`            | When [`[advanced]`](./advanced.md#extensions) composes one | Matches or an order                                        |
+| Export               | Dupin calls it                                           | Returns                                                    |
+| -------------------- | -------------------------------------------------------- | ---------------------------------------------------------- |
+| `search(query, ctx)` | On every keystroke after the keyword                     | [Items](#searchquery-ctx), a list or sections              |
+| `items(ctx)`         | On first use, then after `ttl` or `items.invalidate()`   | A [catalogue](#itemsctx) Dupin matches itself              |
+| `actions`            | When you choose a `run` action or submit a form          | A toast, `hide`, `paste` or an [effect](#effects-on-pages) |
+| `views`              | When a `push` opens a page                               | A [list, detail or form](#views-and-forms)                 |
+| `events`             | When something Dupin watches for the package happens     | Nothing; see [Events](#events)                             |
+| `filters`            | When [`advanced`](./advanced.md#extensions) composes one | Matches or an order                                        |
 
 The manifest is on [Extension manifest](./extension-manifest.md) and the host services on [Extension capabilities](./extension-permissions.md).
 
@@ -473,7 +473,7 @@ export const actions = {
 - A handler that throws, or names an export the package doesn't have, shows its failure as a notice.
 - Only a package that [declares](./extension-permissions.md#clipboard) `"clipboard": ["paste"]`, and that you allow to, may use a `paste` action; otherwise Dupin copies the text and says why.
 - A row whose first action pastes, and whose actions make none `alternate`, copies with ⌘Enter, through its first `copy` action.
-- The [actions you add to the `text` and `url` kinds](./advanced.md#kind-actions) in config.toml follow an item's own, on the first text it copies as written and the first URL it opens. They don't count towards the eight, the package never sees them, and an item's `file` takes none.
+- The [actions you add to the `text` and `url` kinds](./advanced.md#kind-actions) in config.jsonc follow an item's own, on the first text it copies as written and the first URL it opens. They don't count towards the eight, the package never sees them, and an item's `file` takes none.
 
 </details>
 

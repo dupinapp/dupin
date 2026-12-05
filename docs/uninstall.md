@@ -18,7 +18,7 @@ Removing the app leaves your configuration and your [encrypted data](./features/
 ## Remove your data
 
 > [!WARNING]
-> This deletes everything Dupin stores: clipboard history, snippets, snapshots, usage history, extension data and grants, and Settings saved over a read-only `config.toml`. It is encrypted under the Keychain item, so deleting either the item or the folder loses it for good, and a backup of the folder can't be read without the item.
+> This deletes everything Dupin stores: clipboard history, snippets, snapshots, usage history, extension data and grants, and Settings saved over a read-only `config.jsonc`. It is encrypted under the Keychain item, so deleting either the item or the folder loses it for good, and a backup of the folder can't be read without the item.
 
 ```sh
 rm -rf ~/.config/dupin ~/Library/Application\ Support/Dupin ~/Library/Caches/Dupin ~/Library/Logs/Dupin
@@ -34,7 +34,7 @@ tccutil reset All app.dupin.Dupin
 
 | Where                                 | Holds                                                                                                                 |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `~/.config/dupin`                     | `config.toml`, [scripts](./features/scripts.md), [extensions](./features/extensions.md) and `extension-grants.toml`   |
+| `~/.config/dupin`                     | `config.jsonc`, [scripts](./features/scripts.md), [extensions](./features/extensions.md) and `extension-grants.toml`  |
 | `~/Library/Application Support/Dupin` | The encrypted store in `storage/`, sync state, and copies a file action left unfinished                               |
 | `~/Library/Caches/Dupin`              | The calculator's exchange rates                                                                                       |
 | `~/Library/Logs/Dupin`                | `dupin.log`                                                                                                           |

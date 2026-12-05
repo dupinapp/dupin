@@ -249,7 +249,7 @@ nu scripts/render.nu
 nu scripts/render.nu --only calendar --theme dark # one scenario, in one appearance
 ```
 
-`--theme light` or `--theme dark` fixes the appearance and adds it to each file name; without it the renders follow the Mac's. The renders show real results from the machine, file paths included, so they stay out of the repository. Calendar and dictionary scenarios use fixed fixtures instead, and clipboard scenarios the history in `scripts/fixtures/clipboard.json`, or a scenario's own in `<name>.clipboard/history.json`, whose `image` entries name PNG files beside it. A scenario with a `<name>.snapshots/snapshots.json`, a list of snapshots, starts with them saved in scratch storage. A scenario with a `<name>.home/` folder runs with a copy of it as its home: apps in its `Applications` folder are found like any other, and its `Library/Application Support/Dupin/history.json` is the usage history, where `$HOME` in an app's path stands for the copy's path. A scenario's own snapshots, clipboard history, extensions, grants and home are read only beside its own `<name>.toml`. Headless renders draw the panel's plain card where a window shows Liquid Glass.
+`--theme light` or `--theme dark` fixes the appearance and adds it to each file name; without it the renders follow the Mac's. The renders show real results from the machine, file paths included, so they stay out of the repository. Calendar and dictionary scenarios use fixed fixtures instead, and clipboard scenarios the history in `scripts/fixtures/clipboard.json`, or a scenario's own in `<name>.clipboard/history.json`, whose `image` entries name PNG files beside it. A scenario with a `<name>.snapshots/snapshots.json`, a list of snapshots, starts with them saved in scratch storage. A scenario with a `<name>.home/` folder runs with a copy of it as its home: apps in its `Applications` folder are found like any other, and its `Library/Application Support/Dupin/history.json` is the usage history, where `$HOME` in an app's path stands for the copy's path. A scenario's own snapshots, clipboard history, extensions, grants and home are read only beside its own `<name>.jsonc`. Headless renders draw the panel's plain card where a window shows Liquid Glass.
 
 Screenshots for a PR: reference local files in the body and pass them with `gh pr create/edit --attach`; never commit them. gh rewrites only Markdown references (`![alt](./shot.png)`), not an HTML `<img src>`.
 
@@ -265,7 +265,7 @@ The home page's Try it live tab runs the launcher's query field and results over
 
 ## Appearance demo
 
-The [Appearance](./features/appearance.md) page on dupin.app runs Settings → Appearance in the browser. The page is not a copy: `crates/dupin-settings` holds Settings' page frame, the rows its cards are made of and the Appearance page, written against `appearance::Host`, and the app's Settings (`crates/dupin/src/prefs`) and the demo (`crates/dupin-web-appearance`) each implement it. The app answers from config.toml and the Mac; the demo keeps a theme and a backdrop in memory, offers the two font families Rune's web build embeds, and lists Flow, Off and the example shaders. So a change to the Appearance page reaches both, and a change that needs something new from its host is a new `Host` method both implement.
+The [Appearance](./features/appearance.md) page on dupin.app runs Settings → Appearance in the browser. The page is not a copy: `crates/dupin-settings` holds Settings' page frame, the rows its cards are made of and the Appearance page, written against `appearance::Host`, and the app's Settings (`crates/dupin/src/prefs`) and the demo (`crates/dupin-web-appearance`) each implement it. The app answers from config.jsonc and the Mac; the demo keeps a theme and a backdrop in memory, offers the two font families Rune's web build embeds, and lists Flow, Off and the example shaders. So a change to the Appearance page reaches both, and a change that needs something new from its host is a new `Host` method both implement.
 
 Two things in the demo are not the app's. Its preview is a stand-in (`crates/dupin-web-appearance/src/preview.rs`) for the app's miniature panel (`theme_preview` in `crates/dupin/src/view/theme.rs`), which is still in the app's crate; it runs the picked backdrop inside the miniature, where the app's preview is still. And Settings' sidebar stays in the app, since the demo has one page.
 
@@ -305,7 +305,7 @@ The same list's `[[clips]]` are short recordings: each plays its `steps` (typed 
 
 Animated WebP, not video, because the same Markdown is read on GitHub, which shows a `<video>` only for files uploaded to an issue or pull request, never one in the repository; GitHub shows an animated WebP as an image, and so does every current browser, without a player or autoplay rules. A clip must never type into a Spotlight search (Space on an empty query, or `in`), since Spotlight answers from the rendering Mac's own index; the files clips turn on Recent items and start from them and from folder browsing instead, which read only the scratch home.
 
-The website's home page plays clips of its own, on page `home`: one per tab of its demo (Apps, Files, In files, Dictionary, Keywords and Clipboard) over Liquid Glass. A page outside GitHub can play video, which takes a fraction of an animated WebP's bytes for a backdrop that changes every pixel of every frame, so these set `video = true`: `ffmpeg` encodes the frames over the page's black (`background`) as an H.264 MP4, and the last frame is saved as `<name>-<theme>-poster.webp`, which the page shows before the video plays and in its place under reduced motion. `themes = ["dark"]` renders only the theme the site uses, `scale` sets the scale (2, so their text stays sharp on a Retina screen), `backdrop` names the shader a headless stand-in is drawn over, as `config.toml` would, and `captions = false` leaves the captions off. The website names each file at the path it serves it from (`/docs/images/home/apps-dark.mp4`), and `check` counts those as embeds.
+The website's home page plays clips of its own, on page `home`: one per tab of its demo (Apps, Files, In files, Dictionary, Keywords and Clipboard) over Liquid Glass. A page outside GitHub can play video, which takes a fraction of an animated WebP's bytes for a backdrop that changes every pixel of every frame, so these set `video = true`: `ffmpeg` encodes the frames over the page's black (`background`) as an H.264 MP4, and the last frame is saved as `<name>-<theme>-poster.webp`, which the page shows before the video plays and in its place under reduced motion. `themes = ["dark"]` renders only the theme the site uses, `scale` sets the scale (2, so their text stays sharp on a Retina screen), `backdrop` names the shader a headless stand-in is drawn over, as `config.jsonc` would, and `captions = false` leaves the captions off. The website names each file at the path it serves it from (`/docs/images/home/apps-dark.mp4`), and `check` counts those as embeds.
 
 ### Liquid Glass clips
 
@@ -411,7 +411,7 @@ A scenario's id names what a person types, not the code that answers it. When a 
 
 ```toml
 [features.clipboard.extension]
-config = "scripts/latency/clipboard-extension.toml"
+config = "scripts/latency/clipboard-extension.jsonc"
 provider = "<the extension's command id>"
 package = "<its package id>"
 extensions = "scripts/latency/clipboard-extension.extensions"
@@ -432,7 +432,7 @@ A bundled extension that adds a feature Dupin never had natively has no native i
 
 ```toml
 [features.emoji.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "extension.emoji"
 package = "bundled:emoji"
 budget_ms = 5.0

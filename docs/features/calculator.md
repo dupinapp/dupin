@@ -48,9 +48,11 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-```toml
-calculator = true # show calculations and unit conversions in app search
-calculator_currency = false # allow downloading exchange rates when Calculator is on
+```jsonc
+{
+	"calculator": true, // show calculations and unit conversions in app search
+	"calculator_currency": false, // allow downloading exchange rates when Calculator is on
+}
 ```
 
 | Key                   | Default | Meaning                                                                                |

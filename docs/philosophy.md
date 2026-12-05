@@ -89,7 +89,7 @@ In every search and every extension, <kbd>↩</kbd> opens, <kbd>⌘↩</kbd> run
 
 Dupin renders every extension's views itself, so an extension can't invent its own controls, and what you learn once works in every extension.
 
-Quicksilver's object-and-action model lives on in Dupin's kinds: every row is text, a URL, a file or an app, and its kind determines its actions. For a file, <kbd>⌘K</kbd> opens [actions](./features/file-actions.md) such as Open with…, Move to… and Send to…; with [`[advanced]`](./features/advanced.md#kind-actions), you can add your own actions to every row of a kind, backed by a script, a URL or an extension. [`[aliases]`](./features/keywords.md#aliases) lets you define your own shorthand for a command, an app, a web search or a file.
+Quicksilver's object-and-action model lives on in Dupin's kinds: every row is text, a URL, a file or an app, and its kind determines its actions. For a file, <kbd>⌘K</kbd> opens [actions](./features/file-actions.md) such as Open with…, Move to… and Send to…; with [`advanced`](./features/advanced.md#kind-actions), you can add your own actions to every row of a kind, backed by a script, a URL or an extension. [`aliases`](./features/keywords.md#aliases) lets you define your own shorthand for a command, an app, a web search or a file.
 
 </details>
 

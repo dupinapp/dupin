@@ -10,7 +10,7 @@ On [dupin.app](https://dupin.app/docs/features/shaders/) this is a panel you typ
 
 ## Open it
 
-In **Settings → Appearance** (<kbd>⌘,</kbd> in the panel), pick one under **Backdrop**, or set `backdrop` in `config.toml`. The **Shaders folder** row's **Open** button shows the `shaders` folder beside `config.toml`.
+In **Settings → Appearance** (<kbd>⌘,</kbd> in the panel), pick one under **Backdrop**, or set `backdrop` in `config.jsonc`. The **Shaders folder** row's **Open** button shows the `shaders` folder beside `config.jsonc`.
 
 ## What you see
 
@@ -30,7 +30,7 @@ In **Settings → Appearance** (<kbd>⌘,</kbd> in the panel), pick one under **
 | Key / action                               | What it does                                                                                           |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | Pick an example in **Backdrop**            | Copies it into the `shaders` folder, unless a copy is already there, and points `backdrop` at the copy |
-| **Open** on the **Shaders folder** row     | Opens the `shaders` folder beside `config.toml`                                                        |
+| **Open** on the **Shaders folder** row     | Opens the `shaders` folder beside `config.jsonc`                                                       |
 | Save a `.wgsl` file, then press the hotkey | Shows the new version                                                                                  |
 | Pick **Off**                               | Draws nothing and leaves the panel plain glass                                                         |
 | `dupin ext install github:someone/shaders` | Installs a package's shaders; see [Sharing shaders](#sharing-shaders)                                  |
@@ -43,17 +43,19 @@ In **Settings → Appearance** (<kbd>⌘,</kbd> in the panel), pick one under **
 
 ## Configuration
 
-```toml
-backdrop = "shaders/aurora.wgsl" # "off", "flow", "ext:<package>/<shader>", or the path to a WGSL shader
+```jsonc
+{
+	"backdrop": "shaders/aurora.wgsl", // "off", "flow", "ext:<package>/<shader>", or the path to a WGSL shader
+}
 ```
 
-| Key        | Default | Values                                                                                                                                                                                                |
-| ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backdrop` | `"off"` | `"off"`, `"flow"`, `"ext:<package>/<shader>"` for a shader an installed package contributes, or the path to a WGSL file; `~/` is the home directory, and a relative path is relative to `config.toml` |
+| Key        | Default | Values                                                                                                                                                                                                 |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `backdrop` | `"off"` | `"off"`, `"flow"`, `"ext:<package>/<shader>"` for a shader an installed package contributes, or the path to a WGSL file; `~/` is the home directory, and a relative path is relative to `config.jsonc` |
 
 ## Writing your own shader
 
-Put a `.wgsl` file in the `shaders` folder beside `config.toml`, so Settings lists it, and define one function:
+Put a `.wgsl` file in the `shaders` folder beside `config.jsonc`, so Settings lists it, and define one function:
 
 ```wgsl
 fn backdrop(p: vec2f, b: Backdrop) -> vec4f
@@ -106,7 +108,7 @@ A shader is shared as a package, the way an [extension is distributed](./extensi
 }
 ```
 
-Tag a version, add the `dupin-extension` topic so `dupin ext search` lists it, and anyone can install it with `dupin ext install github:someone/neon-shaders`. **Backdrop** then lists **Neon Grid**, and picking it sets `backdrop = "ext:neon-shaders/grid"`. An extension with a `keyword` can contribute shaders the same way, beside its code.
+Tag a version, add the `dupin-extension` topic so `dupin ext search` lists it, and anyone can install it with `dupin ext install github:someone/neon-shaders`. **Backdrop** then lists **Neon Grid**, and picking it sets `"backdrop": "ext:neon-shaders/grid"`. An extension with a `keyword` can contribute shaders the same way, beside its code.
 
 | Rule         | Limit                                                                                                                         |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |

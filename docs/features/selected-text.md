@@ -22,13 +22,15 @@ Other keys: [Keys](../usage.md#keys).
 ## Notes
 
 - Off until you set a **Selection hotkey**.
-- Needs macOS Accessibility access. Recording the first **Selection hotkey** in Settings → General requests it when needed; if you set `selection_hotkey` in `config.toml`, Dupin requests it on the first press that needs it.
+- Needs macOS Accessibility access. Recording the first **Selection hotkey** in Settings → General requests it when needed; if you set `selection_hotkey` in `config.jsonc`, Dupin requests it on the first press that needs it.
 - If access is missing, choose **Open System Settings** in the panel and enable Dupin under **Privacy & Security → Accessibility**, then try again.
 
 ## Configuration
 
-```toml
-selection_hotkey = "" # optional shortcut for searching selected text
+```jsonc
+{
+	"selection_hotkey": "", // optional shortcut for searching selected text
+}
 ```
 
 | Key                | Default | Meaning                                                                                       |

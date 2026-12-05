@@ -23,7 +23,7 @@ An extension's manifest is the `dupin` key of its `package.json`, so a package k
 | `dupin.match`         | `"fuzzy"` | `"words"` matches the catalogue as a history is searched: see [Matching words](./extension-api.md#matching-words).                                                                                             |
 | `dupin.preferences`   | None      | Choices every call receives as `ctx.preferences`; see [Preferences](#preferences).                                                                                                                             |
 | `dupin.capabilities`  | None      | What the extension may ask to use; see [Extension capabilities](./extension-permissions.md).                                                                                                                   |
-| `dupin.provides`      | None      | Filters and kind actions for `[advanced]`; see [Advanced composition](./advanced.md#extensions).                                                                                                               |
+| `dupin.provides`      | None      | Filters and kind actions for `advanced`; see [Advanced composition](./advanced.md#extensions).                                                                                                                 |
 | `dupin.shaders`       | None      | Backdrop shaders the package contributes; see [Shaders](#shaders).                                                                                                                                             |
 
 > [!NOTE]
@@ -32,7 +32,7 @@ An extension's manifest is the `dupin` key of its `package.json`, so a package k
 <details>
 <summary>Folders and keywords Dupin skips</summary>
 
-A folder whose `package.json` has no `dupin` key is not an extension, and Settings says so. A keyword that another command already uses (`in`, a Dictionary alias, a web search keyword from config.toml or another extension) is reported in Settings and the extension is skipped; extensions never take a keyword from anything else. Web Search alone still lists its web searches without its keyword.
+A folder whose `package.json` has no `dupin` key is not an extension, and Settings says so. A keyword that another command already uses (`in`, a Dictionary alias, a web search keyword from config.jsonc or another extension) is reported in Settings and the extension is skipped; extensions never take a keyword from anything else. Web Search alone still lists its web searches without its keyword.
 
 </details>
 
@@ -63,7 +63,7 @@ Every `items`, action and event call receives them as `ctx.preferences`, frozen 
 <details>
 <summary>Where the values come from</summary>
 
-A built-in feature that ships as a package chooses their values from its own Settings rows; any other package gets its defaults for now. The package Dupin shipped for a built-in that reads config.toml, as [Snippets](./snippets.md) and [Web searches](./web-searches.md) do, also finds that built-in's settings there without declaring them, such as the list of snippets or of web searches; a copy of it gets them only while it is unchanged.
+A built-in feature that ships as a package chooses their values from its own Settings rows; any other package gets its defaults for now. The package Dupin shipped for a built-in that reads config.jsonc, as [Snippets](./snippets.md) and [Web searches](./web-searches.md) do, also finds that built-in's settings there without declaring them, such as the list of snippets or of web searches; a copy of it gets them only while it is unchanged.
 
 </details>
 
@@ -77,7 +77,7 @@ A built-in feature that ships as a package chooses their values from its own Set
 }
 ```
 
-Settings → Appearance lists them under **Backdrop**, and `config.toml` picks one as `backdrop = "ext:<package>/<name>"`. A package without a `keyword` is a shader pack: Dupin never runs code from it, so it needs no `main` and may not hold `main`, `defaultSearch`, `emptyQuery`, `match`, `preferences`, `capabilities` or `provides`. [Sharing shaders](./shaders.md#sharing-shaders) has the rest.
+Settings → Appearance lists them under **Backdrop**, and `config.jsonc` picks one as `"backdrop": "ext:<package>/<name>"`. A package without a `keyword` is a shader pack: Dupin never runs code from it, so it needs no `main` and may not hold `main`, `defaultSearch`, `emptyQuery`, `match`, `preferences`, `capabilities` or `provides`. [Sharing shaders](./shaders.md#sharing-shaders) has the rest.
 
 ## Modules and TypeScript
 
