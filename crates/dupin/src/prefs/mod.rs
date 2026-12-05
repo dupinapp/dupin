@@ -132,6 +132,12 @@ pub struct Prefs {
     preview_dark: Option<bool>,
     active_radius: u16,
     extensions: (Vec<crate::extensions::packages::Listed>, Vec<String>),
+    managed_extensions: Vec<dupin_extension_install::Listed>,
+    managed_extensions_loaded: bool,
+    extension_updates: Vec<(String, String)>,
+    extension_manager_problem: Option<String>,
+    extension_manager_busy: bool,
+    extension_manager_progress: Option<String>,
     access: Option<dupin_extension_bridge::Bridge>,
     extension_problem: Option<String>,
     narrow_layout: bool,
@@ -199,6 +205,12 @@ impl Prefs {
             settings,
             config_problem: None,
             extensions: Default::default(),
+            managed_extensions: Vec::new(),
+            managed_extensions_loaded: false,
+            extension_updates: Vec::new(),
+            extension_manager_problem: None,
+            extension_manager_busy: false,
+            extension_manager_progress: None,
             access: None,
             extension_problem: None,
             narrow_layout: false,
@@ -230,6 +242,9 @@ impl Prefs {
             self.settings_page = page;
         }
         self.refresh_permissions();
+        if page == Page::Extensions && !self.managed_extensions_loaded {
+            self.load_managed_extensions();
+        }
         if page == Page::Sync {
             self.sync_ask(crate::control::SyncAction::Status {});
         }
@@ -1712,6 +1727,7 @@ mod tests {
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
+        state.managed_extensions_loaded = true;
         let bridge = Bridge::new(
             Broker::new(Default::default(), Default::default()),
             None,
@@ -1757,7 +1773,7 @@ mod tests {
         );
         state.reflect_extension_access(bridge.clone());
         state.page = Page::Extensions;
-        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        let mut runtime = rune::Runtime::new(state, view, (SIZE.0, SIZE.1 + 240.0), rune::Env::default());
         runtime.frame(0.0);
         let keys: Vec<_> = runtime
             .elements()

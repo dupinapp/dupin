@@ -240,6 +240,10 @@ export def settings-stage [out: path, cli: record] {
         '100%'
         --first
     )
+    let clean_config = open --raw $config | str replace "future_background = true\n" ''
+    $clean_config | save --force $config
+    let config_valid = {|r| $r.ok and not (($r.data | to json --raw) | str contains 'config.toml is invalid') }
+    poll $out appearance-config-valid $config_valid snapshot --app $DUPIN
 
     press $out settings-find cmd+f | ignore
     (poll
