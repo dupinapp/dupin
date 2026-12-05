@@ -162,7 +162,8 @@ jobs:
       - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         with:
           version: 2.0.0
-          cache-generation: ${{ hashFiles('rust-toolchain.toml') }}
+          cache-generation: objects-${{ hashFiles('rust-toolchain.toml') }}
+          github-cache-mode: objects
           save-on-pull-request: true
 
       - name: Test the extension host outside the Nix sandbox
