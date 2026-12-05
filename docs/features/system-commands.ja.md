@@ -13,16 +13,16 @@
 
 ## できること
 
-| キー／操作 | 動作 |
-| --- | --- |
-| **Sleep** で <kbd>↩</kbd> | Mac をスリープ状態にします |
-| **Sleep Displays** で <kbd>↩</kbd> | Mac を起動したままディスプレイを消灯します |
-| **Lock Screen** で <kbd>↩</kbd> | 現在のセッションをロックします |
-| **Toggle Dark Mode** で <kbd>↩</kbd> | システムの外観を切り替えます |
-| **Restart**、**Shut Down**、**Log Out**、**Empty Trash** で <kbd>↩</kbd> | **Cancel** が選択された確認画面を開きます |
-| 確認画面でコマンドを選んで <kbd>↩</kbd> | コマンドを実行します |
-| **Restart Dupin** で <kbd>↩</kbd> | Dupin Settings → General → Advanced の **Relaunch** と同じように再起動します |
-| **Update Dupin** で <kbd>↩</kbd> | ダウンロード済みの更新を適用するか、今すぐ更新を確認します |
+| キー／操作                                                               | 動作                                                                         |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| **Sleep** で <kbd>↩</kbd>                                                | Mac をスリープ状態にします                                                   |
+| **Sleep Displays** で <kbd>↩</kbd>                                       | Mac を起動したままディスプレイを消灯します                                   |
+| **Lock Screen** で <kbd>↩</kbd>                                          | 現在のセッションをロックします                                               |
+| **Toggle Dark Mode** で <kbd>↩</kbd>                                     | システムの外観を切り替えます                                                 |
+| **Restart**、**Shut Down**、**Log Out**、**Empty Trash** で <kbd>↩</kbd> | **Cancel** が選択された確認画面を開きます                                    |
+| 確認画面でコマンドを選んで <kbd>↩</kbd>                                  | コマンドを実行します                                                         |
+| **Restart Dupin** で <kbd>↩</kbd>                                        | Dupin Settings → General → Advanced の **Relaunch** と同じように再起動します |
+| **Update Dupin** で <kbd>↩</kbd>                                         | ダウンロード済みの更新を適用するか、今すぐ更新を確認します                   |
 
 ## 補足
 
@@ -48,6 +48,6 @@
 system_automation = false # Apple Events を送信する Restart、Shut Down、Log Out、Empty Trash を表示します
 ```
 
-| キー | 初期値 | 説明 |
-| --- | --- | --- |
+| キー                | 初期値  | 説明                                                                                                                                |
+| ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `system_automation` | `false` | Restart、Shut Down、Log Out、Empty Trash を表示します。Settings → General → Advanced → **System Command Automation** で切り替えます |

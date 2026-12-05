@@ -30,12 +30,12 @@ Dupin を使って、最初の検索から独自のショートカット作成�
 
 キーワードの後に Space を押すと、コマンドに切り替わります。
 
-| 入力 | 表示される内容 |
-| --- | --- |
-| `d serendipity` | macOS の辞書にある単語の説明 |
-| `cal` の後に Space | Settings → Search でカレンダー検索を有効にすると、今後の予定が表示されます（[カレンダー](./features/calendar.md)） |
+| 入力                | 表示される内容                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `d serendipity`     | macOS の辞書にある単語の説明                                                                                                    |
+| `cal` の後に Space  | Settings → Search でカレンダー検索を有効にすると、今後の予定が表示されます（[カレンダー](./features/calendar.md)）              |
 | `clip` の後に Space | Settings → Search でクリップボード履歴を有効にすると、コピーした項目が表示されます（[クリップボード](./features/clipboard.md)） |
-| `g rust` | “rust” の Google 検索結果が表示されます（[ウェブ検索](./features/web-searches.md)） |
+| `g rust`            | “rust” の Google 検索結果が表示されます（[ウェブ検索](./features/web-searches.md)）                                             |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/tutorial/dictionary-dark.webp" />
