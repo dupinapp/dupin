@@ -46,7 +46,7 @@ export def settings-stage [out: path, cli: record] {
     poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
     summon $out settings-regular-space-return | ignore
-    poll $out settings-regular-space-launcher-field $focused find --app $DUPIN --role textfield --first | ignore
+    poll $out settings-regular-space-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
     press $out settings-regular-space-open-settings cmd+, | ignore
     poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
@@ -388,7 +388,7 @@ export def settings-stage [out: path, cli: record] {
     press $out fullscreen-enter ctrl+cmd+f | ignore
     wait-full-screen Calculator true
     summon $out fullscreen-open-launcher | ignore
-    poll $out fullscreen-launcher-field $focused find --app $DUPIN --role textfield --first | ignore
+    poll $out fullscreen-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
     press $out fullscreen-open-settings cmd+, | ignore
     poll $out settings-opens-in-fullscreen $settings list-windows --app $DUPIN
     evidence $out settings-opens-in-fullscreen
@@ -399,7 +399,7 @@ export def settings-stage [out: path, cli: record] {
     poll $out settings-dismissed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
     evidence $out settings-dismissed-in-fullscreen
     summon $out fullscreen-reopen-launcher | ignore
-    poll $out fullscreen-reopen-launcher-field $focused find --app $DUPIN --role textfield --first | ignore
+    poll $out fullscreen-reopen-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
     press $out fullscreen-reopen-settings cmd+, | ignore
     poll $out settings-reopens-in-fullscreen $settings list-windows --app $DUPIN
     evidence $out settings-reopens-in-fullscreen
