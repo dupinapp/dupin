@@ -186,6 +186,24 @@ def sync-checks [
     ad $out sync-rotated-focus focus $button.data.match.ref_id | ignore
     poll $out sync-rotated-focused {|r| is-focused-match $r } find --app $DUPIN --role button --name 'Rotate Vault Key' --exact --first | ignore
     press $out sync-rotated-press return | ignore
+    poll $out sync-rotated-confirm {|r| has-match $r } find --app $DUPIN --role button --name 'Rotate Key' --exact --first | ignore
+    poll $out sync-rotated-cancel-button {|r| has-match $r } find --app $DUPIN --role button --name Cancel --exact --first | ignore
+    evidence $out sync-rotated-confirm-shown
+    press $out sync-rotated-cancel return | ignore
+    poll $out sync-rotated-confirm-gone {|r| not (has-match $r) } find --app $DUPIN --role button --name 'Rotate Key' --exact --first | ignore
+    sleep 2sec
+    if (header-of $folder).epoch != 2 or (sync-call $binary '' status).body.epoch != 2 {
+        error make {msg: 'Return on the confirmation must cancel: Cancel is the default button'}
+    }
+    absent-now $out sync-rotated-cancelled-no-passphrase "I've Written It Down"
+    evidence $out sync-rotated-cancelled
+    ad $out sync-rotated-refocus focus $button.data.match.ref_id | ignore
+    poll $out sync-rotated-refocused {|r| is-focused-match $r } find --app $DUPIN --role button --name 'Rotate Vault Key' --exact --first | ignore
+    press $out sync-rotated-press-again return | ignore
+    let proceed = poll $out sync-rotated-confirm-again {|r| has-match $r } find --app $DUPIN --role button --name 'Rotate Key' --exact --first
+    ad $out sync-rotated-proceed-focus focus $proceed.data.match.ref_id | ignore
+    poll $out sync-rotated-proceed-focused {|r| is-focused-match $r } find --app $DUPIN --role button --name 'Rotate Key' --exact --first | ignore
+    press $out sync-rotated-proceed space | ignore
     let written = poll $out sync-rotated-passphrase {|r| has-match $r } find --app $DUPIN --role button --name "I've Written It Down" --exact --first
     evidence $out sync-rotated-passphrase-shown
     wait-condition 'the Settings rotation to reach the vault' {
