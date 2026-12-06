@@ -377,7 +377,13 @@ export def settings-stage [out: path, cli: record] {
     wait-for-log --after $moved_before $log 'dupin-trace: navigation up moved selection 1->0'
     evidence $out navigation-custom-keys
     press $out navigation-close-panel escape | ignore
+}
 
+export def settings-fullscreen-stage [out: path] {
+    let focused = {|r| is-focused-match $r }
+    let settings = {|r| $r.ok and (
+        $r.data | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
+    ) }
     let preview = $out | path join launched.png
     let preview_before = poll $out fullscreen-preview-before-apps {|r| $r.ok } list-apps
     if (mentions $preview_before 'Preview') {
@@ -416,7 +422,7 @@ export def settings-stage [out: path, cli: record] {
         poll $out settings-reopens-in-fullscreen $settings list-windows --app $DUPIN
         evidence $out settings-reopens-in-fullscreen
         press $out fullscreen-close-settings cmd+w | ignore
-        poll $out settings-closed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
+        poll $out settings-closed-in-fullscreen {|r| $r.ok and not ($r.data | any {|window| $window.title == 'Dupin Settings' }) } list-windows --app $DUPIN
         activate-app Preview
         poll $out fullscreen-preview-focused-before-exit $preview_focused list-windows --app Preview
         click-menu-item $out fullscreen-exit Preview View 'Exit Full Screen' | ignore
@@ -434,13 +440,8 @@ export def settings-stage [out: path, cli: record] {
         }
         null
     } catch {|failure| $failure }
-    let restore_focus_failure = try {
-        activate-app Calculator
-        null
-    } catch {|failure| $failure }
     if $preview_failure != null { error make $preview_failure }
     if $preview_cleanup_failure != null { error make $preview_cleanup_failure }
-    if $restore_focus_failure != null { error make $restore_focus_failure }
 }
 
 export def settings-focus-loss-stage [out: path] {
