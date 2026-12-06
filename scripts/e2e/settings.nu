@@ -180,7 +180,7 @@ export def settings-stage [out: path, cli: record] {
         error make {msg: 'The migrated config.toml was not removed'}
     }
     let migrated = open --raw $config | from json
-    if $migrated.hotkey != 'alt+space' or $migrated.extensions != true or $migrated.'$schema' != 'https://dupin.app/config.schema.json' {
+    if $migrated.hotkey != 'alt+space' or $migrated.extensions != true or $migrated."$schema" != 'https://dupin.app/config.schema.json' {
         error make {msg: 'The migrated config.jsonc did not pass the migration check'}
     }
     open --raw $config
