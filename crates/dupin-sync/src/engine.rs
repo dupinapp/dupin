@@ -185,7 +185,7 @@ impl Engine {
         }
     }
 
-    pub fn finish_previous_epoch(&self, names: &[&str]) -> Result<(), Error> {
+    pub(crate) fn finish_previous_epoch(&self, names: &[&str]) -> Result<(), Error> {
         if self.previous.is_empty() {
             return Ok(());
         }
