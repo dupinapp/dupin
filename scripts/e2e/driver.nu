@@ -221,7 +221,10 @@ export def click-menu-item [
             tell process processName
                 set targetMenu to menu bar item menuName of menu bar 1
                 click targetMenu
-                click menu item itemName of menu 1 of targetMenu
+                delay 0.2
+                set targetItem to menu item itemName of menu 1 of targetMenu
+                if not (enabled of targetItem) then error "Target menu item is disabled"
+                click targetItem
             end tell
         end tell
     end run'
