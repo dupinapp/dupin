@@ -87,15 +87,15 @@ Enabling Calendar search or Paste snippets, setting a Selection hotkey for the f
 
 ## Moving from config.toml
 
-Earlier versions read `config.toml`. Dupin no longer reads it at all. If `config.toml` is there and `config.jsonc` isn't, Dupin reports the problem in Settings and uses the defaults until you move your settings.
+Earlier versions read `config.toml`. When Dupin finds it and `config.jsonc` is absent, it converts the settings to JSONC, checks that the converted settings can be read, then removes `config.toml`. If the conversion or check fails, it leaves the TOML file in place and reports the problem in Settings.
 
-The keys, values and nesting are the same; only the syntax changes. A TOML table such as `[theme]` becomes the object `"theme": { ... }`, and an array of tables such as `[[advanced.kinds.url.actions]]` becomes an array of objects. Convert the file by hand, or with a TOML-to-JSON converter such as remarshal:
+The keys, values and nesting are the same; only the syntax changes. A TOML table such as `[theme]` becomes the object `"theme": { ... }`, and an array of tables such as `[[advanced.kinds.url.actions]]` becomes an array of objects. Dupin adds the `$schema` key to the migrated file. TOML comments don't carry over. You can also convert the file by hand or with a TOML-to-JSON converter such as remarshal:
 
 ```sh
 uvx remarshal --from toml --to json --indent 2 ~/.config/dupin/config.toml ~/.config/dupin/config.jsonc
 ```
 
-Comments don't carry over; add them back as `//` comments. Add the `$schema` key shown above for completion in your editor. Dupin ignores `config.toml` once `config.jsonc` exists, so you can delete it.
+Comments don't carry over; add them back as `//` comments. If you convert it yourself, add the `$schema` key shown above for completion in your editor.
 
 ## Rows
 

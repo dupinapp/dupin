@@ -26,21 +26,11 @@ impl Paths {
     }
 
     pub(super) fn read(&self) -> Result<Layers, String> {
+        if let Some(path) = self.base.as_deref() {
+            migrate(path)?;
+        }
         let base_read_only = self.base.as_ref().is_some_and(|path| !super::writable(path));
         let base = read_layer(self.base.as_deref(), "config.jsonc")?;
-        if base.is_none()
-            && let Some(retired) = self
-                .base
-                .as_deref()
-                .map(|path| path.with_file_name("config.toml"))
-            && retired.exists()
-        {
-            return Err(format!(
-                "Dupin now reads config.jsonc instead of config.toml; move the settings in {} to {} (see https://dupin.app/docs/configuration)",
-                retired.display(),
-                retired.with_file_name("config.jsonc").display(),
-            ));
-        }
         let overlay = match &self.overlay {
             Some(overlay) if base_read_only => read_overlay(overlay)?,
             _ => None,
@@ -51,6 +41,68 @@ impl Paths {
             overlay,
         })
     }
+}
+
+fn migrate(path: &Path) -> Result<(), String> {
+    if path.exists() {
+        return Ok(());
+    }
+    let Some(toml_path) = path.parent().map(|parent| parent.join("config.toml")) else {
+        return Ok(());
+    };
+    if !toml_path.exists() {
+        return Ok(());
+    }
+    let source_text = super::read_source(&toml_path)
+        .map_err(|error| format!("could not read {} for migration: {error}", toml_path.display()))?;
+    let value: toml::Value = toml::from_str(&source_text)
+        .map_err(|error| format!("could not migrate {}: {error}", toml_path.display()))?;
+    let mut value = serde_json::to_value(value)
+        .map_err(|error| format!("could not migrate {}: {error}", toml_path.display()))?;
+    let Some(object) = value.as_object_mut() else {
+        return Err(format!(
+            "could not migrate {}: expected a table",
+            toml_path.display()
+        ));
+    };
+    object.insert(
+        source::SCHEMA_KEY.into(),
+        Value::String(source::SCHEMA_URL.into()),
+    );
+    let converted = serde_json::to_string_pretty(&value)
+        .map_err(|error| format!("could not migrate {}: {error}", toml_path.display()))?;
+    check_migrated(&converted)
+        .map_err(|error| format!("could not check migrated {}: {error}", toml_path.display()))?;
+    super::write(path, &converted).map_err(|error| {
+        format!(
+            "could not write {} while migrating {}: {error}",
+            path.display(),
+            toml_path.display()
+        )
+    })?;
+    let written = super::read_source(path)
+        .map_err(|error| format!("could not check migrated {}: {error}", path.display()))?;
+    if let Err(error) = check_migrated(&written) {
+        let _ = std::fs::remove_file(path);
+        return Err(format!("could not check migrated {}: {error}", path.display()));
+    }
+    std::fs::remove_file(&toml_path).map_err(|error| {
+        format!(
+            "migrated {} but could not remove {}: {error}",
+            path.display(),
+            toml_path.display()
+        )
+    })
+}
+
+fn check_migrated(source: &str) -> Result<(), String> {
+    let config = known(source).map_err(|error| error.to_string())?.config;
+    crate::composition::check(&config.advanced)?;
+    crate::list_keys::check(&config)?;
+    crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
+    crate::hotkey::parse(&config.selection_hotkey)
+        .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
