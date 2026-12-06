@@ -434,8 +434,13 @@ export def settings-stage [out: path, cli: record] {
         }
         null
     } catch {|failure| $failure }
+    let restore_focus_failure = try {
+        activate-app Calculator
+        null
+    } catch {|failure| $failure }
     if $preview_failure != null { error make $preview_failure }
     if $preview_cleanup_failure != null { error make $preview_cleanup_failure }
+    if $restore_focus_failure != null { error make $restore_focus_failure }
 }
 
 export def settings-focus-loss-stage [out: path] {
