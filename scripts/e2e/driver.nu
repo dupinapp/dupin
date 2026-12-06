@@ -296,7 +296,10 @@ export def wait-frontmost [app: string, --tries: int = 20] {
 }
 
 export def activate-app [app: string] {
-    let reply = (^osascript -e $'tell application "System Events" to set frontmost of process "($app)" to true' | complete)
+    let reply = (
+        ^osascript -e $'tell application "System Events" to set frontmost of process "($app)" to true'
+        | complete
+    )
     if $reply.exit_code != 0 {
         error make {msg: $'Could not activate ($app): ($reply.stderr)'}
     }
