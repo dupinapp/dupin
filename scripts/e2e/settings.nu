@@ -381,6 +381,8 @@ export def settings-stage [out: path, cli: record] {
         $r.data | any {|window| $window.visible and $window.is_focused }
     ) }
     poll $out fullscreen-calculator-focused $calculator_focused list-windows --app Calculator
+    click-menu-item $out fullscreen-reset Calculator View 'Exit Full Screen' --if-enabled | ignore
+    wait-full-screen Calculator false
     click-menu-item $out fullscreen-enter Calculator View 'Enter Full Screen' | ignore
     wait-full-screen Calculator true
     summon $out fullscreen-open-launcher | ignore

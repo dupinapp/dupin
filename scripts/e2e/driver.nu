@@ -212,6 +212,7 @@ export def click-menu-item [
     app: string
     menu: string
     item: string
+    --if-enabled
 ] {
     let script = 'on run argv
         set processName to item 1 of argv
@@ -222,19 +223,33 @@ export def click-menu-item [
                 set targetMenu to menu bar item menuName of menu bar 1
                 click targetMenu
                 delay 0.2
-                set targetItem to menu item itemName of menu 1 of targetMenu
-                if not (enabled of targetItem) then error "Target menu item is disabled"
-                click targetItem
+                if exists (menu item itemName of menu 1 of targetMenu) then
+                    set targetItem to menu item itemName of menu 1 of targetMenu
+                    set targetEnabled to enabled of targetItem
+                    if targetEnabled then
+                        click targetItem
+                    else
+                        click targetMenu
+                        if not IF_ENABLED then error "Target menu item is disabled"
+                    end if
+                    return targetEnabled
+                else
+                    click targetMenu
+                    if not IF_ENABLED then error "Target menu item is disabled"
+                    return false
+                end if
             end tell
         end tell
     end run'
+    let script = $script | str replace --all 'IF_ENABLED' ($if_enabled | into string)
     let result = ^osascript -e $script $app $menu $item | complete
-    (system-events-reply
+    let reply = (system-events-reply
         $out
         $name
-        {app: $app, menu: $menu, item: $item}
+        {app: $app, menu: $menu, item: $item, if_enabled: $if_enabled}
         $result
     )
+    $reply | merge {stdout: ($result.stdout | str trim)}
 }
 
 export def type-text [out: path, name: string, text: string]: nothing -> record {
