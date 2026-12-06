@@ -46,10 +46,13 @@ struct World {
 }
 
 struct Device {
+    name: &'static str,
+    keys: MemoryKeys,
     data: PathBuf,
     storage: Arc<Storage>,
     engine: Engine,
     store: Option<Store>,
+    previous: Option<dupin_storage::VaultKey>,
 }
 
 impl World {
@@ -110,10 +113,13 @@ impl World {
         )
         .unwrap();
         Device {
+            name,
+            keys,
             data: self.data_dir(name),
             storage,
             engine,
             store: Some(store),
+            previous: None,
         }
     }
 
@@ -156,6 +162,70 @@ impl Device {
             fold: None,
         };
         self.engine.run(&[namespace], &[]).unwrap()
+    }
+
+    fn rotate(&mut self, world: &World, passphrase: &Passphrase) -> Result<(), Error> {
+        let current = self.engine.vault().clone();
+        let folder = world.open_folder(self.name);
+        let joined = crate::rotate(
+            &folder,
+            self.id(),
+            &current,
+            passphrase,
+            KdfParams::FLOOR,
+            &self.keys,
+            None,
+        )?;
+        self.move_to(world, folder, joined, current);
+        Ok(())
+    }
+
+    fn adopt(&mut self, world: &World, passphrase: &Passphrase) -> Result<(), Error> {
+        let current = self.engine.vault().clone();
+        let folder = world.open_folder(self.name);
+        let joined = crate::adopt(&folder, Some(passphrase), &current, &self.keys, None)?;
+        self.move_to(world, folder, joined, current);
+        Ok(())
+    }
+
+    fn move_to(&mut self, world: &World, folder: Folder, joined: Joined, previous: dupin_storage::VaultKey) {
+        self.store = None;
+        self.storage.hold_vault_key(joined.key.clone());
+        self.store = Some(
+            self.storage
+                .open_synced(NAMESPACE, Limits::default(), &joined.key)
+                .unwrap(),
+        );
+        let mut engine = Engine::new(
+            folder,
+            self.storage.clone(),
+            joined.key,
+            joined.header,
+            DeviceInfo {
+                name: self.name.into(),
+                platform: "macos".into(),
+                version: "test".into(),
+            },
+            Arc::new(world.clock.clone()),
+        )
+        .unwrap();
+        engine.follow_rotation_from(previous.clone());
+        self.engine = engine;
+        self.previous = Some(previous);
+    }
+
+    fn finish_rotation(&mut self) {
+        let previous = self.previous.take().unwrap();
+        assert!(
+            !self
+                .storage
+                .holds_files_sealed_under(previous.id(), previous.epoch())
+                .unwrap(),
+            "local files are re-sealed"
+        );
+        self.engine.finish_previous_epoch(&[NAMESPACE]).unwrap();
+        crate::LocalKeyStore::delete(&self.keys, previous.id(), previous.epoch()).unwrap();
+        self.storage.forget_vault_key(previous.id(), previous.epoch());
     }
 
     fn leave(&mut self) -> Report {
@@ -1048,4 +1118,257 @@ fn a_removed_macs_per_device_record_is_folded_once() {
         "the removed Mac's count is kept exactly once"
     );
     assert_eq!(per_device_total(&b), 111);
+}
+
+fn new_passphrase() -> Passphrase {
+    Passphrase::chosen("a different horse battery staple").unwrap()
+}
+
+fn header_epoch(world: &World) -> u32 {
+    let bytes = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    crate::VaultHeader::parse(&bytes).unwrap().epoch
+}
+
+#[test]
+fn rotating_moves_every_mac_to_a_new_random_key_and_shuts_out_the_old_one() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    a.set("before", "written under epoch one");
+    sync_all(&mut [&mut a, &mut b]);
+    let old = a.engine.vault().clone();
+    let old_namespace = a.store().namespace_id();
+    let old_dir = world.folder.join("ns").join(&old_namespace);
+    assert!(old_dir.is_dir());
+
+    a.rotate(&world, &new_passphrase()).unwrap();
+    assert_eq!(header_epoch(&world), 2);
+    let new = a.engine.vault().clone();
+    assert_eq!((new.id(), new.epoch()), (old.id(), 2));
+    assert_ne!(new.key().as_bytes(), old.key().as_bytes());
+    assert_ne!(a.store().namespace_id(), old_namespace);
+    assert_eq!(a.get("before").as_deref(), Some("written under epoch one"));
+
+    a.sync();
+    let behind = b.sync();
+    assert!(behind.newer_epoch);
+    assert_eq!(behind.exported, 0, "a Mac without the new key does not export");
+    b.set("offline", "written while behind");
+    assert_eq!(b.get("offline").as_deref(), Some("written while behind"));
+    assert_matches!(
+        b.adopt(&world, &passphrase()),
+        Err(Error::WrongPassphrase),
+        "the old passphrase doesn't open the new key"
+    );
+    b.adopt(&world, &new_passphrase()).unwrap();
+    assert_eq!(b.engine.vault().key().as_bytes(), new.key().as_bytes());
+    sync_all(&mut [&mut a, &mut b]);
+    assert_eq!(a.values(), ["written under epoch one", "written while behind"]);
+    assert_eq!(a.values(), b.values());
+
+    let settled = a.sync();
+    assert!(settled.every_device_at_epoch);
+    assert!(
+        old_dir.is_dir(),
+        "the old epoch's files stay until each Mac has re-sealed"
+    );
+    a.finish_rotation();
+    b.finish_rotation();
+    assert!(
+        !old_dir.exists(),
+        "the last Mac out removes the old epoch's folder"
+    );
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, old.id(), 1)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, old.id(), 2)
+            .unwrap()
+            .is_some()
+    );
+
+    let lost_world = World::new();
+    let lost_storage = lost_world.storage("lost", MemoryKey::random());
+    let lost = lost_storage
+        .open_synced(NAMESPACE, Limits::default(), &old)
+        .unwrap();
+    for file in files_under(&world.folder.join("ns")) {
+        let name = file.file_name().unwrap().to_str().unwrap().to_owned();
+        if let Some(id) = name.strip_suffix(".rec").and_then(|id| id.parse().ok()) {
+            assert!(lost.inspect(&id, &std::fs::read(&file).unwrap()).is_err());
+        }
+    }
+    for file in files_under(&world.folder.join("devices")) {
+        let device: DeviceId = file.file_stem().unwrap().to_str().unwrap().parse().unwrap();
+        assert!(crate::descriptor::Descriptor::open(&std::fs::read(&file).unwrap(), &old, device).is_none());
+    }
+    let new_header =
+        crate::VaultHeader::parse(&std::fs::read(world.folder.join("vault.dupin")).unwrap()).unwrap();
+    assert!(!new_header.verify(&old));
+}
+
+#[test]
+fn a_rotation_is_refused_without_the_current_key_and_an_old_header_is_never_adopted() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    sync_all(&mut [&mut a, &mut b]);
+    let epoch_one = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+
+    assert_matches!(
+        b.rotate(&world, &Passphrase::chosen("yet another horse staple").unwrap()),
+        Err(Error::Rotation(crate::RotationRefusal::NotCurrent))
+    );
+    assert_matches!(
+        a.rotate(&world, &Passphrase::entered("unchecked passphrase")),
+        Err(Error::Rotation(crate::RotationRefusal::UncheckedPassphrase))
+    );
+    assert_matches!(
+        a.adopt(&world, &new_passphrase()),
+        Err(Error::Rotation(crate::RotationRefusal::NothingNewer))
+    );
+
+    std::fs::write(world.folder.join("vault.dupin"), &epoch_one).unwrap();
+    std::fs::write(world.folder.join("vault 2.dupin"), &epoch_one).unwrap();
+    let healed = a.sync();
+    assert!(!healed.newer_epoch);
+    assert_eq!(header_epoch(&world), 2, "a rolled-back header is replaced");
+    assert!(!world.folder.join("vault 2.dupin").exists());
+
+    let folder = world.open_folder("late");
+    let late = crate::join(&folder, Some(&passphrase()), &MemoryKeys::default(), None);
+    assert_matches!(
+        late,
+        Err(Error::WrongPassphrase),
+        "only the newest header is tried"
+    );
+    let late = crate::join(&folder, Some(&new_passphrase()), &MemoryKeys::default(), None).unwrap();
+    assert_eq!(late.key.epoch(), 2);
+}
+
+#[test]
+fn macs_rotating_at_once_settle_on_one_winner_and_the_other_must_join_again() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    sync_all(&mut [&mut a, &mut b]);
+    let epoch_one = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+
+    b.rotate(
+        &world,
+        &Passphrase::chosen("the second horse battery staple").unwrap(),
+    )
+    .unwrap();
+    let from_b = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    std::fs::write(world.folder.join("vault.dupin"), &epoch_one).unwrap();
+    a.rotate(&world, &new_passphrase()).unwrap();
+    let from_a = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    assert_eq!(header_epoch(&world), 2);
+    assert_ne!(
+        a.engine.vault().key().as_bytes(),
+        b.engine.vault().key().as_bytes()
+    );
+
+    let header_a = crate::VaultHeader::parse(&from_a).unwrap();
+    let header_b = crate::VaultHeader::parse(&from_b).unwrap();
+    let a_wins = header_a.outranks(&header_b);
+    assert_ne!(a_wins, header_b.outranks(&header_a), "exactly one outranks");
+    std::fs::write(world.folder.join("vault.dupin"), &from_a).unwrap();
+    std::fs::write(world.folder.join("vault 2.dupin"), &from_b).unwrap();
+
+    let (winner, loser) = match a_wins {
+        true => (&mut a, &mut b),
+        false => (&mut b, &mut a),
+    };
+    let loser_report = loser.sync();
+    assert!(loser_report.newer_epoch);
+    assert_eq!(loser_report.exported, 0);
+    let winner_report = winner.sync();
+    assert!(!winner_report.newer_epoch);
+    let winning = match a_wins {
+        true => from_a,
+        false => from_b,
+    };
+    assert_eq!(std::fs::read(world.folder.join("vault.dupin")).unwrap(), winning);
+    assert!(!world.folder.join("vault 2.dupin").exists());
+    assert_matches!(
+        loser.adopt(&world, &new_passphrase()),
+        Err(Error::Rotation(crate::RotationRefusal::SameEpochOtherKey))
+    );
+}
+
+#[test]
+fn an_interrupted_rotation_is_picked_up_again_by_both_sides() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let b = world.joiner("b");
+    let old = a.engine.vault().clone();
+    let folder = world.open_folder("a");
+
+    let pending = dupin_storage::DataKey::generate().unwrap();
+    crate::LocalKeyStore::store(&a.keys, old.id(), 2, &pending).unwrap();
+    a.rotate(&world, &new_passphrase()).unwrap();
+    assert_eq!(
+        a.engine.vault().key().as_bytes(),
+        pending.as_bytes(),
+        "a key that was never committed is reused"
+    );
+
+    let resumed = crate::resume(old.id(), 1, Some(&folder), &a.keys).unwrap();
+    assert_eq!(
+        resumed.key.epoch(),
+        2,
+        "a crash before the state was saved recovers"
+    );
+    let behind_folder = world.open_folder("b");
+    assert_matches!(
+        crate::resume(old.id(), 1, Some(&behind_folder), &b.keys),
+        Err(Error::NewerEpoch)
+    );
+}
+
+#[test]
+fn a_tombstone_is_not_collected_while_a_mac_has_not_moved_to_the_new_key() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    a.set("doomed", "x");
+    sync_all(&mut [&mut a, &mut b]);
+    a.store().delete(&a.store().key_id("doomed")).unwrap();
+    sync_all(&mut [&mut a, &mut b]);
+    world.clock.advance(DAY * 31);
+
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+    a.sync();
+    assert_eq!(
+        files_under(&a.own_dir(&world)).len(),
+        1,
+        "the tombstone waits for the Mac that can't be heard yet"
+    );
+    b.adopt(&world, &new_passphrase()).unwrap();
+    sync_all(&mut [&mut a, &mut b]);
+    sync_all(&mut [&mut a, &mut b]);
+    assert_eq!(files_under(&a.own_dir(&world)).len(), 0);
+    assert_eq!(a.values(), b.values());
+}
+
+#[test]
+fn a_removed_mac_does_not_hold_up_the_rotation() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    sync_all(&mut [&mut a, &mut b]);
+    a.engine.retire(b.id()).unwrap();
+    a.sync();
+    a.rotate(&world, &new_passphrase()).unwrap();
+    let report = a.sync();
+    assert!(
+        report.every_device_at_epoch,
+        "a removed Mac is not waited for: {report:?}"
+    );
 }

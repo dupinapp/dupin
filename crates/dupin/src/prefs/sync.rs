@@ -92,7 +92,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
                 &icons::SHIELD,
                 "Recovery passphrase",
                 Some(&format!(
-                    "{}. Write it down: another Mac needs it to join, and Dupin shows it only once.",
+                    "{}. Write it down: another Mac needs it to join or to move to a new key, and Dupin shows it only once.",
                     words.as_str()
                 )),
                 Button::new("I've Written It Down")
@@ -267,6 +267,78 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
                 .build(k),
         ),
     ];
+    if !leaving && needs_new_passphrase(status) {
+        rows.push(searchable_setting(
+            k,
+            &icons::SHIELD,
+            "Enter the new passphrase",
+            Some("Another Mac rotated the vault key. This Mac keeps working, but syncs again only once it has the new key"),
+            Button::new("Enter New Passphrase…")
+                .disabled(busy)
+                .on_press(|s: &mut Prefs| {
+                    if cfg!(test) || rune::tooling::is_headless() {
+                        return;
+                    }
+                    let Some(typed) = dupin_mac::secret_prompt::ask_allowing_empty(
+                        "Enter the new sync passphrase",
+                        "Enter the passphrase shown on the Mac that rotated the vault key. Leave it empty to use iCloud Keychain.",
+                        "Continue",
+                    ) else {
+                        return;
+                    };
+                    s.sync_ask(SyncAction::Join {
+                        folder: None,
+                        passphrase: (!typed.is_empty()).then(|| typed.to_string()),
+                    });
+                })
+                .build(k),
+        ));
+    } else if !leaving {
+        rows.push(searchable_setting(
+            k,
+            &icons::SHIELD,
+            "Rotate Vault Key",
+            Some("Makes a new key and a new passphrase, so a lost Mac can't read what syncs from now on"),
+            Button::new("Rotate Vault Key")
+                .disabled(busy)
+                .on_press(|s: &mut Prefs| s.sync_ask(SyncAction::Rotate { passphrase: None }))
+                .build(k),
+        ));
+        rows.push(searchable_setting(
+            k,
+            &icons::SHIELD,
+            "Rotate with your own passphrase",
+            Some("At least 12 characters, and not a commonly used password"),
+            Button::new("Rotate With Passphrase…")
+                .disabled(busy)
+                .on_press(|s: &mut Prefs| {
+                    if cfg!(test) || rune::tooling::is_headless() {
+                        return;
+                    }
+                    let ask = |message: &str| {
+                        dupin_mac::secret_prompt::ask(
+                            message,
+                            "Your other Macs need this passphrase to move to the new key. Dupin never stores it.",
+                            "Continue",
+                        )
+                    };
+                    let Some(first) = ask("Choose the new sync passphrase") else {
+                        return;
+                    };
+                    let Some(again) = ask("Enter the new passphrase again") else {
+                        return;
+                    };
+                    if first != again {
+                        s.sync.problem = Some("The two passphrases differ; nothing was changed.".into());
+                        return;
+                    }
+                    s.sync_ask(SyncAction::Rotate {
+                        passphrase: Some(first.to_string()),
+                    });
+                })
+                .build(k),
+        ));
+    }
     if leaving {
         rows.push(searchable_setting(
             k,
@@ -311,6 +383,13 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
                 if device.get("inactive").and_then(Value::as_bool) == Some(true) {
                     detail.push_str(" · inactive for over 90 days");
                 }
+                let epoch = |value: &Value| value.get("epoch").and_then(Value::as_u64);
+                if epoch(device)
+                    .zip(epoch(status))
+                    .is_some_and(|(theirs, ours)| theirs < ours)
+                {
+                    detail.push_str(" · still on the old key");
+                }
                 setting(
                     k,
                     &icons::LAPTOP,
@@ -331,6 +410,10 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
         body.push(note(k, &line));
     }
     body
+}
+
+fn needs_new_passphrase(status: &Value) -> bool {
+    status.get("needs_new_passphrase").and_then(Value::as_bool) == Some(true)
 }
 
 fn switches(s: &Prefs, k: &Kit) -> Vec<El> {
@@ -382,20 +465,28 @@ fn problems(status: &Value) -> Vec<String> {
     if let Some(problem) = str_of(status, "problem") {
         lines.push(problem.to_owned());
     }
-    let Some(last) = status.get("last").filter(|last| !last.is_null()) else {
-        return lines;
-    };
-    let flag = |key: &str| last.get(key).and_then(Value::as_bool) == Some(true);
+    let last = status.get("last").filter(|last| !last.is_null());
+    let flag = |key: &str| last.is_some_and(|last| last.get(key).and_then(Value::as_bool) == Some(true));
     if flag("losing_vault") {
         lines.push("Another Mac made a vault in the same folder at the same time; it wins. Turn sync off and join it.".into());
     }
     if flag("newer_format") {
         lines.push("A newer version of Dupin wrote to the folder. Update Dupin to keep syncing.".into());
     }
-    if flag("newer_epoch") {
-        lines.push("The sync key was changed on another Mac.".into());
+    if flag("newer_epoch") || needs_new_passphrase(status) {
+        lines.push(
+            "The sync key was changed on another Mac. This Mac keeps working but doesn't sync until you enter the new passphrase."
+                .into(),
+        );
     }
-    let count = |key: &str| last.get(key).and_then(Value::as_array).map_or(0, Vec::len);
+    if status.get("moving_to_new_key").and_then(Value::as_bool) == Some(true) {
+        lines.push("This Mac is moving its data to the new sync key.".into());
+    }
+    let count = |key: &str| {
+        last.and_then(|last| last.get(key))
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len)
+    };
     if count("unreadable") > 0 {
         lines.push(format!(
             "{} files in the folder didn't open; Dupin retries them and never deletes them.",
@@ -426,10 +517,25 @@ pub(super) fn searchable_rows(s: &Prefs) -> &'static [(&'static str, &'static st
             ("Last synced", "sync status progress"),
             ("Turning off", "disable disconnect"),
         ]
+    } else if status.get("on").and_then(Value::as_bool) == Some(true) && needs_new_passphrase(status) {
+        &[
+            ("Sync folder", "folder path iCloud drive 同期"),
+            ("Last synced", "sync now status progress"),
+            ("Enter the new passphrase", "join rotated vault key"),
+            ("Turn Off Sync", "disable disconnect"),
+            ("Usage history", "sync history"),
+            ("Snippets", "sync snippets"),
+            ("Settings", "sync settings"),
+        ]
     } else if status.get("on").and_then(Value::as_bool) == Some(true) {
         &[
             ("Sync folder", "folder path iCloud drive 同期"),
             ("Last synced", "sync now status progress"),
+            ("Rotate Vault Key", "change new key lost Mac security passphrase"),
+            (
+                "Rotate with your own passphrase",
+                "change new key lost Mac security",
+            ),
             ("Turn Off Sync", "disable disconnect"),
             ("Usage history", "sync history"),
             ("Snippets", "sync snippets"),

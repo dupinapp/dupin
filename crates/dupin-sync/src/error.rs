@@ -27,6 +27,33 @@ impl fmt::Display for Refusal {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RotationRefusal {
+    NotCurrent,
+    NothingNewer,
+    LosingVault,
+    UncheckedPassphrase,
+    EpochsExhausted,
+    SameEpochOtherKey,
+}
+
+impl fmt::Display for RotationRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RotationRefusal::NotCurrent => {
+                "this Mac doesn't hold the vault's current key; enter the new passphrase first (join again)"
+            }
+            RotationRefusal::NothingNewer => "the vault key hasn't been rotated on another Mac",
+            RotationRefusal::LosingVault => "another vault in the folder wins; join it instead",
+            RotationRefusal::UncheckedPassphrase => "the new passphrase needs to be a checked one",
+            RotationRefusal::EpochsExhausted => "the vault has no key epochs left",
+            RotationRefusal::SameEpochOtherKey => {
+                "another Mac rotated to the same key epoch first; turn sync off here and join again"
+            }
+        })
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
@@ -39,6 +66,8 @@ pub enum Error {
     KeyUnavailable,
     NewerFormat,
     KeyStore(String),
+    Rotation(RotationRefusal),
+    NewerEpoch,
 }
 
 impl fmt::Display for Error {
@@ -54,6 +83,10 @@ impl fmt::Display for Error {
             Error::KeyUnavailable => f.write_str("the vault key isn't available on this Mac yet"),
             Error::NewerFormat => f.write_str("the sync folder was written by a newer version of Dupin"),
             Error::KeyStore(why) => write!(f, "couldn't use the vault key store: {why}"),
+            Error::Rotation(why) => write!(f, "{why}"),
+            Error::NewerEpoch => {
+                f.write_str("the vault key was rotated on another Mac; enter its new passphrase")
+            }
         }
     }
 }

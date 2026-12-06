@@ -52,6 +52,7 @@ pub struct DeviceStatus {
     pub id: DeviceId,
     pub name: String,
     pub seen_at: u64,
+    pub epoch: u32,
     pub inactive: bool,
     pub retired: bool,
 }
@@ -67,11 +68,18 @@ pub struct Report {
     pub losing_vault: bool,
     pub newer_format: bool,
     pub newer_epoch: bool,
+    pub every_device_at_epoch: bool,
     pub reminted: bool,
     pub left: Vec<String>,
     pub changed: BTreeSet<String>,
     pub blocked_adoption: BTreeSet<DeviceId>,
     pub devices: Vec<DeviceStatus>,
+}
+
+struct Descriptors {
+    found: BTreeMap<DeviceId, Descriptor>,
+    behind: BTreeMap<DeviceId, Descriptor>,
+    unreadable: BTreeSet<DeviceId>,
 }
 
 #[derive(Clone)]
@@ -101,6 +109,8 @@ pub struct Engine {
     storage: Arc<Storage>,
     vault: VaultKey,
     header: VaultHeader,
+    previous: Option<VaultKey>,
+    descriptors_pending: bool,
     info: DeviceInfo,
     clock: Arc<dyn Clock>,
     own: Descriptor,
@@ -145,6 +155,8 @@ impl Engine {
             storage,
             vault,
             header,
+            previous: None,
+            descriptors_pending: false,
             info,
             clock,
             own: Descriptor::default(),
@@ -155,6 +167,40 @@ impl Engine {
             dataless: None,
             staging_cleared: None,
         })
+    }
+
+    pub fn follow_rotation_from(&mut self, previous: VaultKey) {
+        if previous.id() == self.vault.id() && previous.epoch() < self.vault.epoch() {
+            self.storage.hold_vault_key(previous.clone());
+            self.previous = Some(previous);
+        }
+    }
+
+    pub fn finish_previous_epoch(&self, names: &[&str]) -> Result<(), Error> {
+        let Some(previous) = &self.previous else {
+            return Ok(());
+        };
+        let me = self.me()?;
+        let retired: Vec<DeviceId> = self.own.retired.keys().copied().collect();
+        if let Some(namespaces) = self.folder.root().open_dir(NAMESPACES)? {
+            for name in names {
+                let old = previous.namespace_id(name);
+                let Some(ns_dir) = namespaces.open_dir(&old)? else {
+                    continue;
+                };
+                for device in std::iter::once(me).chain(retired.iter().copied()) {
+                    ns_dir.remove_tree(&device.to_string())?;
+                }
+                let others_remain = ns_dir
+                    .entries()?
+                    .iter()
+                    .any(|entry| entry.kind == Kind::Dir && entry.name != BLOBS);
+                if !others_remain {
+                    namespaces.remove_tree(&old)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn on_dataless(&mut self, request: impl Fn(&str) + Send + Sync + 'static) {
@@ -202,10 +248,15 @@ impl Engine {
             self.staging_cleared = Some(me);
         }
         let devices_dir = self.folder.root().create_dir(DEVICES)?;
-        let mut others = self.read_descriptors(&devices_dir, me, &mut report)?;
+        let Descriptors {
+            found: mut others,
+            behind,
+            unreadable,
+        } = self.read_descriptors(&devices_dir, me, &mut report)?;
 
         let retired_by_others: Option<u64> = others
             .values()
+            .chain(behind.values())
             .filter_map(|descriptor| descriptor.retired.get(&me).copied())
             .max();
         if let Some(hlc) = retired_by_others {
@@ -221,13 +272,17 @@ impl Engine {
         }
 
         let mut retired: BTreeMap<DeviceId, u64> = self.own.retired.clone();
-        for descriptor in others.values() {
+        for descriptor in others.values().chain(behind.values()) {
             for (device, hlc) in &descriptor.retired {
                 retired.entry(*device).or_insert(*hlc);
             }
         }
         retired.remove(&me);
         self.own.retired = retired.clone();
+        self.descriptors_pending = unreadable
+            .iter()
+            .chain(behind.keys())
+            .any(|device| *device != me && !retired.contains_key(device));
 
         for namespace in namespaces {
             let nsid = namespace.store.namespace_id();
@@ -254,15 +309,23 @@ impl Engine {
         self.own.seen_at = self.storage.clock_hlc()?;
         self.write_descriptor(&devices_dir, me)?;
 
+        report.every_device_at_epoch = !self.descriptors_pending
+            && others
+                .iter()
+                .filter(|(id, _)| !retired.contains_key(id))
+                .all(|(_, descriptor)| descriptor.epoch >= self.vault.epoch());
+
         let now = self.now();
         let mut devices: Vec<DeviceStatus> = others
             .iter()
+            .chain(behind.iter().filter(|(id, _)| **id != me))
             .map(|(id, descriptor)| {
                 let seen = descriptor.seen_at >> COUNTER_BITS;
                 DeviceStatus {
                     id: *id,
                     name: descriptor.name.clone(),
                     seen_at: seen,
+                    epoch: descriptor.epoch,
                     inactive: now.saturating_sub(seen) > duration_ms(INACTIVE_AFTER),
                     retired: retired.contains_key(id),
                 }
@@ -293,7 +356,7 @@ impl Engine {
         }
         if parsed
             .iter()
-            .any(|(_, header)| header.id == self.vault.id() && header.epoch > self.vault.epoch())
+            .any(|(_, header)| header.outranks(&self.header) && !header.verify(&self.vault))
         {
             report.newer_epoch = true;
             return Ok(false);
@@ -321,8 +384,10 @@ impl Engine {
         devices: &Dir,
         me: DeviceId,
         report: &mut Report,
-    ) -> Result<BTreeMap<DeviceId, Descriptor>, Error> {
+    ) -> Result<Descriptors, Error> {
         let mut found = BTreeMap::new();
+        let mut behind = BTreeMap::new();
+        let mut unreadable = BTreeSet::new();
         for entry in devices.entries()? {
             let Some(id) = id_name::<16>(&entry.name, ".dev") else {
                 continue;
@@ -344,17 +409,34 @@ impl Engine {
                         }
                         found.insert(device, descriptor);
                     }
-                    None => report.unreadable.push(format!("{DEVICES}/{}", entry.name)),
+                    None => match self
+                        .previous
+                        .as_ref()
+                        .and_then(|previous| Descriptor::open(&bytes, previous, device))
+                    {
+                        Some(old) => {
+                            behind.insert(device, old);
+                        }
+                        None => {
+                            report.unreadable.push(format!("{DEVICES}/{}", entry.name));
+                            unreadable.insert(device);
+                        }
+                    },
                 },
                 Contents::Missing => {}
                 Contents::Unavailable => {
                     report.not_arrived += 1;
+                    unreadable.insert(device);
                     self.request_download(&format!("{DEVICES}/{}", entry.name));
                 }
             }
         }
         self.own_loaded = true;
-        Ok(found)
+        Ok(Descriptors {
+            found,
+            behind,
+            unreadable,
+        })
     }
 
     fn request_download(&self, path: &str) {
@@ -568,9 +650,10 @@ impl Engine {
             .map(|(_, descriptor)| descriptor)
             .collect();
         let alone = remaining.is_empty();
-        let taken_over = remaining
-            .iter()
-            .all(|descriptor| descriptor.adopted.get(&nsid).is_some_and(|set| set.contains(&me)));
+        let taken_over = !self.descriptors_pending
+            && remaining
+                .iter()
+                .all(|descriptor| descriptor.adopted.get(&nsid).is_some_and(|set| set.contains(&me)));
         if taken_over {
             if !alone {
                 ns_dir.remove_tree(&me.to_string())?;

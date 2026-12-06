@@ -395,6 +395,40 @@ impl Storage {
         vaults.push(key);
     }
 
+    pub fn forget_vault_key(&self, id: [u8; ID_LEN], epoch: u32) {
+        let source = KeySource::Vault { id, epoch };
+        self.vaults
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .retain(|held| held.source() != source);
+    }
+
+    pub fn holds_files_sealed_under(&self, id: [u8; ID_LEN], epoch: u32) -> Result<bool, Error> {
+        let source = KeySource::Vault { id, epoch };
+        let namespaces = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        for namespace in namespaces {
+            let namespace = namespace?.path();
+            for (folder, magic) in [(RECORDS, RECORD_MAGIC), (BLOBS, BLOB_MAGIC)] {
+                let files = match fs::read_dir(namespace.join(folder)) {
+                    Ok(files) => files,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                    Err(error) if error.kind() == io::ErrorKind::NotADirectory => continue,
+                    Err(error) => return Err(error.into()),
+                };
+                for file in files {
+                    if file_source(magic, &file?.path())? == Some(source) {
+                        return Ok(true);
+                    }
+                }
+            }
+        }
+        Ok(false)
+    }
+
     fn held_vaults(&self) -> Vec<VaultKey> {
         self.vaults
             .lock()

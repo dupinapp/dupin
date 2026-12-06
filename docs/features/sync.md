@@ -9,7 +9,8 @@ Open **Settings → Sync** (<kbd>⌘,</kbd> in the panel), or use `dupin sync` i
 ## What you see
 
 - Before sync is on: the sync folder with **Choose Folder…**, **Turn On Sync**, **Turn On With Passphrase…** and **Join…**.
-- Once it is on: the folder, how the key travels, when this Mac last synced, each other Mac with when it last synced, and anything wrong.
+- Once it is on: the folder, how the key travels, when this Mac last synced, **Rotate Vault Key** and **Rotate With Passphrase…**, each other Mac with when it last synced, and anything wrong.
+- After another Mac rotated the key: **Enter New Passphrase…** in place of the two rotate rows, until this Mac has the new key.
 - Right after turning it on: the recovery passphrase, shown once, until you press **I've Written It Down**.
 
 **What syncs today:**
@@ -29,6 +30,9 @@ The list of installed extensions and, if you choose, clipboard history follow.
 | **Choose Folder…**, `dupin sync on --folder ~/Dropbox/Dupin`            | Uses another folder                                                                                                                                                                                |
 | **Turn On With Passphrase…**, `dupin sync on --passphrase-stdin`        | Uses a passphrase of your own (read from stdin on the command line)                                                                                                                                |
 | **Join…**, `dupin sync join [--folder …]`                               | Joins another Mac's vault in the same folder; asks for the passphrase in a prompt that never shows it                                                                                              |
+| **Rotate Vault Key**, `dupin sync rotate`                               | Makes a new vault key and a new passphrase (generated, shown once), so a lost Mac can't read what syncs from now on                                                                                |
+| **Rotate With Passphrase…**, `dupin sync rotate --passphrase-stdin`     | The same with a passphrase of your own, entered twice (read from stdin on the command line)                                                                                                        |
+| **Enter New Passphrase…**, `dupin sync join`                            | On a Mac that has already joined: after another Mac rotated the key, takes the new key from its passphrase (leave it empty for iCloud Keychain)                                                    |
 | **Sync Now**, `dupin sync now`                                          | Syncs at once. Otherwise a change goes to the folder about two seconds after you make it, another Mac's changes are read as soon as the folder shows them, and a full pass runs every five minutes |
 | `dupin sync status`                                                     | Shows the folder, how the key travels, this Mac's device ID, the other Macs with when they last synced, and anything wrong                                                                         |
 | **Remove This Mac** on another Mac's row, `dupin sync remove-device ID` | Removes a Mac you no longer use                                                                                                                                                                    |
@@ -42,6 +46,7 @@ Add `--json` to `dupin sync` commands for scripts.
 - In **Join…**, leave the passphrase empty to use iCloud Keychain where the build supports it.
 - SMB, AFP, WebDAV and FTP shares are refused; see [Which folders](#which-folders).
 - A Mac whose clock is more than five minutes ahead has its changes held until the clocks agree.
+- After **Rotate Vault Key**, every other Mac keeps working and keeps what it has, but stops syncing until you give it the new passphrase with **Enter New Passphrase…** or `dupin sync join`. Each Mac moves its data to the new key by itself and then forgets the old one.
 
 <details>
 <summary>The passphrase and the key</summary>
@@ -69,6 +74,20 @@ Each Mac keeps its own log and every Mac ranks with all of them added together, 
 - Files that failed to open: they are retried and never deleted.
 - A Mac whose clock is more than five minutes ahead: its changes wait until the clocks agree.
 - A newer Dupin having written to the folder.
+- The vault key having been rotated on another Mac, while this Mac doesn't have the new key yet.
+- A Mac still on the old key after a rotation. While it is, tombstones are kept and nothing is collected.
+
+</details>
+
+<details>
+<summary>Rotating the vault key</summary>
+
+Rotating makes a new random key that is never wrapped under the old one, and wraps it under a new passphrase in `vault.dupin`. It is the step that shuts a lost Mac out: that Mac still holds the old key, so it can read what it already synced, but nothing written afterwards. Run it on a Mac that holds the current key; a Mac that doesn't refuses. Rotate once the lost Mac is removed (**Remove This Mac**) and, with iCloud Keychain, after removing it from the Apple Account.
+
+- Every other Mac sees the new key the next time it looks at the folder, keeps working on its own data and doesn't send anything to the folder until it has the new passphrase. Give it the new passphrase with **Enter New Passphrase…** (or `dupin sync join`); with iCloud Keychain, leave it empty.
+- Each Mac re-seals its data under the new key and deletes its copy of the old one only when nothing is left under it. Files that sync under the old key are removed from the folder as each Mac finishes. With iCloud Keychain, the old synchronizable key item goes only once every Mac that hasn't been removed has moved to the new key, because deleting it reaches all of them at once.
+- Two Macs that rotate at the same moment can't both win. The Macs agree on one by a fixed rule; the other one is told, keeps working, and needs **Turn Off** and **Join…** again with the winner's passphrase. A key epoch only ever goes up, so putting back an older `vault.dupin` changes nothing.
+- A Mac you remove before it has moved to the new key is not waited for, and anything it hadn't synced yet is not carried over.
 
 </details>
 
@@ -126,12 +145,12 @@ Dupin never follows a link inside the folder, so a link someone plants there can
 
 ## What it protects
 
-Whoever hosts the folder, or can read it or a backup of it, learns no contents, no names of what syncs and no keys. A Mac that holds the key can read everything; remove a lost Mac with `dupin sync remove-device`.
+Whoever hosts the folder, or can read it or a backup of it, learns no contents, no names of what syncs and no keys. A Mac that holds the key can read everything; remove a lost Mac with `dupin sync remove-device`, then rotate the key with `dupin sync rotate` so it can't read anything written afterwards.
 
 <details>
 <summary>Security details</summary>
 
-Whoever hosts the folder, and anyone who can read it or a backup of it, learns only how many Macs there are and the number, sizes and timing of files. A file changed, truncated, moved or replayed by anyone without the key fails to open and is skipped; an older genuine file put back never replaces a newer one a Mac already holds. Someone with write access can still delete files or stop sync. A lost Mac removed with `dupin sync remove-device` keeps only what it had already synced.
+Whoever hosts the folder, and anyone who can read it or a backup of it, learns only how many Macs there are and the number, sizes and timing of files. A file changed, truncated, moved or replayed by anyone without the key fails to open and is skipped; an older genuine file put back never replaces a newer one a Mac already holds. Someone with write access can still delete files or stop sync. A lost Mac removed with `dupin sync remove-device` keeps only what it had already synced; after `dupin sync rotate` it can still read what it synced before the rotation and nothing after it.
 
 How records are sealed and re-sealed for the folder is in [Encrypted storage](./storage.md) under Format and internals.
 

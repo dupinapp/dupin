@@ -111,6 +111,11 @@ impl Folder {
         Ok(self.root.create_dir(STAGING)?.create_dir(&device.to_string())?)
     }
 
+    pub(crate) fn replace_header(&self, header: &VaultHeader, device: DeviceId) -> Result<(), Error> {
+        let staging = self.staging(device)?;
+        Ok(self.root.write_atomic(HEADER_NAME, &header.encode(), &staging)?)
+    }
+
     pub(crate) fn create_header(&self, header: &VaultHeader, device: DeviceId) -> Result<(), Error> {
         if !self.parsed_headers()?.is_empty() {
             return Err(Error::Refused(Refusal::HoldsAVault));
