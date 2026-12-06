@@ -190,6 +190,67 @@ mod tests {
     }
 
     #[test]
+    fn migrates_toml_to_jsonc_and_removes_the_original() {
+        let dir = scratch("toml-migration");
+        let toml_path = dir.join("config.toml");
+        let jsonc_path = dir.join("config.jsonc");
+        std::fs::write(&toml_path, "file_limit = 37\nfuture_setting = true\n").unwrap();
+
+        let (config, _, problem) = load(&Paths {
+            base: Some(jsonc_path.clone()),
+            overlay: None,
+        });
+
+        assert_eq!(config.file_limit, 37);
+        assert!(problem.is_some());
+        assert!(!toml_path.exists());
+        let migrated = std::fs::read_to_string(&jsonc_path).unwrap();
+        assert!(migrated.contains("\"$schema\": \"https://dupin.app/config.schema.json\""));
+        assert!(migrated.contains("\"future_setting\": true"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn existing_jsonc_takes_precedence_over_toml_migration() {
+        let dir = scratch("toml-migration-precedence");
+        let toml_path = dir.join("config.toml");
+        let jsonc_path = dir.join("config.jsonc");
+        std::fs::write(&toml_path, "file_limit = 37\n").unwrap();
+        std::fs::write(&jsonc_path, r#"{ "file_limit": 53 }"#).unwrap();
+
+        let (config, _, problem) = load(&Paths {
+            base: Some(jsonc_path.clone()),
+            overlay: None,
+        });
+
+        assert_eq!(config.file_limit, 53);
+        assert_eq!(problem, None);
+        assert_eq!(
+            std::fs::read_to_string(jsonc_path).unwrap(),
+            r#"{ "file_limit": 53 }"#
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_migration_check_keeps_toml_and_does_not_leave_jsonc() {
+        let dir = scratch("toml-migration-check");
+        let toml_path = dir.join("config.toml");
+        let jsonc_path = dir.join("config.jsonc");
+        std::fs::write(&toml_path, "up_key = \"ctrl+k\"\n").unwrap();
+
+        let (_, _, problem) = load(&Paths {
+            base: Some(jsonc_path.clone()),
+            overlay: None,
+        });
+
+        assert!(problem.unwrap().contains("already shows a result's actions"));
+        assert!(toml_path.exists());
+        assert!(!jsonc_path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_list_key_the_panel_uses_is_invalid_and_never_launched_with() {
         let dir = scratch("taken-list-key");
         let path = dir.join("config.jsonc");
