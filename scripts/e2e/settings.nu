@@ -45,9 +45,21 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
-    summon $out settings-regular-space-return | ignore
-    poll $out settings-regular-space-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
-    press $out settings-regular-space-open-settings cmd+, | ignore
+    let general_navigation = (poll
+        $out
+        settings-regular-space-general-navigation
+        $page
+        find
+        --app
+        $DUPIN
+        --role
+        group
+        --name
+        General
+        --exact
+        --first
+    )
+    ad $out settings-regular-space-refocus click $general_navigation.data.match.ref_id | ignore
     poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
         $out
