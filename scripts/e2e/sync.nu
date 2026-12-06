@@ -193,9 +193,15 @@ def sync-checks [
     poll $out sync-rotated-confirm-gone {|r| not (has-match $r) } find --app $DUPIN --role button --name 'Rotate Key' --exact --first | ignore
     sleep 2sec
     if (header-of $folder).epoch != 2 or (sync-call $binary '' status).body.epoch != 2 {
-        error make {msg: 'Return on the confirmation must cancel: Cancel is the default button'}
+        error make {
+            msg: 'Return on the confirmation must cancel: Cancel is the default button'
+        }
     }
-    absent-now $out sync-rotated-cancelled-no-passphrase "I've Written It Down"
+    (absent-now
+        $out
+        sync-rotated-cancelled-no-passphrase
+        "I've Written It Down"
+    )
     evidence $out sync-rotated-cancelled
     ad $out sync-rotated-refocus focus $button.data.match.ref_id | ignore
     poll $out sync-rotated-refocused {|r| is-focused-match $r } find --app $DUPIN --role button --name 'Rotate Vault Key' --exact --first | ignore
