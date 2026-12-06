@@ -62,6 +62,9 @@ impl Ui {
         self.shown = true;
         self.shown_at = tx.clock();
         self.force_input_source();
+        if !rune::tooling::is_headless() {
+            dupin_mac::window::activate();
+        }
         self.me.show();
         if self.session.query().is_empty() {
             self.refresh_default(tx);
