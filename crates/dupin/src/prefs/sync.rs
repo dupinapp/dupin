@@ -422,7 +422,7 @@ fn confirmed_rotation() -> bool {
     }
     dupin_mac::confirm::confirm_destructive(
         "Rotate the vault key?",
-        "Any Mac that holds the old key is shut out: it can still read what it already synced, but nothing written after the rotation. Every other Mac stops syncing and asks for the new passphrase until you enter it there. This can't be undone.",
+        "Any Mac that holds the old key is shut out: it can still read what it already synced, but nothing written after the rotation. Every other Mac stops syncing and asks for the new passphrase until you enter it there. This can't be undone. Return cancels; ⌘R rotates.",
         "Rotate Key",
     )
 }
