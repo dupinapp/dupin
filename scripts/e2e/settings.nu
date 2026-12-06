@@ -1,5 +1,6 @@
 use driver.nu [
     activate-app
+    click-menu-item
     summon
     DUPIN
     ad
@@ -380,7 +381,7 @@ export def settings-stage [out: path, cli: record] {
         $r.data | any {|window| $window.visible and $window.is_focused }
     ) }
     poll $out fullscreen-calculator-focused $calculator_focused list-windows --app Calculator
-    press $out fullscreen-enter ctrl+cmd+f | ignore
+    click-menu-item $out fullscreen-enter Calculator View 'Enter Full Screen' | ignore
     wait-full-screen Calculator true
     summon $out fullscreen-open-launcher | ignore
     poll $out fullscreen-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
@@ -400,7 +401,9 @@ export def settings-stage [out: path, cli: record] {
     evidence $out settings-reopens-in-fullscreen
     press $out fullscreen-close-settings cmd+w | ignore
     poll $out settings-closed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
-    press $out fullscreen-exit ctrl+cmd+f | ignore
+    activate-app Calculator
+    poll $out fullscreen-calculator-focused-before-exit $calculator_focused list-windows --app Calculator
+    click-menu-item $out fullscreen-exit Calculator View 'Exit Full Screen' | ignore
     wait-full-screen Calculator false
 }
 

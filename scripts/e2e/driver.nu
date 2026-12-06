@@ -206,6 +206,29 @@ export def press [out: path, name: string, ...chords: string]: nothing -> record
     system-events-reply $out $name {chords: $chords} $result
 }
 
+export def click-menu-item [
+    out: path
+    name: string
+    app: string
+    menu: string
+    item: string
+] {
+    let script = 'on run argv
+        set processName to item 1 of argv
+        set menuName to item 2 of argv
+        set itemName to item 3 of argv
+        tell application "System Events"
+            tell process processName
+                set targetMenu to menu bar item menuName of menu bar 1
+                click targetMenu
+                click menu item itemName of menu 1 of targetMenu
+            end tell
+        end tell
+    end run'
+    let result = ^osascript -e $script $app $menu $item | complete
+    system-events-reply $out $name {app: $app, menu: $menu, item: $item} $result
+}
+
 export def type-text [out: path, name: string, text: string]: nothing -> record {
     let result = (
         ^osascript -e 'on run argv
