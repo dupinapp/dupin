@@ -67,7 +67,7 @@ fn copy_synchronously(text: &str) -> Result<(), String> {
     })
 }
 
-pub fn press(key: u16) -> Result<(), String> {
+fn press(key: u16) -> Result<(), String> {
     press_authorized(key, || true)
 }
 
