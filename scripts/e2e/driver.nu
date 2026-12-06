@@ -306,7 +306,9 @@ export def wait-full-screen [app: string, expected: bool, --tries: int = 20] {
         if $reply.exit_code == 0 and $actual == $expected { return }
         sleep 500ms
     }
-    error make {msg: $"timed out waiting for ($app) full-screen state to be ($expected); it is ($actual)"}
+    error make {
+        msg: $"timed out waiting for ($app) full-screen state to be ($expected); it is ($actual)"
+    }
 }
 
 def attempts [tries: int]: nothing -> range {
