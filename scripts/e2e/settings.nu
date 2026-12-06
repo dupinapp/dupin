@@ -39,16 +39,6 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-window $settings list-windows --app $DUPIN
     evidence $out settings-created
-    activate-app Calculator
-    let settings_unfocused = {|r| $r.ok and (
-        $r.data | any {|window| $window.title == 'Dupin Settings' and not $window.is_focused }
-    ) }
-    poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
-    evidence $out settings-regular-space-unfocused
-    summon $out settings-regular-space-refocus-launcher | ignore
-    poll $out settings-regular-space-refocus-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
-    press $out settings-regular-space-refocus cmd+, | ignore
-    poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
         $out
         acknowledgements
@@ -407,4 +397,27 @@ export def settings-stage [out: path, cli: record] {
     poll $out settings-closed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
     press $out fullscreen-exit ctrl+cmd+f | ignore
     wait-full-screen Calculator false
+}
+
+export def settings-focus-loss-stage [out: path] {
+    let focused = {|r| is-focused-match $r }
+    let settings = {|r| $r.ok and (
+        $r.data
+        | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
+    ) }
+    let settings_unfocused = {|r| $r.ok and (
+        $r.data
+        | any {|window| $window.title == 'Dupin Settings' and not $window.is_focused }
+    ) }
+
+    activate-app Calculator
+    summon $out settings-regular-space-open-launcher | ignore
+    poll $out settings-regular-space-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
+    press $out settings-regular-space-open cmd+, | ignore
+    poll $out settings-regular-space-opened $settings list-windows --app $DUPIN
+    evidence $out settings-regular-space-focused
+
+    activate-app Calculator
+    poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
+    evidence $out settings-regular-space-unfocused
 }
