@@ -41,10 +41,10 @@ export def settings-stage [out: path, cli: record] {
     evidence $out settings-created
     press $out settings-regular-space-switch cmd+tab | ignore
     wait-frontmost Calculator
-    let settings-unfocused = {|r| $r.ok and (
+    let settings_unfocused = {|r| $r.ok and (
         $r.data | any {|window| $window.title == 'Dupin Settings' and not $window.is_focused }
     ) }
-    poll $out settings-stays-open-in-regular-space $settings-unfocused list-windows --app $DUPIN
+    poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
     press $out settings-regular-space-return cmd+tab | ignore
     poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
@@ -393,10 +393,10 @@ export def settings-stage [out: path, cli: record] {
     evidence $out settings-opens-in-fullscreen
     press $out fullscreen-return-to-calculator cmd+tab | ignore
     wait-frontmost Calculator
-    let settings-dismissed = {|r| $r.ok and not (
+    let settings_dismissed = {|r| $r.ok and not (
         $r.data | any {|window| $window.title == 'Dupin Settings' }
     ) }
-    poll $out settings-dismissed-in-fullscreen $settings-dismissed list-windows --app $DUPIN
+    poll $out settings-dismissed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
     evidence $out settings-dismissed-in-fullscreen
     summon $out fullscreen-reopen-launcher | ignore
     poll $out fullscreen-reopen-launcher-field $focused find --app $DUPIN --role textfield --first | ignore
@@ -404,7 +404,7 @@ export def settings-stage [out: path, cli: record] {
     poll $out settings-reopens-in-fullscreen $settings list-windows --app $DUPIN
     evidence $out settings-reopens-in-fullscreen
     press $out fullscreen-close-settings cmd+w | ignore
-    poll $out settings-closed-in-fullscreen $settings-dismissed list-windows --app $DUPIN
+    poll $out settings-closed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
     press $out fullscreen-exit ctrl+cmd+f | ignore
     wait-full-screen Calculator false
 }
