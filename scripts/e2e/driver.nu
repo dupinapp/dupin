@@ -226,7 +226,12 @@ export def click-menu-item [
         end tell
     end run'
     let result = ^osascript -e $script $app $menu $item | complete
-    system-events-reply $out $name {app: $app, menu: $menu, item: $item} $result
+    (system-events-reply
+        $out
+        $name
+        {app: $app, menu: $menu, item: $item}
+        $result
+    )
 }
 
 export def type-text [out: path, name: string, text: string]: nothing -> record {
