@@ -295,6 +295,20 @@ export def wait-frontmost [app: string, --tries: int = 20] {
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
 }
 
+export def wait-full-screen [app: string, expected: bool, --tries: int = 20] {
+    let script = 'tell application "System Events" to tell process "APP" to get value of attribute "AXFullScreen" of window 1'
+    let script = $script | str replace APP $app
+    let expected = $expected | into string
+    mut actual = ''
+    for _ in (attempts $tries) {
+        let reply = (^osascript -e $script | complete)
+        $actual = $reply.stdout | str trim | str downcase
+        if $reply.exit_code == 0 and $actual == $expected { return }
+        sleep 500ms
+    }
+    error make {msg: $"timed out waiting for ($app) full-screen state to be ($expected); it is ($actual)"}
+}
+
 def attempts [tries: int]: nothing -> range {
     if $tries < 1 { error make {msg: '--tries must be at least 1'} }
     1..$tries

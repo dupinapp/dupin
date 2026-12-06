@@ -39,6 +39,15 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-window $settings list-windows --app $DUPIN
     evidence $out settings-created
+    press $out settings-regular-space-switch cmd+tab | ignore
+    wait-frontmost Calculator
+    let settings-unfocused = {|r| $r.ok and (
+        $r.data | any {|window| $window.title == 'Dupin Settings' and not $window.is_focused }
+    ) }
+    poll $out settings-stays-open-in-regular-space $settings-unfocused list-windows --app $DUPIN
+    evidence $out settings-regular-space-unfocused
+    press $out settings-regular-space-return cmd+tab | ignore
+    poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
         $out
         acknowledgements
@@ -373,4 +382,25 @@ export def settings-stage [out: path, cli: record] {
     wait-for-log --after $moved_before $log 'dupin-trace: navigation up moved selection 1->0'
     evidence $out navigation-custom-keys
     press $out navigation-close-panel escape | ignore
+
+    wait-frontmost Calculator
+    press $out fullscreen-enter ctrl+cmd+f | ignore
+    wait-full-screen Calculator true
+    press $out fullscreen-open-settings cmd+, | ignore
+    poll $out settings-opens-in-fullscreen $settings list-windows --app $DUPIN
+    evidence $out settings-opens-in-fullscreen
+    press $out fullscreen-return-to-calculator cmd+tab | ignore
+    wait-frontmost Calculator
+    let settings-dismissed = {|r| $r.ok and not (
+        $r.data | any {|window| $window.title == 'Dupin Settings' }
+    ) }
+    poll $out settings-dismissed-in-fullscreen $settings-dismissed list-windows --app $DUPIN
+    evidence $out settings-dismissed-in-fullscreen
+    press $out fullscreen-reopen-settings cmd+, | ignore
+    poll $out settings-reopens-in-fullscreen $settings list-windows --app $DUPIN
+    evidence $out settings-reopens-in-fullscreen
+    press $out fullscreen-close-settings cmd+w | ignore
+    poll $out settings-closed-in-fullscreen $settings-dismissed list-windows --app $DUPIN
+    press $out fullscreen-exit ctrl+cmd+f | ignore
+    wait-full-screen Calculator false
 }
