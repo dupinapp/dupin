@@ -95,7 +95,7 @@ Accessibility, Bluetooth, Calendars, Contacts and Paste from Other Apps, only wh
 <details>
 <summary>How do I write an extension?</summary>
 
-An extension is a TypeScript or JavaScript package. `dupin ext new` creates one, and `dupin ext test` and `dupin ext snap` check it ([Developing and testing extensions](./features/extension-testing.md), [Extensions](./features/extensions.md)).
+An extension is a TypeScript or JavaScript package. `dupin ext new` creates one, and `dupin ext test` and `dupin ext render` check it ([Developing and testing extensions](./features/extension-testing.md), [Extensions](./features/extensions.md)).
 
 </details>
 
