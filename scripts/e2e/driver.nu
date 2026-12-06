@@ -332,7 +332,10 @@ export def activate-app [app: string] {
 }
 
 export def wait-full-screen [app: string, expected: bool, --tries: int = 20] {
-    let script = 'tell application "System Events" to tell process "APP" to get value of attribute "AXFullScreen" of window 1'
+    let script = 'tell application "System Events"
+        set targetWindow to value of attribute "AXFocusedWindow" of process "APP"
+        get value of attribute "AXFullScreen" of targetWindow
+    end tell'
     let script = $script | str replace APP $app
     let expected = $expected | into string
     mut actual = ''
