@@ -5,6 +5,7 @@ use dupin_core::config::Snippet as ConfigSnippet;
 use dupin_core::snippets::{Problems, Snippet, check_save};
 use dupin_extension_bridge::Failure;
 use dupin_extension_bridge::services::{self, SnippetDraft};
+use dupin_host_services::Authority;
 use dupin_storage::{Limits, NewRecord, Storage, Store};
 use serde_json::Value;
 
@@ -168,6 +169,15 @@ impl Library {
     }
 
     pub fn save(&self, draft: Snippet, replaces: Option<&str>) -> Result<Problems, String> {
+        self.save_authorized(draft, replaces, Authority::granted())
+    }
+
+    fn save_authorized(
+        &self,
+        draft: Snippet,
+        replaces: Option<&str>,
+        authority: Authority<'_>,
+    ) -> Result<Problems, String> {
         let draft = draft.normalized();
         {
             let mut opened = lock(&self.store);
@@ -178,6 +188,7 @@ impl Library {
             if !problems.is_empty() {
                 return Ok(problems);
             }
+            authority.check().map_err(|_| "access was revoked".to_owned())?;
             put(store, &draft, replaces)?;
             let mut next: Vec<Snippet> = stored
                 .iter()
@@ -195,9 +206,14 @@ impl Library {
     }
 
     pub fn delete(&self, keyword: &str) -> Result<bool, String> {
+        self.delete_authorized(keyword, Authority::granted())
+    }
+
+    fn delete_authorized(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, String> {
         let deleted = {
             let mut opened = lock(&self.store);
             let store = self.open(&mut opened)?;
+            authority.check().map_err(|_| "access was revoked".to_owned())?;
             let deleted = store
                 .delete(&store.key_id(keyword))
                 .map_err(|error| error.to_string())?;
@@ -304,19 +320,35 @@ fn record(snippet: &Snippet) -> Result<NewRecord, String> {
 }
 
 impl services::Snippets for &'static Library {
-    fn save(&self, draft: SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure> {
+    fn save(
+        &self,
+        draft: SnippetDraft,
+        replaces: Option<&str>,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
         let draft = Snippet {
             keyword: draft.keyword,
             name: draft.name,
             text: draft.text,
         };
-        let problems =
-            Library::save(self, draft, replaces).map_err(|problem| Failure::new("unavailable", problem))?;
+        let problems = Library::save_authorized(self, draft, replaces, authority).map_err(|problem| {
+            if problem == "access was revoked" {
+                Failure::new("revoked", problem)
+            } else {
+                Failure::new("unavailable", problem)
+            }
+        })?;
         serde_json::to_value(problems).map_err(|error| Failure::new("failed", error.to_string()))
     }
 
-    fn delete(&self, keyword: &str) -> Result<bool, Failure> {
-        Library::delete(self, keyword).map_err(|problem| Failure::new("unavailable", problem))
+    fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure> {
+        Library::delete_authorized(self, keyword, authority).map_err(|problem| {
+            if problem == "access was revoked" {
+                Failure::new("revoked", problem)
+            } else {
+                Failure::new("unavailable", problem)
+            }
+        })
     }
 }
 

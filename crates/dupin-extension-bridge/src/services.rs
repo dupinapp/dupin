@@ -56,6 +56,7 @@ pub trait Http: Send + Sync {
         request: http::Request,
         scope: &http::HttpScope,
         cancel: &http::CancelToken,
+        authorize: &dyn Fn() -> bool,
     ) -> Result<http::Response, http::HttpError>;
 }
 
@@ -65,8 +66,9 @@ impl Http for http::HttpService {
         request: http::Request,
         scope: &http::HttpScope,
         cancel: &http::CancelToken,
+        authorize: &dyn Fn() -> bool,
     ) -> Result<http::Response, http::HttpError> {
-        http::HttpService::fetch(self, request, scope, cancel)
+        http::HttpService::fetch_authorized(self, request, scope, cancel, authorize)
     }
 }
 
@@ -76,6 +78,7 @@ pub trait Exec: Send + Sync {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         cancel: &AtomicBool,
+        authorize: &dyn Fn() -> bool,
     ) -> Result<exec::Outcome, exec::ExecError>;
 }
 
@@ -120,7 +123,7 @@ pub trait Clipboard: Send + Sync {
     fn write_image(&self, _image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
         Err(Failure::new("unavailable", "images can't be copied here"))
     }
-    fn write_files(&self, _paths: &[std::path::PathBuf]) -> Result<(), Failure> {
+    fn write_files(&self, _paths: &[std::path::PathBuf], _authority: Authority<'_>) -> Result<(), Failure> {
         Err(Failure::new("unavailable", "files can't be copied here"))
     }
     fn watch(&self, changed: Box<dyn Fn(Value) + Send + Sync>) -> Result<Subscription, Failure>;
@@ -142,8 +145,13 @@ pub struct SnippetDraft {
 }
 
 pub trait Snippets: Send + Sync {
-    fn save(&self, draft: SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure>;
-    fn delete(&self, keyword: &str) -> Result<bool, Failure>;
+    fn save(
+        &self,
+        draft: SnippetDraft,
+        replaces: Option<&str>,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure>;
+    fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure>;
 }
 
 pub trait Calendar: Send + Sync {
@@ -259,6 +267,7 @@ impl Http for Unavailable {
         _request: http::Request,
         _scope: &http::HttpScope,
         _cancel: &http::CancelToken,
+        _authorize: &dyn Fn() -> bool,
     ) -> Result<http::Response, http::HttpError> {
         Err(http::HttpError::Network(self.0.into()))
     }
@@ -270,6 +279,7 @@ impl Exec for Unavailable {
         _profile: &exec::Profile,
         _values: &BTreeMap<String, exec::Value>,
         _cancel: &AtomicBool,
+        _authorize: &dyn Fn() -> bool,
     ) -> Result<exec::Outcome, exec::ExecError> {
         Err(exec::ExecError::Unavailable(self.0.into()))
     }
@@ -314,10 +324,15 @@ impl Calculator for Unavailable {
 }
 
 impl Snippets for Unavailable {
-    fn save(&self, _draft: SnippetDraft, _replaces: Option<&str>) -> Result<Value, Failure> {
+    fn save(
+        &self,
+        _draft: SnippetDraft,
+        _replaces: Option<&str>,
+        _authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn delete(&self, _keyword: &str) -> Result<bool, Failure> {
+    fn delete(&self, _keyword: &str, _authority: Authority<'_>) -> Result<bool, Failure> {
         Err(self.failure())
     }
 }
@@ -496,7 +511,13 @@ pub(crate) mod fixture {
     pub(crate) struct Snippets(pub(crate) Arc<Mutex<BTreeMap<String, SnippetDraft>>>);
 
     impl super::Snippets for Snippets {
-        fn save(&self, draft: SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure> {
+        fn save(
+            &self,
+            draft: SnippetDraft,
+            replaces: Option<&str>,
+            authority: Authority<'_>,
+        ) -> Result<Value, Failure> {
+            authority.check()?;
             if draft.keyword.contains(' ') {
                 return Ok(serde_json::json!({ "keyword": "A keyword has no spaces" }));
             }
@@ -507,7 +528,8 @@ pub(crate) mod fixture {
             stored.insert(draft.keyword.clone(), draft);
             Ok(serde_json::json!({}))
         }
-        fn delete(&self, keyword: &str) -> Result<bool, Failure> {
+        fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure> {
+            authority.check()?;
             Ok(self.0.lock().unwrap().remove(keyword).is_some())
         }
     }
@@ -526,6 +548,7 @@ pub(crate) mod fixture {
             request: http::Request,
             _scope: &http::HttpScope,
             cancel: &http::CancelToken,
+            _authorize: &dyn Fn() -> bool,
         ) -> Result<http::Response, http::HttpError> {
             self.requests.lock().unwrap().push(request.clone());
             if let Some(hold) = &*self.hold.lock().unwrap() {
@@ -559,6 +582,7 @@ pub(crate) mod fixture {
             profile: &exec::Profile,
             values: &BTreeMap<String, exec::Value>,
             _cancel: &AtomicBool,
+            _authorize: &dyn Fn() -> bool,
         ) -> Result<exec::Outcome, exec::ExecError> {
             profile.bind(values)?;
             self.runs
@@ -624,7 +648,8 @@ pub(crate) mod fixture {
             *self.text.lock().unwrap() = Some(format!("image of {} bytes", image.bytes.len()));
             Ok(())
         }
-        fn write_files(&self, paths: &[std::path::PathBuf]) -> Result<(), Failure> {
+        fn write_files(&self, paths: &[std::path::PathBuf], authority: Authority<'_>) -> Result<(), Failure> {
+            authority.check()?;
             let paths: Vec<_> = paths.iter().map(|path| path.display().to_string()).collect();
             *self.text.lock().unwrap() = Some(paths.join("\n"));
             Ok(())

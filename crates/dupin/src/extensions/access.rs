@@ -294,8 +294,9 @@ impl services::Clipboard for Pasteboard {
             .map_err(Failure::from)
     }
 
-    fn write_files(&self, paths: &[PathBuf]) -> Result<(), Failure> {
+    fn write_files(&self, paths: &[PathBuf], authority: Authority<'_>) -> Result<(), Failure> {
         let content = clipboard::Write::copied_files(paths.to_vec()).map_err(Failure::from)?;
+        authority.check()?;
         self.service()
             .write(Trigger::Activation, &content)
             .map_err(Failure::from)
@@ -469,8 +470,16 @@ impl services::Exec for Programs {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         cancel: &AtomicBool,
+        authorize: &dyn Fn() -> bool,
     ) -> Result<exec::Outcome, exec::ExecError> {
-        exec::run(profile, values, &Lookup(&self.scripts), &self.runner, cancel)
+        exec::run_authorized(
+            profile,
+            values,
+            &Lookup(&self.scripts),
+            &self.runner,
+            cancel,
+            authorize,
+        )
     }
 }
 

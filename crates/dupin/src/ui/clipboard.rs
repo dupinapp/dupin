@@ -36,10 +36,12 @@ impl Ui {
             return;
         }
         let me = self.me.clone();
+        let bridge = self.extensions.bridge.clone();
+        let permit = permit.clone();
         let busy = Busy::new(self.running.clone());
         let key = dupin_mac::paste::key_code();
         std::thread::spawn(move || {
-            if let Err(error) = dupin_mac::paste::press(key) {
+            if let Err(error) = dupin_mac::paste::press_authorized(key, || bridge.validate(&permit)) {
                 me.update(move |ui, tx| ui.show_notice(error, tx));
             }
             drop(busy);

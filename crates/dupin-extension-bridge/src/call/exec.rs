@@ -64,8 +64,14 @@ impl Session {
             self.bridge
                 .services
                 .exec
-                .run(&profile, &values, asker.ended)
+                .run(&profile, &values, asker.ended, &|| {
+                    self.release(&permit, asker).is_ok()
+                })
                 .map_err(|error| match error {
+                    exec::ExecError::Revoked => Failure::new(
+                        "revoked",
+                        "The extension's access changed while the command was prepared.",
+                    ),
                     exec::ExecError::InvalidInput { .. }
                     | exec::ExecError::UnknownInput(_)
                     | exec::ExecError::InvalidProfile(_) => Failure::invalid(error.to_string()),
