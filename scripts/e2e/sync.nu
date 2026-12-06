@@ -276,9 +276,15 @@ def open-sync-page [out: path, name: string, expected: string] {
 
 def search-settings [out: path, name: string, query: string] {
     press $out $'($name)-find' cmd+f | ignore
-    poll $out $'($name)-find-focused' {|r| is-focused-match $r } find --app $DUPIN --role textfield --name 'Search settings' --exact --first | ignore
+    let field = ad $out $'($name)-field' find --app $DUPIN --role textfield --name 'Search settings' --exact --first
+    if ($field.data?.match?.value? | default '' | is-empty) {
+        poll $out $'($name)-find-focused' {|r| is-focused-match $r } find --app $DUPIN --role textfield --name 'Search settings' --exact --first | ignore
+    } else {
+        sleep 1sec
+    }
     press $out $'($name)-select-all' cmd+a | ignore
     type-text $out $'($name)-query' $query | ignore
+    poll $out $'($name)-query-applied' {|r| has-match $r } find --app $DUPIN --role textfield --name 'Search settings' --exact --value $query --first | ignore
 }
 
 def expect-absent [out: path, name: string, label: string] {
