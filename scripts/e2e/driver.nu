@@ -206,11 +206,18 @@ export def press [out: path, name: string, ...chords: string]: nothing -> record
     system-events-reply $out $name {chords: $chords} $result
 }
 
-export def click-window-titlebar [out: path, name: string, app: string, title: string] {
+export def click-window-titlebar [
+    out: path
+    name: string
+    app: string
+    title: string
+] {
     let reply = ad $out $'($name)-windows' list-windows --app $app
     let windows = $reply.data | where {|window| $window.title == $title and $window.visible }
     if ($windows | length) != 1 {
-        error make {msg: $'Expected one visible ($title) window, found ($windows | length)'}
+        error make {
+            msg: $'Expected one visible ($title) window, found ($windows | length)'
+        }
     }
     let bounds = $windows.0.bounds
     if $bounds.width < 100 or $bounds.height < 40 {
@@ -224,7 +231,10 @@ export def click-window-titlebar [out: path, name: string, app: string, title: s
         tell application "System Events" to click at {clickX, clickY}
     end run'
     let result = ^osascript -e $script ($x | into string) ($y | into string) | complete
-    system-events-reply $out $name {title: $title, point: [$x $y]} $result
+    system-events-reply $out $name {
+        title: $title
+        point: [$x $y]
+    } $result
 }
 
 export def type-text [out: path, name: string, text: string]: nothing -> record {
