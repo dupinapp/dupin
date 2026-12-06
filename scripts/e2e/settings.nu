@@ -10,6 +10,7 @@ use driver.nu [
     type-text
     wait-condition
     wait-for-log
+    wait-full-screen
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
