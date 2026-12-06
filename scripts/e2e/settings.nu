@@ -3,7 +3,6 @@ use driver.nu [
     summon
     DUPIN
     ad
-    click-window-titlebar
     log-count
     poll
     press
@@ -46,7 +45,9 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
-    click-window-titlebar $out settings-regular-space-refocus $DUPIN 'Dupin Settings' | ignore
+    summon $out settings-regular-space-refocus-launcher | ignore
+    poll $out settings-regular-space-refocus-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
+    press $out settings-regular-space-refocus cmd+, | ignore
     poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
         $out
