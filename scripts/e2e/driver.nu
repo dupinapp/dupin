@@ -295,6 +295,14 @@ export def wait-frontmost [app: string, --tries: int = 20] {
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
 }
 
+export def activate-app [app: string] {
+    let reply = (^osascript -e $'tell application "System Events" to set frontmost of process "($app)" to true' | complete)
+    if $reply.exit_code != 0 {
+        error make {msg: $'Could not activate ($app): ($reply.stderr)'}
+    }
+    wait-frontmost $app
+}
+
 export def wait-full-screen [app: string, expected: bool, --tries: int = 20] {
     let script = 'tell application "System Events" to tell process "APP" to get value of attribute "AXFullScreen" of window 1'
     let script = $script | str replace APP $app
