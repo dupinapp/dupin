@@ -16,7 +16,7 @@ use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
-    activate-app Calculator
+    activate-app Calculator Calculator
     summon $out press-hotkey-again | ignore
     poll $out field-again $focused find --app $DUPIN --role textfield --first
     press $out open-settings 'cmd+,' | ignore
@@ -39,13 +39,13 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-window $settings list-windows --app $DUPIN
     evidence $out settings-created
-    activate-app Calculator
+    activate-app Calculator Calculator
     let settings_unfocused = {|r| $r.ok and (
         $r.data | any {|window| $window.title == 'Dupin Settings' and not $window.is_focused }
     ) }
     poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
-    activate-app Dupin
+    activate-app Dupin $cli.app
     poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
         $out
@@ -382,7 +382,7 @@ export def settings-stage [out: path, cli: record] {
     evidence $out navigation-custom-keys
     press $out navigation-close-panel escape | ignore
 
-    activate-app Calculator
+    activate-app Calculator Calculator
     press $out fullscreen-enter ctrl+cmd+f | ignore
     wait-full-screen Calculator true
     summon $out fullscreen-open-launcher | ignore
@@ -390,7 +390,7 @@ export def settings-stage [out: path, cli: record] {
     press $out fullscreen-open-settings cmd+, | ignore
     poll $out settings-opens-in-fullscreen $settings list-windows --app $DUPIN
     evidence $out settings-opens-in-fullscreen
-    activate-app Calculator
+    activate-app Calculator Calculator
     let settings_dismissed = {|r| $r.ok and not (
         $r.data | any {|window| $window.title == 'Dupin Settings' }
     ) }

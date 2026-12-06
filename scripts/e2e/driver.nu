@@ -102,7 +102,7 @@ export def run-suite [
             (do
                 $suite
                 $out
-                {binary: $binary, runtime: $runtime, data: $data}
+                {app: $app, binary: $binary, runtime: $runtime, data: $data}
             )
         }
         if $record {
@@ -295,11 +295,8 @@ export def wait-frontmost [app: string, --tries: int = 20] {
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
 }
 
-export def activate-app [app: string] {
-    let reply = (
-        ^osascript -e $'tell application "System Events" to set frontmost of process "($app)" to true'
-        | complete
-    )
+export def activate-app [app: string, target: string] {
+    let reply = (^open -a $target | complete)
     if $reply.exit_code != 0 {
         error make {msg: $'Could not activate ($app): ($reply.stderr)'}
     }
