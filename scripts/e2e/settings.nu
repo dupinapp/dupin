@@ -378,7 +378,7 @@ export def settings-stage [out: path, cli: record] {
     evidence $out navigation-custom-keys
     press $out navigation-close-panel escape | ignore
 
-    let preview = ($out | path join launched.png)
+    let preview = $out | path join launched.png
     let preview_before = poll $out fullscreen-preview-before-apps {|r| $r.ok } list-apps
     if (mentions $preview_before 'Preview') {
         error make {msg: 'Preview was already running; fullscreen state could be stale'}
@@ -389,7 +389,9 @@ export def settings-stage [out: path, cli: record] {
     let preview_failure = try {
         let opened = (^open -a Preview $preview | complete)
         if $opened.exit_code != 0 {
-            error make {msg: $'Could not open the E2E screenshot in Preview: ($opened.stderr)'}
+            error make {
+                msg: $'Could not open the E2E screenshot in Preview: ($opened.stderr)'
+            }
         }
         wait-frontmost Preview
         poll $out fullscreen-preview-focused $preview_focused list-windows --app Preview
@@ -422,7 +424,7 @@ export def settings-stage [out: path, cli: record] {
         null
     } catch {|failure| $failure }
     let preview_cleanup_failure = try {
-        let running = (poll $out fullscreen-preview-before-quit {|r| $r.ok } list-apps)
+        let running = poll $out fullscreen-preview-before-quit {|r| $r.ok } list-apps
         if (mentions $running 'Preview') {
             ^osascript -e 'tell application "Preview" to quit'
             wait-condition 'Preview quitting' {
