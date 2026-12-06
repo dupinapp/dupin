@@ -238,7 +238,7 @@ pub trait Bluetooth: Send + Sync {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure>;
 }
 
@@ -441,7 +441,7 @@ impl Bluetooth for Unavailable {
         &self,
         _address: &bluetooth::Address,
         _connect: bool,
-        _proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        _authority: Authority<'_>,
     ) -> Result<Value, Failure> {
         Err(self.failure())
     }
@@ -964,10 +964,12 @@ pub(crate) mod fixture {
             &self,
             address: &super::bluetooth::Address,
             connect: bool,
-            proceed: &mut dyn FnMut() -> Result<(), Failure>,
+            authority: Authority<'_>,
         ) -> Result<Value, Failure> {
             self.requests.fetch_add(1, Ordering::Relaxed);
-            let outcome = self.service.set_connected(address, connect, proceed)?;
+            let outcome = self
+                .service
+                .set_connected(address, connect, || authority.check())?;
             Ok(serde_json::to_value(outcome).unwrap())
         }
     }

@@ -432,9 +432,9 @@ impl services::Bluetooth for PairedDevices {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(self.0.set_connected(address, connect, proceed)?)
+        encoded(self.0.set_connected(address, connect, || authority.check())?)
     }
 }
 

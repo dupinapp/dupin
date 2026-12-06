@@ -984,9 +984,12 @@ impl services::Bluetooth for Shared {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: dupin_host_services::Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(self.bluetooth()?.set_connected(address, connect, proceed)?)
+        encoded(
+            self.bluetooth()?
+                .set_connected(address, connect, || authority.check())?,
+        )
     }
 }
 
