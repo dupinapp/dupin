@@ -3,6 +3,7 @@ use driver.nu [
     summon
     DUPIN
     ad
+    click-window-titlebar
     log-count
     poll
     press
@@ -45,21 +46,7 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
-    let general_navigation = (poll
-        $out
-        settings-regular-space-general-navigation
-        $page
-        find
-        --app
-        $DUPIN
-        --role
-        group
-        --name
-        General
-        --exact
-        --first
-    )
-    ad $out settings-regular-space-refocus click $general_navigation.data.match.ref_id | ignore
+    click-window-titlebar $out settings-regular-space-refocus $DUPIN 'Dupin Settings' | ignore
     poll $out settings-regular-space-refocused $settings list-windows --app $DUPIN
     (poll
         $out
