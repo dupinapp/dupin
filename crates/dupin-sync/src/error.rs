@@ -35,6 +35,7 @@ pub enum RotationRefusal {
     UncheckedPassphrase,
     EpochsExhausted,
     SameEpochOtherKey,
+    ClaimUnfinished,
 }
 
 impl fmt::Display for RotationRefusal {
@@ -49,6 +50,9 @@ impl fmt::Display for RotationRefusal {
             RotationRefusal::EpochsExhausted => "the vault has no key epochs left",
             RotationRefusal::SameEpochOtherKey => {
                 "another Mac rotated to the same key epoch first; turn sync off here and join again"
+            }
+            RotationRefusal::ClaimUnfinished => {
+                "another Mac started rotating the vault key and hasn't finished; choose Rotate Vault Key on that Mac again to finish it (see Sync in the documentation if that Mac is gone)"
             }
         })
     }

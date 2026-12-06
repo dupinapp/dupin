@@ -154,7 +154,15 @@ impl<'a> Rotation<'a> {
             {
                 Ok(()) => {}
                 Err(Error::KeyConflict) => {
-                    return Err(rotation.abandon(true, Error::Rotation(RotationRefusal::SameEpochOtherKey)));
+                    let committed = folder
+                        .parsed_headers()?
+                        .iter()
+                        .any(|header| header.id == current.id() && header.epoch >= rotation.key.epoch());
+                    let refusal = match committed {
+                        true => RotationRefusal::SameEpochOtherKey,
+                        false => RotationRefusal::ClaimUnfinished,
+                    };
+                    return Err(rotation.abandon(true, Error::Rotation(refusal)));
                 }
                 Err(error) => return Err(error),
             }

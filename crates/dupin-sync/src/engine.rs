@@ -215,7 +215,7 @@ impl Engine {
     }
 
     pub fn settle_previous_epochs(
-        &self,
+        &mut self,
         pending: &[u32],
         names: &[&str],
         report: &Report,
@@ -247,6 +247,8 @@ impl Engine {
         }
         settlement.waiting_on.sort();
         settlement.waiting_on.dedup();
+        self.previous
+            .retain(|held| !pending.contains(&held.epoch()) || settlement.remaining.contains(&held.epoch()));
         settlement
     }
 
@@ -263,6 +265,7 @@ impl Engine {
             return Ok(Some(waiting));
         }
         let Some(key) = local.load(id, epoch)? else {
+            self.storage.forget_vault_key(id, epoch);
             return Ok(None);
         };
         if let Some(shared) = shared
@@ -272,6 +275,15 @@ impl Engine {
                 return Ok(Some(Vec::new()));
             }
             shared.delete_matching(id, epoch, &key)?;
+            if shared
+                .load(id, epoch)?
+                .is_some_and(|left| left.as_bytes() == key.as_bytes())
+            {
+                return Err(Error::KeyStore(
+                    "the retired sync key is still in iCloud Keychain after deleting it; Dupin will retry"
+                        .into(),
+                ));
+            }
         }
         local.delete(id, epoch)?;
         self.storage.forget_vault_key(id, epoch);
@@ -288,6 +300,11 @@ impl Engine {
 
     pub fn key_mode(&self) -> crate::vault::KeyMode {
         self.header.mode
+    }
+
+    #[cfg(test)]
+    pub(crate) fn followed_epochs(&self) -> Vec<u32> {
+        self.previous.iter().map(VaultKey::epoch).collect()
     }
 
     #[cfg(test)]

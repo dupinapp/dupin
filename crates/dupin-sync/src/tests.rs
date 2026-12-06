@@ -231,13 +231,10 @@ impl Device {
 
     fn settle(&mut self, report: &Report) -> crate::Settlement {
         let pending: Vec<u32> = self.previous.iter().map(|key| key.epoch()).collect();
-        let settlement = self.engine.settle_previous_epochs(
-            &pending,
-            &[NAMESPACE],
-            report,
-            &self.keys,
-            self.shared_store(),
-        );
+        let shared = self.shared.clone();
+        let settlement =
+            self.engine
+                .settle_previous_epochs(&pending, &[NAMESPACE], report, &self.keys, shared.as_deref());
         self.previous
             .retain(|key| settlement.remaining.contains(&key.epoch()));
         settlement
@@ -1425,6 +1422,7 @@ struct Flaky {
     fail_stores: std::sync::atomic::AtomicUsize,
     fail_loads: std::sync::atomic::AtomicUsize,
     fail_deletes: std::sync::atomic::AtomicUsize,
+    pinned_elsewhere: std::sync::atomic::AtomicBool,
 }
 
 impl Flaky {
@@ -1434,6 +1432,7 @@ impl Flaky {
             fail_stores: 0.into(),
             fail_loads: 0.into(),
             fail_deletes: 0.into(),
+            pinned_elsewhere: false.into(),
         }
     }
 
@@ -1484,7 +1483,10 @@ impl SharedKeyStore for Flaky {
         key: &dupin_storage::DataKey,
     ) -> Result<(), Error> {
         Self::fails(&self.fail_deletes)?;
-        self.inner.delete_matching(vault, epoch, key)
+        match self.pinned_elsewhere.load(Ordering::SeqCst) {
+            true => Ok(()),
+            false => self.inner.delete_matching(vault, epoch, key),
+        }
     }
 }
 
@@ -1584,7 +1586,7 @@ fn a_rotation_that_wins_the_shared_keychain_item_first_cannot_be_overwritten_or_
     let stored = SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap();
     assert_matches!(
         begin_rotation(&world, &b, &folder_b, &current_b, &second_passphrase()).map(drop),
-        Err(Error::Rotation(crate::RotationRefusal::SameEpochOtherKey))
+        Err(Error::Rotation(crate::RotationRefusal::ClaimUnfinished))
     );
     assert_eq!(
         SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap().as_bytes(),
@@ -1602,6 +1604,50 @@ fn a_rotation_that_wins_the_shared_keychain_item_first_cannot_be_overwritten_or_
         stored.as_bytes(),
         "a Mac joins through the item alone"
     );
+}
+
+#[test]
+fn a_claim_left_unfinished_is_named_to_other_macs_and_finished_by_the_claiming_mac() {
+    let world = World::new();
+    let shared = Arc::new(MemoryKeys::default());
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    a.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    b.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    let folder_a = world.open_folder("a");
+    let current_a = a.engine.vault().clone();
+    let id = current_a.id();
+
+    drop(begin_rotation(&world, &a, &folder_a, &current_a, &new_passphrase()).unwrap());
+    let claimed = SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap();
+
+    let (folder_b, current_b) = (world.open_folder("b"), b.engine.vault().clone());
+    let refused = begin_rotation(&world, &b, &folder_b, &current_b, &second_passphrase())
+        .map(drop)
+        .unwrap_err();
+    assert_matches!(refused, Error::Rotation(crate::RotationRefusal::ClaimUnfinished));
+    assert!(refused.to_string().contains("hasn't finished"), "{refused}");
+
+    a.rotate(&world, &new_passphrase()).unwrap();
+    assert_eq!(a.engine.vault().key().as_bytes(), claimed.as_bytes());
+    assert_eq!(header_epoch(&world), 2);
+    b.adopt(&world, &new_passphrase()).unwrap();
+    assert_eq!(b.engine.vault().key().as_bytes(), claimed.as_bytes());
+}
+
+#[test]
+fn the_engine_lets_go_of_an_epoch_once_it_is_settled() {
+    let world = World::new();
+    let mut a = world.first("a");
+    a.set("one", "sealed under the first key");
+    a.rotate(&world, &new_passphrase()).unwrap();
+    assert_eq!(a.engine.followed_epochs(), [1]);
+    a.sync();
+    a.rotate(&world, &second_passphrase()).unwrap();
+    assert_eq!(a.engine.followed_epochs(), [1, 2]);
+    a.sync();
+    a.finish_rotation();
+    assert_eq!(a.engine.followed_epochs(), Vec::<u32>::new());
 }
 
 #[test]
@@ -2009,6 +2055,50 @@ fn a_keychain_failure_while_settling_keeps_the_old_epoch_and_is_retried() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn a_shared_item_that_survives_its_delete_keeps_the_old_epoch_for_a_retry() {
+    let world = World::new();
+    let shared = Arc::new(Flaky::new());
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    let first = a.engine.vault().clone();
+    shared
+        .inner
+        .store_without_replacing(first.id(), 1, first.key())
+        .unwrap();
+    a.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    b.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    sync_all(&mut [&mut a, &mut b]);
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+    b.adopt(&world, &new_passphrase()).unwrap();
+    sync_all(&mut [&mut a, &mut b]);
+    let report = a.sync();
+    assert!(report.every_device_at_epoch);
+
+    shared.pinned_elsewhere.store(true, Ordering::SeqCst);
+    let settlement = a.settle(&report);
+    assert_eq!(settlement.remaining, [1]);
+    assert!(
+        settlement
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("still in iCloud Keychain"),
+        "{settlement:?}"
+    );
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, first.id(), 1)
+            .unwrap()
+            .is_some(),
+        "the local copy stays until the shared item is really gone"
+    );
+
+    shared.pinned_elsewhere.store(false, Ordering::SeqCst);
+    assert_eq!(a.settle(&report), crate::Settlement::default());
+    assert!(SharedKeyStore::load(&*shared, first.id(), 1).unwrap().is_none());
 }
 
 #[test]

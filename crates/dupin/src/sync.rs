@@ -16,6 +16,7 @@ use crate::control::{Call, SyncAction};
 const FULL_SCAN_EVERY: Duration = Duration::from_mins(5);
 const EXPORT_AFTER: Duration = Duration::from_secs(2);
 const IMPORT_AFTER: Duration = Duration::from_millis(500);
+const RECONNECT_AFTER: Duration = Duration::from_secs(30);
 const STATE_FILE: &str = "sync.json";
 const USAGE: &str = "usage";
 const USAGE_LIMITS: Limits = Limits {
@@ -591,9 +592,11 @@ impl Worker {
                     && let Err(error) = self.move_to_epoch(&joined.key)
                 {
                     self.problem = Some(error);
+                    self.soon(RECONNECT_AFTER);
                     return;
                 }
                 self.engine_for(folder, joined)
+                    .inspect_err(|_| self.soon(RECONNECT_AFTER))
             }
             Err(error) => Err(error),
         };
@@ -982,16 +985,25 @@ impl Worker {
 
     fn switch_to(&mut self, folder: Folder, joined: Joined) -> Result<(), String> {
         if let Err(error) = self.move_to_epoch(&joined.key) {
-            self.engine = None;
-            self.watcher = None;
-            self.soon(Duration::from_secs(30));
-            return Err(error);
+            return Err(self.lose_engine(error));
         }
-        let engine = self.engine_for(folder, joined)?;
-        self.watch(engine.folder_path());
-        self.engine = Some(engine);
+        let built = self.engine_for(folder, joined);
+        if let Ok(engine) = &built {
+            self.watch(engine.folder_path());
+        }
+        if let Err(error) = replace_engine(&mut self.engine, built) {
+            return Err(self.lose_engine(error));
+        }
         self.pass();
         Ok(())
+    }
+
+    fn lose_engine(&mut self, error: String) -> String {
+        self.engine = None;
+        self.watcher = None;
+        self.problem = Some(error.clone());
+        self.soon(RECONNECT_AFTER);
+        error
     }
 
     fn synced_names(&self) -> Vec<String> {
@@ -1026,7 +1038,7 @@ impl Worker {
         let names = self.synced_names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let shared = ICloudKeychain::available();
-        let Some(engine) = &self.engine else {
+        let Some(engine) = &mut self.engine else {
             return;
         };
         let settlement = engine.settle_previous_epochs(
@@ -1201,6 +1213,12 @@ impl Worker {
     }
 }
 
+fn replace_engine<T>(slot: &mut Option<T>, built: Result<T, String>) -> Result<(), String> {
+    *slot = None;
+    *slot = Some(built?);
+    Ok(())
+}
+
 fn word_list() -> Result<dupin_sync::WordList, String> {
     const FILE: &str = "eff_large_wordlist.txt";
     let executable = std::env::current_exe()
@@ -1253,6 +1271,18 @@ mod tests {
         assert_eq!(read(r#","previous":2"#), [2]);
         assert_eq!(read(r#","previous":[1,3]"#), [1, 3]);
         assert!(read("").is_empty());
+    }
+
+    #[test]
+    fn a_failed_new_engine_leaves_no_old_one_running() {
+        let mut slot = Some("old key");
+        assert_eq!(
+            replace_engine(&mut slot, Err("no engine".into())),
+            Err("no engine".into())
+        );
+        assert_eq!(slot, None);
+        assert_eq!(replace_engine(&mut slot, Ok("new key")), Ok(()));
+        assert_eq!(slot, Some("new key"));
     }
 
     #[test]
