@@ -386,6 +386,8 @@ export def settings-stage [out: path, cli: record] {
     wait-frontmost Calculator
     press $out fullscreen-enter ctrl+cmd+f | ignore
     wait-full-screen Calculator true
+    summon $out fullscreen-open-launcher | ignore
+    poll $out fullscreen-launcher-field $focused find --app $DUPIN --role textfield --first | ignore
     press $out fullscreen-open-settings cmd+, | ignore
     poll $out settings-opens-in-fullscreen $settings list-windows --app $DUPIN
     evidence $out settings-opens-in-fullscreen
@@ -396,6 +398,8 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-dismissed-in-fullscreen $settings-dismissed list-windows --app $DUPIN
     evidence $out settings-dismissed-in-fullscreen
+    summon $out fullscreen-reopen-launcher | ignore
+    poll $out fullscreen-reopen-launcher-field $focused find --app $DUPIN --role textfield --first | ignore
     press $out fullscreen-reopen-settings cmd+, | ignore
     poll $out settings-reopens-in-fullscreen $settings list-windows --app $DUPIN
     evidence $out settings-reopens-in-fullscreen
