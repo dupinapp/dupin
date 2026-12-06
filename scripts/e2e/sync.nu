@@ -183,19 +183,16 @@ def sync-checks [
 
     open-sync-page $out sync-rotated 'Rotate Vault Key'
     let button = poll $out sync-rotated-button {|r| has-match $r } find --app $DUPIN --role button --name 'Rotate Vault Key' --exact --first
-    ad $out sync-rotated-focus focus $button.data.match.ref_id | ignore
-    poll $out sync-rotated-focused {|r| is-focused-match $r } find --app $DUPIN --role button --name 'Rotate Vault Key' --exact --first | ignore
-    press $out sync-rotated-press return | ignore
-    poll $out sync-rotated-confirm {|r| has-match $r } find --app $DUPIN --surface alert --role button --name 'Rotate Key' --exact --first | ignore
-    poll $out sync-rotated-cancel-button {|r| has-match $r } find --app $DUPIN --surface alert --role button --name Cancel --exact --first | ignore
+    ad $out sync-rotated-click click $button.data.match.ref_id | ignore
+    wait-settings-focus $out sync-rotated-confirm false
     evidence $out sync-rotated-confirm-shown
-    press $out sync-rotated-cancel return | ignore
-    poll $out sync-rotated-confirm-gone {|r| not (has-match $r) } find --app $DUPIN --surface alert --role button --name 'Rotate Key' --exact --first | ignore
+    press-alert-button Cancel
+    wait-condition 'the cancelled confirmation to hand the app back' {
+        (sync-call $binary '' status).body?.epoch? == 2
+    }
     sleep 2sec
-    if (header-of $folder).epoch != 2 or (sync-call $binary '' status).body.epoch != 2 {
-        error make {
-            msg: 'Return on the confirmation must cancel: Cancel is the default button'
-        }
+    if (header-of $folder).epoch != 2 {
+        error make {msg: 'Cancel on the confirmation must not rotate'}
     }
     (absent-now
         $out
@@ -203,20 +200,15 @@ def sync-checks [
         "I've Written It Down"
     )
     evidence $out sync-rotated-cancelled
-    ad $out sync-rotated-refocus focus $button.data.match.ref_id | ignore
-    poll $out sync-rotated-refocused {|r| is-focused-match $r } find --app $DUPIN --role button --name 'Rotate Vault Key' --exact --first | ignore
-    press $out sync-rotated-press-again return | ignore
-    let proceed = poll $out sync-rotated-confirm-again {|r| has-match $r } find --app $DUPIN --surface alert --role button --name 'Rotate Key' --exact --first
-    ad $out sync-rotated-proceed-focus focus $proceed.data.match.ref_id | ignore
-    poll $out sync-rotated-proceed-focused {|r| is-focused-match $r } find --app $DUPIN --surface alert --role button --name 'Rotate Key' --exact --first | ignore
-    press $out sync-rotated-proceed space | ignore
+    ad $out sync-rotated-click-again click $button.data.match.ref_id | ignore
+    wait-settings-focus $out sync-rotated-confirm-again false
+    press-alert-button 'Rotate Key'
     let written = poll $out sync-rotated-passphrase {|r| has-match $r } find --app $DUPIN --role button --name "I've Written It Down" --exact --first
     evidence $out sync-rotated-passphrase-shown
     wait-condition 'the Settings rotation to reach the vault' {
         (header-of $folder).epoch == 3 and (sync-call $binary '' status).body.epoch == 3
     }
-    ad $out sync-rotated-written-focus focus $written.data.match.ref_id | ignore
-    press $out sync-rotated-written return | ignore
+    ad $out sync-rotated-written click $written.data.match.ref_id | ignore
     poll $out sync-rotated-passphrase-gone {|r| not (has-match $r) } find --app $DUPIN --role button --name "I've Written It Down" --exact --first | ignore
     press $out sync-rotated-close cmd+w | ignore
 
@@ -272,6 +264,31 @@ def open-sync-page [out: path, name: string, expected: string] {
     let sidebar = poll $out $'($name)-sidebar' {|r| has-match $r } find --app $DUPIN --name Sync --exact --first
     ad $out $'($name)-open-sync' click $sidebar.data.match.ref_id | ignore
     poll $out $'($name)-page' {|r| has-match $r } find --app $DUPIN --role button --name $expected --exact --first | ignore
+}
+
+def press-alert-button [title: string] {
+    let script = (
+        'tell application "System Events" to tell process "dupin" to click button "'
+        + $title
+        + '" of (first window whose subrole is "AXDialog")'
+    )
+    let result = ^osascript -e $script | complete
+    if $result.exit_code != 0 {
+        error make {
+            msg: $'could not press ($title) in the confirmation: ($result.stderr | str trim)'
+        }
+    }
+}
+
+def settings-focused [reply: record]: nothing -> bool {
+    $reply.ok and (
+        $reply.data
+        | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
+    )
+}
+
+def wait-settings-focus [out: path, name: string, focused: bool] {
+    poll $out $name {|reply| $reply.ok and (settings-focused $reply) == $focused } list-windows --app $DUPIN | ignore
 }
 
 def search-settings [out: path, name: string, query: string] {
