@@ -376,6 +376,10 @@ export def settings-stage [out: path, cli: record] {
     press $out navigation-close-panel escape | ignore
 
     activate-app Calculator
+    let calculator_focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    poll $out fullscreen-calculator-focused $calculator_focused list-windows --app Calculator
     press $out fullscreen-enter ctrl+cmd+f | ignore
     wait-full-screen Calculator true
     summon $out fullscreen-open-launcher | ignore
