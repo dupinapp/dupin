@@ -21,6 +21,13 @@ pub fn frontmost_app_is_full_screen() -> Option<bool> {
     accessibility_window::is_full_screen(pid)
 }
 
+pub fn activate() {
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    NSApplication::sharedApplication(main).activate();
+}
+
 /// # Safety
 ///
 /// `ns_view` must point to a live AppKit `NSView` on the main thread.
