@@ -10,6 +10,7 @@ use crate::descriptor::{self, Descriptor, MAX_DESCRIPTOR_BYTES};
 use crate::error::Error;
 use crate::folder::{BLOBS, DEVICES, Folder, NAMESPACES};
 use crate::fsx::{Contents, Dir, Kind, id_name};
+use crate::keys::{LocalKeyStore, SharedKeyStore};
 use crate::vault::{HEADER_NAME, VaultHeader};
 
 mod pass;
@@ -76,6 +77,13 @@ pub struct Report {
     pub devices: Vec<DeviceStatus>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Settlement {
+    pub remaining: Vec<u32>,
+    pub waiting_on: Vec<String>,
+    pub problem: Option<String>,
+}
+
 struct Descriptors {
     found: BTreeMap<DeviceId, Descriptor>,
     behind: BTreeMap<DeviceId, Descriptor>,
@@ -109,7 +117,7 @@ pub struct Engine {
     storage: Arc<Storage>,
     vault: VaultKey,
     header: VaultHeader,
-    previous: Option<VaultKey>,
+    previous: Vec<VaultKey>,
     descriptors_pending: bool,
     info: DeviceInfo,
     clock: Arc<dyn Clock>,
@@ -155,7 +163,7 @@ impl Engine {
             storage,
             vault,
             header,
-            previous: None,
+            previous: Vec::new(),
             descriptors_pending: false,
             info,
             clock,
@@ -172,35 +180,102 @@ impl Engine {
     pub fn follow_rotation_from(&mut self, previous: VaultKey) {
         if previous.id() == self.vault.id() && previous.epoch() < self.vault.epoch() {
             self.storage.hold_vault_key(previous.clone());
-            self.previous = Some(previous);
+            self.previous.retain(|held| held.epoch() != previous.epoch());
+            self.previous.push(previous);
         }
     }
 
     pub fn finish_previous_epoch(&self, names: &[&str]) -> Result<(), Error> {
-        let Some(previous) = &self.previous else {
+        if self.previous.is_empty() {
             return Ok(());
-        };
+        }
         let me = self.me()?;
         let retired: Vec<DeviceId> = self.own.retired.keys().copied().collect();
         if let Some(namespaces) = self.folder.root().open_dir(NAMESPACES)? {
-            for name in names {
-                let old = previous.namespace_id(name);
-                let Some(ns_dir) = namespaces.open_dir(&old)? else {
-                    continue;
-                };
-                for device in std::iter::once(me).chain(retired.iter().copied()) {
-                    ns_dir.remove_tree(&device.to_string())?;
-                }
-                let others_remain = ns_dir
-                    .entries()?
-                    .iter()
-                    .any(|entry| entry.kind == Kind::Dir && entry.name != BLOBS);
-                if !others_remain {
-                    namespaces.remove_tree(&old)?;
+            for previous in &self.previous {
+                for name in names {
+                    let old = previous.namespace_id(name);
+                    let Some(ns_dir) = namespaces.open_dir(&old)? else {
+                        continue;
+                    };
+                    for device in std::iter::once(me).chain(retired.iter().copied()) {
+                        ns_dir.remove_tree(&device.to_string())?;
+                    }
+                    let others_remain = ns_dir
+                        .entries()?
+                        .iter()
+                        .any(|entry| entry.kind == Kind::Dir && entry.name != BLOBS);
+                    if !others_remain {
+                        namespaces.remove_tree(&old)?;
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    pub fn settle_previous_epochs(
+        &self,
+        pending: &[u32],
+        names: &[&str],
+        report: &Report,
+        local: &dyn LocalKeyStore,
+        shared: Option<&dyn SharedKeyStore>,
+    ) -> Settlement {
+        let mut settlement = Settlement::default();
+        if report.newer_epoch || report.losing_vault || report.newer_format {
+            settlement.remaining = pending.to_vec();
+            return settlement;
+        }
+        if let Err(error) = self.finish_previous_epoch(names) {
+            settlement.remaining = pending.to_vec();
+            settlement.problem = Some(error.to_string());
+            return settlement;
+        }
+        for &epoch in pending {
+            match self.settle_epoch(epoch, report, local, shared) {
+                Ok(None) => {}
+                Ok(Some(waiting)) => {
+                    settlement.remaining.push(epoch);
+                    settlement.waiting_on.extend(waiting);
+                }
+                Err(error) => {
+                    settlement.remaining.push(epoch);
+                    settlement.problem.get_or_insert(error.to_string());
+                }
+            }
+        }
+        settlement.waiting_on.sort();
+        settlement.waiting_on.dedup();
+        settlement
+    }
+
+    fn settle_epoch(
+        &self,
+        epoch: u32,
+        report: &Report,
+        local: &dyn LocalKeyStore,
+        shared: Option<&dyn SharedKeyStore>,
+    ) -> Result<Option<Vec<String>>, Error> {
+        let id = self.vault.id();
+        let waiting = self.storage.namespaces_sealed_under(id, epoch)?;
+        if !waiting.is_empty() {
+            return Ok(Some(waiting));
+        }
+        let Some(key) = local.load(id, epoch)? else {
+            return Ok(None);
+        };
+        if let Some(shared) = shared
+            && shared.load(id, epoch)?.is_some()
+        {
+            if !report.every_device_at_epoch {
+                return Ok(Some(Vec::new()));
+            }
+            shared.delete_matching(id, epoch, &key)?;
+        }
+        local.delete(id, epoch)?;
+        self.storage.forget_vault_key(id, epoch);
+        Ok(None)
     }
 
     pub fn on_dataless(&mut self, request: impl Fn(&str) + Send + Sync + 'static) {
@@ -411,8 +486,8 @@ impl Engine {
                     }
                     None => match self
                         .previous
-                        .as_ref()
-                        .and_then(|previous| Descriptor::open(&bytes, previous, device))
+                        .iter()
+                        .find_map(|previous| Descriptor::open(&bytes, previous, device))
                     {
                         Some(old) => {
                             behind.insert(device, old);

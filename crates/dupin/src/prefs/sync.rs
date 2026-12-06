@@ -173,7 +173,7 @@ fn off_page(s: &Prefs, k: &Kit, status: &Value) -> Vec<El> {
             Button::new("Turn On With Passphrase…")
                 .disabled(busy || folder.is_none())
                 .on_press(|s: &mut Prefs| {
-                    if cfg!(test) || rune::tooling::is_headless() {
+                    if !confirmed_rotation() {
                         return;
                     }
                     let ask = |message: &str| {
@@ -301,7 +301,11 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
             Some("Makes a new key and a new passphrase, so a lost Mac can't read what syncs from now on"),
             Button::new("Rotate Vault Key")
                 .disabled(busy)
-                .on_press(|s: &mut Prefs| s.sync_ask(SyncAction::Rotate { passphrase: None }))
+                .on_press(|s: &mut Prefs| {
+                    if confirmed_rotation() {
+                        s.sync_ask(SyncAction::Rotate { passphrase: None });
+                    }
+                })
                 .build(k),
         ));
         rows.push(searchable_setting(
@@ -312,7 +316,7 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
             Button::new("Rotate With Passphrase…")
                 .disabled(busy)
                 .on_press(|s: &mut Prefs| {
-                    if cfg!(test) || rune::tooling::is_headless() {
+                    if !confirmed_rotation() {
                         return;
                     }
                     let ask = |message: &str| {
@@ -412,6 +416,17 @@ fn on_page(s: &Prefs, k: &Kit, status: &Value, leaving: bool) -> Vec<El> {
     body
 }
 
+fn confirmed_rotation() -> bool {
+    if cfg!(test) || rune::tooling::is_headless() {
+        return false;
+    }
+    dupin_mac::confirm::confirm_destructive(
+        "Rotate the vault key?",
+        "Any Mac that holds the old key is shut out: it can still read what it already synced, but nothing written after the rotation. Every other Mac stops syncing and asks for the new passphrase until you enter it there. This can't be undone.",
+        "Rotate Key",
+    )
+}
+
 fn needs_new_passphrase(status: &Value) -> bool {
     status.get("needs_new_passphrase").and_then(Value::as_bool) == Some(true)
 }
@@ -480,7 +495,18 @@ fn problems(status: &Value) -> Vec<String> {
         );
     }
     if status.get("moving_to_new_key").and_then(Value::as_bool) == Some(true) {
-        lines.push("This Mac is moving its data to the new sync key.".into());
+        let waiting: Vec<&str> = status
+            .get("waiting_namespaces")
+            .and_then(Value::as_array)
+            .map(|names| names.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        lines.push(match waiting.is_empty() {
+            true => "This Mac is moving its data to the new sync key.".into(),
+            false => format!(
+                "This Mac is moving its data to the new sync key; still waiting on {}. Dupin retries every few minutes.",
+                waiting.join(", ")
+            ),
+        });
     }
     let count = |key: &str| {
         last.and_then(|last| last.get(key))

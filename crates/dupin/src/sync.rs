@@ -31,10 +31,23 @@ struct State {
     folder: PathBuf,
     vault: String,
     epoch: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    previous: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "epochs")]
+    previous: Vec<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     leaving: bool,
+}
+
+fn epochs<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Epochs {
+        One(u32),
+        Many(Vec<u32>),
+    }
+    Ok(match Epochs::deserialize(deserializer)? {
+        Epochs::One(epoch) => vec![epoch],
+        Epochs::Many(epochs) => epochs,
+    })
 }
 
 fn state_path() -> Option<PathBuf> {
@@ -271,7 +284,9 @@ struct Worker {
     config: dupin_core::config::Sync,
     state: Option<State>,
     vault: Option<VaultKey>,
-    previous_vault: Option<VaultKey>,
+    previous_vaults: Vec<VaultKey>,
+    previous_unread: bool,
+    waiting_on: Vec<String>,
     behind: bool,
     engine: Option<Engine>,
     usage: Option<Store>,
@@ -302,7 +317,9 @@ impl Worker {
             config: dupin_core::config::Sync::default(),
             state: read_state(),
             vault: None,
-            previous_vault: None,
+            previous_vaults: Vec::new(),
+            previous_unread: false,
+            waiting_on: Vec::new(),
             behind: false,
             engine: None,
             usage: None,
@@ -372,7 +389,9 @@ impl Worker {
         self.engine = None;
         self.watcher = None;
         self.vault = None;
-        self.previous_vault = None;
+        self.previous_vaults.clear();
+        self.previous_unread = false;
+        self.waiting_on.clear();
         self.behind = false;
         if let Some(state) = self.state.clone().filter(|state| !state.leaving)
             && let Some(vault) = unhex16(&state.vault)
@@ -384,13 +403,9 @@ impl Worker {
                 }
                 Err(error) => self.problem = Some(error.to_string()),
             }
-            if let Some(previous) = state.previous
-                && let Ok(Some(key)) = VaultKeychain.load(vault, previous)
-            {
-                self.previous_vault = VaultKey::new(vault, previous, key).ok();
-            }
+            self.read_previous_keys();
         }
-        for held in self.vault.iter().chain(&self.previous_vault) {
+        for held in self.vault.iter().chain(&self.previous_vaults) {
             self.storage.hold_vault_key(held.clone());
         }
         self.hub.set_switches(self.config.clone());
@@ -558,6 +573,10 @@ impl Worker {
             match dupin_sync::resume(vault, state.epoch, Some(&folder), &VaultKeychain) {
                 Ok(joined) => Ok(Some((folder, joined))),
                 Err(dupin_sync::Error::NewerEpoch) => Ok(None),
+                Err(error @ dupin_sync::Error::Rotation(dupin_sync::RotationRefusal::SameEpochOtherKey)) => {
+                    self.problem = Some(error.to_string());
+                    Ok(None)
+                }
                 Err(error) => Err(format!("folder unavailable: {error}")),
             }
         });
@@ -589,23 +608,81 @@ impl Worker {
 
     fn move_to_epoch(&mut self, key: &VaultKey) -> Result<(), String> {
         let state = self.state.clone().ok_or("sync is off")?;
+        if key.epoch() <= state.epoch {
+            return Err("a vault key epoch only ever goes up".into());
+        }
+        let mut previous = state.previous.clone();
+        if !previous.contains(&state.epoch) {
+            previous.push(state.epoch);
+        }
+        previous.sort_unstable();
         let moved = State {
             epoch: key.epoch(),
-            previous: Some(state.epoch),
+            previous,
             ..state
         };
         write_state(Some(&moved))?;
         self.state = Some(moved);
-        self.previous_vault = self
+        if let Some(old) = self
             .vault
             .take()
-            .filter(|vault| vault.id() == key.id() && vault.epoch() < key.epoch());
+            .filter(|vault| vault.id() == key.id() && vault.epoch() < key.epoch())
+        {
+            self.previous_vaults.retain(|held| held.epoch() != old.epoch());
+            self.previous_vaults.push(old);
+        }
         self.storage.hold_vault_key(key.clone());
         self.vault = Some(key.clone());
         self.behind = false;
         self.hub.set_vault(Some(key.clone()));
         self.open_usage(false);
         Ok(())
+    }
+
+    fn read_previous_keys(&mut self) {
+        let Some(state) = self.state.clone() else {
+            return;
+        };
+        let Some(vault) = unhex16(&state.vault) else {
+            return;
+        };
+        self.previous_unread = false;
+        for epoch in state.previous {
+            if self.previous_vaults.iter().any(|held| held.epoch() == epoch) {
+                continue;
+            }
+            match VaultKeychain.load(vault, epoch) {
+                Ok(Some(key)) => {
+                    if let Ok(key) = VaultKey::new(vault, epoch, key) {
+                        self.storage.hold_vault_key(key.clone());
+                        self.previous_vaults.push(key);
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    self.previous_unread = true;
+                    self.problem = Some(format!("couldn't read an earlier sync key, will retry: {error}"));
+                }
+            }
+        }
+    }
+
+    fn retry_previous_keys(&mut self) {
+        if !self.previous_unread {
+            return;
+        }
+        let before = self.previous_vaults.len();
+        self.read_previous_keys();
+        if self.previous_vaults.len() == before {
+            return;
+        }
+        if let Some(engine) = &mut self.engine {
+            for previous in &self.previous_vaults {
+                engine.follow_rotation_from(previous.clone());
+            }
+        }
+        self.hub.set_vault(self.vault.clone());
+        self.open_usage(false);
     }
 
     fn watch(&mut self, folder: &Path) {
@@ -641,7 +718,7 @@ impl Worker {
             Arc::new(dupin_storage::SystemClock),
         )
         .map_err(|error| error.to_string())?;
-        if let Some(previous) = &self.previous_vault {
+        for previous in &self.previous_vaults {
             engine.follow_rotation_from(previous.clone());
         }
         let root = engine.folder_path().to_owned();
@@ -650,6 +727,7 @@ impl Worker {
     }
 
     fn pass(&mut self) {
+        self.retry_previous_keys();
         self.connect();
         let Some(engine) = &mut self.engine else {
             return;
@@ -712,7 +790,7 @@ impl Worker {
                 }
                 let left = all.iter().all(|name| report.left.iter().any(|left| left == name));
                 let reminted = report.reminted;
-                self.settle_previous_epoch(&report);
+                self.settle_previous_epochs(&report);
                 self.last = Some((now_millis(), report));
                 let (_, others) = self.read_usage();
                 if leaving && left {
@@ -837,11 +915,6 @@ impl Worker {
             .clone()
             .filter(|state| !state.leaving)
             .ok_or("sync is off")?;
-        if state.previous.is_some() {
-            return Err(
-                "this Mac is still moving its data to the current key; try again after it has synced".into(),
-            );
-        }
         let current = self
             .vault
             .clone()
@@ -879,7 +952,9 @@ impl Worker {
                 .map(|keychain| keychain as &dyn dupin_sync::SharedKeyStore),
         )
         .map_err(|error| error.to_string())?;
-        self.switch_to(folder, joined)?;
+        if let Err(error) = self.switch_to(folder, joined) {
+            self.problem = Some(error);
+        }
         let mut status = self.status();
         if generated {
             status["passphrase"] = json!(passphrase.expose());
@@ -906,7 +981,12 @@ impl Worker {
     }
 
     fn switch_to(&mut self, folder: Folder, joined: Joined) -> Result<(), String> {
-        self.move_to_epoch(&joined.key)?;
+        if let Err(error) = self.move_to_epoch(&joined.key) {
+            self.engine = None;
+            self.watcher = None;
+            self.soon(Duration::from_secs(30));
+            return Err(error);
+        }
         let engine = self.engine_for(folder, joined)?;
         self.watch(engine.folder_path());
         self.engine = Some(engine);
@@ -930,81 +1010,81 @@ impl Worker {
         names
     }
 
-    fn settle_previous_epoch(&mut self, report: &Report) {
-        let (Some(state), Some(vault)) = (self.state.clone(), self.vault.clone()) else {
+    fn settle_previous_epochs(&mut self, report: &Report) {
+        let Some(state) = self.state.clone() else {
             return;
         };
-        let Some(previous) = state.previous else {
-            return;
-        };
-        if report.newer_epoch || report.losing_vault || report.newer_format {
+        if self.previous_unread {
+            self.problem
+                .get_or_insert_with(|| "couldn't read an earlier sync key, will retry".into());
+        }
+        if state.previous.is_empty() {
+            self.waiting_on.clear();
             return;
         }
-        let settled = self.drop_previous_local_copy(&vault, previous);
+        self.reseal_unopened();
+        let names = self.synced_names();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let shared = ICloudKeychain::available();
-        let shared_pending = match &shared {
-            Some(shared) => matches!(
-                dupin_sync::SharedKeyStore::load(shared, vault.id(), previous),
-                Ok(Some(_))
-            ),
-            None => false,
-        };
-        if shared_pending && settled && report.every_device_at_epoch {
-            if let Some(shared) = &shared
-                && let Err(error) = dupin_sync::SharedKeyStore::delete(shared, vault.id(), previous)
-            {
-                self.problem = Some(error.to_string());
-                return;
-            }
-        } else if shared_pending {
+        let Some(engine) = &self.engine else {
             return;
+        };
+        let settlement = engine.settle_previous_epochs(
+            &state.previous,
+            &names,
+            report,
+            &VaultKeychain,
+            shared
+                .as_ref()
+                .map(|keychain| keychain as &dyn dupin_sync::SharedKeyStore),
+        );
+        self.waiting_on = settlement.waiting_on;
+        if let Some(problem) = settlement.problem {
+            self.problem = Some(problem);
         }
-        if settled {
+        if settlement.remaining != state.previous {
             let done = State {
-                previous: None,
+                previous: settlement.remaining.clone(),
                 ..state
             };
             match write_state(Some(&done)) {
                 Ok(()) => {
                     self.state = Some(done);
-                    self.previous_vault = None;
+                    self.previous_vaults
+                        .retain(|held| settlement.remaining.contains(&held.epoch()));
                 }
                 Err(error) => self.problem = Some(error),
             }
         }
     }
 
-    fn drop_previous_local_copy(&mut self, vault: &VaultKey, previous: u32) -> bool {
-        match VaultKeychain.load(vault.id(), previous) {
-            Ok(None) => return true,
-            Ok(Some(_)) => {}
-            Err(error) => {
-                self.problem = Some(error.to_string());
-                return false;
+    fn reseal_unopened(&self) {
+        let Some(vault) = &self.vault else {
+            return;
+        };
+        let Some(installed) = crate::extensions::installed::shared() else {
+            return;
+        };
+        let Ok(lock) = installed.read() else {
+            return;
+        };
+        for (name, entry) in &lock.packages {
+            if entry.commit.is_none() {
+                continue;
+            }
+            let Ok(package) = dupin_extension_bridge::PackageId::new(name) else {
+                continue;
+            };
+            let namespace =
+                dupin_extension_bridge::storage::namespace(&package, dupin_extension_bridge::Origin::User);
+            let synced = dupin_extension_bridge::storage::synced_namespace(&entry.source, &package);
+            match self.storage.reseal_synced_as(&namespace, &synced, vault) {
+                Ok(()) | Err(dupin_storage::Error::Busy) => {}
+                Err(error) => crate::log::warn(&format!(
+                    "couldn't move {name}'s data to the new sync key: {error}"
+                )),
             }
         }
-        let names = self.synced_names();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        if let Some(engine) = &self.engine
-            && let Err(error) = engine.finish_previous_epoch(&names)
-        {
-            self.problem = Some(error.to_string());
-            return false;
-        }
-        match self.storage.holds_files_sealed_under(vault.id(), previous) {
-            Ok(false) => {}
-            Ok(true) => return false,
-            Err(error) => {
-                self.problem = Some(error.to_string());
-                return false;
-            }
-        }
-        if let Err(error) = VaultKeychain.delete(vault.id(), previous) {
-            self.problem = Some(error.to_string());
-            return false;
-        }
-        self.storage.forget_vault_key(vault.id(), previous);
-        true
     }
 
     fn joined(&mut self, path: PathBuf, folder: Folder, joined: Joined) -> Result<(), String> {
@@ -1012,7 +1092,7 @@ impl Worker {
             folder: path,
             vault: hex(&joined.key.id()),
             epoch: joined.key.epoch(),
-            previous: None,
+            previous: Vec::new(),
             leaving: false,
         };
         write_state(Some(&state))?;
@@ -1100,7 +1180,8 @@ impl Worker {
             "moving_to_new_key": self
                 .state
                 .as_ref()
-                .is_some_and(|state| state.previous.is_some()),
+                .is_some_and(|state| !state.previous.is_empty()),
+            "waiting_namespaces": self.waiting_on,
             "mode": self.engine.as_ref().map(|engine| match engine.key_mode() {
                 dupin_sync::KeyMode::Keychain => "icloud-keychain",
                 dupin_sync::KeyMode::Passphrase => "passphrase",
@@ -1157,6 +1238,21 @@ mod tests {
         assert_eq!(unhex16(&hex(&id)), Some(id));
         assert_eq!(unhex16("AB"), None);
         assert_eq!(unhex16(&"AB".repeat(16)), None);
+    }
+
+    #[test]
+    fn earlier_epochs_are_read_from_a_number_a_list_or_nothing() {
+        let read = |previous: &str| {
+            serde_json::from_str::<State>(&format!(
+                r#"{{"folder":"/f","vault":"{}","epoch":4{previous}}}"#,
+                "ab".repeat(16)
+            ))
+            .unwrap()
+            .previous
+        };
+        assert_eq!(read(r#","previous":2"#), [2]);
+        assert_eq!(read(r#","previous":[1,3]"#), [1, 3]);
+        assert!(read("").is_empty());
     }
 
     #[test]

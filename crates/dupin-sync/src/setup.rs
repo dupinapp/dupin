@@ -5,7 +5,8 @@ use crate::folder::Folder;
 use crate::keys::{LocalKeyStore, SharedKeyStore};
 use crate::passphrase::Passphrase;
 use crate::vault::{
-    KdfParams, KeyMode, VaultHeader, current_header, new_vault_key, next_epoch_key, open_header, open_winner,
+    HEADER_NAME, KdfParams, KeyMode, VaultHeader, current_header, new_vault_key, next_epoch_key, open_header,
+    open_winner,
 };
 
 #[derive(Debug, Clone)]
@@ -40,7 +41,7 @@ pub fn create(
         return Err(error);
     }
     if let Some(shared) = shared {
-        shared.store(key.id(), key.epoch(), key.key())?;
+        shared.store_without_replacing(key.id(), key.epoch(), key.key())?;
     }
     Ok(Joined { key, header })
 }
@@ -67,29 +68,21 @@ pub fn resume(
         return Err(Error::NoVault);
     };
     let headers = folder.parsed_headers()?;
-    let mut candidates: Vec<&VaultHeader> = headers
-        .iter()
-        .filter(|header| header.id == vault && header.epoch >= epoch)
-        .collect();
-    candidates.sort_by(|a, b| match (a.outranks(b), b.outranks(a)) {
-        (true, _) => std::cmp::Ordering::Less,
-        (_, true) => std::cmp::Ordering::Greater,
-        _ => std::cmp::Ordering::Equal,
-    });
-    for header in &candidates {
-        if let Some(key) = local.load(vault, header.epoch)? {
-            let key = VaultKey::new(vault, header.epoch, key)?;
-            if header.verify(&key) {
-                return Ok(Joined {
-                    key,
-                    header: (*header).clone(),
-                });
-            }
+    let Some(top) = current_header(&headers, vault).filter(|top| top.epoch >= epoch) else {
+        return Err(Error::NoVault);
+    };
+    if let Some(key) = local.load(vault, top.epoch)? {
+        let key = VaultKey::new(vault, top.epoch, key)?;
+        if top.verify(&key) {
+            return Ok(Joined {
+                key,
+                header: top.clone(),
+            });
         }
     }
-    match candidates.iter().any(|header| header.epoch > epoch) {
+    match top.epoch > epoch {
         true => Err(Error::NewerEpoch),
-        false => Err(Error::NoVault),
+        false => Err(Error::Rotation(RotationRefusal::SameEpochOtherKey)),
     }
 }
 
@@ -107,6 +100,152 @@ fn refuse_unless_current(headers: &[VaultHeader], current: &VaultKey) -> Result<
     }
 }
 
+const CONFIRM_ATTEMPTS: usize = 3;
+
+pub(crate) struct Rotation<'a> {
+    folder: &'a Folder,
+    device: DeviceId,
+    current: &'a VaultKey,
+    key: VaultKey,
+    header: VaultHeader,
+    local: &'a dyn LocalKeyStore,
+    shared: Option<&'a dyn SharedKeyStore>,
+}
+
+impl<'a> Rotation<'a> {
+    pub(crate) fn begin(
+        folder: &'a Folder,
+        device: DeviceId,
+        current: &'a VaultKey,
+        passphrase: &Passphrase,
+        kdf: KdfParams,
+        local: &'a dyn LocalKeyStore,
+        shared: Option<&'a dyn SharedKeyStore>,
+    ) -> Result<Self, Error> {
+        if !passphrase.is_checked() {
+            return Err(Error::Rotation(RotationRefusal::UncheckedPassphrase));
+        }
+        refuse_unless_current(&folder.parsed_headers()?, current)?;
+        let epoch = current
+            .epoch()
+            .checked_add(1)
+            .ok_or(Error::Rotation(RotationRefusal::EpochsExhausted))?;
+        let key = match local.load(current.id(), epoch)? {
+            Some(pending) => VaultKey::new(current.id(), epoch, pending)?,
+            None => next_epoch_key(current)?,
+        };
+        let mode = match shared {
+            Some(_) => KeyMode::Keychain,
+            None => KeyMode::Passphrase,
+        };
+        let header = VaultHeader::new(&key, mode, Some((passphrase, kdf)))?;
+        local.store(key.id(), key.epoch(), key.key())?;
+        let rotation = Self {
+            folder,
+            device,
+            current,
+            key,
+            header,
+            local,
+            shared,
+        };
+        if let Some(shared) = shared {
+            match shared.store_without_replacing(rotation.key.id(), rotation.key.epoch(), rotation.key.key())
+            {
+                Ok(()) => {}
+                Err(Error::KeyConflict) => {
+                    return Err(rotation.abandon(true, Error::Rotation(RotationRefusal::SameEpochOtherKey)));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(rotation)
+    }
+
+    pub(crate) fn check(&self) -> Result<(), Error> {
+        refuse_unless_current(&self.folder.parsed_headers()?, self.current).map(drop)
+    }
+
+    pub(crate) fn write(&self) -> Result<(), Error> {
+        self.folder.replace_header(&self.header, self.device)
+    }
+
+    pub(crate) fn confirm(&self) -> Result<(), Error> {
+        for _ in 0..CONFIRM_ATTEMPTS {
+            let headers = self.folder.headers()?;
+            let parsed: Vec<VaultHeader> = headers
+                .iter()
+                .filter_map(|(_, header)| header.as_ref().ok().cloned())
+                .collect();
+            match current_header(&parsed, self.key.id()) {
+                Some(top) if top.verify(&self.key) => {
+                    let canonical = headers.iter().any(|(name, header)| {
+                        name == HEADER_NAME && header.as_ref().is_ok_and(|h| h.verify(&self.key))
+                    });
+                    if canonical {
+                        return Ok(());
+                    }
+                    self.write()?;
+                }
+                Some(top) if top.epoch == self.key.epoch() => {
+                    return Err(Error::Rotation(RotationRefusal::SameEpochOtherKey));
+                }
+                _ => return Err(Error::Rotation(RotationRefusal::NotCurrent)),
+            }
+        }
+        Err(Error::Rotation(RotationRefusal::SameEpochOtherKey))
+    }
+
+    pub(crate) fn conclude(&self, outcome: Result<(), Error>) -> Result<(), Error> {
+        let Err(error) = outcome else {
+            return Ok(());
+        };
+        let refused = matches!(
+            error,
+            Error::Rotation(
+                RotationRefusal::NotCurrent
+                    | RotationRefusal::LosingVault
+                    | RotationRefusal::SameEpochOtherKey
+            )
+        );
+        Err(self.abandon(refused, error))
+    }
+
+    pub(crate) fn commit(&self) -> Result<(), Error> {
+        self.conclude(
+            self.check()
+                .and_then(|()| self.write())
+                .and_then(|()| self.confirm()),
+        )
+    }
+
+    pub(crate) fn abandon(&self, forget_local: bool, why: Error) -> Error {
+        match self.release(forget_local) {
+            Ok(()) => why,
+            Err(release) => Error::KeyStore(format!("{why}; the new key's item stays: {release}")),
+        }
+    }
+
+    fn release(&self, forget_local: bool) -> Result<(), Error> {
+        let shared = match self.shared {
+            Some(shared) => shared.delete_matching(self.key.id(), self.key.epoch(), self.key.key()),
+            None => Ok(()),
+        };
+        let local = match forget_local {
+            true => self.local.delete(self.key.id(), self.key.epoch()),
+            false => Ok(()),
+        };
+        shared.and(local)
+    }
+
+    pub(crate) fn joined(self) -> Joined {
+        Joined {
+            key: self.key,
+            header: self.header,
+        }
+    }
+}
+
 pub fn rotate(
     folder: &Folder,
     device: DeviceId,
@@ -116,35 +255,9 @@ pub fn rotate(
     local: &dyn LocalKeyStore,
     shared: Option<&dyn SharedKeyStore>,
 ) -> Result<Joined, Error> {
-    if !passphrase.is_checked() {
-        return Err(Error::Rotation(RotationRefusal::UncheckedPassphrase));
-    }
-    refuse_unless_current(&folder.parsed_headers()?, current)?;
-    let key = match local.load(current.id(), current.epoch().saturating_add(1))? {
-        Some(pending) => VaultKey::new(current.id(), current.epoch().saturating_add(1), pending)?,
-        None => next_epoch_key(current)?,
-    };
-    if key.epoch() != current.epoch() + 1 {
-        return Err(Error::Rotation(RotationRefusal::EpochsExhausted));
-    }
-    let mode = match shared {
-        Some(_) => KeyMode::Keychain,
-        None => KeyMode::Passphrase,
-    };
-    let header = VaultHeader::new(&key, mode, Some((passphrase, kdf)))?;
-    local.store(key.id(), key.epoch(), key.key())?;
-    if let Some(shared) = shared {
-        shared.store(key.id(), key.epoch(), key.key())?;
-    }
-    let committed = refuse_unless_current(&folder.parsed_headers()?, current)
-        .and_then(|_| folder.replace_header(&header, device));
-    if let Err(error) = committed {
-        if let Some(shared) = shared {
-            shared.delete(key.id(), key.epoch())?;
-        }
-        return Err(error);
-    }
-    Ok(Joined { key, header })
+    let rotation = Rotation::begin(folder, device, current, passphrase, kdf, local, shared)?;
+    rotation.commit()?;
+    Ok(rotation.joined())
 }
 
 pub fn adopt(

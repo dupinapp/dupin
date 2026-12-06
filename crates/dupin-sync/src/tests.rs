@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use dupin_storage::{Clock, DeviceId, Limits, MemoryKey, NewRecord, Storage, Store};
 use serde_json::json;
 
+use crate::SharedKeyStore;
 use crate::keys::MemoryKeys;
 use crate::{
     DeviceInfo, Engine, Error, Folder, FolderOptions, Joined, KdfParams, KeyMode, Mode, Namespace,
@@ -52,7 +53,8 @@ struct Device {
     storage: Arc<Storage>,
     engine: Engine,
     store: Option<Store>,
-    previous: Option<dupin_storage::VaultKey>,
+    previous: Vec<dupin_storage::VaultKey>,
+    shared: Option<Arc<dyn SharedKeyStore>>,
 }
 
 impl World {
@@ -119,7 +121,8 @@ impl World {
             storage,
             engine,
             store: Some(store),
-            previous: None,
+            previous: Vec::new(),
+            shared: None,
         }
     }
 
@@ -164,6 +167,10 @@ impl Device {
         self.engine.run(&[namespace], &[]).unwrap()
     }
 
+    fn shared_store(&self) -> Option<&dyn SharedKeyStore> {
+        self.shared.as_deref()
+    }
+
     fn rotate(&mut self, world: &World, passphrase: &Passphrase) -> Result<(), Error> {
         let current = self.engine.vault().clone();
         let folder = world.open_folder(self.name);
@@ -174,7 +181,7 @@ impl Device {
             passphrase,
             KdfParams::FLOOR,
             &self.keys,
-            None,
+            self.shared_store(),
         )?;
         self.move_to(world, folder, joined, current);
         Ok(())
@@ -183,7 +190,13 @@ impl Device {
     fn adopt(&mut self, world: &World, passphrase: &Passphrase) -> Result<(), Error> {
         let current = self.engine.vault().clone();
         let folder = world.open_folder(self.name);
-        let joined = crate::adopt(&folder, Some(passphrase), &current, &self.keys, None)?;
+        let joined = crate::adopt(
+            &folder,
+            Some(passphrase),
+            &current,
+            &self.keys,
+            self.shared_store(),
+        )?;
         self.move_to(world, folder, joined, current);
         Ok(())
     }
@@ -209,23 +222,30 @@ impl Device {
             Arc::new(world.clock.clone()),
         )
         .unwrap();
-        engine.follow_rotation_from(previous.clone());
+        self.previous.push(previous);
+        for held in &self.previous {
+            engine.follow_rotation_from(held.clone());
+        }
         self.engine = engine;
-        self.previous = Some(previous);
+    }
+
+    fn settle(&mut self, report: &Report) -> crate::Settlement {
+        let pending: Vec<u32> = self.previous.iter().map(|key| key.epoch()).collect();
+        let settlement = self.engine.settle_previous_epochs(
+            &pending,
+            &[NAMESPACE],
+            report,
+            &self.keys,
+            self.shared_store(),
+        );
+        self.previous
+            .retain(|key| settlement.remaining.contains(&key.epoch()));
+        settlement
     }
 
     fn finish_rotation(&mut self) {
-        let previous = self.previous.take().unwrap();
-        assert!(
-            !self
-                .storage
-                .holds_files_sealed_under(previous.id(), previous.epoch())
-                .unwrap(),
-            "local files are re-sealed"
-        );
-        self.engine.finish_previous_epoch(&[NAMESPACE]).unwrap();
-        crate::LocalKeyStore::delete(&self.keys, previous.id(), previous.epoch()).unwrap();
-        self.storage.forget_vault_key(previous.id(), previous.epoch());
+        let settlement = self.settle(&Report::default());
+        assert_eq!(settlement.remaining, Vec::<u32>::new(), "{settlement:?}");
     }
 
     fn leave(&mut self) -> Report {
@@ -1371,4 +1391,657 @@ fn a_removed_mac_does_not_hold_up_the_rotation() {
         report.every_device_at_epoch,
         "a removed Mac is not waited for: {report:?}"
     );
+}
+
+fn second_passphrase() -> Passphrase {
+    Passphrase::chosen("the second horse battery staple").unwrap()
+}
+
+fn begin_rotation<'a>(
+    world: &World,
+    device: &'a Device,
+    folder: &'a Folder,
+    current: &'a dupin_storage::VaultKey,
+    passphrase: &Passphrase,
+) -> Result<crate::setup::Rotation<'a>, Error> {
+    let _ = world;
+    crate::setup::Rotation::begin(
+        folder,
+        device.id(),
+        current,
+        passphrase,
+        KdfParams::FLOOR,
+        &device.keys,
+        device.shared_store(),
+    )
+}
+
+fn namespace_dirs(world: &World) -> usize {
+    std::fs::read_dir(world.folder.join("ns")).map_or(0, |entries| entries.count())
+}
+
+struct Flaky {
+    inner: MemoryKeys,
+    fail_stores: std::sync::atomic::AtomicUsize,
+    fail_loads: std::sync::atomic::AtomicUsize,
+    fail_deletes: std::sync::atomic::AtomicUsize,
+}
+
+impl Flaky {
+    fn new() -> Self {
+        Self {
+            inner: MemoryKeys::default(),
+            fail_stores: 0.into(),
+            fail_loads: 0.into(),
+            fail_deletes: 0.into(),
+        }
+    }
+
+    fn fails(counter: &std::sync::atomic::AtomicUsize) -> Result<(), Error> {
+        match counter.try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1)) {
+            Ok(_) => Err(Error::KeyStore("the Keychain refused".into())),
+            Err(_) => Ok(()),
+        }
+    }
+}
+
+impl crate::LocalKeyStore for Flaky {
+    fn load(&self, vault: [u8; 16], epoch: u32) -> Result<Option<dupin_storage::DataKey>, Error> {
+        crate::LocalKeyStore::load(&self.inner, vault, epoch)
+    }
+
+    fn store(&self, vault: [u8; 16], epoch: u32, key: &dupin_storage::DataKey) -> Result<(), Error> {
+        Self::fails(&self.fail_stores)?;
+        crate::LocalKeyStore::store(&self.inner, vault, epoch, key)
+    }
+
+    fn delete(&self, vault: [u8; 16], epoch: u32) -> Result<(), Error> {
+        Self::fails(&self.fail_deletes)?;
+        crate::LocalKeyStore::delete(&self.inner, vault, epoch)
+    }
+}
+
+impl SharedKeyStore for Flaky {
+    fn load(&self, vault: [u8; 16], epoch: u32) -> Result<Option<dupin_storage::DataKey>, Error> {
+        Self::fails(&self.fail_loads)?;
+        SharedKeyStore::load(&self.inner, vault, epoch)
+    }
+
+    fn store_without_replacing(
+        &self,
+        vault: [u8; 16],
+        epoch: u32,
+        key: &dupin_storage::DataKey,
+    ) -> Result<(), Error> {
+        Self::fails(&self.fail_stores)?;
+        self.inner.store_without_replacing(vault, epoch, key)
+    }
+
+    fn delete_matching(
+        &self,
+        vault: [u8; 16],
+        epoch: u32,
+        key: &dupin_storage::DataKey,
+    ) -> Result<(), Error> {
+        Self::fails(&self.fail_deletes)?;
+        self.inner.delete_matching(vault, epoch, key)
+    }
+}
+
+#[test]
+fn two_macs_replacing_the_header_from_the_same_read_leave_one_winner_and_one_refusal() {
+    for first_writer_is_a in [true, false] {
+        let world = World::new();
+        let mut a = world.first("a");
+        let mut b = world.joiner("b");
+        a.set("from a", "written on a");
+        b.set("from b", "written on b");
+        sync_all(&mut [&mut a, &mut b]);
+        let (folder_a, folder_b) = (world.open_folder("a"), world.open_folder("b"));
+        let (current_a, current_b) = (a.engine.vault().clone(), b.engine.vault().clone());
+        let rotation_a = begin_rotation(&world, &a, &folder_a, &current_a, &new_passphrase()).unwrap();
+        let rotation_b = begin_rotation(&world, &b, &folder_b, &current_b, &second_passphrase()).unwrap();
+        rotation_a.check().unwrap();
+        rotation_b.check().unwrap();
+        let (first, second) = match first_writer_is_a {
+            true => (&rotation_a, &rotation_b),
+            false => (&rotation_b, &rotation_a),
+        };
+        first.write().unwrap();
+        second.write().unwrap();
+        let first_outcome = first.conclude(first.confirm());
+        let second_outcome = second.conclude(second.confirm());
+        let (a_outcome, b_outcome) = match first_writer_is_a {
+            true => (first_outcome, second_outcome),
+            false => (second_outcome, first_outcome),
+        };
+        assert_ne!(
+            a_outcome.is_ok(),
+            b_outcome.is_ok(),
+            "exactly one rotation stands"
+        );
+        let a_wins = a_outcome.is_ok();
+        let refusal = if a_wins { &b_outcome } else { &a_outcome };
+        assert_matches!(
+            refusal,
+            Err(Error::Rotation(crate::RotationRefusal::SameEpochOtherKey))
+        );
+
+        let headers = world.open_folder("a").parsed_headers().unwrap();
+        assert_eq!(headers.len(), 1);
+        assert!(headers[0].verify(&if a_wins {
+            rotation_a.joined().key
+        } else {
+            rotation_b.joined().key
+        }));
+        let (winner, loser, winner_passphrase) = match a_wins {
+            true => (&mut a, &mut b, new_passphrase()),
+            false => (&mut b, &mut a, second_passphrase()),
+        };
+        assert!(
+            crate::LocalKeyStore::load(&loser.keys, current_a.id(), 2)
+                .unwrap()
+                .is_none(),
+            "the refused rotation leaves no key behind"
+        );
+        assert!(
+            crate::LocalKeyStore::load(&winner.keys, current_a.id(), 2)
+                .unwrap()
+                .is_some()
+        );
+        let joined = crate::resume(
+            current_a.id(),
+            1,
+            Some(&world.open_folder(winner.name)),
+            &winner.keys,
+        )
+        .unwrap();
+        let before = winner.engine.vault().clone();
+        winner.move_to(&world, world.open_folder(winner.name), joined, before);
+        let still_old = loser.sync();
+        assert!(still_old.newer_epoch);
+        assert_eq!(still_old.exported, 0);
+        loser.adopt(&world, &winner_passphrase).unwrap();
+        sync_all(&mut [winner, loser]);
+        assert_eq!(a.values(), b.values());
+        assert_eq!(a.values(), ["written on a", "written on b"]);
+    }
+}
+
+#[test]
+fn a_rotation_that_wins_the_shared_keychain_item_first_cannot_be_overwritten_or_deleted() {
+    let world = World::new();
+    let shared = Arc::new(MemoryKeys::default());
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    a.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    b.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    let (folder_a, folder_b) = (world.open_folder("a"), world.open_folder("b"));
+    let (current_a, current_b) = (a.engine.vault().clone(), b.engine.vault().clone());
+    let id = current_a.id();
+
+    let rotation_a = begin_rotation(&world, &a, &folder_a, &current_a, &new_passphrase()).unwrap();
+    let stored = SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap();
+    assert_matches!(
+        begin_rotation(&world, &b, &folder_b, &current_b, &second_passphrase()).map(drop),
+        Err(Error::Rotation(crate::RotationRefusal::SameEpochOtherKey))
+    );
+    assert_eq!(
+        SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap().as_bytes(),
+        stored.as_bytes(),
+        "the second Mac did not replace the first Mac's item"
+    );
+    assert!(crate::LocalKeyStore::load(&b.keys, id, 2).unwrap().is_none());
+
+    rotation_a.commit().unwrap();
+    let joined = rotation_a.joined();
+    assert_eq!(joined.header.mode, KeyMode::Keychain);
+    let opened = crate::adopt(&folder_b, None, &current_b, &b.keys, Some(&*shared)).unwrap();
+    assert_eq!(
+        opened.key.key().as_bytes(),
+        stored.as_bytes(),
+        "a Mac joins through the item alone"
+    );
+}
+
+#[test]
+fn abandoning_a_rotation_never_deletes_a_different_key_that_arrived_for_the_same_epoch() {
+    let world = World::new();
+    let shared = Arc::new(MemoryKeys::default());
+    let mut a = world.first("a");
+    a.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    let folder = world.open_folder("a");
+    let current = a.engine.vault().clone();
+    let id = current.id();
+    let rotation = begin_rotation(&world, &a, &folder, &current, &new_passphrase()).unwrap();
+    let ours = SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap();
+
+    shared.delete_matching(id, 2, &ours).unwrap();
+    let theirs = dupin_storage::DataKey::generate().unwrap();
+    shared.store_without_replacing(id, 2, &theirs).unwrap();
+    let error = rotation.abandon(false, Error::NoVault);
+    assert_matches!(error, Error::NoVault);
+    assert_eq!(
+        SharedKeyStore::load(&*shared, id, 2).unwrap().unwrap().as_bytes(),
+        theirs.as_bytes(),
+        "another Mac's item survives"
+    );
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, id, 2).unwrap().is_some(),
+        "this Mac keeps its own pending key for a retry"
+    );
+
+    let other = dupin_storage::DataKey::generate().unwrap();
+    assert_matches!(
+        shared.store_without_replacing(id, 2, &other),
+        Err(Error::KeyConflict)
+    );
+    shared.store_without_replacing(id, 2, &theirs).unwrap();
+}
+
+#[test]
+fn resume_never_falls_back_to_an_older_epoch_while_a_higher_ranked_header_exists() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let b = world.joiner("b");
+    let epoch_one = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    a.rotate(&world, &new_passphrase()).unwrap();
+    let id = a.engine.vault().id();
+
+    std::fs::write(world.folder.join("vault 2.dupin"), &epoch_one).unwrap();
+    let folder = world.open_folder("b");
+    assert_matches!(
+        crate::resume(id, 1, Some(&folder), &b.keys),
+        Err(Error::NewerEpoch)
+    );
+
+    std::fs::remove_file(world.folder.join("vault 2.dupin")).unwrap();
+    assert_matches!(
+        crate::resume(id, 1, Some(&folder), &b.keys),
+        Err(Error::NewerEpoch)
+    );
+    assert_matches!(crate::resume(id, 3, Some(&folder), &b.keys), Err(Error::NoVault));
+    let resumed = crate::resume(id, 1, Some(&world.open_folder("a")), &a.keys).unwrap();
+    assert_eq!(resumed.key.epoch(), 2);
+}
+
+#[test]
+fn resume_names_the_lost_simultaneous_rotation_instead_of_a_missing_vault() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    sync_all(&mut [&mut a, &mut b]);
+    let epoch_one = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    let id = a.engine.vault().id();
+    b.rotate(&world, &second_passphrase()).unwrap();
+    let from_b = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    std::fs::write(world.folder.join("vault.dupin"), &epoch_one).unwrap();
+    a.rotate(&world, &new_passphrase()).unwrap();
+    let from_a = std::fs::read(world.folder.join("vault.dupin")).unwrap();
+    let a_wins = crate::VaultHeader::parse(&from_a)
+        .unwrap()
+        .outranks(&crate::VaultHeader::parse(&from_b).unwrap());
+    let winning = if a_wins { &from_a } else { &from_b };
+    std::fs::write(world.folder.join("vault.dupin"), winning).unwrap();
+
+    let (loser, name) = if a_wins { (&b, "b") } else { (&a, "a") };
+    assert_matches!(
+        crate::resume(id, 2, Some(&world.open_folder(name)), &loser.keys),
+        Err(Error::Rotation(crate::RotationRefusal::SameEpochOtherKey))
+    );
+}
+
+#[test]
+fn a_mac_still_on_the_first_key_adopts_the_third_after_two_rotations() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    b.set("offline", "written under epoch one");
+    a.set("before", "written before any rotation");
+    sync_all(&mut [&mut a, &mut b]);
+
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+    a.finish_rotation();
+    a.rotate(&world, &second_passphrase()).unwrap();
+    a.set("after", "written under epoch three");
+    a.sync();
+    assert_eq!(header_epoch(&world), 3);
+
+    assert_matches!(b.adopt(&world, &new_passphrase()), Err(Error::WrongPassphrase));
+    b.set("while behind", "written while two rotations behind");
+    let behind = a.sync();
+    assert!(
+        !behind.every_device_at_epoch,
+        "a Mac that hasn't answered is waited for"
+    );
+    b.adopt(&world, &second_passphrase()).unwrap();
+    assert_eq!(b.engine.vault().epoch(), 3);
+    sync_all(&mut [&mut a, &mut b]);
+    let settled = a.sync();
+    assert!(settled.every_device_at_epoch);
+    assert_eq!(a.values(), b.values());
+    assert_eq!(
+        a.values(),
+        [
+            "written before any rotation",
+            "written under epoch one",
+            "written under epoch three",
+            "written while two rotations behind"
+        ]
+    );
+    a.finish_rotation();
+    b.finish_rotation();
+    assert_eq!(namespace_dirs(&world), 1, "only the third epoch's folder is left");
+}
+
+#[test]
+fn a_mac_in_the_middle_of_moving_to_the_second_key_adopts_the_third_and_finishes_both() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    a.set("one", "from a");
+    b.set("two", "from b");
+    sync_all(&mut [&mut a, &mut b]);
+
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+    b.adopt(&world, &new_passphrase()).unwrap();
+    assert_eq!(b.previous.len(), 1);
+
+    a.rotate(&world, &second_passphrase()).unwrap();
+    assert_eq!(
+        a.previous.len(),
+        2,
+        "this Mac is still moving off the first key when it rotates again"
+    );
+    let report = a.sync();
+    assert!(!report.every_device_at_epoch);
+    b.set("three", "written mid-migration");
+    let behind = b.sync();
+    assert!(behind.newer_epoch, "B has to wait for the third passphrase");
+    assert_eq!(behind.exported, 0);
+    b.adopt(&world, &second_passphrase()).unwrap();
+    assert_eq!(b.previous.len(), 2);
+    sync_all(&mut [&mut a, &mut b]);
+    assert!(a.sync().every_device_at_epoch);
+    assert_eq!(a.values(), ["from a", "from b", "written mid-migration"]);
+    assert_eq!(a.values(), b.values());
+
+    for device in [&mut a, &mut b] {
+        let report = device.sync();
+        let settlement = device.settle(&report);
+        assert_eq!(settlement, crate::Settlement::default(), "{}", device.name);
+    }
+    assert_eq!(namespace_dirs(&world), 1, "both older epochs' folders are gone");
+    for device in [&a, &b] {
+        for epoch in [1, 2] {
+            assert!(
+                crate::LocalKeyStore::load(&device.keys, a.engine.vault().id(), epoch)
+                    .unwrap()
+                    .is_none(),
+                "{} epoch {epoch}",
+                device.name
+            );
+        }
+    }
+}
+
+#[test]
+fn a_namespace_nothing_opened_holds_back_only_its_own_key_and_never_an_adoption() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    let first = b.engine.vault().clone();
+    let extension = b
+        .storage
+        .open_synced("ext-s-closed", Limits::default(), &first)
+        .unwrap();
+    extension
+        .upsert(
+            "kept",
+            NewRecord {
+                data: json!("an extension nobody opened"),
+                blobs: Vec::new(),
+            },
+        )
+        .unwrap();
+    drop(extension);
+    sync_all(&mut [&mut a, &mut b]);
+
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+    b.adopt(&world, &new_passphrase()).unwrap();
+    a.rotate(&world, &second_passphrase()).unwrap();
+    a.sync();
+    b.adopt(&world, &second_passphrase()).unwrap();
+    sync_all(&mut [&mut a, &mut b]);
+
+    let report = b.sync();
+    let settlement = b.settle(&report);
+    assert_eq!(settlement.remaining, [1]);
+    assert_eq!(settlement.waiting_on, ["ext-s-closed"]);
+    assert_eq!(settlement.problem, None);
+    assert!(
+        crate::LocalKeyStore::load(&b.keys, first.id(), 1)
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        crate::LocalKeyStore::load(&b.keys, first.id(), 2)
+            .unwrap()
+            .is_none()
+    );
+
+    b.storage
+        .reseal_synced_as("ext-s-closed", "ext-s-closed", b.engine.vault())
+        .unwrap();
+    let report = b.sync();
+    assert_eq!(b.settle(&report), crate::Settlement::default());
+    assert!(
+        crate::LocalKeyStore::load(&b.keys, first.id(), 1)
+            .unwrap()
+            .is_none()
+    );
+    let reopened = b
+        .storage
+        .open_synced("ext-s-closed", Limits::default(), b.engine.vault())
+        .unwrap();
+    let kept = reopened.get(&reopened.key_id("kept")).unwrap().unwrap();
+    assert_eq!(kept.data, json!("an extension nobody opened"));
+}
+
+#[test]
+fn a_keychain_that_fails_during_a_rotation_leaves_it_retryable_with_the_same_key() {
+    let world = World::new();
+    let flaky = Arc::new(Flaky::new());
+    let a = world.first("a");
+    let folder = world.open_folder("a");
+    let current = a.engine.vault().clone();
+    let begin = |passphrase: &Passphrase| {
+        crate::setup::Rotation::begin(
+            &folder,
+            a.id(),
+            &current,
+            passphrase,
+            KdfParams::FLOOR,
+            &a.keys,
+            Some(&*flaky),
+        )
+    };
+
+    flaky.fail_stores.store(1, Ordering::SeqCst);
+    assert_matches!(begin(&new_passphrase()).map(drop), Err(Error::KeyStore(_)));
+    assert_eq!(header_epoch(&world), 1);
+    let pending = crate::LocalKeyStore::load(&a.keys, current.id(), 2)
+        .unwrap()
+        .expect("the key made for the attempt is kept");
+    assert!(SharedKeyStore::load(&*flaky, current.id(), 2).unwrap().is_none());
+
+    let retried = begin(&second_passphrase()).unwrap();
+    retried.commit().unwrap();
+    let joined = retried.joined();
+    assert_eq!(joined.key.key().as_bytes(), pending.as_bytes());
+    assert_eq!(header_epoch(&world), 2);
+    assert_eq!(
+        SharedKeyStore::load(&*flaky, current.id(), 2)
+            .unwrap()
+            .unwrap()
+            .as_bytes(),
+        pending.as_bytes()
+    );
+}
+
+#[test]
+fn a_failed_cleanup_is_reported_with_its_cause_and_leaves_the_item_for_a_retry() {
+    let world = World::new();
+    let flaky = Arc::new(Flaky::new());
+    let a = world.first("a");
+    let folder = world.open_folder("a");
+    let current = a.engine.vault().clone();
+    let rotation = crate::setup::Rotation::begin(
+        &folder,
+        a.id(),
+        &current,
+        &new_passphrase(),
+        KdfParams::FLOOR,
+        &a.keys,
+        Some(&*flaky),
+    )
+    .unwrap();
+    flaky.fail_deletes.store(1, Ordering::SeqCst);
+    let Error::KeyStore(message) = rotation.abandon(true, Error::NoVault) else {
+        panic!("a failed cleanup is reported");
+    };
+    assert!(message.contains("holds no sync vault"), "{message}");
+    assert!(message.contains("the Keychain refused"), "{message}");
+    assert!(SharedKeyStore::load(&*flaky, current.id(), 2).unwrap().is_some());
+    assert_matches!(rotation.abandon(true, Error::NoVault), Error::NoVault);
+    assert!(SharedKeyStore::load(&*flaky, current.id(), 2).unwrap().is_none());
+}
+
+#[test]
+fn adopting_the_new_key_is_retryable_after_a_keychain_failure() {
+    let world = World::new();
+    let mut a = world.first("a");
+    let b = world.joiner("b");
+    a.rotate(&world, &new_passphrase()).unwrap();
+    let flaky = Flaky::new();
+    let folder = world.open_folder("b");
+    let current = b.engine.vault().clone();
+
+    flaky.fail_stores.store(1, Ordering::SeqCst);
+    assert_matches!(
+        crate::adopt(&folder, Some(&new_passphrase()), &current, &flaky, None),
+        Err(Error::KeyStore(_))
+    );
+    assert!(
+        crate::LocalKeyStore::load(&flaky, current.id(), 2)
+            .unwrap()
+            .is_none()
+    );
+    let adopted = crate::adopt(&folder, Some(&new_passphrase()), &current, &flaky, None).unwrap();
+    assert_eq!(adopted.key.epoch(), 2);
+    assert!(
+        crate::LocalKeyStore::load(&flaky, current.id(), 2)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_keychain_failure_while_settling_keeps_the_old_epoch_and_is_retried() {
+    let world = World::new();
+    let shared = Arc::new(Flaky::new());
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    let first = a.engine.vault().clone();
+    shared
+        .inner
+        .store_without_replacing(first.id(), 1, first.key())
+        .unwrap();
+    a.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    b.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    sync_all(&mut [&mut a, &mut b]);
+    a.rotate(&world, &new_passphrase()).unwrap();
+    a.sync();
+    b.adopt(&world, &new_passphrase()).unwrap();
+    sync_all(&mut [&mut a, &mut b]);
+    let report = a.sync();
+    assert!(report.every_device_at_epoch);
+
+    shared.fail_loads.store(1, Ordering::SeqCst);
+    let settlement = a.settle(&report);
+    assert_eq!(
+        settlement.remaining,
+        [1],
+        "a Keychain read that fails settles nothing"
+    );
+    assert!(
+        settlement
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("the Keychain refused")
+    );
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, first.id(), 1)
+            .unwrap()
+            .is_some()
+    );
+    assert!(SharedKeyStore::load(&*shared, first.id(), 1).unwrap().is_some());
+
+    shared.fail_deletes.store(1, Ordering::SeqCst);
+    let settlement = a.settle(&report);
+    assert_eq!(settlement.remaining, [1]);
+    assert!(settlement.problem.is_some());
+    assert!(SharedKeyStore::load(&*shared, first.id(), 1).unwrap().is_some());
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, first.id(), 1)
+            .unwrap()
+            .is_some()
+    );
+
+    assert_eq!(a.settle(&report), crate::Settlement::default());
+    assert!(SharedKeyStore::load(&*shared, first.id(), 1).unwrap().is_none());
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, first.id(), 1)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn the_shared_item_of_an_older_epoch_waits_until_every_mac_has_moved() {
+    let world = World::new();
+    let shared = Arc::new(MemoryKeys::default());
+    let mut a = world.first("a");
+    let mut b = world.joiner("b");
+    let first = a.engine.vault().clone();
+    shared
+        .store_without_replacing(first.id(), 1, first.key())
+        .unwrap();
+    a.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    b.shared = Some(shared.clone() as Arc<dyn SharedKeyStore>);
+    sync_all(&mut [&mut a, &mut b]);
+    a.rotate(&world, &new_passphrase()).unwrap();
+    let report = a.sync();
+    assert!(!report.every_device_at_epoch);
+    let settlement = a.settle(&report);
+    assert_eq!(settlement.remaining, [1]);
+    assert!(SharedKeyStore::load(&*shared, first.id(), 1).unwrap().is_some());
+    assert!(
+        crate::LocalKeyStore::load(&a.keys, first.id(), 1)
+            .unwrap()
+            .is_some(),
+        "the local copy stays while the shared item does"
+    );
+
+    b.adopt(&world, &Passphrase::entered("not needed with the item"))
+        .ok();
+    sync_all(&mut [&mut a, &mut b]);
+    let report = a.sync();
+    assert!(report.every_device_at_epoch);
+    assert_eq!(a.settle(&report), crate::Settlement::default());
+    assert!(SharedKeyStore::load(&*shared, first.id(), 1).unwrap().is_none());
 }

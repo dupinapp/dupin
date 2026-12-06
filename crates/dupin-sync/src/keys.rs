@@ -16,8 +16,8 @@ pub trait LocalKeyStore: Send + Sync {
 
 pub trait SharedKeyStore: Send + Sync {
     fn load(&self, vault: [u8; 16], epoch: u32) -> Result<Option<DataKey>, Error>;
-    fn store(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error>;
-    fn delete(&self, vault: [u8; 16], epoch: u32) -> Result<(), Error>;
+    fn store_without_replacing(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error>;
+    fn delete_matching(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error>;
 }
 
 pub fn account(vault: [u8; 16], epoch: u32) -> String {
@@ -33,6 +33,18 @@ impl MemoryKeys {
     fn map(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, DataKey>> {
         self.0.lock().unwrap_or_else(|poison| poison.into_inner())
     }
+
+    fn put(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error> {
+        let mut map = self.map();
+        match map.get(&account(vault, epoch)) {
+            Some(stored) if stored.as_bytes() != key.as_bytes() => Err(Error::KeyConflict),
+            Some(_) => Ok(()),
+            None => {
+                map.insert(account(vault, epoch), key.clone());
+                Ok(())
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -42,8 +54,7 @@ impl LocalKeyStore for MemoryKeys {
     }
 
     fn store(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error> {
-        self.map().insert(account(vault, epoch), key.clone());
-        Ok(())
+        self.put(vault, epoch, key)
     }
 
     fn delete(&self, vault: [u8; 16], epoch: u32) -> Result<(), Error> {
@@ -58,11 +69,19 @@ impl SharedKeyStore for MemoryKeys {
         LocalKeyStore::load(self, vault, epoch)
     }
 
-    fn store(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error> {
-        LocalKeyStore::store(self, vault, epoch, key)
+    fn store_without_replacing(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error> {
+        self.put(vault, epoch, key)
     }
 
-    fn delete(&self, vault: [u8; 16], epoch: u32) -> Result<(), Error> {
-        LocalKeyStore::delete(self, vault, epoch)
+    fn delete_matching(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), Error> {
+        let mut map = self.map();
+        let name = account(vault, epoch);
+        if map
+            .get(&name)
+            .is_some_and(|stored| stored.as_bytes() == key.as_bytes())
+        {
+            map.remove(&name);
+        }
+        Ok(())
     }
 }

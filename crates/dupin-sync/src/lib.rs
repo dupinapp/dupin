@@ -13,7 +13,7 @@ mod words;
 #[cfg(test)]
 mod tests;
 
-pub use engine::{DeviceInfo, DeviceStatus, Engine, Fold, Mode, Namespace, Report};
+pub use engine::{DeviceInfo, DeviceStatus, Engine, Fold, Mode, Namespace, Report, Settlement};
 pub use error::{Error, Refusal, RotationRefusal};
 pub use folder::{Folder, FolderOptions, icloud_drive_default};
 pub use keys::{LocalKeyStore, SharedKeyStore, account};

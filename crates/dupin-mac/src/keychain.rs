@@ -209,7 +209,8 @@ fn put(item: &Item<'_>, key: &DataKey) -> Result<(), dupin_sync::Error> {
             let stored = item.find().map_err(|status| sync_failure("read", status))?;
             match stored {
                 Some(bytes) if same_key(&bytes, key.as_bytes()) => Ok(()),
-                _ => Err(sync_failure("add", status)),
+                Some(_) => Err(dupin_sync::Error::KeyConflict),
+                None => Err(sync_failure("add", status)),
             }
         }
         Err(status) => Err(sync_failure("add", status)),
@@ -218,6 +219,15 @@ fn put(item: &Item<'_>, key: &DataKey) -> Result<(), dupin_sync::Error> {
 
 fn same_key(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+fn remove_if_holding(item: &Item<'_>, key: &DataKey) -> Result<(), dupin_sync::Error> {
+    match item.find().map_err(|status| sync_failure("read", status))? {
+        Some(bytes) if same_key(&bytes, key.as_bytes()) => {
+            item.delete().map_err(|status| sync_failure("delete", status))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn get(item: &Item<'_>) -> Result<Option<DataKey>, dupin_sync::Error> {
@@ -281,13 +291,16 @@ impl SharedKeyStore for ICloudKeychain {
         get(&shared_item(&account(vault, epoch)))
     }
 
-    fn store(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), dupin_sync::Error> {
+    fn store_without_replacing(
+        &self,
+        vault: [u8; 16],
+        epoch: u32,
+        key: &DataKey,
+    ) -> Result<(), dupin_sync::Error> {
         put(&shared_item(&account(vault, epoch)), key)
     }
 
-    fn delete(&self, vault: [u8; 16], epoch: u32) -> Result<(), dupin_sync::Error> {
-        shared_item(&account(vault, epoch))
-            .delete()
-            .map_err(|status| sync_failure("delete", status))
+    fn delete_matching(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), dupin_sync::Error> {
+        remove_if_holding(&shared_item(&account(vault, epoch)), key)
     }
 }

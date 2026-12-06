@@ -404,29 +404,73 @@ impl Storage {
     }
 
     pub fn holds_files_sealed_under(&self, id: [u8; ID_LEN], epoch: u32) -> Result<bool, Error> {
+        Ok(!self.namespaces_sealed_under(id, epoch)?.is_empty())
+    }
+
+    pub fn namespaces_sealed_under(&self, id: [u8; ID_LEN], epoch: u32) -> Result<Vec<String>, Error> {
         let source = KeySource::Vault { id, epoch };
         let namespaces = match fs::read_dir(&self.dir) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error.into()),
         };
+        let mut sealed = Vec::new();
         for namespace in namespaces {
-            let namespace = namespace?.path();
-            for (folder, magic) in [(RECORDS, RECORD_MAGIC), (BLOBS, BLOB_MAGIC)] {
-                let files = match fs::read_dir(namespace.join(folder)) {
-                    Ok(files) => files,
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                    Err(error) if error.kind() == io::ErrorKind::NotADirectory => continue,
-                    Err(error) => return Err(error.into()),
-                };
-                for file in files {
-                    if file_source(magic, &file?.path())? == Some(source) {
-                        return Ok(true);
-                    }
+            let namespace = namespace?;
+            let path = namespace.path();
+            let Some(name) = namespace.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if self.namespace_holds(&path, source)? {
+                sealed.push(name);
+            }
+        }
+        sealed.sort();
+        Ok(sealed)
+    }
+
+    fn namespace_holds(&self, namespace: &Path, source: KeySource) -> Result<bool, Error> {
+        for (folder, magic) in [(RECORDS, RECORD_MAGIC), (BLOBS, BLOB_MAGIC)] {
+            let files = match fs::read_dir(namespace.join(folder)) {
+                Ok(files) => files,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) if error.kind() == io::ErrorKind::NotADirectory => continue,
+                Err(error) => return Err(error.into()),
+            };
+            for file in files {
+                if file_source(magic, &file?.path())? == Some(source) {
+                    return Ok(true);
                 }
             }
         }
         Ok(false)
+    }
+
+    pub fn reseal_synced_as(
+        &self,
+        namespace: &str,
+        synced_name: &str,
+        vault: &VaultKey,
+    ) -> Result<(), Error> {
+        validate_namespace(namespace)?;
+        validate_namespace(synced_name)?;
+        let dir = self.dir.join(namespace);
+        if !dir.is_dir() {
+            return Ok(());
+        }
+        let mut older = false;
+        for held in self
+            .held_vaults()
+            .iter()
+            .filter(|held| held.source() != vault.source())
+        {
+            older = older || self.namespace_holds(&dir, held.source())?;
+        }
+        if !older {
+            return Ok(());
+        }
+        drop(self.open_store(namespace, synced_name, Limits::default(), Some(vault), false)?);
+        Ok(())
     }
 
     fn held_vaults(&self) -> Vec<VaultKey> {
@@ -554,6 +598,17 @@ impl Storage {
         synced_name: &str,
         limits: Limits,
         vault: Option<&VaultKey>,
+    ) -> Result<Store, Error> {
+        self.open_store(namespace, synced_name, limits, vault, true)
+    }
+
+    fn open_store(
+        &self,
+        namespace: &str,
+        synced_name: &str,
+        limits: Limits,
+        vault: Option<&VaultKey>,
+        sweep: bool,
     ) -> Result<Store, Error> {
         validate_namespace(namespace)?;
         limits.validate()?;
@@ -750,12 +805,14 @@ impl Storage {
             #[cfg(test)]
             crash_after_marking: std::sync::atomic::AtomicBool::new(false),
         };
-        let expired = store.sweep()?;
-        store
-            .report
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .expired = expired;
+        if sweep {
+            let expired = store.sweep()?;
+            store
+                .report
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .expired = expired;
+        }
         Ok(store)
     }
 

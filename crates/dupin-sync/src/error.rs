@@ -66,6 +66,7 @@ pub enum Error {
     KeyUnavailable,
     NewerFormat,
     KeyStore(String),
+    KeyConflict,
     Rotation(RotationRefusal),
     NewerEpoch,
 }
@@ -83,6 +84,7 @@ impl fmt::Display for Error {
             Error::KeyUnavailable => f.write_str("the vault key isn't available on this Mac yet"),
             Error::NewerFormat => f.write_str("the sync folder was written by a newer version of Dupin"),
             Error::KeyStore(why) => write!(f, "couldn't use the vault key store: {why}"),
+            Error::KeyConflict => f.write_str("a different key is already stored for this vault key epoch"),
             Error::Rotation(why) => write!(f, "{why}"),
             Error::NewerEpoch => {
                 f.write_str("the vault key was rotated on another Mac; enter its new passphrase")
