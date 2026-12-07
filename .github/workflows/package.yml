@@ -1,8 +1,5 @@
 name: Package
 
-# Build, sign, notarize and publish Dupin.app for one channel. tagpr calls it for a stable
-# release; nightly.yml calls it for the nightly prerelease.
-
 on:
   workflow_call:
     inputs:
@@ -32,7 +29,7 @@ permissions: {}
 
 jobs:
   package:
-    runs-on: ${{ inputs.channel == 'nightly' && github.event_name == 'schedule' && 'blacksmith-12vcpu-macos-latest;scheduling=flex' || 'blacksmith-12vcpu-macos-latest' }}
+    runs-on: ${{ inputs.channel == 'nightly' && github.event_name == 'schedule' && 'blacksmith-12vcpu-macos-26;scheduling=flex' || 'blacksmith-12vcpu-macos-26' }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -43,14 +40,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-          # The build number is the commit count.
           fetch-depth: 0
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix-cache
         with:
           save: 'false'
-      - run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
 
       - name: Import the Developer ID certificate
         env:
@@ -76,22 +71,18 @@ jobs:
         run: |
           export NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
           printf '%s' "$NOTARY_KEY" > "$NOTARY_KEY_PATH"
-          just package-release "$CHANNEL"
+          nix run --inputs-from . nixpkgs#just -- package-release "$CHANNEL"
           rm "$NOTARY_KEY_PATH"
 
       - name: Publish the stable release
         if: inputs.channel == 'stable'
         env:
-          # changelogithub reads GITHUB_TOKEN, and gh falls back to it.
           GITHUB_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.ref }}
         run: |
           nix run .#changelogithub -- --to "$TAG"
           gh release upload "$TAG" dist/Dupin.zip dist/Dupin.dmg dist/update.json --clobber --repo "$GITHUB_REPOSITORY"
 
-      # A scheduled nightly skips the commit update.json names, so the feed goes up after the
-      # zip: a failed upload leaves the old feed and the next run retries, and the feed never
-      # names a zip that isn't there yet.
       - name: Publish the nightly prerelease
         if: inputs.channel == 'nightly'
         env:

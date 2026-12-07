@@ -1,8 +1,3 @@
-# A separate workflow because CI's token is read-only on pull requests from forks, so CI
-# itself cannot comment. This one executes only the base repository's default-branch code, and
-# reads the pull request's results, and main's it fetches to compare with, as data
-# (scripts/search-quality.nu checks them before rendering). Like the comparison, it never fails a
-# pull request on search quality.
 name: Search quality comment
 
 on:
@@ -14,9 +9,8 @@ permissions: {}
 
 jobs:
   comment:
-    # Main's results are only recorded, as CI's `search-quality` artifacts.
     if: github.event.workflow_run.event == 'pull_request'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 15
     permissions:
       actions: read
@@ -61,7 +55,7 @@ jobs:
           fi
 
           body=$RUNNER_TEMP/body.md
-          nix shell --inputs-from . nixpkgs#nushell --command nu --no-config-file scripts/search-quality.nu report \
+          ./scripts/search-quality.nu report \
             "$directory/results.json" --repo "$REPO" --branch "$BRANCH" --commit "$SHA" --run-url "$RUN_URL" >"$body"
 
           if [[ $(current_pr) != "$number" ]]; then

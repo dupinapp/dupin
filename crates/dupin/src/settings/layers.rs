@@ -4,14 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dupin_core::Config;
-use toml::Table;
+use serde::Deserialize;
+use toml::de::{DeTable, DeValue, Deserializer};
+use toml::{Spanned, Table};
 
 pub type LockedKeys = BTreeSet<String>;
 
 #[derive(Clone, Default)]
 pub struct Paths {
     pub base: Option<PathBuf>,
-    /// Where Settings saves over a read-only base.
     pub overlay: Option<Arc<super::overlay::Overlay>>,
 }
 
@@ -49,27 +50,30 @@ pub(super) struct Effective {
     pub config: Config,
     pub locked_keys: LockedKeys,
     pub overlay: Table,
+    pub unknown_fields: Option<String>,
 }
 
 impl Layers {
-    /// config.toml as it was read, empty when there is none.
     pub fn base_source(&self) -> &str {
         self.base.as_deref().unwrap_or_default()
     }
 
     pub fn effective(&self) -> Result<Effective, String> {
-        let base = self.base_source();
-        let mut config = Config::parse(base).map_err(|e| parse_problem("config.toml", base, &e))?;
+        let source = self.base_source();
+        let base = known(source).map_err(|e| parse_problem("config.toml", source, &e))?;
+        let unknown_fields = base
+            .unknown
+            .map(|e| unreadable(&parse_problem("config.toml", source, &e)));
+        let mut config = base.config;
         let mut locked_keys = LockedKeys::new();
         let mut overlay = Table::new();
         if self.base_read_only {
-            let base = top_level(base, "config.toml")?;
-            locked_keys.extend(base.keys().cloned());
+            locked_keys.extend(top_level(source, "config.toml")?.keys().cloned());
             if let Some(source) = &self.overlay {
                 Config::parse(source).map_err(|e| parse_problem("the stored settings", source, &e))?;
                 overlay = top_level(source, "the stored settings")?;
                 let mut merged = overlay.clone();
-                merged.extend(base);
+                merged.extend(base.table);
                 config = merged
                     .try_into()
                     .map_err(|_| "could not merge the stored settings")?;
@@ -82,33 +86,27 @@ impl Layers {
             config,
             locked_keys,
             overlay,
+            unknown_fields,
         })
     }
 
-    /// What an invalid configuration still sets, for a launch with no previous configuration to
-    /// keep: each top-level key is read on its own over the defaults, so an unknown or invalid
-    /// key costs only itself. The configuration stays invalid; this never feeds a save.
     fn readable(&self) -> (Config, LockedKeys) {
-        let Ok(mut table) = top_level(self.base_source(), "config.toml") else {
+        let Ok(base) = DeTable::parse(self.base_source()) else {
             return (Config::default(), LockedKeys::new());
         };
         let mut locked_keys = LockedKeys::new();
         if self.base_read_only {
-            locked_keys.extend(table.keys().cloned());
-            if let Some(Ok(mut merged)) = self.overlay.as_deref().map(|source| source.parse::<Table>()) {
-                merged.extend(table);
-                table = merged;
-            }
+            locked_keys.extend(base.get_ref().keys().map(|key| key.get_ref().to_string()));
         }
-        let readable: Table = table
-            .into_iter()
-            .filter(|(key, value)| {
-                Table::from_iter([(key.clone(), value.clone())])
-                    .try_into::<Config>()
-                    .is_ok()
-            })
-            .collect();
-        let mut config: Config = readable.try_into().unwrap_or_default();
+        let mut table = readable_entries(base);
+        if self.base_read_only
+            && let Some(Ok(overlay)) = self.overlay.as_deref().map(DeTable::parse)
+        {
+            let mut merged = readable_entries(overlay);
+            merged.extend(table);
+            table = merged;
+        }
+        let mut config: Config = table.try_into().unwrap_or_default();
         if crate::composition::check(&config.advanced).is_err() {
             config.advanced = Default::default();
         }
@@ -118,6 +116,74 @@ impl Layers {
         }
         (config, locked_keys)
     }
+}
+
+pub(super) struct Known {
+    pub config: Config,
+    pub table: Table,
+    pub unknown: Option<toml::de::Error>,
+}
+
+pub(super) fn known(source: &str) -> Result<Known, toml::de::Error> {
+    known_in(DeTable::parse(source)?)
+}
+
+fn known_in(mut root: Spanned<DeTable<'_>>) -> Result<Known, toml::de::Error> {
+    let mut unknown = None;
+    let config = loop {
+        let error = match Config::deserialize(Deserializer::from(root.clone())) {
+            Ok(config) => break config,
+            Err(error) => error,
+        };
+        let removed = error.message().starts_with("unknown field")
+            && error
+                .span()
+                .is_some_and(|span| remove_key(root.get_mut(), span.start));
+        if !removed {
+            return Err(error);
+        }
+        unknown.get_or_insert(error);
+    };
+    let table = Table::deserialize(Deserializer::from(root))?;
+    Ok(Known {
+        config,
+        table,
+        unknown,
+    })
+}
+
+fn remove_key(table: &mut DeTable<'_>, start: usize) -> bool {
+    let named = table
+        .keys()
+        .find(|key| key.span().start == start)
+        .map(|key| key.get_ref().to_string());
+    match named {
+        Some(key) => table.remove(key.as_str()).is_some(),
+        None => table
+            .iter_mut()
+            .any(|(_, value)| remove_within(value.get_mut(), start)),
+    }
+}
+
+fn remove_within(value: &mut DeValue<'_>, start: usize) -> bool {
+    match value {
+        DeValue::Table(table) => remove_key(table, start),
+        DeValue::Array(array) => array.iter_mut().any(|item| remove_within(item.get_mut(), start)),
+        _ => false,
+    }
+}
+
+fn readable_entries(root: Spanned<DeTable<'_>>) -> Table {
+    let span = root.span();
+    root.into_inner()
+        .into_iter()
+        .filter_map(|entry| known_in(Spanned::new(span.clone(), DeTable::from_iter([entry]))).ok())
+        .flat_map(|known| known.table)
+        .collect()
+}
+
+fn unreadable(problem: &str) -> String {
+    format!("{problem}; settings Dupin can't read use their defaults")
 }
 
 pub fn load(paths: &Paths) -> (Config, LockedKeys, Option<String>) {
@@ -130,9 +196,14 @@ pub fn load(paths: &Paths) -> (Config, LockedKeys, Option<String>) {
         }
     };
     match layers.effective() {
-        Ok(effective) => (effective.config, effective.locked_keys, None),
+        Ok(effective) => {
+            if let Some(problem) = &effective.unknown_fields {
+                crate::log::warn(problem);
+            }
+            (effective.config, effective.locked_keys, effective.unknown_fields)
+        }
         Err(error) => {
-            let problem = format!("{error}; settings Dupin can't read use their defaults");
+            let problem = unreadable(&error);
             crate::log::warn(&problem);
             let (config, locked_keys) = layers.readable();
             (config, locked_keys, Some(problem))
@@ -140,8 +211,6 @@ pub fn load(paths: &Paths) -> (Config, LockedKeys, Option<String>) {
     }
 }
 
-/// The stored overlay as TOML, from the running launcher when it holds the overlay, as it does
-/// whenever this is another process, such as `dupin ext install`.
 pub fn read_overlay(overlay: &super::overlay::Overlay) -> Result<Option<String>, String> {
     match overlay.read() {
         Ok(source) => Ok(source),

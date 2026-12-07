@@ -48,4 +48,4 @@ delete-preview name: install
 
 # Regenerate the Japanese display-font subset from the characters in docs/
 font:
-    nu scripts/subset-ja-font.nu
+    ./scripts/subset-ja-font.nu

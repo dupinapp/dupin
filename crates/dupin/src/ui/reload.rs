@@ -22,7 +22,6 @@ impl Ui {
             self.extensions.forget_catalogues();
         }
         let feature_changed = crate::features::reload(self, config, &mut registration) || recomposed.any();
-        // The extensions' commands joined the registry just now.
         crate::hotkey::mark_shortcuts(config, &mut registration.registry);
         let sources = registration.registry.ids();
         self.prefs
@@ -41,10 +40,7 @@ impl Ui {
         );
         if self.bound_against.as_ref() != Some(&bound) {
             self.bound_against = Some(bound);
-            // A pending `dupin config set` holds its new chords until its save lands.
-            if self.control_save.is_none() {
-                self.refresh_hotkeys();
-            }
+            self.refresh_hotkeys_unless_saving();
         }
         if !effects.is_empty() {
             self.apply(effects, tx);
@@ -53,16 +49,12 @@ impl Ui {
             let effects = self.session.refresh();
             self.apply(effects, tx);
         }
-        let moved = self.position != config.position;
-        self.position = config.position;
+        self.configured_position = config.position;
         self.rows = config.rows;
         self.fit_list();
         self.display = config.display;
         if self.display != DisplaySelection::Active {
             self.display_notice = None;
-        }
-        if moved && self.shown {
-            self.place_panel(tx);
         }
         self.input_source = config.input_source.clone();
         self.updater.set_enabled(config.auto_update);
@@ -101,6 +93,7 @@ impl Ui {
                 if *self.configuration.values.borrow() != config {
                     *self.configuration.values.borrow_mut() = config.clone();
                     self.apply_config(&config, tx);
+                    crate::trace::config_applied(config.position);
                 }
                 None
             }
@@ -116,6 +109,7 @@ impl Ui {
         let problems: Vec<_> = [
             problem,
             read_problem,
+            update.unknown_fields,
             update.save_problem,
             update.watch_problem,
             update.save_notice,
@@ -150,7 +144,6 @@ impl Ui {
     }
 }
 
-/// The backdrop `pick` names, logging why it can't be used.
 pub(super) fn backdrop_source(pick: &Backdrop) -> crate::shader::Source {
     let source = crate::shader::Source::new(pick);
     if let Some(problem) = source.problem() {

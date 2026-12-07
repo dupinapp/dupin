@@ -1,3 +1,6 @@
+#!/usr/bin/env nix
+#! nix shell --inputs-from ../.. nixpkgs#nushell --command nu --no-config-file
+
 use std/assert
 use ../update-rune.nu [
     pinned-rev
@@ -84,7 +87,6 @@ def main [] {
             ]
         }
     }
-    # Moving Rune's own packages leaves a newly patched crate locked from crates.io.
     assert equal ($relocked | locked-revs) [$NEW]
     assert not ($relocked | in-step $NEW [winit naga])
     assert equal ($relocked | unapplied-patches [winit naga]) [naga]
@@ -99,7 +101,6 @@ def main [] {
     assert not ($patched | in-step $OLD [winit naga])
 
     assert equal (vendor $OLD "sha256-old=" | hashed-rev) $OLD
-    # An empty hash is one still to compute, so it counts as none.
     assert equal (vendor $OLD "" | hashed-rev) null
     assert equal (vendor $OLD "sha256-old=" | with-hash $NEW "sha256-new=") (vendor $NEW "sha256-new=")
     assert error { "{ }" | with-hash $NEW "sha256-new=" }

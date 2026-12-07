@@ -1,4 +1,5 @@
 use driver.nu [
+    summon
     DUPIN
     ad
     log-count
@@ -6,18 +7,17 @@ use driver.nu [
     press
     evidence
     type-text
+    wait-condition
     wait-for-log
     wait-frontmost
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-export def settings-stage [out: path] {
+export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
-    # Calculator can still be coming forward; summoned before then, the panel would lose focus
-    # to it and hide before ⌘, arrives.
     wait-frontmost Calculator
-    press $out press-hotkey-again alt+space | ignore
+    summon $out press-hotkey-again | ignore
     poll $out field-again $focused find --app $DUPIN --role textfield --first
     press $out open-settings 'cmd+,' | ignore
     let page = {|r| $r.ok and $r.data?.match?.ref_id? != null }
@@ -33,7 +33,6 @@ export def settings-stage [out: path] {
         --exact
         --first
     )
-    # Accessory windows can receive keys while System Events names another frontmost app.
     let settings = {|r| $r.ok and (
         $r.data
         | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
@@ -99,8 +98,6 @@ export def settings-stage [out: path] {
         --first
     )
     evidence $out settings-general
-    # Each page in the sidebar in turn: a ref from before a click goes stale once the page
-    # changes, so find the next one afresh.
     let search = poll $out search $page find --app $DUPIN --name Search --exact --first
     ad $out open-search click $search.data.match.ref_id | ignore
     (poll
@@ -116,6 +113,41 @@ export def settings-stage [out: path] {
         --first
     )
     evidence $out settings-search
+    let history = poll $out clipboard-history-switch $found find --app $DUPIN --role switch --name 'Clipboard history' --exact --first
+    ad $out enable-clipboard-history click $history.data.match.ref_id | ignore
+    let recorder = (poll
+        $out
+        clipboard-shortcut-recorder
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        'Open Clipboard History'
+        --exact
+        --first
+    )
+    ad $out start-clipboard-shortcut click $recorder.data.match.ref_id | ignore
+    poll $out clipboard-shortcut-capture-focused $focused find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    press $out record-clipboard-shortcut cmd+shift+h | ignore
+    let recorded = {|r| $r.ok and $r.data?.match?.value? == '⇧⌘H' }
+    poll $out clipboard-shortcut-recorded $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    evidence $out clipboard-shortcut-recorded
+    let keywords = poll $out keywords $page find --app $DUPIN --name Keywords --exact --first
+    ad $out open-keywords click $keywords.data.match.ref_id | ignore
+    let shared = poll $out clipboard-shortcut-shared $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    ad $out clear-clipboard-shortcut click $shared.data.match.ref_id | ignore
+    poll $out clipboard-shortcut-clear-focused $focused find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    press $out remove-clipboard-shortcut backspace | ignore
+    let unset = {|r| $r.ok and $r.data?.match?.value? == 'Not set' }
+    poll $out clipboard-shortcut-cleared $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let search = poll $out return-search $page find --app $DUPIN --name Search --exact --first
+    ad $out reopen-search click $search.data.match.ref_id | ignore
+    poll $out clipboard-shortcut-cleared-in-search $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let history = poll $out clipboard-history-switch-again $found find --app $DUPIN --role switch --name 'Clipboard history' --exact --first
+    ad $out disable-clipboard-history click $history.data.match.ref_id | ignore
     let appearance = (poll
         $out
         appearance
@@ -143,6 +175,71 @@ export def settings-stage [out: path] {
     )
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
+    let config = $out | path join config dupin config.toml
+    "\n[theme]\nfuture_background = true\n" | save --append $config
+    let slider = (poll
+        $out
+        appearance-opacity-slider
+        {|r| $r.ok and $r.data?.match?.ref_id? != null }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --first
+    )
+    ad $out appearance-opacity-focus focus $slider.data.match.ref_id | ignore
+    press $out appearance-opacity-max end | ignore
+    (poll
+        $out
+        appearance-opacity-100
+        {|r| $r.ok and $r.data?.match?.value? == '100%' }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
+    evidence $out appearance-opacity-100
+    wait-condition 'the background opacity save' {
+        open --raw $config | str contains 'background_opacity = 100'
+    }
+    if not (open --raw $config | str contains 'future_background = true') {
+        error make {
+            msg: 'Saving a supported appearance setting removed the unknown theme key'
+        }
+    }
+    wait-condition 'Dupin to apply the saved background opacity' {
+        let applied = with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} {
+            ^$cli.binary config get --json | complete
+        }
+        $applied.exit_code == 0 and ($applied.stdout | from json | get theme.background_opacity) == 100
+    }
+    (poll
+        $out
+        appearance-opacity-kept
+        {|r| $r.ok and $r.data?.match?.value? == '100%' }
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
 
     press $out settings-find cmd+f | ignore
     (poll
@@ -189,7 +286,7 @@ export def settings-stage [out: path] {
     evidence $out settings-find-revealed
 
     press $out close-settings cmd+w | ignore
-    press $out settings-search-hotkey alt+space | ignore
+    summon $out settings-search-hotkey | ignore
     (poll
         $out
         settings-search-field
@@ -234,11 +331,8 @@ export def settings-stage [out: path] {
     poll $out settings-from-result $settings list-windows --app $DUPIN
     evidence $out settings-from-result
 
-    # This app uses the disposable XDG profile run-suite created under `out`. Search a common
-    # letter and require at least two results before asserting that the configured chords moved
-    # the selected row.
     press $out navigation-close-settings cmd+w | ignore
-    press $out navigation-summon-panel alt+space | ignore
+    summon $out navigation-summon-panel | ignore
     (poll
         $out
         navigation-query-field

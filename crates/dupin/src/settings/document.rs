@@ -1,74 +1,256 @@
-//! Edits config.toml in place: a save rewrites only the keys whose value changed, so the
-//! comments, order and layout the user gave the rest of the file stay as they wrote them.
-
 use dupin_core::Config;
-use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value};
+use toml_edit::{
+    Array, ArrayOfTables, DocumentMut, InlineTable, Item, Key, RawString, Table, TableLike, Value,
+};
 
-/// `source` with the keys that differ between `before`, which `source` reads as, and `after`
-/// set to their new values, and the keys `after` leaves out removed.
 pub(super) fn edit(source: &str, before: &Config, after: &Config) -> Result<String, String> {
     const ENCODE: &str = "could not encode config.toml";
-    let mut document: DocumentMut = source.parse().map_err(|_| "could not edit config.toml")?;
+    const EDIT: &str = "could not edit config.toml";
+    let mut document: DocumentMut = source.parse().map_err(|_| EDIT)?;
+    let read = Read::of(source).ok_or(EDIT)?;
     let values = |config: &Config| toml::Table::try_from(config).map_err(|_| ENCODE);
-    // `toml::Table` sorts its keys; this keeps a new key's fields in the order Config declares.
-    let written: DocumentMut = toml::to_string(after)
+    let in_declaration_order: DocumentMut = toml::to_string(after)
         .ok()
         .and_then(|source| source.parse().ok())
         .ok_or(ENCODE)?;
-    apply(
+    let after_values = values(after)?;
+    let mut save = Save {
+        after,
+        after_values: &after_values,
+        source: &read,
+        path: Vec::new(),
+    };
+    save.apply(
         document.as_table_mut(),
         true,
         &values(before)?,
-        &values(after)?,
-        written.as_table(),
-    );
+        &after_values,
+        in_declaration_order.as_table(),
+    )?;
     let edited = document.to_string();
-    if Config::parse(&edited).as_ref() != Ok(after) {
+    if !keeps_unknown_keys(&read, &edited, after) {
         return Err(ENCODE.into());
     }
     Ok(edited)
 }
 
-/// `standard` says whether `table` is written with its own header, so a table added to it can
-/// take one too rather than being written inline. `written` is `after` as TOML.
-fn apply(
-    table: &mut dyn TableLike,
-    standard: bool,
-    before: &toml::Table,
-    after: &toml::Table,
-    written: &dyn TableLike,
-) {
-    for key in before.keys().filter(|key| !after.contains_key(*key)) {
-        table.remove(key);
-    }
-    for (key, written) in written.iter() {
-        let (previous, Some(value)) = (before.get(key), after.get(key)) else {
-            continue;
-        };
-        if previous == Some(value) {
-            continue;
+#[derive(Clone)]
+enum Segment {
+    Key(String),
+    Index(usize),
+}
+
+fn dotted(path: &[Segment]) -> String {
+    let mut text = String::new();
+    for segment in path {
+        match segment {
+            Segment::Key(key) => {
+                if !text.is_empty() {
+                    text.push('.');
+                }
+                text.push_str(&Key::new(key.as_str()).display_repr());
+            }
+            Segment::Index(index) => text.push_str(&format!("[{index}]")),
         }
-        if let (Some(toml::Value::Table(previous)), toml::Value::Table(value), Some(written)) =
-            (previous, value, written.as_table_like())
+    }
+    text
+}
+
+struct Read {
+    full: toml::Value,
+    known: toml::Value,
+}
+
+impl Read {
+    fn of(source: &str) -> Option<Self> {
+        let full: toml::Table = toml::from_str(source).ok()?;
+        let known = super::layers::known(source).ok()?.table;
+        Some(Self {
+            full: toml::Value::Table(full),
+            known: toml::Value::Table(known),
+        })
+    }
+
+    fn unknown_keys(&self) -> Vec<(Vec<Segment>, &toml::Value)> {
+        let mut found = Vec::new();
+        unknown_keys(&self.full, &self.known, &mut Vec::new(), &mut found);
+        found
+    }
+}
+
+fn unknown_keys<'a>(
+    full: &'a toml::Value,
+    known: &toml::Value,
+    path: &mut Vec<Segment>,
+    found: &mut Vec<(Vec<Segment>, &'a toml::Value)>,
+) {
+    match (full, known) {
+        (toml::Value::Table(full), toml::Value::Table(known)) => {
+            for (key, value) in full {
+                path.push(Segment::Key(key.clone()));
+                match known.get(key) {
+                    Some(known) => unknown_keys(value, known, path, found),
+                    None => found.push((path.clone(), value)),
+                }
+                path.pop();
+            }
+        }
+        (toml::Value::Array(full), toml::Value::Array(known)) => {
+            for (index, (value, known)) in full.iter().zip(known).enumerate() {
+                path.push(Segment::Index(index));
+                unknown_keys(value, known, path, found);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+fn lookup<'a>(value: &'a toml::Value, path: &[Segment]) -> Option<&'a toml::Value> {
+    path.iter()
+        .try_fold(value, |value, segment| match (value, segment) {
+            (toml::Value::Table(table), Segment::Key(key)) => table.get(key),
+            (toml::Value::Array(entries), Segment::Index(index)) => entries.get(*index),
+            _ => None,
+        })
+}
+
+fn emptied(mut value: toml::Value, path: &[Segment]) -> Option<toml::Value> {
+    let mut slot = &mut value;
+    for segment in path {
+        slot = match (slot, segment) {
+            (toml::Value::Table(table), Segment::Key(key)) => table
+                .entry(key.as_str())
+                .or_insert_with(|| toml::Value::Table(toml::Table::new())),
+            (toml::Value::Array(entries), Segment::Index(index)) => entries.get_mut(*index)?,
+            _ => return None,
+        };
+    }
+    *slot = toml::Value::Table(toml::Table::new());
+    Some(value)
+}
+
+fn keeps_unknown_keys(source: &Read, edited: &str, after: &Config) -> bool {
+    let (Ok(known), Ok(full)) = (
+        super::layers::known(edited),
+        toml::from_str::<toml::Table>(edited),
+    ) else {
+        return false;
+    };
+    if known.config != *after {
+        return false;
+    }
+    let full = toml::Value::Table(full);
+    source.unknown_keys().into_iter().all(|(path, value)| {
+        lookup(&full, &path).is_some_and(|kept| kept.to_string() == value.to_string())
+            || removed_with_its_table(&source.full, &full, &path, after)
+    })
+}
+
+fn removed_with_its_table(
+    source: &toml::Value,
+    edited: &toml::Value,
+    path: &[Segment],
+    after: &Config,
+) -> bool {
+    (1..=path.len()).map(|end| &path[..end]).any(|table| {
+        lookup(edited, table).is_none()
+            && matches!(lookup(source, table), Some(toml::Value::Table(_)))
+            && emptied(edited.clone(), table)
+                .and_then(|probe| toml::to_string(&probe).ok())
+                .is_some_and(|probe| {
+                    super::layers::known(&probe)
+                        .ok()
+                        .is_none_or(|probe| probe.config != *after)
+                })
+    })
+}
+
+struct Save<'a> {
+    after: &'a Config,
+    after_values: &'a toml::Table,
+    source: &'a Read,
+    path: Vec<Segment>,
+}
+
+impl Save<'_> {
+    fn apply(
+        &mut self,
+        table: &mut dyn TableLike,
+        standard: bool,
+        before: &toml::Table,
+        after: &toml::Table,
+        written: &dyn TableLike,
+    ) -> Result<(), String> {
+        for (key, previous) in before.iter().filter(|(key, _)| !after.contains_key(*key)) {
+            self.at(key, |save| save.remove(table, key, previous))?;
+        }
+        for (key, written) in written.iter() {
+            let (previous, Some(value)) = (before.get(key), after.get(key)) else {
+                continue;
+            };
+            if previous == Some(value) {
+                continue;
+            }
+            self.at(key, |save| {
+                save.change(table, standard, key, previous, value, written)
+            })?;
+        }
+        Ok(())
+    }
+
+    fn at<T>(&mut self, key: &str, edit: impl FnOnce(&mut Self) -> T) -> T {
+        self.path.push(Segment::Key(key.to_owned()));
+        let result = edit(self);
+        self.path.pop();
+        result
+    }
+
+    fn remove(&mut self, table: &mut dyn TableLike, key: &str, previous: &toml::Value) -> Result<(), String> {
+        let toml::Value::Table(previous) = previous else {
+            self.rewrite()?;
+            table.remove(key);
+            return Ok(());
+        };
+        if self.empty_reads_as_absent()
+            && let Some(item) = table.get_mut(key)
+            && self.within(item, previous, &toml::Table::new(), &Table::new())?
+            && item.as_table_like().is_some_and(|kept| !kept.is_empty())
+        {
+            return Ok(());
+        }
+        table.remove(key);
+        Ok(())
+    }
+
+    fn change(
+        &mut self,
+        table: &mut dyn TableLike,
+        standard: bool,
+        key: &str,
+        previous: Option<&toml::Value>,
+        value: &toml::Value,
+        written: &Item,
+    ) -> Result<(), String> {
+        let unwritten = toml::Table::new();
+        let previous_table = match previous {
+            Some(toml::Value::Table(previous)) => Some(previous),
+            None if table.get(key).is_some_and(Item::is_table_like) => Some(&unwritten),
+            _ => None,
+        };
+        if let (Some(previous), toml::Value::Table(value), Some(written)) =
+            (previous_table, value, written.as_table_like())
         {
             if !table.contains_key(key) {
                 table.insert(key, empty(standard));
             }
-            match table.get_mut(key) {
-                Some(Item::Table(inner)) => {
-                    let standard = !inner.is_dotted();
-                    apply(inner, standard, previous, value, written);
-                    continue;
-                }
-                Some(Item::Value(Value::InlineTable(inner))) => {
-                    let closing = last_suffix(inner);
-                    apply(inner, false, previous, value, written);
-                    move_suffix(inner, closing);
-                    continue;
-                }
-                _ => {}
+            if let Some(item) = table.get_mut(key)
+                && self.within(item, previous, value, written)?
+            {
+                return Ok(());
             }
         }
+        self.rewrite()?;
         match table.get_mut(key) {
             Some(Item::Value(old)) => {
                 let decor = old.decor().clone();
@@ -79,17 +261,62 @@ fn apply(
                 table.insert(key, fresh(written, standard));
             }
         }
+        Ok(())
+    }
+
+    fn within(
+        &mut self,
+        item: &mut Item,
+        before: &toml::Table,
+        after: &toml::Table,
+        written: &dyn TableLike,
+    ) -> Result<bool, String> {
+        match item {
+            Item::Table(inner) => {
+                let standard = !inner.is_dotted();
+                self.apply(inner, standard, before, after, written)?;
+            }
+            Item::Value(Value::InlineTable(inner)) => {
+                let closing = last_suffix(inner);
+                self.apply(inner, false, before, after, written)?;
+                move_suffix(inner, closing);
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn rewrite(&self) -> Result<(), String> {
+        let (Some(full), Some(known)) = (
+            lookup(&self.source.full, &self.path),
+            lookup(&self.source.known, &self.path),
+        ) else {
+            return Ok(());
+        };
+        let mut found = Vec::new();
+        unknown_keys(full, known, &mut self.path.clone(), &mut found);
+        match found.first() {
+            None => Ok(()),
+            Some((key, _)) => Err(format!(
+                "could not save config.toml: this change rewrites {}, which holds {}, a key Dupin doesn't know; make the change in config.toml",
+                dotted(&self.path),
+                dotted(key),
+            )),
+        }
+    }
+
+    fn empty_reads_as_absent(&self) -> bool {
+        emptied(toml::Value::Table(self.after_values.clone()), &self.path)
+            .and_then(|probe| probe.try_into::<Config>().ok())
+            .is_some_and(|probe| probe == *self.after)
     }
 }
 
-/// The last key of an inline table and the space after its value, before the closing brace.
 fn last_suffix(table: &InlineTable) -> Option<(String, RawString)> {
     let (key, value) = table.iter().last()?;
     Some((key.to_owned(), value.decor().suffix()?.clone()))
 }
 
-/// Keep the space before an inline table's closing brace after a key is added or removed at
-/// its end, so `{ a = 1 }` gains `b` as `{ a = 1, b = 2 }`.
 fn move_suffix(table: &mut InlineTable, closing: Option<(String, RawString)>) {
     let Some((last, suffix)) = closing else {
         return;
@@ -115,8 +342,6 @@ fn empty(standard: bool) -> Item {
     }
 }
 
-/// `written` as a new item of a table that has a header when `standard` is set, free of
-/// the layout of the document it was written in.
 fn fresh(written: &Item, standard: bool) -> Item {
     if !standard {
         return Item::Value(inline(written));
@@ -166,6 +391,30 @@ fn inline(written: &Item) -> Value {
 mod tests {
     use super::*;
 
+    fn parse(source: &str) -> Config {
+        Config::parse(source).unwrap()
+    }
+
+    fn known(source: &str) -> Config {
+        crate::settings::layers::known(source).unwrap().config
+    }
+
+    fn attempt(source: &str, change: impl FnOnce(&mut Config)) -> Result<String, String> {
+        let before = known(source);
+        let mut after = before.clone();
+        change(&mut after);
+        edit(source, &before, &after)
+    }
+
+    fn save(source: &str, change: impl FnOnce(&mut Config)) -> String {
+        let before = known(source);
+        let mut after = before.clone();
+        change(&mut after);
+        let edited = edit(source, &before, &after).unwrap();
+        assert_eq!(known(&edited), after);
+        edited
+    }
+
     const SOURCE: &str = r#"# Dupin, as I like it.
 
 hotkey   =   "alt+space"   # muscle memory
@@ -201,19 +450,6 @@ max_entries = 900
 
     const TODO: &str =
         "# Keep for later.\n[bindings.\"alt+cmd+t\"]\ntarget = \"script\"\nscript = \"todo.sh\"\n\n";
-
-    fn parse(source: &str) -> Config {
-        Config::parse(source).unwrap()
-    }
-
-    fn save(source: &str, change: impl FnOnce(&mut Config)) -> String {
-        let before = parse(source);
-        let mut after = before.clone();
-        change(&mut after);
-        let edited = edit(source, &before, &after).unwrap();
-        assert_eq!(parse(&edited), after);
-        edited
-    }
 
     #[test]
     fn saves_change_only_the_values_they_touch() {
@@ -332,5 +568,198 @@ max_entries = 900
             edited,
             "[clipboard]\nadd_ignored_apps = [\"org.example.vault\", \"org.example.notes\"]\nremove_ignored_apps = [\"com.apple.Passwords\", \"com.1password.1password\", \"com.agilebits.onepassword7\", \"com.bitwarden.desktop\"]\n"
         );
+    }
+
+    const SEARCH: &str = "[web_searches.docs]\nname = \"Docs\"\nurl = \"https://docs.example/?q={query}\"\nfuture_search = true\n";
+
+    #[test]
+    fn a_table_back_at_its_defaults_keeps_only_the_keys_dupin_does_not_know() {
+        let synced = "[sync]\nfolder = \"/Users/me/Sync\"\nfuture_sync = true\n";
+        let cleared = save(synced, |config| config.sync.folder.clear());
+        assert_eq!(cleared, "[sync]\nfuture_sync = true\n");
+        assert_eq!(
+            save(&cleared, |config| config.sync.folder = "/Users/me/Sync".into()),
+            "[sync]\nfuture_sync = true\nfolder = \"/Users/me/Sync\"\n"
+        );
+        let known_only = synced.replace("future_sync = true\n", "");
+        assert_eq!(save(&known_only, |config| config.sync.folder.clear()), "");
+
+        let advanced = "[advanced]\nfuture_advanced = 1\n\n[advanced.commands.default]\nappend_sources = [\"files\"]\nfuture_route = true\n\n[advanced.sources.files]\nmatcher = \"exact\"\n";
+        assert_eq!(
+            save(advanced, |config| config.advanced = Default::default()),
+            "[advanced]\nfuture_advanced = 1\n\n[advanced.commands.default]\nfuture_route = true\n"
+        );
+
+        assert_eq!(
+            save("[aliases]\ng = \"web:g\"\n", |config| config.aliases =
+                Default::default()),
+            ""
+        );
+        assert_eq!(save(SEARCH, |config| config.web_searches = None), "");
+    }
+
+    #[test]
+    fn an_entry_keeps_the_keys_dupin_does_not_know_while_it_stays() {
+        let renamed = save(SEARCH, |config| {
+            let searches = config.web_searches.as_mut().unwrap();
+            searches.get_mut("docs").unwrap().name = "Manuals".into();
+        });
+        assert_eq!(renamed, SEARCH.replace("\"Docs\"", "\"Manuals\""));
+
+        let added = save(SEARCH, |config| {
+            let searches = config.web_searches.as_mut().unwrap();
+            let mut api = searches["docs"].clone();
+            api.name = "API".into();
+            searches.insert("api".into(), api);
+        });
+        assert_eq!(
+            added,
+            format!(
+                "{SEARCH}\n[web_searches.api]\nname = \"API\"\nurl = \"https://docs.example/?q={{query}}\"\n"
+            )
+        );
+
+        let removed = save(&added, |config| {
+            config.web_searches.as_mut().unwrap().remove("docs");
+        });
+        assert_eq!(
+            removed.trim_start(),
+            "[web_searches.api]\nname = \"API\"\nurl = \"https://docs.example/?q={query}\"\n"
+        );
+    }
+
+    #[test]
+    fn a_table_holding_only_keys_dupin_does_not_know_keeps_them_when_a_key_joins_it() {
+        assert_eq!(
+            save("[sync]\nfuture_sync = true\n", |config| config.sync.folder =
+                "/Users/me/Sync".into()),
+            "[sync]\nfuture_sync = true\nfolder = \"/Users/me/Sync\"\n"
+        );
+    }
+
+    fn block(title: &str, script: &str, extra: &str) -> String {
+        format!("[[advanced.kinds.text.actions]]\ntitle = \"{title}\"\nscript = \"{script}\"\n{extra}")
+    }
+
+    fn actions(config: &mut Config) -> &mut Vec<dupin_core::config::KindAction> {
+        &mut config.advanced.kinds.text.actions
+    }
+
+    fn refused(key: &str) -> Result<String, String> {
+        Err(format!(
+            "could not save config.toml: this change rewrites advanced.kinds.text.actions, which holds advanced.kinds.text.actions{key}, a key Dupin doesn't know; make the change in config.toml"
+        ))
+    }
+
+    #[test]
+    fn an_unchanged_array_keeps_the_keys_dupin_does_not_know() {
+        let source = format!(
+            "file_limit = 37\n\n{}\n{}",
+            block(
+                "Shout",
+                "shout.sh",
+                "future_icon = \"megaphone\"\nfuture_level = nan\n"
+            ),
+            block("Count", "count.sh", "")
+        );
+        assert_eq!(
+            save(&source, |config| config.file_limit = 50),
+            source.replace("file_limit = 37", "file_limit = 50")
+        );
+
+        let inline = "file_limit = 37\n\n[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\", future_icon = \"megaphone\" }]\n";
+        assert_eq!(
+            save(inline, |config| config.file_limit = 50),
+            inline.replace("file_limit = 37", "file_limit = 50")
+        );
+    }
+
+    #[test]
+    fn changing_an_array_that_holds_keys_dupin_does_not_know_is_refused() {
+        let icon = format!(
+            "{}\n{}",
+            block("Shout", "shout.sh", "future_icon = \"megaphone\"\n"),
+            block("Count", "count.sh", "")
+        );
+        let rename = |config: &mut Config| actions(config)[1].title = "Tally".into();
+        assert_eq!(attempt(&icon, rename), refused("[0].future_icon"));
+        assert_eq!(
+            attempt(&icon, |config| actions(config).clear()),
+            refused("[0].future_icon")
+        );
+
+        let style = format!(
+            "{}\n[advanced.kinds.text.actions.future_style]\ncolour = \"red\"\n",
+            block("Shout", "shout.sh", "")
+        );
+        assert_eq!(attempt(&style, rename_first), refused("[0].future_style"));
+
+        let inline = "[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\", future_icon = \"megaphone\" }]\n";
+        assert_eq!(attempt(inline, rename_first), refused("[0].future_icon"));
+    }
+
+    fn rename_first(config: &mut Config) {
+        actions(config)[0].title = "Yell".into();
+    }
+
+    #[test]
+    fn changing_an_array_without_keys_dupin_does_not_know_rewrites_it() {
+        let source = format!(
+            "{}\n{}",
+            block("Shout", "shout.sh", ""),
+            block("Count", "count.sh", "")
+        );
+        assert_eq!(
+            save(&source, rename_first),
+            source.replace("\"Shout\"", "\"Yell\"")
+        );
+        assert_eq!(
+            save(&source, |config| {
+                actions(config).remove(0);
+            }),
+            block("Count", "count.sh", "")
+        );
+
+        let inline =
+            "[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\" }]   # mine\n";
+        assert_eq!(
+            save(inline, rename_first),
+            inline.replace("\"Shout\"", "\"Yell\"")
+        );
+    }
+
+    #[test]
+    fn a_save_keeps_every_key_dupin_does_not_know_unless_its_entry_goes() {
+        let check = |source: &str, edited: &str| {
+            keeps_unknown_keys(&Read::of(source).unwrap(), edited, &known(edited))
+        };
+        let icon = block(
+            "Shout",
+            "shout.sh",
+            "future_icon = \"megaphone\"\nfuture_level = nan\n",
+        );
+        assert!(check(&icon, &icon));
+        assert!(!check(&icon, &icon.replace("future_icon = \"megaphone\"\n", "")));
+        assert!(!check(&icon, &icon.replace("\"megaphone\"", "\"bell\"")));
+        assert!(!check(&icon, ""));
+        let inline = "[advanced.kinds.text]\nactions = [{ title = \"Shout\", script = \"shout.sh\", future_icon = \"megaphone\" }]\n";
+        assert!(!check(inline, ""));
+
+        let synced = "[sync]\nfolder = \"/Users/me/Sync\"\nfuture_sync = true\n";
+        assert!(check(synced, "[sync]\nfuture_sync = true\n"));
+        assert!(!check(synced, ""));
+
+        assert!(check(SEARCH, ""));
+    }
+
+    #[test]
+    fn a_path_names_its_keys_as_toml_writes_them() {
+        let path = [
+            Segment::Key("bindings".into()),
+            Segment::Key("cmd+k".into()),
+            Segment::Key("say \"hi\"".into()),
+            Segment::Index(0),
+        ];
+        assert_eq!(dotted(&path), r#"bindings."cmd+k".'say "hi"'[0]"#);
     }
 }

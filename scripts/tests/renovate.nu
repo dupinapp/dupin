@@ -1,8 +1,8 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from ../.. nixpkgs#nushell --command nu --no-config-file
 
 let config = open .github/renovate.json
 
-# Whether the rules that `matches` selects leave automerge on, the last one that sets it winning.
 def automerges [config: record, start: bool, matches: closure]: nothing -> bool {
     $config.packageRules
     | where $matches

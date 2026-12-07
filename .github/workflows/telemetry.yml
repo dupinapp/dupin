@@ -1,8 +1,5 @@
 name: Telemetry
 
-# The collector Worker in telemetry/, deployed with `void deploy` when a change to it reaches main.
-# CI's `telemetry` job tests pull requests.
-
 on:
   push:
     branches: [main]
@@ -25,19 +22,16 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # setup-nix's Hestia cache checks for evicted packs up front.
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12 nixpkgs#just
-      - run: just telemetry::test
-      - run: just telemetry::typecheck
+      - run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12
+      - run: nix run --inputs-from . nixpkgs#just -- telemetry::test
+      - run: nix run --inputs-from . nixpkgs#just -- telemetry::typecheck
 
-      # Until the repository has the credentials and the KV namespace, this skips the deployment
-      # and says why instead of failing.
       - name: Check for Cloudflare credentials
         id: credentials
         env:
@@ -57,4 +51,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DUPIN_TELEMETRY_KV_NAMESPACE_ID: ${{ vars.DUPIN_TELEMETRY_KV_NAMESPACE_ID }}
-        run: just telemetry::deploy
+        run: nix run --inputs-from . nixpkgs#just -- telemetry::deploy

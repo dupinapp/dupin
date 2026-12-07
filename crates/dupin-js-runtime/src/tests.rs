@@ -60,7 +60,6 @@ fn failure(result: Result<Vec<Row>, RunError>) -> Diagnostic {
     }
 }
 
-/// A row's title and subtitle.
 fn text(row: &Row) -> (&str, &str) {
     (&row.title, &row.subtitle)
 }
@@ -870,7 +869,7 @@ fn an_environment_fixes_the_clock_and_random_numbers_from_module_load_on() {
 }
 
 #[test]
-fn rows_open_web_urls_dictionary_words_and_calendar_and_contact_links_only() {
+fn rows_open_web_urls_dictionary_words_and_calendar_reminder_and_contact_links_only() {
     use crate::row::{Source, is_openable};
     for url in [
         "https://example.com/",
@@ -889,9 +888,9 @@ fn rows_open_web_urls_dictionary_words_and_calendar_and_contact_links_only() {
         "tel:+442079460000",
         "tel:112",
         "facetime:+442079460000",
+        "x-apple-reminderkit://REMCDReminder/5E3B9C1A-4F2D-4C1B-9E7A-2B6D8F0C1A3E",
     ] {
         assert!(is_openable(url, Source::Search), "{url}");
-        // Dupin keeps a catalogue beyond the call whose replies gave the link.
         assert!(!is_openable(url, Source::Items), "{url}");
     }
     for url in [
@@ -902,6 +901,10 @@ fn rows_open_web_urls_dictionary_words_and_calendar_and_contact_links_only() {
         "ical://ekevent/a b?method=show&options=more",
         "ical://ekevent/a?method=edit",
         "ical://calendar/a?method=show&options=more",
+        "x-apple-reminderkit://REMCDReminder/",
+        "x-apple-reminderkit://REMCDReminder/a b",
+        "x-apple-reminderkit://REMCDReminder/a?edit",
+        "x-apple-reminderkit://REMCDList/a",
         "webcal://example.com/feed.ics",
         "addressbook://",
         "addressbook://a/b",

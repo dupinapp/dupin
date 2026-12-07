@@ -279,12 +279,12 @@ Matching ignores case and looks anywhere in an item's title, keywords or `matchT
 
 ### The main search
 
-With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, after apps, with up to eight rows. The package never sees what you type there.
+With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, ranked among apps, with up to eight rows. The package never sees what you type there.
 
 <details>
 <summary>How it is matched and loaded</summary>
 
-Rows come after apps and in the order of the extension folders, ranked by the same matcher. Dupin matches the catalogue it holds, so `search` is never called for it.
+Rows are ranked by the same matcher and usage as apps, among them; between equal matches, apps come first, then extensions in the order of their folders. A catalogue matched by [words](#matching-words) keeps its own order, so its rows come after the apps instead. Dupin matches the catalogue it holds, so `search` is never called for it.
 
 Loading the catalogue from the main search reaches host services as it does under the keyword, but the main search never asks for consent: a catalogue that fails to load, for want of consent or otherwise, stays out of it and shows its failure, and any question, under its own keyword. The main search doesn't ask a failed catalogue again until its access changes, something invalidates it or its keyword loads it, so it costs no call per keystroke.
 
@@ -399,14 +399,14 @@ export const actions = {
 
 Each action has a one-line `title` of up to 512 bytes and exactly one of:
 
-| Action   | Does                                                                                                                                                                                                                                                              |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                                                                                                                                |
-| `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                         |
-| `open`   | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`. |
-| `reveal` | Shows the file at the absolute path selected in Finder; it opens nothing.                                                                                                                                                                                         |
-| `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                   |
-| `push`   | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                                                                                                                            |
+| Action   | Does                                                                                                                                                                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                                                                                                                                                                                   |
+| `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                                                                            |
+| `open`   | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar), [reminders](./extension-permissions.md#reminders) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`. |
+| `reveal` | Shows the file at the absolute path selected in Finder; it opens nothing.                                                                                                                                                                                                                                            |
+| `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                                                                      |
+| `push`   | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                                                                                                                                                                               |
 
 | Option      | On              | Does                                                                                    |
 | ----------- | --------------- | --------------------------------------------------------------------------------------- |
@@ -803,6 +803,6 @@ Typing again cancels the running query. A thrown error, a rejected or never-sett
 
 The JavaScript engine ([QuickJS-ng](https://quickjs-ng.github.io/quickjs/) through [`rquickjs`](https://github.com/DelSkayn/rquickjs)) is compiled into Dupin at `-O3`, which adds about 1 MiB to the signed app; the extension host is the same executable, so it adds no file. The extension host compiles a package to bytecode when Dupin loads the folder, so a query starts a fresh engine from bytecode and pays only for execution. On a Blacksmith M4 runner, a 400-candidate search returning 50 rows took 1.4 ms at the median and 1.8 ms at p95 over 2,000 queries to a running host, bytecode included. Compiling that package, which starts a host for the compile, took 11.7 ms at the median and 12.0 ms at p95; a first query from kept bytecode took 10.3 ms and 12.0 ms. Most of a start is the cost of starting Dupin's executable. The host's footprint after the warm queries was about 6.2 MiB. `cargo test --release -p dupin --test extension_host -- --ignored --nocapture` repeats the measurement.
 
-A catalogue costs nothing per keystroke but matching. With the 5,000-item fixture in `scripts/latency/catalogue.extensions`, one run of `nu scripts/latency.nu run --only catalogue` on a Blacksmith M4 runner put keypress to results at 2.0–2.5 ms at the median and 3.1 ms at p95 under its keyword, of which matching the rows took 1.0–1.3 ms at p95, and 3.5 ms at p95 for the main search with the catalogue in it.
+A catalogue costs nothing per keystroke but matching. With the 5,000-item fixture in `scripts/latency/catalogue.extensions`, one run of `./scripts/latency.nu run --only catalogue` on a Blacksmith M4 runner put keypress to results at 2.0–2.5 ms at the median and 3.1 ms at p95 under its keyword, of which matching the rows took 1.0–1.3 ms at p95, and 3.5 ms at p95 for the main search with the catalogue in it.
 
 </details>

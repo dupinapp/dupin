@@ -37,7 +37,6 @@ export def permission-flow-stage [out: path] {
 	) | ignore
     evidence $out permission-flow-storage-consent
 
-    # The same query must continue automatically after the first grant and show the next scope.
     press $out permission-flow-allow-storage return | ignore
     (poll
 		$out

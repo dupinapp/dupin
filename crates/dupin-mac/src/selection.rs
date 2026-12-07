@@ -8,8 +8,6 @@ pub enum Selection {
     PermissionRequired,
 }
 
-/// Reads the focused app's selection. Calls `on_untrusted` if access is missing at the start.
-/// Call on a worker because the focused app can be slow to respond.
 pub fn read(on_untrusted: impl FnOnce()) -> Selection {
     read_with(accessibility::is_trusted, on_untrusted, selected_text)
 }
@@ -33,14 +31,7 @@ fn read_with(
 }
 
 fn selected_text() -> Option<String> {
-    let system = accessibility::system_wide()?;
-    // The system-wide element changes the process default, so restore it after the focus lookup.
-    if !accessibility::set_timeout(&system, 0.12) {
-        return None;
-    }
-    let focused = accessibility::attribute(&system, "AXFocusedUIElement");
-    accessibility::set_timeout(&system, 0.0);
-    let focused = focused.ok()?;
+    let focused = accessibility::system_wide()?.focused_element(0.12)?;
     if !accessibility::set_timeout(&focused, 0.12) {
         return None;
     }

@@ -14,17 +14,15 @@ fn backdrop(p: vec2f, b: Backdrop) -> vec4f {
     let cell = floor(p / MATRIX_CELL);
     let local = fract(p / MATRIX_CELL);
 
-    // Each column falls at its own speed, in rows per second, with its own trail length.
-    let speed = 5.0 + matrix_hash(vec2f(cell.x, 1.0)) * 9.0;
+    let rows_per_second = 5.0 + matrix_hash(vec2f(cell.x, 1.0)) * 9.0;
     let trail = 6.0 + matrix_hash(vec2f(cell.x, 2.0)) * 14.0;
     let span = ceil(b.size.y / MATRIX_CELL.y) + trail + 4.0;
-    let head = fract(matrix_hash(vec2f(cell.x, 3.0)) + b.time * speed / span) * span - 2.0;
+    let head = fract(matrix_hash(vec2f(cell.x, 3.0)) + b.time * rows_per_second / span) * span - 2.0;
     let behind = head - cell.y;
     if behind < 0.0 || behind > trail {
         return vec4f(0.0);
     }
 
-    // The glyph: a 3×5 grid inside the cell, its bits changing a few times a second.
     let inner = (local - vec2f(0.18, 0.12)) / vec2f(0.64, 0.76);
     if any(inner < vec2f(0.0)) || any(inner >= vec2f(1.0)) {
         return vec4f(0.0);

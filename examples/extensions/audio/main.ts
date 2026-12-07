@@ -9,10 +9,9 @@ import type {
 	ItemsResult,
 } from 'dupin';
 
-/** Asked again this often while the keyword shows the list, so a device plugged in appears. */
 const TTL_SECONDS = 2;
-/** One press of Volume Up or Volume Down. */
-const STEP = 0.1;
+const VOLUME_STEP = 0.1;
+const MAX_ID_BYTES = 128;
 
 type Direction = 'output' | 'input';
 
@@ -55,24 +54,15 @@ function percent(volume: number): string {
 	return `${Math.round(volume * 100)}%`;
 }
 
-/**
- * The volume one step up or down from the level the device reports: the next tenth at least
- * half a step away, so 19% goes up to 30% and down to 10%. A device that rounds to its own
- * steps, as many round to sixteenths, then still moves, where the nearest tenth (20% from
- * 18.75%) would round back to where it was.
- */
 export function stepped(volume: number, direction: 1 | -1): number {
-	// The nearest tenth exactly half a tenth away counts, so 25% goes to 30% and 20%.
-	const steps = (volume + (direction * STEP) / 2) / STEP;
+	const steps = (volume + (direction * VOLUME_STEP) / 2) / VOLUME_STEP;
 	const next = direction > 0 ? Math.ceil(steps - 1e-6) : Math.floor(steps + 1e-6);
-	return Math.min(1, Math.max(0, Math.round(next * STEP * 100) / 100));
+	return Math.min(1, Math.max(0, Math.round(next * VOLUME_STEP * 100) / 100));
 }
 
-/** How many tenths Volume Up or Down tries before it says the device didn't move. */
-const ATTEMPTS = 3;
+const MAX_TENTHS = 3;
 
-/** UTF-8 bytes, as Dupin counts an ID's length. */
-function bytes(text: string): number {
+function utf8Bytes(text: string): number {
 	let length = 0;
 	for (const char of text) {
 		const code = char.codePointAt(0) ?? 0;
@@ -81,19 +71,16 @@ function bytes(text: string): number {
 	return length;
 }
 
-/** A row ID within Dupin's 128 bytes: a UID may run to 256, so a long one goes by its hash. */
 function rowId(direction: Direction, id: string): string {
 	const plain = `${direction}:${id}`;
-	if (bytes(plain) <= 128) return plain;
-	// Two FNV-1a hashes of the UID's UTF-16 units, 64 bits together: stable across launches,
-	// and `#` after the direction keeps them apart from any UID, which follows a `:`.
-	const fnv = (seed: number) => {
+	if (utf8Bytes(plain) <= MAX_ID_BYTES) return plain;
+	const fnv1a = (seed: number) => {
 		let hash = seed;
 		for (let index = 0; index < id.length; index++)
 			hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0;
 		return hash.toString(16).padStart(8, '0');
 	};
-	return `${direction}#${fnv(0x811c9dc5)}${fnv(0x050c5d1f)}`;
+	return `${direction}#${fnv1a(0x811c9dc5)}${fnv1a(0x050c5d1f)}`;
 }
 
 function row(device: AudioDevice, direction: Direction): CatalogueItem {
@@ -130,15 +117,12 @@ function row(device: AudioDevice, direction: Direction): CatalogueItem {
 	};
 }
 
-/** Every output, then every input, that macOS lets be the default. */
 export async function items(): Promise<ItemsResult> {
 	const { outputs, inputs } = await audio.devices();
 	const sections = [
 		{ title: 'Output', items: outputs.map((device) => row(device, 'output')) },
 		{ title: 'Input', items: inputs.map((device) => row(device, 'input')) },
 	].filter((section) => section.items.length > 0);
-	// A Mac with nothing to play through, such as a virtual machine, would otherwise show an
-	// empty list that looks broken; the ttl still finds a device plugged in.
 	if (sections.length === 0)
 		return {
 			items: [
@@ -158,14 +142,16 @@ function toast(text: string): ActionEffect {
 	return { type: 'toast', text };
 }
 
-/** Runs a change, refreshes the list, and says what happened or why it didn't. */
+function shownByDupin(error: DupinError): boolean {
+	return error.code === 'needs-consent';
+}
+
 async function changed(name: string, change: () => Promise<string>): Promise<ActionEffect | void> {
 	try {
 		return toast(await change());
 	} catch (error) {
 		if (!(error instanceof DupinError)) throw error;
-		// Dupin lists the request to allow above the results.
-		if (error.code === 'needs-consent') return;
+		if (shownByDupin(error)) return;
 		if (error.code === 'not-found') return toast(`${name} is no longer connected`);
 		return toast(error.message);
 	} finally {
@@ -188,9 +174,7 @@ function volume(direction: 1 | -1): Actions[string] {
 			const from = device.volume;
 			let now = device;
 			let target = from;
-			// A device with coarser steps than a tenth rounds a request back to where it was,
-			// so the next tenth is asked for until it moves or the end of the range is reached.
-			for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+			for (let attempt = 0; attempt < MAX_TENTHS; attempt++) {
 				const next = stepped(target, direction);
 				if (next === target) break;
 				target = next;

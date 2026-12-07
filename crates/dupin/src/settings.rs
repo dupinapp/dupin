@@ -1,5 +1,3 @@
-//! Configuration files and their live settings service.
-
 use std::path::{Path, PathBuf};
 
 use dupin_core::Config;
@@ -11,7 +9,6 @@ pub mod overlay;
 pub use layers::{LockedKeys, Paths, load, read_layer, read_overlay, top_level};
 pub use live::{Service, Update, check_locked};
 
-/// `$XDG_CONFIG_HOME/dupin/config.toml`, else `~/.config/dupin/config.toml`.
 pub fn path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
@@ -20,8 +17,6 @@ pub fn path() -> Option<PathBuf> {
     Some(base.join("dupin/config.toml"))
 }
 
-/// Whether `write` can replace the file `path` resolves to: the file itself, if it exists,
-/// and the directory the new file is renamed in, or the nearest one that exists to make it in.
 pub fn writable(path: &Path) -> bool {
     let Ok(target) = resolve(path) else {
         return false;
@@ -36,15 +31,12 @@ pub fn writable(path: &Path) -> bool {
         .is_some_and(can_write)
 }
 
-/// Whether this process may write `path`, by its effective user and groups; the mode bits
-/// alone say nothing about who owns the file.
 fn can_write(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     std::ffi::CString::new(path.as_os_str().as_bytes())
         .is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0)
 }
 
-/// Follow `path` through any symlinks to the file they name, which need not exist yet.
 fn resolve(path: &Path) -> std::io::Result<PathBuf> {
     resolve_with(path, |_| {})
 }
@@ -106,25 +98,27 @@ fn read_source(path: &Path) -> std::io::Result<String> {
     Ok(source)
 }
 
-/// Whether `source` would be accepted as config.toml: it parses, and its hotkey is one the
-/// launcher can register.
 pub fn check(source: &str) -> Result<Config, String> {
-    let config = Config::parse(source).map_err(|error| match error.span() {
+    let problem = |error: toml::de::Error| match error.span() {
         Some(span) => {
             let (line, column) = location(source, span.start);
             format!("line {line}, column {column}: {}", error.message())
         }
         None => error.message().to_owned(),
-    })?;
+    };
+    let known = layers::known(source).map_err(problem)?;
+    let config = known.config;
     crate::composition::check(&config.advanced)?;
     crate::list_keys::check(&config)?;
     crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
     crate::hotkey::parse(&config.selection_hotkey)
         .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
-    Ok(config)
+    match known.unknown {
+        Some(unknown) => Err(problem(unknown)),
+        None => Ok(config),
+    }
 }
 
-/// The one-based line and character column of byte `offset` in `source`.
 fn location(source: &str, offset: usize) -> (usize, usize) {
     let start = source.floor_char_boundary(offset);
     let prefix = &source[..start];
@@ -136,10 +130,6 @@ fn location(source: &str, offset: usize) -> (usize, usize) {
     (line, column)
 }
 
-/// Rename a new file over the old one so a crash leaves the old one whole. A symlinked
-/// config.toml is written where it points, so the link, and whoever manages it, stays. That
-/// folder may be one other users can write, so the new file takes a name no one can have
-/// put a link at. It keeps the old file's mode, so a file the user made private stays so.
 fn write(path: &Path, toml: &str) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
@@ -322,6 +312,15 @@ script = "missing.sh"
         assert_eq!(check("file_limit = 30\n").unwrap().file_limit, 30);
         let problem = check("file_limit = 30\nfile_limit = \"é\"\n").unwrap_err();
         assert!(problem.starts_with("line 2, column 1: "), "{problem}");
+        let problem = check("future_key = 1\n").unwrap_err();
+        assert!(
+            problem.starts_with("line 1, column 1: unknown field"),
+            "{problem}"
+        );
+        let problem = check("future_key = 1\nfile_limit = \"many\"\n").unwrap_err();
+        assert!(problem.starts_with("line 2, column 14: "), "{problem}");
+        let problem = check("future_key = 1\nhotkey = \"Cmd+Nope\"\n").unwrap_err();
+        assert!(problem.contains("hotkey"), "{problem}");
         assert!(check("hotkey = \"Cmd+Nope\"\n").unwrap_err().contains("hotkey"));
         assert!(check("hotkey = \"\"\n").is_ok());
         assert_eq!(location("é\nab", 4), (2, 2));

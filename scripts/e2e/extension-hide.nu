@@ -1,4 +1,5 @@
 use driver.nu [
+    summon
     DUPIN
     ad
     log-count
@@ -10,8 +11,6 @@ use driver.nu [
 ]
 use ../e2e-state.nu [has-match is-focused-query]
 
-# An extension action that hides the panel leaves its keyword, so the panel opens next on the
-# main search, as copying and Esc leave it.
 export def extension-hide-stage [out: path] {
     let log = $out | path join dupin.log
     let absent = {|r| $r.ok and $r.data?.match? == null }
@@ -33,7 +32,7 @@ export def extension-hide-stage [out: path] {
     press $out extension-hide-run return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
 
-    press $out extension-hide-summon alt+space | ignore
+    summon $out extension-hide-summon | ignore
     (poll
 		$out
 		extension-hide-field

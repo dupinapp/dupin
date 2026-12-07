@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 use headless-config.nu scenario-env
 
@@ -48,7 +49,6 @@ def main [
     $runs
 }
 
-# Run Dupin headless and return its peak physical footprint, as `/usr/bin/time -l` reports it.
 def --wrapped peak-footprint [bin: path, ...args: string]: nothing -> filesize {
     let result = ^/usr/bin/time -l $bin ...$args | complete
     if $result.exit_code != 0 {

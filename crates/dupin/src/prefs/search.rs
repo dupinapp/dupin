@@ -20,6 +20,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         file_limit_setting(s, k),
         calendar_setting(s, k),
         clipboard_setting(s, k),
+        clipboard_shortcut_setting(s, k),
         clipboard_retention_setting(s, k),
         clipboard_images_setting(s, k),
         clipboard_files_setting(s, k),
@@ -39,7 +40,6 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     body
 }
 
-/// What `[advanced]` composes, shown and not edited here: it is written in config.toml.
 fn advanced_composition(k: &Kit, lines: &[String]) -> El {
     let mut block = col().key("advanced-composition").mx(ROW_PX).gap(4.0).child(
         text("Advanced composition")
@@ -180,6 +180,25 @@ fn clipboard_setting(s: &Prefs, k: &Kit) -> El {
         "Clipboard history",
         Some("Keeps what you copy, encrypted on this Mac; type clip and Space to search it"),
         clipboard,
+        s.lock_note(locked),
+    )
+}
+
+fn clipboard_shortcut_setting(s: &Prefs, k: &Kit) -> El {
+    let locked = s.locked("bindings");
+    let shortcut = super::keywords::shortcut_recorder(
+        s,
+        k,
+        "clipboard",
+        "Clipboard History",
+        locked || !s.config.clipboard.enabled,
+    );
+    searchable_setting_with_lock(
+        k,
+        &icons::KEYBOARD,
+        "Clipboard history shortcut",
+        Some("Open Clipboard History from any app"),
+        shortcut,
         s.lock_note(locked),
     )
 }

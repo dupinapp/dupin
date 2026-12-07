@@ -18,7 +18,6 @@ pub const COMMANDS: [SystemCommand; 8] = [
     SystemCommand::ToggleDarkMode,
 ];
 
-/// Each command's title, subtitle and, for one that asks first, the question its confirmation asks.
 pub fn labels(command: SystemCommand) -> (&'static str, &'static str, Option<&'static str>) {
     use SystemCommand::*;
     match command {
@@ -45,7 +44,6 @@ pub fn labels(command: SystemCommand) -> (&'static str, &'static str, Option<&'s
     }
 }
 
-/// The SF Symbol each command's row shows.
 fn symbol(command: SystemCommand) -> &'static str {
     use SystemCommand::*;
     match command {
@@ -115,12 +113,12 @@ impl Provider for SystemProvider {
                 }
                 Some(Item {
                     payload: Default::default(),
-                    id: title.into(),
+                    id: format!("system:{title}"),
                     view: View::Text {
                         title: title.into(),
                         subtitle: subtitle.into(),
                     },
-                    record_usage: false,
+                    record_usage: true,
                     icon: dupin_core::Icon::symbol(symbol(command)),
                     matched: found.positions,
                     completion: None,

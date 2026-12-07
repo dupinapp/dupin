@@ -16,6 +16,7 @@ pub struct Update {
     pub revision: u64,
     pub locked_keys: Option<LockedKeys>,
     pub result: Result<Config, String>,
+    pub unknown_fields: Option<String>,
     pub watch_problem: Option<String>,
     pub save_problem: Option<String>,
     pub save_notice: Option<String>,
@@ -33,15 +34,11 @@ impl Service {
         Self::watching(paths, crate::watch_source::launcher(), callback)
     }
 
-    /// A service told of changes to the settings files only by its test, through
-    /// [`Service::reread`]: starting an FSEvents stream waits on fseventsd, which on a busy Mac can
-    /// take longer than a test waits for the save it makes.
     #[cfg(test)]
     pub(crate) fn told(paths: Paths, callback: impl Fn(Update) + Send + 'static) -> Self {
         Self::watching(paths, crate::watch_source::manual::Manual::default(), callback)
     }
 
-    /// A service told of changes to the settings files by `source`.
     fn watching(paths: Paths, source: impl Source, callback: impl Fn(Update) + Send + 'static) -> Self {
         let (sender, receiver) = mpsc::channel();
         let worker_sender = sender.clone();
@@ -68,7 +65,6 @@ impl Service {
         let _ = self.sender.send(Job::Activate);
     }
 
-    /// Reads the layers again, as a change on disk would make it.
     pub fn reread(&self) {
         let _ = self.sender.send(Job::Changed { rebuild: false });
     }
@@ -262,14 +258,20 @@ where
 
     fn emit_snapshot(&mut self, revision: u64) {
         let layers = self.paths.read();
-        let (result, locked_keys) = match layers.as_ref().map_err(String::clone).and_then(Layers::effective) {
-            Ok(effective) => (Ok(effective.config), Some(effective.locked_keys)),
-            Err(error) => (Err(error), None),
-        };
+        let (result, locked_keys, unknown_fields) =
+            match layers.as_ref().map_err(String::clone).and_then(Layers::effective) {
+                Ok(effective) => (
+                    Ok(effective.config),
+                    Some(effective.locked_keys),
+                    effective.unknown_fields,
+                ),
+                Err(error) => (Err(error), None, None),
+            };
         let update = Update {
             revision,
             locked_keys,
             result,
+            unknown_fields,
             watch_problem: self.watch_problem.clone(),
             save_problem: self.save_problem.clone(),
             save_notice: self.save_notice.clone(),
@@ -766,9 +768,6 @@ mod tests {
         }))
     }
 
-    /// The update the worker sends for `revision`. Every save gets one, so this waits for it
-    /// however long the worker's disk takes, and a worker that never answers hangs the test for
-    /// the harness to report.
     fn receive_revision(receiver: &Receiver<Update>, revision: u64) -> Update {
         loop {
             let update = receiver.recv().unwrap();
@@ -1242,6 +1241,78 @@ script = "missing.sh"
 
         assert!(update.result.unwrap_err().contains("invalid"));
         assert_eq!(fs::read_to_string(path).unwrap(), source);
+    }
+
+    fn save_over(source: &str, change: impl FnOnce(&mut Config)) -> (Result<Option<String>, String>, String) {
+        let temp = TempDir::new();
+        let path = temp.path().join("config.toml");
+        fs::write(&path, source).unwrap();
+        let paths = base_only(path.clone());
+        let (base, _, _) = super::super::layers::load(&paths);
+        let mut desired = base.clone();
+        change(&mut desired);
+        let save = Save {
+            revision: 1,
+            base,
+            desired,
+        };
+        let result = save_to_disk(&paths, &[save], None, |path, source| fs::write(path, source));
+        (result, fs::read_to_string(path).unwrap())
+    }
+
+    #[test]
+    fn settings_saves_keep_unknown_fields_at_any_depth() {
+        let source =
+            "future_key = 1\nfile_limit = 20\n\n[theme]\npanel_width = 700\nfuture_background = true\n";
+        let (result, saved) = save_over(source, |config| config.file_limit = 50);
+        result.unwrap();
+        assert_eq!(saved, source.replace("file_limit = 20", "file_limit = 50"));
+
+        let (result, saved) = save_over(source, |config| config.theme.background_opacity = 100);
+        result.unwrap();
+        assert!(saved.contains("future_background = true"));
+        assert!(saved.contains("background_opacity = 100"));
+        assert!(saved.contains("panel_width = 700"));
+        assert!(saved.starts_with("future_key = 1\n"));
+    }
+
+    #[test]
+    fn a_save_beside_unknown_fields_is_applied_and_they_stay_reported() {
+        let root = TempDir::new();
+        let path = root.path().join("config.toml");
+        let source = "file_limit = 20\n\n[theme]\npanel_width = 700\nfuture_background = true\n";
+        fs::write(&path, source).unwrap();
+        let paths = base_only(path.clone());
+        let (base, _, problem) = super::super::layers::load(&paths);
+        assert_eq!((base.file_limit, base.theme.panel_width), (20, 700));
+        assert!(
+            problem
+                .as_deref()
+                .is_some_and(|problem| problem.contains("line 5, column 1")),
+            "{problem:?}"
+        );
+        let (updates, receiver) = mpsc::channel();
+        let service = Service::told(paths, move |update| updates.send(update).unwrap());
+
+        let mut desired = base.clone();
+        desired.theme.background_opacity = 100;
+        let saved = receive_revision(&receiver, service.save(&base, &desired).unwrap());
+        assert!(saved.save_problem.is_none(), "{:?}", saved.save_problem);
+        assert_eq!(saved.result.unwrap(), desired);
+        assert_eq!(saved.unknown_fields, problem);
+        assert!(
+            fs::read_to_string(path)
+                .unwrap()
+                .contains("future_background = true")
+        );
+    }
+
+    #[test]
+    fn an_invalid_value_beside_an_unknown_field_still_refuses_saves() {
+        let source = "future_key = 1\nfile_limit = \"many\"\n";
+        let (result, saved) = save_over(source, |config| config.position = dupin_core::Position::Top);
+        assert!(result.unwrap_err().contains("invalid"));
+        assert_eq!(saved, source);
     }
 
     #[test]

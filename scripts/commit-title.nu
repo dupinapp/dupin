@@ -1,8 +1,5 @@
-#!/usr/bin/env nu
-
-# Holds commit subjects and pull request titles to Conventional Commits: the commit-msg hook
-# checks each commit, and CI the pull request title, which becomes the squash commit on main.
-# See docs/development.md, "Commits and pull requests".
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 const TYPES = [
     build
@@ -18,7 +15,6 @@ const TYPES = [
     test
 ]
 
-# Subjects Git writes itself, for a merge, a revert, a reapply or an autosquash.
 const GIT_PREFIXES = [
     'Merge '
     'Revert "'
@@ -55,7 +51,6 @@ def check [what: string, title: string]: nothing -> nothing {
     }
 }
 
-# The first line of a commit message that Git keeps: not blank and not a comment.
 export def subject []: string -> string {
     lines
     | where {|line| ($line | str trim) != '' and not ($line | str starts-with '#') }
@@ -63,7 +58,6 @@ export def subject []: string -> string {
     | default ''
 }
 
-# Why `title` is not `<type>(<scope>): <description>` or `<type>: <description>`, or null.
 export def problem [title: string]: nothing -> any {
     let parts = $title | parse --regex '^(?<type>[a-z]+)(?<scope>\([^)]*\))?!?: (?<description>.*)$'
     if ($parts | is-empty) {

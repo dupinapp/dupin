@@ -1,5 +1,3 @@
-//! The settings window's icons: line drawings on a 24-point grid, stroked like OpenCode's.
-
 use rune::Icon;
 
 macro_rules! line_icon {
@@ -16,7 +14,6 @@ macro_rules! line_icon {
     };
 }
 
-// Pages.
 line_icon!(
     SLIDERS,
     "sliders",
@@ -54,7 +51,6 @@ line_icon!(
     r#"<path d="M5 7h14M5 11.5h14M5 16h8"/><path d="M17 15v4l2-2"/>"#
 );
 
-// Rows.
 line_icon!(
     KEYBOARD,
     "keyboard",
@@ -131,6 +127,11 @@ line_icon!(
     r#"<circle cx="12" cy="4.5" r="1.5"/><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5M12 14.5L9 20M12 14.5l3 5.5"/>"#
 );
 line_icon!(BLUETOOTH, "bluetooth", r#"<path d="M7 7l10 10-5 5V2l5 5L7 17"/>"#);
+line_icon!(
+    CHECKLIST,
+    "checklist",
+    r#"<path d="M4 6.5l1.5 1.5 2.5-2.5M4 12.5l1.5 1.5 2.5-2.5M4 18.5l1.5 1.5 2.5-2.5M11 7h9M11 13h9M11 19h9"/>"#
+);
 line_icon!(
     CALENDAR,
     "calendar",
