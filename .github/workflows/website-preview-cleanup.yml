@@ -37,7 +37,7 @@ jobs:
       - if: steps.credentials.outputs.ready == 'true'
         uses: ./.github/actions/setup-nix-cache
       - if: steps.credentials.outputs.ready == 'true'
-        run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12 nixpkgs#just
+        run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12
       - name: Delete the pull request's Preview
         if: steps.credentials.outputs.ready == 'true'
         shell: bash
@@ -46,7 +46,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PREVIEW: pr-${{ github.event.pull_request.number }}
         run: |
-          if just website::delete-preview "$PREVIEW" > delete.log 2>&1; then
+          if nix run --inputs-from . nixpkgs#just -- website::delete-preview "$PREVIEW" > delete.log 2>&1; then
             cat delete.log
           elif grep -Fq '[10025] Preview not found' delete.log; then
             echo "No Preview $PREVIEW to delete."

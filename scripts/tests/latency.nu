@@ -1,3 +1,6 @@
+#!/usr/bin/env nix
+#! nix shell --inputs-from ../.. nixpkgs#nushell --command nu --no-config-file
+
 use std/assert
 use ../latency.nu [
     COMPARE_FLOOR
@@ -695,7 +698,7 @@ def pull-request-report [] {
         "- `x.k` (extension) p95 is 1.30 ms (43.3%) slower than main after scaling: 4.30 ms against a limit of 4.00 ms. The largest share is in `merge_ms` (+1.40 ms)." in $lines
     )
     assert ("| `merge_ms` | 1.50 ms | 2.90 ms | +1.40 ms |" in $lines)
-    assert ($loud | str contains "`nu scripts/latency.nu run --only x --out")
+    assert ($loud | str contains "`./scripts/latency.nu run --only x --out")
     assert not ($loud | str contains "they are slower themselves")
     let summary = $loud | json-block
     assert equal ($summary | reject regressed) {

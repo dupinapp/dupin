@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 const RUNE = "https://github.com/anomalyco/rune"
 const VENDOR = "nix/cargo-vendor.nix"

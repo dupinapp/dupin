@@ -13,7 +13,7 @@ assert
   unhashed == [ ]
   || throw ''
     nix/cargo-vendor.nix has no hash for ${builtins.head unhashed}.
-    For Rune, run `nu scripts/update-rune.nu`; for another Git source, add it to outputHashes
+    For Rune, run `./scripts/update-rune.nu`; for another Git source, add it to outputHashes
     with the hash "" and build .#dupin, and Nix prints the hash to use.
   '';
 craneLib.vendorCargoDeps {
