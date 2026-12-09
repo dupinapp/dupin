@@ -12,7 +12,7 @@ default:
     @just --list
 
 hawk:
-    nu scripts/hawk.nu
+    ./scripts/hawk.nu
 
 build-all: build build-debug website::build
 
@@ -31,29 +31,29 @@ run: build
 
 # The website's wasm demos (crates/dupin-web, dupin-web-appearance), one folder each in website/public/demo
 web-demo out="website/public/demo":
-    nu scripts/web-demo.nu {{ out }}
+    ./scripts/web-demo.nu "$1"
 
 package channel="nightly" identity="-":
-    nu scripts/package-app.nu --channel {{ channel }} --identity "{{ identity }}"
+    ./scripts/package-app.nu --channel "$1" --identity "$2"
 
 render: build-debug
-    nu scripts/render.nu
+    ./scripts/render.nu
 
 docs-images *args: build-debug
-    nu scripts/docs-images.nu "$@"
+    ./scripts/docs-images.nu "$@"
 
 docs-clips *args: build-debug
-    nu scripts/docs-images.nu --kind clips "$@"
+    ./scripts/docs-images.nu --kind clips "$@"
 
 docs-glass *args: build
-    nu scripts/docs-glass.nu "$@"
+    ./scripts/docs-glass.nu "$@"
 
 # The composites images.toml draws from other images, such as the README's hero
 docs-composites:
-    nu scripts/docs-images.nu --kind composites
+    ./scripts/docs-images.nu --kind composites
 
 footprint: build-debug
-    nu scripts/footprint.nu
+    ./scripts/footprint.nu
 
 # Every flake check except the Rust builds, so a new quick check runs here
 ci-check:
@@ -78,11 +78,11 @@ bundle-archive out="target/Dupin.app.tar.gz": build
 
 # Measure result/Applications/Dupin.app (scripts/size.nu measure)
 size-measure *args:
-    nu --no-config-file scripts/size.nu measure result/Applications/Dupin.app "$@"
+    ./scripts/size.nu measure result/Applications/Dupin.app "$@"
 
 # Compare a size measurement with main's (scripts/size.nu report)
 size-report *args:
-    nu --no-config-file scripts/size.nu report "$@"
+    ./scripts/size.nu report "$@"
 
 # The tests that start the extension host, natively, since macOS refuses its sandbox inside Nix's
 extension-host-test:
@@ -106,42 +106,42 @@ latency-build flake=".":
 
 # Measure keypress latency with `latency-build`'s binary (scripts/latency.nu run)
 latency-measure *args:
-    nu scripts/latency.nu run --bin result-latency/bin/dupin "$@"
+    ./scripts/latency.nu run --bin result-latency/bin/dupin "$@"
 
 # Download the results of main's build to compare with (scripts/latency.nu fetch-main)
 latency-fetch-main *args:
-    nu --no-config-file scripts/latency.nu fetch-main "$@"
+    ./scripts/latency.nu fetch-main "$@"
 
 # Compare latency results with main's (scripts/latency.nu report)
 latency-report *args:
-    nu --no-config-file scripts/latency.nu report "$@"
+    ./scripts/latency.nu report "$@"
 
 # Hold the bundled extensions to native latency (scripts/latency.nu parity)
 latency-parity *args:
-    nu scripts/latency.nu parity "$@"
+    ./scripts/latency.nu parity "$@"
 
 search-quality-build:
     nix build .#dupin-search-quality --out-link result-search-quality
 
 # Run the search-quality cases with `search-quality-build`'s binary (scripts/search-quality.nu run)
 search-quality-measure *args:
-    nu --no-config-file scripts/search-quality.nu run --bin result-search-quality/bin/dupin-search-quality "$@"
+    ./scripts/search-quality.nu run --bin result-search-quality/bin/dupin-search-quality "$@"
 
 # Compare search-quality results with main's (scripts/search-quality.nu report)
 search-quality-report *args:
-    nu --no-config-file scripts/search-quality.nu report "$@"
+    ./scripts/search-quality.nu report "$@"
 
 # Drive a built Dupin.app with agent-desktop (scripts/e2e.nu run)
 e2e app *args:
-    scripts/e2e.nu run "$@"
+    ./scripts/e2e.nu run "$@"
 
 # Whether the nightly at `repo` was already built from `head` (scripts/nightly.nu)
 nightly-check repo head:
-    nu --no-config-file scripts/nightly.nu {{ quote(repo) }} {{ quote(head) }}
+    ./scripts/nightly.nu "$@"
 
 # Sign, notarize and package a release; needs the Developer ID identity and NOTARY_KEY_*
 package-release channel:
-    nu scripts/package-app.nu --channel {{ quote(channel) }} --notarize
+    ./scripts/package-app.nu --channel "$1" --notarize
 
 formatter:
     nix build --no-link .#formatter.{{ system }}
@@ -151,16 +151,16 @@ fmt:
 
 # Bring Cargo.lock and nix/cargo-vendor.nix in step with the Rune rev Cargo.toml pins
 update-rune:
-    nu scripts/update-rune.nu
+    ./scripts/update-rune.nu
 
 # Create or update the live rulesets and Actions policies to match .github (scripts/repo-rules.nu apply)
 repo-rules-apply *args:
-    nu --no-config-file scripts/repo-rules.nu apply "$@"
+    ./scripts/repo-rules.nu apply "$@"
 
 # Show how the live rulesets and Actions policies differ from .github (scripts/repo-rules.nu diff)
 repo-rules-diff *args:
-    nu --no-config-file scripts/repo-rules.nu diff "$@"
+    ./scripts/repo-rules.nu diff "$@"
 
 # Hold a pull request title to Conventional Commits (scripts/commit-title.nu title)
 pr-title-check title:
-    nu --no-config-file scripts/commit-title.nu title -- {{ quote(title) }}
+    ./scripts/commit-title.nu title -- "$1"

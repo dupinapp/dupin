@@ -38,7 +38,7 @@ The Nix package is unsigned and never updates itself. The release builds come fr
 
 A scheduled run first runs `just nightly-check` (`scripts/nightly.nu`), which reads the commit the published nightly was built from out of the `+<commit>` suffix of the `version` in its `update.json`, the feed installed copies are offered. When `main` is that commit, matched by prefix since the suffix is abbreviated, the run skips packaging and ends green with a notice that the nightly is already up to date. When there is no nightly yet it builds; when `update.json` is missing or names no commit it builds and warns. A run started by hand always builds.
 
-Try a signed bundle locally with `nu scripts/package-app.nu --channel nightly --identity "Developer ID Application: …"` (add `--notarize` with the notary variables set), or `--identity -` for an ad-hoc signature, which runs but never updates or sends the usage ping.
+Try a signed bundle locally with `./scripts/package-app.nu --channel nightly --identity "Developer ID Application: …"` (add `--notarize` with the notary variables set), or `--identity -` for an ad-hoc signature, which runs but never updates or sends the usage ping.
 
 ### Secrets
 

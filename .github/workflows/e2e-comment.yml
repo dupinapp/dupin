@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   comment:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 20
     permissions:
       actions: read
@@ -29,15 +29,6 @@ jobs:
         continue-on-error: true
         with:
           save: 'false'
-
-      - name: Install the optional media uploader runtime
-        if: env.ATTACHMENTS_ENABLED == 'true'
-        timeout-minutes: 3
-        continue-on-error: true
-        run: |
-          profile=$RUNNER_TEMP/e2e-nu-profile
-          nix profile install --profile "$profile" --inputs-from . nixpkgs#nushell
-          printf '%s/bin\n' "$profile" >>"$GITHUB_PATH"
 
       - name: Report E2E evidence
         if: always()
@@ -108,13 +99,13 @@ jobs:
 
           manifest=$RUNNER_TEMP/e2e-assets.json
           inline=false
-          if [[ $SOURCE_REPO == "$REPO" && -n $media && -n $ASSET_TOKEN ]] && command -v nu >/dev/null && [[ -f scripts/e2e-assets.nu ]]; then
+          if [[ $SOURCE_REPO == "$REPO" && -n $media && -n $ASSET_TOKEN ]] && command -v nix >/dev/null && [[ -x scripts/e2e-assets.nu ]]; then
             directory=$RUNNER_TEMP/e2e-media
             mkdir -p "$directory"
             archive=$RUNNER_TEMP/e2e-media.zip
             if timeout --kill-after=5s 60s gh api "repos/$REPO/actions/artifacts/$media_id/zip" >"$archive" &&
               timeout --kill-after=5s 60s unzip -q "$archive" -d "$directory" &&
-              GH_TOKEN="$ASSET_TOKEN" timeout --kill-after=5s 180s nu --no-config-file scripts/e2e-assets.nu "$REPO" "$directory" --upload >"$manifest"; then
+              GH_TOKEN="$ASSET_TOKEN" timeout --kill-after=5s 180s ./scripts/e2e-assets.nu "$REPO" "$directory" --upload >"$manifest"; then
               if jq -e '.uploaded and (.assets | length > 0)' "$manifest" >/dev/null; then
                 inline=true
               fi
