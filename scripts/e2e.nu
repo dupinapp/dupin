@@ -1,5 +1,5 @@
 #!/usr/bin/env nix
-#! nix shell --inputs-from .. nixpkgs#nushell --command nu
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
