@@ -138,8 +138,10 @@ impl Installer {
         name: Option<&str>,
         mut progress: impl FnMut(&str),
     ) -> Result<UpdateChecks, Error> {
-        let _guard = Guard::acquire(&self.guard)?;
-        let lock = self.lock.read()?;
+        let lock = {
+            let _guard = Guard::acquire(&self.guard)?;
+            self.lock.read()?
+        };
         let names: Vec<String> = match name {
             Some(name) if lock.packages.contains_key(name) => vec![name.to_owned()],
             Some(name) => return Err(not_installed(name)),

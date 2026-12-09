@@ -904,6 +904,22 @@ impl Prefs {
         });
     }
 
+    fn merge_extension_updates(&mut self, fresh: Vec<(String, String)>) {
+        for (name, status) in fresh {
+            match self
+                .extension_updates
+                .iter_mut()
+                .find(|(known, _)| *known == name)
+            {
+                Some(entry) => entry.1 = status,
+                None => self.extension_updates.push((name, status)),
+            }
+        }
+        let installed = &self.managed_extensions;
+        self.extension_updates
+            .retain(|(name, _)| installed.iter().any(|package| package.name == *name));
+    }
+
     pub(super) fn check_extension_updates(&mut self) {
         if self.extension_manager_busy {
             return;
@@ -947,7 +963,7 @@ impl Prefs {
                     Ok((packages, updates)) => {
                         s.managed_extensions = packages;
                         s.managed_extensions_loaded = true;
-                        s.extension_updates = updates;
+                        s.merge_extension_updates(updates);
                         s.extension_manager_problem = None;
                     }
                     Err(problem) => s.extension_manager_problem = Some(problem),
@@ -1001,7 +1017,7 @@ impl Prefs {
                     Ok((packages, statuses)) => {
                         s.managed_extensions = packages;
                         s.managed_extensions_loaded = true;
-                        s.extension_updates = statuses;
+                        s.merge_extension_updates(statuses);
                         s.extension_manager_problem = None;
                     }
                     Err(problem) => s.extension_manager_problem = Some(problem),
