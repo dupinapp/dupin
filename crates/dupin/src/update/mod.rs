@@ -338,9 +338,7 @@ fn run(shared: &Shared, installed: &Installed, panel: &AppHandle<Ui>) {
         if idle && !requests.is_empty() {
             shared.set_status(Status::Checking);
             let result = check(shared, installed);
-            if result.is_ok() {
-                requests.merge(shared.take_requests());
-            }
+            requests.merge(shared.take_requests());
             shared.record(requests, &result);
             match result {
                 Ok(Some(Found::Staged(staged))) => adopt(shared, staged, panel),
