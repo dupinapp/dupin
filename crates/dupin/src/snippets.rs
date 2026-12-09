@@ -170,6 +170,7 @@ impl Library {
 
     pub fn save(&self, draft: Snippet, replaces: Option<&str>) -> Result<Problems, String> {
         self.save_authorized(draft, replaces, Authority::granted())
+            .map_err(Denied::message)
     }
 
     fn save_authorized(
@@ -177,7 +178,7 @@ impl Library {
         draft: Snippet,
         replaces: Option<&str>,
         authority: Authority<'_>,
-    ) -> Result<Problems, String> {
+    ) -> Result<Problems, Denied> {
         let draft = draft.normalized();
         {
             let mut opened = lock(&self.store);
@@ -188,7 +189,7 @@ impl Library {
             if !problems.is_empty() {
                 return Ok(problems);
             }
-            authority.check().map_err(|_| "access was revoked".to_owned())?;
+            authority.check().map_err(|_| Denied::Revoked)?;
             put(store, &draft, replaces)?;
             let mut next: Vec<Snippet> = stored
                 .iter()
@@ -207,13 +208,14 @@ impl Library {
 
     pub fn delete(&self, keyword: &str) -> Result<bool, String> {
         self.delete_authorized(keyword, Authority::granted())
+            .map_err(Denied::message)
     }
 
-    fn delete_authorized(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, String> {
+    fn delete_authorized(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Denied> {
         let deleted = {
             let mut opened = lock(&self.store);
             let store = self.open(&mut opened)?;
-            authority.check().map_err(|_| "access was revoked".to_owned())?;
+            authority.check().map_err(|_| Denied::Revoked)?;
             let deleted = store
                 .delete(&store.key_id(keyword))
                 .map_err(|error| error.to_string())?;
@@ -331,24 +333,39 @@ impl services::Snippets for &'static Library {
             name: draft.name,
             text: draft.text,
         };
-        let problems = Library::save_authorized(self, draft, replaces, authority).map_err(|problem| {
-            if problem == "access was revoked" {
-                Failure::new("revoked", problem)
-            } else {
-                Failure::new("unavailable", problem)
-            }
-        })?;
+        let problems = Library::save_authorized(self, draft, replaces, authority).map_err(Denied::failure)?;
         serde_json::to_value(problems).map_err(|error| Failure::new("failed", error.to_string()))
     }
 
     fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure> {
-        Library::delete_authorized(self, keyword, authority).map_err(|problem| {
-            if problem == "access was revoked" {
-                Failure::new("revoked", problem)
-            } else {
-                Failure::new("unavailable", problem)
-            }
-        })
+        Library::delete_authorized(self, keyword, authority).map_err(Denied::failure)
+    }
+}
+
+enum Denied {
+    Revoked,
+    Failed(String),
+}
+
+impl Denied {
+    fn message(self) -> String {
+        match self {
+            Self::Revoked => "access was revoked".to_owned(),
+            Self::Failed(problem) => problem,
+        }
+    }
+
+    fn failure(self) -> Failure {
+        match self {
+            Self::Revoked => Failure::new("revoked", "access was revoked"),
+            Self::Failed(problem) => Failure::new("unavailable", problem),
+        }
+    }
+}
+
+impl From<String> for Denied {
+    fn from(problem: String) -> Self {
+        Self::Failed(problem)
     }
 }
 

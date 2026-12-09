@@ -49,7 +49,10 @@ pub fn paste(key: u16, text: &str) -> Result<(), String> {
     press(key)
 }
 
-pub fn paste_authorized(key: u16, text: &str, proceed: impl FnMut() -> bool) -> Result<(), String> {
+pub fn paste_authorized(key: u16, text: &str, mut proceed: impl FnMut() -> bool) -> Result<(), String> {
+    if !proceed() {
+        return Err("The extension's access was revoked, so nothing was pasted.".to_owned());
+    }
     copy_synchronously(text)?;
     press_authorized(key, proceed)
 }
