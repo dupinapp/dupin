@@ -22,7 +22,7 @@ Settings → Search で **Show recent items**（`show_recent = true`）を有効
 
 ## できること
 
-通常のアプリや[ファイル操作](./file-actions.md)を使えます。詳しくは[キー操作](../usage.md#keys)を参照してください。
+通常のアプリや[ファイル操作](./file-actions.ja.md)を使えます。詳しくは[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 設定
 

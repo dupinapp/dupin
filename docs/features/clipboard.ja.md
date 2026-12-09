@@ -4,7 +4,7 @@ Dupinはコピーしたテキスト、画像、ファイルを暗号化して保
 
 ## 開き方
 
-設定 → 検索で**Clipboard history**を有効にし、`clip`と<kbd>Space</kbd>を入力します。[別名](./keywords.md#aliases)で`clipboard`を指定するか、`clipboard`に割り当てた[ショートカット](./hotkeys.md#configuration)（例：<kbd>⇧⌘V</kbd>）を使う方法もあります。スイッチのすぐ下にある**Clipboard history shortcut**から記録します。設定 → キーワードにあるClipboard Historyのショートカットと同じです。
+設定 → 検索で**Clipboard history**を有効にし、`clip`と<kbd>Space</kbd>を入力します。[別名](./keywords.ja.md#別名)で`clipboard`を指定するか、`clipboard`に割り当てた[ショートカット](./hotkeys.ja.md#設定)（例：<kbd>⇧⌘V</kbd>）を使う方法もあります。スイッチのすぐ下にある**Clipboard history shortcut**から記録します。設定 → キーワードにあるClipboard Historyのショートカットと同じです。
 
 ## 表示内容
 
@@ -37,7 +37,7 @@ Dupinはコピーしたテキスト、画像、ファイルを暗号化して保
 | **Delete from History**                    | その項目だけを削除します。クリップボードの中身は残ります                                                   |
 | **Clear History**                          | Cancelを選択した状態で確認を求め、確認後にすべての項目を削除します                                         |
 
-その他のキー操作は[キー操作](../usage.md#keys)を参照してください。
+その他のキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 注意点
 
@@ -106,7 +106,7 @@ remove_ignored_apps = [] # 既定の除外対象から外すBundle ID
 
 検索用にメモリーに保持する履歴テキストは最大8 MBです。超過時も新しい項目は全テキストを検索します。古い項目は先頭からメモリーに収まる部分を検索し、さらに足りなくなると最初の語を短くします。
 
-サムネイルは暗号化ストレージ、またはファイルの場合はファイル本体から、画面内とその前後1画面分だけ描画します。画像が数千枚あっても、メモリーに保持するのは画面に表示できる数だけです。画像を拡張機能に渡すことはありません。[画像](./extension-api.md#images)の説明どおり、Dupinから渡されたハンドルで項目を識別します。
+サムネイルは暗号化ストレージ、またはファイルの場合はファイル本体から、画面内とその前後1画面分だけ描画します。画像が数千枚あっても、メモリーに保持するのは画面に表示できる数だけです。画像を拡張機能に渡すことはありません。[画像](./extension-api.ja.md#画像)の説明どおり、Dupinから渡されたハンドルで項目を識別します。
 
 </details>
 
@@ -125,7 +125,7 @@ remove_ignored_apps = [] # 既定の除外対象から外すBundle ID
 
 ## 保存場所
 
-履歴は再起動後も拡張機能専用の[暗号化ストレージ](./storage.md)名前空間に保持し、Keychainのデータキーで暗号化します。暗号化せずにディスクへ書いたり、スナップショットやログに含めたりしません。Dupinは表示用の一覧をメモリーにだけ保持し、再起動後にストレージから再取得します。
+履歴は再起動後も拡張機能専用の[暗号化ストレージ](./storage.ja.md)名前空間に保持し、Keychainのデータキーで暗号化します。暗号化せずにディスクへ書いたり、スナップショットやログに含めたりしません。Dupinは表示用の一覧をメモリーにだけ保持し、再起動後にストレージから再取得します。
 
 <details>
 <summary>削除</summary>
@@ -137,10 +137,10 @@ remove_ignored_apps = [] # 既定の除外対象から外すBundle ID
 <details>
 <summary>仕組み</summary>
 
-クリップボード履歴は、ほかの拡張機能と同じ[拡張機能プラットフォーム](./extensions.md)で動くTypeScript製の同梱拡張機能[`extensions/clipboard-history`](../../extensions/clipboard-history)です。**Clipboard history**が有効な場合だけ、`clip`キーワードに応答します。設定 → 拡張機能には組み込みコマンドとして表示し、提供元、パッケージのスイッチ、アクセス許可を確認できます。2つのスイッチがどちらも有効なときだけ`clip`に応答し、パッケージが無効なら利用できないと表示します。
+クリップボード履歴は、ほかの拡張機能と同じ[拡張機能プラットフォーム](./extensions.ja.md)で動くTypeScript製の同梱拡張機能[`extensions/clipboard-history`](../../extensions/clipboard-history)です。**Clipboard history**が有効な場合だけ、`clip`キーワードに応答します。設定 → 拡張機能には組み込みコマンドとして表示し、提供元、パッケージのスイッチ、アクセス許可を確認できます。2つのスイッチがどちらも有効なときだけ`clip`に応答し、パッケージが無効なら利用できないと表示します。
 
 Dupinは監視機能を通じてコピー内容を渡します。拡張機能は自分の暗号化ストレージに履歴を保存し、一覧をDupinに返します。Dupinは拡張機能を実行せず、入力に応じて一覧を検索します。
 
-`dupin ext eject clipboard-history`で拡張機能フォルダーにコピーできます。コピーは同梱版の代わりに`clip`へ応答し、引き続き**Clipboard history**の管理下にあります（[組み込み拡張機能の置き換え](./extensions.md#overriding-a-built-in)）。同梱版と異なるコピーは独自のアクセス許可を持つサードパーティーコードになります。
+`dupin ext eject clipboard-history`で拡張機能フォルダーにコピーできます。コピーは同梱版の代わりに`clip`へ応答し、引き続き**Clipboard history**の管理下にあります（[組み込み拡張機能の置き換え](./extensions.ja.md#組み込み機能の置き換え)）。同梱版と異なるコピーは独自のアクセス許可を持つサードパーティーコードになります。
 
 </details>

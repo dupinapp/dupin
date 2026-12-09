@@ -35,7 +35,7 @@ Dupinの一覧から、現在起動中のアプリを切り替えずに非表示
 
 メイン検索のアプリ行でも、**Hide**、**Quit**、**Force Quit…**を同じように使えます。
 
-その他のキーは[キー操作](../usage.md#keys)を参照してください。
+その他のキーは[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 注意点
 
@@ -43,11 +43,11 @@ Dupinの一覧から、現在起動中のアプリを切り替えずに非表示
 - macOSのアクセス許可は不要です。DupinはDockと同じ方法でアプリに終了や非表示を依頼し、Automation権限は使いません。
 - 保存確認中のアプリや終了を拒否したアプリは終了していません。Dupinは最大2秒待ってその旨を知らせます。アプリ側の確認に答えるか、**Force Quit…**を使ってください。
 - アプリ行のアクションは、そのアプリの起動中だけ表示します。アクションを開いた時点で確認するため、入力のたびに確認を待つことはありません。
-- [ホットキー](./hotkeys.md#rows)を使うと、パネルを開かずにアプリを終了できます。`running-apps/`とBundle IDを指定します（例：`running-apps/com.apple.Safari`）。
+- [ホットキー](./hotkeys.ja.md#行)を使うと、パネルを開かずにアプリを終了できます。`running-apps/`とBundle IDを指定します（例：`running-apps/com.apple.Safari`）。
 
 ## 設定
 
-Running Apps に `config.toml` の設定項目はありません。設定 → 拡張機能で有効／無効を切り替えます。または、`config.toml` の隣にある `extension-grants.toml` で事前に設定できます（[Nixでの宣言](./extensions.md#declaring-them-with-nix)）。
+Running Apps に `config.toml` の設定項目はありません。設定 → 拡張機能で有効／無効を切り替えます。または、`config.toml` の隣にある `extension-grants.toml` で事前に設定できます（[Nixでの宣言](./extensions.ja.md#nixで宣言する)）。
 
 ```toml
 version = 1
@@ -56,7 +56,7 @@ version = 1
 enabled = true
 ```
 
-アプリのアクションに表示しないものは `hide` に、順番を変えるものは `order` に指定します（ほかのアプリ操作と同様です。[表示と順序](./advanced.md#hide-and-order)を参照してください）。
+アプリのアクションに表示しないものは `hide` に、順番を変えるものは `order` に指定します（ほかのアプリ操作と同様です。[表示と順序](./advanced.ja.md#非表示と順序)を参照してください）。
 
 ```toml
 [advanced.kinds.app]
@@ -94,7 +94,7 @@ Running Apps は次の3つのアクセス範囲を持ちます。設定 → 拡�
 <details>
 <summary>仕組みと変更方法</summary>
 
-一覧とアクションは [`extensions/running-apps`](../../extensions/running-apps) にあるTypeScriptで実装され、[`apps`機能](./extension-permissions.md#apps)を通じてアプリ情報を取得します。アプリ行のアクションはパッケージが宣言する[種類別アクション](./advanced.md#extensions)で、Dupinは既定でこれらを組み合わせます。
+一覧とアクションは [`extensions/running-apps`](../../extensions/running-apps) にあるTypeScriptで実装され、[`apps`機能](./extension-permissions.ja.md#アプリ)を通じてアプリ情報を取得します。アプリ行のアクションはパッケージが宣言する[種類別アクション](./advanced.ja.md#拡張機能)で、Dupinは既定でこれらを組み合わせます。
 
 変更するには、拡張機能を取り出してコピーを編集します。
 
@@ -102,6 +102,6 @@ Running Apps は次の3つのアクセス範囲を持ちます。設定 → 拡�
 dupin ext eject running-apps
 ```
 
-コピーは独自の拡張機能となり、同梱版のアクセス許可は引き継ぎません。[組み込み拡張機能の置き換え](./extensions.md#overriding-a-built-in)を参照してください。
+コピーは独自の拡張機能となり、同梱版のアクセス許可は引き継ぎません。[組み込み拡張機能の置き換え](./extensions.ja.md#組み込み機能の置き換え)を参照してください。
 
 </details>

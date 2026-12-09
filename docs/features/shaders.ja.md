@@ -90,7 +90,7 @@ fn backdrop(p: vec2f, b: Backdrop) -> vec4f
 
 ## シェーダーの共有
 
-[拡張機能の配布](./extension-distribution.md)と同様に、`package.json`の`dupin`キーに`shaders`を記述したGitリポジトリーをパッケージとして共有します。`keyword`のないパッケージはシェーダーだけを提供します。コードは実行しないため、`main.js`は必要ありません。
+[拡張機能の配布](./extension-distribution.ja.md)と同様に、`package.json`の`dupin`キーに`shaders`を記述したGitリポジトリーをパッケージとして共有します。`keyword`のないパッケージはシェーダーだけを提供します。コードは実行しないため、`main.js`は必要ありません。
 
 ```json
 {
@@ -115,7 +115,7 @@ fn backdrop(p: vec2f, b: Backdrop) -> vec4f
 | `file`        | パッケージ内の`.wgsl`ファイル。最大32 KB                                                                                          |
 | `keyword`なし | コードだけが使うキー（`main`、`defaultSearch`、`emptyQuery`、`match`、`preferences`、`capabilities`、`provides`）は指定できません |
 
-シェーダーにアクセス許可は不要です。`b`だけを読み、リソースをバインドしません。`dupin ext check <dir>`は背景と同じ方法でシェーダーをコンパイルし、最初のエラーについてファイル、行、列を表示します。インストール時はファイルの存在だけ確認します。キーの詳細は[拡張機能マニフェスト](./extension-manifest.md#shaders)を参照してください。
+シェーダーにアクセス許可は不要です。`b`だけを読み、リソースをバインドしません。`dupin ext check <dir>`は背景と同じ方法でシェーダーをコンパイルし、最初のエラーについてファイル、行、列を表示します。インストール時はファイルの存在だけ確認します。キーの詳細は[拡張機能マニフェスト](./extension-manifest.ja.md#シェーダー)を参照してください。
 
 <details>
 <summary>クレジット</summary>
@@ -124,4 +124,4 @@ AuroraとEmbersは[snedea/ghostty-themes](https://github.com/snedea/ghostty-them
 
 </details>
 
-テーマについては[外観](./appearance.md)、サンプルファイルは[`examples/shaders`](../../examples/shaders)を参照してください。
+テーマについては[外観](./appearance.ja.md)、サンプルファイルは[`examples/shaders`](../../examples/shaders)を参照してください。

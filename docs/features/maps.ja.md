@@ -18,4 +18,4 @@ Apple Maps のキーワードには検索語が必要です。そのため、`ma
 
 ## 設定
 
-`maps` は[ウェブ検索](./web-searches.md#configuration)です。
+`maps` は[ウェブ検索](./web-searches.ja.md#設定)です。

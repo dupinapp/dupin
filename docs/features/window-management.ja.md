@@ -1,6 +1,6 @@
 # ウィンドウ管理
 
-最前面のアプリでフォーカス中のウィンドウを、画面の半分、3分の1、全体、または別のディスプレイに移動・サイズ変更する[サンプル拡張機能](./extensions.md#example-extensions)です。Dupin には同梱されていません。[`examples/extensions/window-management`](../../examples/extensions/window-management) からインストールできます。Dupin が提供する `windows` 機能を使うため、ほかの拡張機能でも同じ方法でウィンドウを整列できます。
+最前面のアプリでフォーカス中のウィンドウを、画面の半分、3分の1、全体、または別のディスプレイに移動・サイズ変更する[サンプル拡張機能](./extensions.ja.md#拡張機能の例)です。Dupin には同梱されていません。[`examples/extensions/window-management`](../../examples/extensions/window-management) からインストールできます。Dupin が提供する `windows` 機能を使うため、ほかの拡張機能でも同じ方法でウィンドウを整列できます。
 
 ## インストール
 
@@ -17,7 +17,7 @@ dupin ext install ./dupin/examples/extensions/window-management
 - <kbd>↩</kbd> を押すと、パネルを開いたときに手前にあったアプリのフォーカス中のウィンドウを整列し、Dupin のパネルを閉じます。複数のディスプレイにまたがるウィンドウは、最も多く重なっているディスプレイに配置します。
 - macOS のアクセシビリティ許可と `windows:read`、`windows:arrange` のスコープが必要です。許可が不足している場合、コマンドを初めて選ぶときに求められます。拡張機能の実装方法は[パッケージの README](../../examples/extensions/window-management/README.md)を参照してください。
 
-[ホットキー](./hotkeys.md#rows)を設定すると、パネルを開かずに手前のウィンドウを整列できます。コマンド名は `window-management/` に続けて ID を指定します。例：`left-half`、`right-half`、`top-half`、`bottom-half`、`left-third`、`centre-third`、`right-third`、`maximise`、`centre`、`next-display`
+[ホットキー](./hotkeys.ja.md#行)を設定すると、パネルを開かずに手前のウィンドウを整列できます。コマンド名は `window-management/` に続けて ID を指定します。例：`left-half`、`right-half`、`top-half`、`bottom-half`、`left-third`、`centre-third`、`right-third`、`maximise`、`centre`、`next-display`
 
 ```toml
 [bindings."ctrl+alt+l"]

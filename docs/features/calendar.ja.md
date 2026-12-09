@@ -4,7 +4,7 @@ Dupin では、カレンダーの予定を一覧表示して検索できます�
 
 ## 開き方
 
-**Calendar search** が有効な状態で `cal` と入力して <kbd>Space</kbd> を押します。または [calendar](./keywords.md#aliases) のエイリアスを使います。
+**Calendar search** が有効な状態で `cal` と入力して <kbd>Space</kbd> を押します。または [calendar](./keywords.ja.md#別名) のエイリアスを使います。
 
 ## 表示される内容
 
@@ -38,7 +38,7 @@ Dupin では、カレンダーの予定を一覧表示して検索できます�
 | <kbd>⌘↩</kbd>                     | 会議リンクがある予定を Calendar で開きます（**Open in Calendar**）                                   |
 | <kbd>→</kbd> または <kbd>⌘K</kbd> | 予定のアクションを表示します                                                                         |
 
-ほかのキー操作は[キー操作](../usage.md#keys)を参照してください。
+ほかのキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 補足
 
@@ -80,13 +80,13 @@ Calendar には2つ目の切り替えがあります。Settings → Extensions �
 <details>
 <summary>同梱拡張機能</summary>
 
-Calendar search は `calendar` という[同梱拡張機能](./extensions.md#bundled-extensions)です。TypeScript パッケージの [`extensions/calendar`](../../extensions/calendar) は Dupin.app に含まれています。**Calendar search** が有効な場合に限り、`cal` キーワードで動作します。
+Calendar search は `calendar` という[同梱拡張機能](./extensions.ja.md#同梱拡張機能)です。TypeScript パッケージの [`extensions/calendar`](../../extensions/calendar) は Dupin.app に含まれています。**Calendar search** が有効な場合に限り、`cal` キーワードで動作します。
 
-Settings → Extensions では、提供元、パッケージの切り替え、許可状態とともに組み込みコマンドとして表示します（[設定](#configuration)）。[`calendar` 機能](./extension-permissions.md#calendar)で予定を読み取ります。同梱パッケージには30日前から90日後までを最初から許可しています。予定の表示形式は拡張機能が作ります。macOS の Calendar アクセスは、上記の手順どおり Dupin 本体が要求します。拡張機能が直接要求することはありません。
+Settings → Extensions では、提供元、パッケージの切り替え、許可状態とともに組み込みコマンドとして表示します（[設定](#configuration)）。[`calendar` 機能](./extension-permissions.ja.md#カレンダー)で予定を読み取ります。同梱パッケージには30日前から90日後までを最初から許可しています。予定の表示形式は拡張機能が作ります。macOS の Calendar アクセスは、上記の手順どおり Dupin 本体が要求します。拡張機能が直接要求することはありません。
 
 カレンダーサービスは入力語を予定のタイトルと場所に照合し、一致した予定だけを拡張機能へ渡します。拡張機能ホストの JavaScript には `Intl` がないため、サービスは予定の日付、時刻、日付範囲もこの Mac の locale と time zone に合わせて渡します。また、Calendar で開くためのリンクを提供します。
 
-会議に参加するリンクを探すために予定のメモを読むのは Dupin 本体です。メモや、パスコードを含む可能性のあるリンクを拡張機能に渡しません。どのサービスの会議かという情報と、[保持されたリンク](../capability-broker.md#held-links)だけを **Join Meeting** 用に渡します。選択時に Dupin がリンクを開きます。
+会議に参加するリンクを探すために予定のメモを読むのは Dupin 本体です。メモや、パスコードを含む可能性のあるリンクを拡張機能に渡しません。どのサービスの会議かという情報と、[保持されたリンク](../capability-broker.ja.md#保持リンク)だけを **Join Meeting** 用に渡します。選択時に Dupin がリンクを開きます。
 
 </details>
 
@@ -99,6 +99,6 @@ Settings → Extensions では、提供元、パッケージの切り替え、�
 dupin ext eject calendar
 ```
 
-拡張機能フォルダーが有効な間は、同梱版の代わりにコピーした拡張機能が、引き続き **Calendar search** の管理下で `cal` に応答します（[組み込み機能の置き換え](./extensions.md#overriding-a-built-in)）。同梱パッケージを変更するとサードパーティー拡張機能として扱われるため、イベントを表示する前にパネルで有効化し、カレンダーの読み取りを許可する必要があります。コピーを削除すると同梱版に戻ります。`dupin ext test` で `extensions/calendar/fixtures` の[fixture](./extension-testing.md#fixtures)を再生できます。
+拡張機能フォルダーが有効な間は、同梱版の代わりにコピーした拡張機能が、引き続き **Calendar search** の管理下で `cal` に応答します（[組み込み機能の置き換え](./extensions.ja.md#組み込み機能の置き換え)）。同梱パッケージを変更するとサードパーティー拡張機能として扱われるため、イベントを表示する前にパネルで有効化し、カレンダーの読み取りを許可する必要があります。コピーを削除すると同梱版に戻ります。`dupin ext test` で `extensions/calendar/fixtures` の[fixture](./extension-testing.ja.md#フィクスチャ)を再生できます。
 
 </details>

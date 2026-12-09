@@ -1,6 +1,6 @@
 # `http` 機能
 
-`dupin-extension-http` は、[拡張機能プラットフォームの設計](./design/extension-platform.md#capabilities-and-consent)にある拡張機能の `http` 機能をホスト側で実装します。ゲストの `http.fetch` は[broker bridge](./capability-broker.md#the-broker-bridge)経由で呼び出されます。bridge は許可が指定する1つの origin に範囲を限定し、レスポンスを2 MiBまでに制限します。許可を求めたり保存したりせず、どの拡張機能からのリクエストかも把握しません。同意、許可の取り消し、結果の受け渡しは broker が担当します。
+`dupin-extension-http` は、[拡張機能プラットフォームの設計](./design/extension-platform.ja.md#capabilitiesと同意)にある拡張機能の `http` 機能をホスト側で実装します。ゲストの `http.fetch` は[broker bridge](./capability-broker.ja.md#ブローカーブリッジ)経由で呼び出されます。bridge は許可が指定する1つの origin に範囲を限定し、レスポンスを2 MiBまでに制限します。許可を求めたり保存したりせず、どの拡張機能からのリクエストかも把握しません。同意、許可の取り消し、結果の受け渡しは broker が担当します。
 
 ## 拡張機能が宣言する内容
 

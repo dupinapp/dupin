@@ -30,27 +30,27 @@ Dupin では、英語または日本語の名前やキーワードで絵文字�
 
 ## できること
 
-| キー／操作                                                        | 動作                                                                                    |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| <kbd>↩</kbd>                                                      | 文字をコピーしてパネルを閉じます                                                        |
-| <kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd>、または Actions リンク | ほかの操作を表示します                                                                  |
-| **Copy**                                                          | 文字をコピーします                                                                      |
-| **Paste**                                                         | 使用中のアプリに貼り付けます                                                            |
-| **Copy 👍🏻 light skin tone** など                                  | 肌の色を選べる絵文字を、明るい色から暗い色まで5種類それぞれコピーします                 |
-| **Send to…**                                                      | ほかの機能に文字を渡します。テキストの検索結果と同じ動作です（[Send to](./send-to.md)） |
-| 空の検索欄で <kbd>⌫</kbd>                                         | アプリ検索に戻ります                                                                    |
+| キー／操作                                                        | 動作                                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| <kbd>↩</kbd>                                                      | 文字をコピーしてパネルを閉じます                                                           |
+| <kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd>、または Actions リンク | ほかの操作を表示します                                                                     |
+| **Copy**                                                          | 文字をコピーします                                                                         |
+| **Paste**                                                         | 使用中のアプリに貼り付けます                                                               |
+| **Copy 👍🏻 light skin tone** など                                  | 肌の色を選べる絵文字を、明るい色から暗い色まで5種類それぞれコピーします                    |
+| **Send to…**                                                      | ほかの機能に文字を渡します。テキストの検索結果と同じ動作です（[Send to](./send-to.ja.md)） |
+| 空の検索欄で <kbd>⌫</kbd>                                         | アプリ検索に戻ります                                                                       |
 
-ほかのキー操作は[キー操作](../usage.md#keys)を参照してください。
+ほかのキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 補足
 
-- Paste を使うにはアクセシビリティの許可が必要です。許可がない場合は文字をコピーし、その理由を通知します（[権限](./permissions.md#extensions)）。
+- Paste を使うにはアクセシビリティの許可が必要です。許可がない場合は文字をコピーし、その理由を通知します（[権限](./permissions.ja.md#拡張機能)）。
 - 一覧には Emoji 15.1 が含まれています。macOS 14.4 以降で描画できる絵文字で、名前とキーワードには CLDR 45 を使っています。
 - 入力時に拡張機能のコードは実行されません。一覧と検索処理は Dupin が保持します。
 
 ## 設定
 
-Emoji & Symbols は `emoji` という[同梱拡張機能](./extensions.md#bundled-extensions)です。Dupin に含まれており、拡張機能フォルダーが有効かどうかにかかわらず、最初から有効です。設定は Settings → Extensions にあります。`config.toml` の項目はありません。
+Emoji & Symbols は `emoji` という[同梱拡張機能](./extensions.ja.md#同梱拡張機能)です。Dupin に含まれており、拡張機能フォルダーが有効かどうかにかかわらず、最初から有効です。設定は Settings → Extensions にあります。`config.toml` の項目はありません。
 
 <details>
 <summary>グループの順序</summary>
@@ -75,14 +75,14 @@ Emoji & Symbols は `emoji` という[同梱拡張機能](./extensions.md#bundle
 dupin ext eject emoji
 ```
 
-拡張機能フォルダーが有効な間は、コピーした拡張機能が同梱版に代わって使われます。コピーを削除すると同梱版に戻ります。変更した拡張機能の扱いについては[拡張機能](./extensions.md#bundled-extensions)を参照してください。
+拡張機能フォルダーが有効な間は、コピーした拡張機能が同梱版に代わって使われます。コピーを削除すると同梱版に戻ります。変更した拡張機能の扱いについては[拡張機能](./extensions.ja.md#同梱拡張機能)を参照してください。
 
 </details>
 
 <details>
 <summary>実装方法</summary>
 
-パッケージは [`extensions/emoji`](../../extensions/emoji) です。`main.ts` が `catalogue.ts` の一覧を [`items()`](./extension-api.md#itemsctx) で Dupin に渡します。一覧は `scripts/generate.nu` が Unicode の `emoji-test.txt` と CLDR の英語・日本語アノテーションから生成します。「Component」グループ以外の正式な絵文字は一度ずつ掲載します。肌の色が1種類の絵文字は、5種類の肌の色をアクションとして表示し、複数の肌の色を組み合わせたバリエーションは含めません。「Text Symbols」には、CLDR でアノテーションされている絵文字以外の ASCII 文字以外の記号を掲載します。`fixtures/` には、一覧の表示、英語・日本語での検索、記号、各アクションを再現する [`dupin ext test`](./extension-testing.md#testing-and-rendering) 用のフィクスチャがあります。
+パッケージは [`extensions/emoji`](../../extensions/emoji) です。`main.ts` が `catalogue.ts` の一覧を [`items()`](./extension-api.ja.md#items-ctx) で Dupin に渡します。一覧は `scripts/generate.nu` が Unicode の `emoji-test.txt` と CLDR の英語・日本語アノテーションから生成します。「Component」グループ以外の正式な絵文字は一度ずつ掲載します。肌の色が1種類の絵文字は、5種類の肌の色をアクションとして表示し、複数の肌の色を組み合わせたバリエーションは含めません。「Text Symbols」には、CLDR でアノテーションされている絵文字以外の ASCII 文字以外の記号を掲載します。`fixtures/` には、一覧の表示、英語・日本語での検索、記号、各アクションを再現する [`dupin ext test`](./extension-testing.ja.md#テストと描画) 用のフィクスチャがあります。
 
 Unicode または CLDR のバージョンを上げるときは、`--emoji` と `--cldr` を指定して生成スクリプトを実行し、生成されたファイルをコミットします。対応対象は、サポート対象のうち最も古い macOS で表示できる範囲にしてください。
 

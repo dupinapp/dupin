@@ -1,6 +1,6 @@
 # Rune の回避策
 
-Rune はまだ開発中で、pull request を受け付けていません。そのため、Dupin では遭遇した問題を回避しています。`Cargo.toml` では Rune の `dev` リビジョンを固定しています（`dev` 自体は書き換えません）。Rune の workspace がパッチを当てる各クレートにも、同じリビジョンのパッチを適用しています。Renovate は毎週新しいリビジョンを提案し、その pull request で autofix.ci が `Cargo.lock` と `nix/cargo-vendor.nix` の Rune のハッシュを更新します（[Rune の更新](./development.md#rune-updates)）。更新をマージする前に、以下の項目を再確認してください。Rune の workspace が新たにパッチするクレートがあれば、`[patch.crates-io]` に追加します。
+Rune はまだ開発中で、pull request を受け付けていません。そのため、Dupin では遭遇した問題を回避しています。`Cargo.toml` では Rune の `dev` リビジョンを固定しています（`dev` 自体は書き換えません）。Rune の workspace がパッチを当てる各クレートにも、同じリビジョンのパッチを適用しています。Renovate は毎週新しいリビジョンを提案し、その pull request で autofix.ci が `Cargo.lock` と `nix/cargo-vendor.nix` の Rune のハッシュを更新します（[Rune の更新](./development.ja.md#ルーンのアップデート)）。更新をマージする前に、以下の項目を再確認してください。Rune の workspace が新たにパッチするクレートがあれば、`[patch.crates-io]` に追加します。
 
 - **`tiny-skia-path 0.11.4` が2つ必要です。** Rune はパッチ済みのコピーをパス依存として vendoring し、`resvg` は公開済みのものを使います。nixpkgs の `importCargoLock` では両方を vendor できないため、`nix/cargo-vendor.nix` は crane を使い、それぞれを別のディレクトリーに vendor します。
 - **vendor したクレートに `Cargo.toml.orig` が残ります。** Rune の `vendor/` は公開クレート全体をコピーします。crane が Git クレートのファイル一覧を作るときに使う `cargo package --list` は、このファイル名を拒否するため、`nix/cargo-vendor.nix` でチェックアウトから削除します。

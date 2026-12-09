@@ -1,6 +1,6 @@
 # ポート
 
-プロセスが待ち受けているポートと、そのポートを使うプロセスを一覧表示する[サンプル拡張機能](./extensions.md#example-extensions)です。ウェブサーバーのポートをブラウザーで開いたり、指定したプロセスを停止したりできます。Dupin には同梱されていません。[`examples/extensions/port`](../../examples/extensions/port) からインストールしてください。
+プロセスが待ち受けているポートと、そのポートを使うプロセスを一覧表示する[サンプル拡張機能](./extensions.ja.md#拡張機能の例)です。ウェブサーバーのポートをブラウザーで開いたり、指定したプロセスを停止したりできます。Dupin には同梱されていません。[`examples/extensions/port`](../../examples/extensions/port) からインストールしてください。
 
 ## インストール
 

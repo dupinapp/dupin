@@ -31,6 +31,7 @@
 
 <details>
 <summary>宣言されたすべての機能</summary>
+
 ```json
 "capabilities": {
 	"http": [{ "origin": "https://api.github.com", "methods": ["GET"] }],
@@ -53,6 +54,7 @@
 	"query": ["read"]
 }
 ```
+
 クリップボードがバックグラウンドで実行されるのを監視します。 `windows:read` はディスプレイとフォーカスされたウィンドウをカバーします。 `storage` は、入力中にすべての作業を読み取り、書き込み、削除します。クリップボードの読み取りと監視には、Dupin が他のアプリからペーストできるようにするために macOS が必要です。貼り付けにはアクセシビリティが必要です。
 
 </details>
@@ -65,7 +67,7 @@ Dupin はすべてのリクエストを宣言、許可されたバージョン�
 - 機能を宣言する拡張機能が始まり、各スコープは次のように 1 回尋ねます: **Allow _Name_ to …?**、**Allow** および **Deny**。
 - 範囲を拡大するアップデートで再度質問します。
 
-[Permission](./permissions.md#extensions) および [Capability Broker](../capability-broker.md) には完全なルールがあります。
+[Permission](./permissions.ja.md#拡張機能) および [Capability Broker](../capability-broker.ja.md) には完全なルールがあります。
 
 <details>
 <summary>ルール全文</summary>
@@ -229,7 +231,7 @@ Dupin は Cookie や独自の資格情報を送信せず、許可の発信元に
 <details>
 <summary>名前、パスおよび例</summary>
 
-ファイルスコープの名前は、小文字、数字、`-` および `_` です。パスは `/` のスコープに対して相対的であり、[ファイル機能](../extension-capabilities.md#files) でパスがどのようにチェックされるかを説明します。
+ファイルスコープの名前は、小文字、数字、`-` および `_` です。パスは `/` のスコープに対して相対的であり、[ファイル機能](../extension-capabilities.ja.md#files) でパスがどのようにチェックされるかを説明します。
 
 `"path": "~/src"` はフォルダまたはファイルに絶対またはホーム フォルダの下の名前を付けるため、スコープを許可すると、選択せずにそこにバインドされ、同意が表示されます: **Allow _Name_ to list thefolder ~/src?** そのようなスコープを決定しておらず、フォルダがこの Mac 上に存在しない場合、リクエストは `not-found` で失敗し、何も尋ねないため、拡張機能は可能性のあるいくつかのフォルダに名前を付けて質問することができます。あなたのことだけ。 `files.root(scope)` はスコープの許可を必要とし、スコープがバインドされている場所を返すため、拡張機能は Reveal などの Dupin のアクションや独自のプログラムにリストされているものに名前を付けることができます。
 
@@ -250,21 +252,21 @@ export async function search(query) {
 
 ## 実行
 
-`"exec"` は、それぞれが引数テンプレートである名前付きプロファイルを宣言するか、[スクリプト コマンド](./scripts.md). `exec.run(profile, inputs)` は、プロファイルで `background` が宣言されていない限り、アクション内でのみ 1 つを実行します。プロファイルで `program` という名前が付けられていない限り、許可するときにプログラムを選択することになります。
+`"exec"` は、それぞれが引数テンプレートである名前付きプロファイルを宣言するか、[スクリプト コマンド](./scripts.ja.md). `exec.run(profile, inputs)` は、プロファイルで `background` が宣言されていない限り、アクション内でのみ 1 つを実行します。プロファイルで `program` という名前が付けられていない限り、許可するときにプログラムを選択することになります。
 
 <details>
 <summary>プロフィール、結果および例</summary>
 
 各プロファイルの `{input}` プレースホルダーには 1 行のテキストが入ります。スクリプトを選択する必要はありません。 `output: true` は stdout と stderr の受信を要求し、`sshAgent: true` はプログラムにあなたの `SSH_AUTH_SOCK` を渡し、`ssh` がエージェントのキーを使用できるようにします。拡張機能はソケットやキーを決して認識しません。 `exec.run` は `code`、`signal`、`timedOut` を返し、出力が許可されている場合は `stdout`、`stderr`、および `truncated` を返します。コマンドは、それを実行した呼び出しが開始される前にタイムアウトするため、遅いコマンドは `timedOut` で終了し、呼び出しは続行されます。
 
-| プロフィールフィールド | 意味                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `args`                 | 必須。引数のテンプレート。                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `output`               | stdout と stderr を受信するように要求します。                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `program`              | The program's absolute path, such as `/usr/bin/git`. Allowing the profile binds it to that program without a pick, and consent names it. Leave it out for a program that each Mac installs somewhere else, such as one from Homebrew or Nix, so you pick it when you allow the profile: an app has no `PATH` of yours to find it on, and the profile runs with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. The bundled [Repositories](./repo.md) asks for ghq this way. |
-| `background`           | The profile may run while you type, in `items` and in event handlers, not only in an action you chose. Consent says so: **…, even while you type and without an action you chose**. Declaring it later is a wider scope, which asks again.                                                                                                                                                                                                                        |
-| `outputBytes`          | With `output`, the most of each stream it receives: 1 byte to 1 MiB, 64 KiB without it. Declaring more later asks again.                                                                                                                                                                                                                                                                                                                                          |
-| `sshAgent`             | Hands the program your `SSH_AUTH_SOCK`, so `ssh` can use your agent's keys; the extension never sees the socket or the keys.                                                                                                                                                                                                                                                                                                                                      |
+| プロフィールフィールド | 意味                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `args`                 | 必須。引数のテンプレート。                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `output`               | stdout と stderr を受信するように要求します。                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `program`              | The program's absolute path, such as `/usr/bin/git`. Allowing the profile binds it to that program without a pick, and consent names it. Leave it out for a program that each Mac installs somewhere else, such as one from Homebrew or Nix, so you pick it when you allow the profile: an app has no `PATH` of yours to find it on, and the profile runs with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. The bundled [Repositories](./repo.ja.md) asks for ghq this way. |
+| `background`           | The profile may run while you type, in `items` and in event handlers, not only in an action you chose. Consent says so: **…, even while you type and without an action you chose**. Declaring it later is a wider scope, which asks again.                                                                                                                                                                                                                           |
+| `outputBytes`          | With `output`, the most of each stream it receives: 1 byte to 1 MiB, 64 KiB without it. Declaring more later asks again.                                                                                                                                                                                                                                                                                                                                             |
+| `sshAgent`             | Hands the program your `SSH_AUTH_SOCK`, so `ssh` can use your agent's keys; the extension never sees the socket or the keys.                                                                                                                                                                                                                                                                                                                                         |
 
 ```js
 import { exec } from 'dupin';
@@ -280,7 +282,7 @@ export const actions = {
 };
 ```
 
-プログラムとスクリプトは、[実行機能](../extension-capabilities.md#exec)で説明されているように、シェルを使用せずに独自のアクセス権で実行されます。同意は、プログラムとすべての引数を引用符で囲んで完全に示します。プロファイルは選択しなくても実行されるため、`git status` などの読み取りプロファイルに対してのみ `background` を宣言します。引数には制御文字や非表示の書式設定文字を含めることはできません。これにより、同意が表示される内容が非表示になったり、順序が変更されたりする可能性があります。
+プログラムとスクリプトは、[実行機能](../extension-capabilities.ja.md#exec)で説明されているように、シェルを使用せずに独自のアクセス権で実行されます。同意は、プログラムとすべての引数を引用符で囲んで完全に示します。プロファイルは選択しなくても実行されるため、`git status` などの読み取りプロファイルに対してのみ `background` を宣言します。引数には制御文字や非表示の書式設定文字を含めることはできません。これにより、同意が表示される内容が非表示になったり、順序が変更されたりする可能性があります。
 
 </details>
 
@@ -298,12 +300,12 @@ const { records, next } = await storage.list({ limit: 20 });
 > [!NOTE]
 > `storage`を取り消してもデータは保持されるため、再度許可するとデータが見つかります。 `dupin ext remove`で削除します。
 
-`"sync": true` の場合、パッケージは `storage:sync` も要求します。これにより、保存されている内容が暗号化されて [sync](./sync.md) フォルダと他の Mac にコピーされます。
+`"sync": true` の場合、パッケージは `storage:sync` も要求します。これにより、保存されている内容が暗号化されて [sync](./sync.ja.md) フォルダと他の Mac にコピーされます。
 
 <details>
 <summary>同期しています</summary>
 
-`"storage": { "quotaBytes": …, "sync": true }` を宣言するパッケージは `storage:sync` も要求します。これは、「保存されているものを暗号化して同期フォルダと他の Mac にコピーする」と示されています。 [sync](./sync.md)がオンになっている間、Mac 上で許可されます。その名前空間はボールト キーの下に封印され、パッケージの Git ソースと名前から取得した名前でキーの後の書き込みが優先されるため、2 台の Mac 上の同じパッケージがレコードを共有します。
+`"storage": { "quotaBytes": …, "sync": true }` を宣言するパッケージは `storage:sync` も要求します。これは、「保存されているものを暗号化して同期フォルダと他の Mac にコピーする」と示されています。 [sync](./sync.ja.md)がオンになっている間、Mac 上で許可されます。その名前空間はボールト キーの下に封印され、パッケージの Git ソースと名前から取得した名前でキーの後の書き込みが優先されるため、2 台の Mac 上の同じパッケージがレコードを共有します。
 
 これは各 Mac に個別に付与されます。フォルダーからコピーされたパッケージ、Nix で宣言されたパッケージ、またはバンドルされたパッケージには、別の Mac と共有される名前がなく、ストレージが同期されることはありません。これを取り消すか、同期をオフにすると、パッケージがここに保存されている内容が保持され、同期がすぐに停止されます。そのファイルは、同期する他の Mac に引き継がれると、フォルダーから残ります。
 
@@ -343,7 +345,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 <details>
 <summary>レコードと BLOB</summary>
 
-- Blob は、型付き配列、`ArrayBuffer`、または最新の [クリップボード変更](./extension-api.md#events)の `blob` トークンです。
+- Blob は、型付き配列、`ArrayBuffer`、または最新の [クリップボード変更](./extension-api.ja.md#イベント)の `blob` トークンです。
 - A `key`は最大256バイトです。その下に保存されているレコードは置き換えられ、その ID とリストは最新のものとして維持されます。
 - A `list` ページも、JSON の 2 MiB より前で終了します。
 - レコード ID と BLOB ハンドルは不透明な文字列です。 ID はランダムであるため、レコードがいつ保存されたかによって並べ替えられることはありません。 `list` がその命令を出します。
@@ -362,7 +364,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 <details>
 <summary>どこに存在し、いつ削除されるか</summary>
 
-各パッケージには独自の [`dupin-storage`](./storage.md) 名前空間があり、パッケージ ID とインストール元のハッシュによって名前が付けられます。そのため、パッケージは他のデータ、ネイティブ機能のデータ、またはコピーしたバンドル パッケージのデータを読み取りません。すべてはキーチェーン内のデータキーで封印されます。
+各パッケージには独自の [`dupin-storage`](./storage.ja.md) 名前空間があり、パッケージ ID とインストール元のハッシュによって名前が付けられます。そのため、パッケージは他のデータ、ネイティブ機能のデータ、またはコピーしたバンドル パッケージのデータを読み取りません。すべてはキーチェーン内のデータキーで封印されます。
 
 設定またはパネルで `storage` を取り消すと、すべてのリクエストが一度に停止され、パッケージに保存されている内容が保持されるため、再度許可するとそれが見つかります。 「設定」→「拡張機能」のスコープの横に「1」「データの削除」「2」が表示されます。 `dupin ext remove` はパッケージのデータを削除し、実行中の Dupin にデータが開いているかどうかを尋ねます。名前空間はパッケージ名の後に続くため、インストールされていない名前の `dupin ext install` は、その名前の以前のパッケージが残した内容も削除し、そのデータが削除できない間はインストールされません。
 
@@ -372,7 +374,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 
 ## 辞書
 
-`"dictionary": ["lookup"]` を使用すると、入力中に [辞書 ](./dictionary.md) の設定でオンになっている辞書で用語を検索できます。 macOS の許可は必要ありません。
+`"dictionary": ["lookup"]` を使用すると、入力中に [辞書 ](./dictionary.ja.md) の設定でオンになっている辞書で用語を検索できます。 macOS の許可は必要ありません。
 
 <details>
 <summary>検索によって返される内容</summary>
@@ -418,7 +420,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 
 ## 電卓
 
-`"calculator": ["evaluate"]` を使用すると、バンドルされている [Calculator](./calculator.md) が使用する電卓を使用して入力している間に、拡張機能が計算を行うことができます。 macOS の許可は必要なく、Dupin の外部には何も届きません。
+`"calculator": ["evaluate"]` を使用すると、バンドルされている [Calculator](./calculator.ja.md) が使用する電卓を使用して入力している間に、拡張機能が計算を行うことができます。 macOS の許可は必要なく、Dupin の外部には何も届きません。
 
 ```js
 const answer = await calculator.evaluate('5 km to mi'); // { result: 'approx. 3.1068559612 mi', … }
@@ -426,11 +428,13 @@ const answer = await calculator.evaluate('5 km to mi'); // { result: 'approx. 3.
 
 <details>
 <summary>答えと拒否内容</summary>
+
 ```js
 const answer = await calculator.evaluate('5 km to mi');
 // { result: 'approx. 3.1068559612 mi', number: '3.1068559612',
 //   parts: [{ kind: 'ident', text: 'approx. ' }, { kind: 'number', text: '3.1068559612' }, { kind: 'ident', text: ' mi' }] }
 ```
+
 `calculator.evaluate(expression)` は 1 行に最大 512 バイトを使用し、50 ミリ秒以内に応答します。応答しない場合は `null` になります。 `parts` は、数字、`ident` (単位と通貨、その横にスペース)、その他の順序で答えます。
 
 空の式、長い式、または改行または別の制御文字を含む式は、何も処理される前に `invalid` で失敗します。バランスが取れていない括弧、またはネストの深さが 17 を超えている括弧、文字、数字、スペース、`+ - − * × / ÷ ∕ ^ % ! . , _ °`、括弧および `$ € £ ¥ ₺` 以外の文字、エラー、または 256 バイトを超える応答については、`null` と応答します。
@@ -456,7 +460,7 @@ const answer = await calculator.evaluate('5 km to mi');
 
 ## スニペット
 
-`"snippets": ["write"]` では、選択したアクションまたは送信したフォームからのみ、Dupin に保存した [スニペット](./snippets.md) を `snippets.save` および `snippets.delete` で変更できます。それらを読み取ることも、`config.toml` にタッチすることもできません。
+`"snippets": ["write"]` では、選択したアクションまたは送信したフォームからのみ、Dupin に保存した [スニペット](./snippets.ja.md) を `snippets.save` および `snippets.delete` で変更できます。それらを読み取ることも、`config.toml` にタッチすることもできません。
 
 <details>
 <summary>機能、確認および同意</summary>
@@ -480,7 +484,7 @@ export const actions = {
 
 Dupin がスニペット用に出荷するパッケージには、その設定としてスニペットが渡されますが、他のパッケージには渡されません。出荷されたパッケージには最初からスコープが含まれています。他のパッケージには、その編集コピーが含まれており、同意行 ** に記載されているように、Dupin** に保存したスニペットを追加、変更、削除するよう求められます。
 
-Dupin は、[Snippets](./snippets.md#configuration) の説明どおりにスニペットをチェックします。ストレージまたは `config.toml` に他のスニペットにないキーワード、名前またはなし、テキスト、および Dupin の制限です。保存されたスニペットを指定しない `replaces` は `keyword` では拒否されるため、パッケージは `config.toml` スニペットを保存されたスニペットとして編集できません。チェックを行う前に、1 KiB を超えるキーワード、名前、または `replaces`、128 KiB を超えるテキスト、または間違ったタイプのフィールドは `invalid` で失敗します。
+Dupin は、[Snippets](./snippets.ja.md#設定) の説明どおりにスニペットをチェックします。ストレージまたは `config.toml` に他のスニペットにないキーワード、名前またはなし、テキスト、および Dupin の制限です。保存されたスニペットを指定しない `replaces` は `keyword` では拒否されるため、パッケージは `config.toml` スニペットを保存されたスニペットとして編集できません。チェックを行う前に、1 KiB を超えるキーワード、名前、または `replaces`、128 KiB を超えるテキスト、または間違ったタイプのフィールドは `invalid` で失敗します。
 
 </details>
 
@@ -497,7 +501,7 @@ const events = await calendar.events({ from: now, to: tomorrow });
 <details>
 <summary>オプションと例</summary>
 
-同梱の[カレンダー検索](./calendar.md)はこのように書かれています。
+同梱の[カレンダー検索](./calendar.ja.md)はこのように書かれています。
 
 ```js
 import { calendar } from 'dupin';
@@ -554,7 +558,7 @@ export async function search() {
 - `color` は、sRGB でのカレンダーの色です。
 - タイトルは 1 行で最大 512 バイトなので、そのまま行の `title` に収まります。場所と名前は 1 KiB にカットされます。
 - `url` は、カレンダーにイベント自体のリンクがある場合、そのリンクです。
-- `link`は、カレンダー内の発生を示します。行の`url`または`search`の[`open`アクション](./extension-api.md#actions)、またはそれを読み取るビューとして指定します。返された呼び出しで読み取られなかったリンク、または `items()` カタログ内のリンクは、`invalid-url` で応答に失敗します。
+- `link`は、カレンダー内の発生を示します。行の`url`または`search`の[`open`アクション](./extension-api.ja.md#アクション)、またはそれを読み取るビューとして指定します。返された呼び出しで読み取られなかったリンク、または `items()` カタログ内のリンクは、`invalid-url` で応答に失敗します。
 - `meeting` はイベントのビデオ会議情報、または `null` です。DupinはイベントのURL、場所、メモからGoogle Meet、Zoom、Microsoft Teams、FaceTime、Webexのリンクを検出します。会議メモやリンクはextensionには渡しません。Dupinはquery照合前に `title`、`url`、`location` からリンクを抽出します。`provider`はサービス名、`join`は[検出したリンク](#calendar)です。`open`を指定すると、ユーザーが選んだときにDupinがリンクを開きます。抽出対象は各サービスの公式ドメインのみです。それ以外のリンクや、リンクの隣に書かれたpasscodeはCalendarに残ります。
 - ゲストには`Intl`がないため、`labels`にはこのMacのロケールとタイムゾーンが書き込むイベントの日付が含まれます。`day`平日と開始日、`time`その時間のみ、または1日以内の場合は`All day`、それ以外の場合は`null`、および`dates` その日付と時刻には、今年でない場合は年が表示されます。
 
@@ -609,7 +613,7 @@ const found = await reminders.complete(open[0].id); // true, or false when no re
 - `due`は期限なしの`null`です。期限が設定されていないリマインダーには、`allDay` が設定されており、`at` はその日の開始日であり、`time` ラベルはありません。
   リマインダーに示されているように、- `priority`は、`high`、`medium`、`low`または`null`です。 Dupin はリマインダーのフラグを使用できません。
 - `color` は、sRGB でのリストの色です。タイトルは 1 行で最大 512 バイトになります。リスト名は 1 KiB にカットされます。
-- `link` はリマインダーにリマインダーを表示します。これを、`search` の [`open` アクション](./extension-api.md#actions)、または独自の読み取りによって返されたビューとして与えます。カレンダーイベントのリンクに関しては、返された呼び出しの 1 つが読み取られない場合、または `items()` カタログ内の 1 つが応答に失敗し、`invalid-url` が返されます。
+- `link` はリマインダーにリマインダーを表示します。これを、`search` の [`open` アクション](./extension-api.ja.md#アクション)、または独自の読み取りによって返されたビューとして与えます。カレンダーイベントのリンクに関しては、返された呼び出しの 1 つが読み取られない場合、または `items()` カタログ内の 1 つが応答に失敗し、`invalid-url` が返されます。
 - ゲストには`Intl`がないため、`labels`はこのMacのロケールとタイムゾーンで書き込まれる期限になります。`day`は平日と日付、`time`は時刻のみまたは`null`、`date`は日付と任意の時刻で、それぞれ今年でない場合は年が付きます。
 
 </details>
@@ -618,7 +622,7 @@ const found = await reminders.complete(open[0].id); // true, or false when no re
 
 ## 連絡先
 
-`"contacts": ["read"]` を使用すると、内線番号が `contacts.list({ after, offset, limit })` および `contacts.get(id)` を使用して連絡先の名前、組織、電子メール アドレス、電話番号を読み取ることができます。連絡先には書き込まれません。また、macOS の連絡先アクセスも必要です。これは、**アクセスを要求**するか、バンドルされている [連絡先](./contacts.md)が要求します。 macOS が要求されるまで、読み取りは `needs-consent` で失敗します。
+`"contacts": ["read"]` を使用すると、内線番号が `contacts.list({ after, offset, limit })` および `contacts.get(id)` を使用して連絡先の名前、組織、電子メール アドレス、電話番号を読み取ることができます。連絡先には書き込まれません。また、macOS の連絡先アクセスも必要です。これは、**アクセスを要求**するか、バンドルされている [連絡先](./contacts.ja.md)が要求します。 macOS が要求されるまで、読み取りは `needs-consent` で失敗します。
 
 ```js
 const { contacts: people, next } = await contacts.list({ limit: 200 });
@@ -659,7 +663,7 @@ const person = await contacts.get(people[0].id); // the same contact, or null
   アドレス上の - `url` は `mailto:` であり、アドレスはエンコードされているため、件名、本文、または別の受信者を追加できません。単一のプレーン アドレスではなく、ドメイン内に `@`、ドットが含まれ、スペースまたは `,;:<>()[]\"` が含まれず、最大 254 バイトのアドレスは除外されます。
   番号の - `url` は `tel:` であり、先頭の `+` は保持され、区切り文字は削除され、内線番号または一時停止（`x`、`ext`、`,`、`;`、`#`、 `*`) カットオフ時。 `facetime`は`facetime:`と同じ数字です。文字が含まれる番号、または 3 桁未満の番号は省略されます。
 - `link`は、連絡先内の連絡先を示します。
-- 行の`url`または`search`の[`open`アクション](./extension-api.md#actions)として`link`、`url`または`facetime`を指定します。または、独自の読み取りによってそれが返されました。返されたコールで読み取られなかったリンクは `invalid-url` で応答に失敗し、`items()` カタログ内のリンクも同様に失敗します。Dupin は発信したコールを超えて保持します。代わりに、バンドルされた [Contacts](./contacts.md) が行うように、ビューからリンクを開きます。
+- 行の`url`または`search`の[`open`アクション](./extension-api.ja.md#アクション)として`link`、`url`または`facetime`を指定します。または、独自の読み取りによってそれが返されました。返されたコールで読み取られなかったリンクは `invalid-url` で応答に失敗し、`items()` カタログ内のリンクも同様に失敗します。Dupin は発信したコールを超えて保持します。代わりに、バンドルされた [Contacts](./contacts.ja.md) が行うように、ビューからリンクを開きます。
 - システム設定で Dupin の連絡先へのアクセスをオフにすると、読み取りは `os-denied` で失敗します。
 
 </details>
@@ -668,7 +672,7 @@ const person = await contacts.get(people[0].id); // the same contact, or null
 
 ## Windows
 
-`"windows": ["read", "arrange"]` は、拡張機能がディスプレイとフォーカスされているウィンドウ (`windows.displays()`、`windows.focused()`) を読み取り、移動 (`windows.setFrame(frame)`) できるようにします。どちらも macOS アクセシビリティへのアクセスが必要です。 [ウィンドウ管理](./window-management.md)の例はこのように書かれています。
+`"windows": ["read", "arrange"]` は、拡張機能がディスプレイとフォーカスされているウィンドウ (`windows.displays()`、`windows.focused()`) を読み取り、移動 (`windows.setFrame(frame)`) できるようにします。どちらも macOS アクセシビリティへのアクセスが必要です。 [ウィンドウ管理](./window-management.ja.md)の例はこのように書かれています。
 
 <details>
 <summary>関数、フレームおよび例</summary>
@@ -722,7 +726,7 @@ const document = await context.document(); // { path: "/Users/me/dupin/README.md
 Dupin は、パネルが開いたときにアプリをメモし、その後パッケージが最初に要求したときにドキュメントを 1 回読み取ります。そのため、パネルが再び開くまですべての答えが保持され、入力が他のアプリで待機することはありません。どちらも選択したアクションを必要とせず、macOS に何も要求しません。
 
 - ドキュメントは、TextEdit、Xcode、Preview などのエディターと同様に、アプリ自体がアクセシビリティを通じてレポートするものです。端末やブラウザなど、ローカル ファイル以外のものについて何も報告しないアプリの場合は `null` ですが、Dupin にはアクセシビリティが許可されていません。 Dupin は、ウィンドウ管理や選択されたテキストなどの別の機能がすでにアクセス権を持っている場合にのみそのアクセス権を使用し、このためにアクセス権を要求することはありません。
-- 選択ホットキー](./selected-text.md)を使用して Dupin を開いたときに、選択したテキストがクエリとしてパッケージに到達するため、その機能はありません。
+- 選択ホットキー](./selected-text.ja.md)を使用して Dupin を開いたときに、選択したテキストがクエリとしてパッケージに到達するため、その機能はありません。
 
 パッケージでは、開いているファイルを保持しているプロジェクトなど、ユーザーがいた場所に属するものを最初に置くことができます。
 
@@ -811,7 +815,7 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 
 ## クリップボード
 
-詳細は[クリップボードの設定](./clipboard.md#configuration)と[Capability brokerが保持するリンク](../capability-broker.md#held-links)を参照してください。
+詳細は[クリップボードの設定](./clipboard.ja.md#設定)と[Capability brokerが保持するリンク](../capability-broker.ja.md#保持リンク)を参照してください。
 
 `"clipboard": ["read", "write", "watch", "paste"]` は、各種類のアクセスを個別に宣言します。
 
@@ -819,8 +823,8 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 | -------- | -------------------------------------------------------------------------------- |
 | `read`   | `clipboard.read()` and `clipboard.readText()`, in an action you chose.           |
 | `write`  | `clipboard.writeText(text)` and `clipboard.write(copy)`, in an action you chose. |
-| `paste`  | A row's [`paste` action](./extension-api.md#actions).                            |
-| `watch`  | [`events.clipboard`](./extension-api.md#events), for each new copy.              |
+| `paste`  | A row's [`paste` action](./extension-api.ja.md#アクション).                      |
+| `watch`  | [`events.clipboard`](./extension-api.ja.md#イベント), for each new copy.         |
 
 <details>
 <summary>各アクセスの機能</summary>
@@ -859,7 +863,7 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 
 ## 行とクエリ
 
-`rows` と `query` は、Dupin が見つけた行 (フィールドが宣言されている `rows:app`、`rows:file` など) とユーザーが入力したものを、パッケージの [フィルタと種類のアクション](./advanced.md#extensions)が参照できるもの] です。 `query` は、バンドルされた計算機がメイン検索で認識するものでもあります。
+`rows` と `query` は、Dupin が見つけた行 (フィールドが宣言されている `rows:app`、`rows:file` など) とユーザーが入力したものを、パッケージの [フィルタと種類のアクション](./advanced.ja.md#拡張機能)が参照できるもの] です。 `query` は、バンドルされた計算機がメイン検索で認識するものでもあります。
 
 ## セキュリティモデル
 
@@ -870,7 +874,7 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 
 Dupin は拡張コード自体を解析、コンパイル、実行することはありません。 TypeScript の型の消去は、ホストのコンパイルの一部です。拡張ホストは、`--extension-host` で実行される Dupin 独自の実行可能ファイルです。バンドルされた拡張機能は最初のクエリで開始される 1 つのホストを共有し、他のすべての拡張機能は独自のホストを取得するため、別の拡張機能のクエリが実行される場所でサードパーティの拡張機能のコードが実行されることはありません。各パッケージは、そのコンパイル専用に開始されたホストでコンパイルされます。
 
-拡張コードに触れる前に、ホストはデフォルトの拒否 macOS サンドボックスで自身を制限します。ファイルを開いたり一覧表示したり、ネットワークを使用したり、他のプロセスやシステム サービスに接続したり、プログラムを起動したりすることはできません。リソース制限により、新しいファイル、子プロセス、またはコア ダンプは許可されません。 Dupin は [limits](./extension-api.md#limits) 内の各パッケージのファイルを読み取り、そのテキストをプライベート ソケット経由で送信します。そのホストは、クエリと同じ期限、制限、ウォッチドッグの下でそれらをコンパイルし、準備ができた時点からカウントされ、バイトコードまたは診断を返して終了します。コンパイルは別の拡張機能のクエリを待つことはなく、あるパッケージが破壊したホストが別の拡張機能をコンパイルすることはありません。 Dupin はバイトコードを不透明なバイトとして保持し、ファイルの内容が変更されないままそれを再利用し、クエリごとに送り返すため、ホストが拡張機能フォルダーを読み取ることはなく、パッケージが独自のバイトコードを提供することはありません。デュパンはすべての答えを提示する前にもう一度チェックします。ホストは開始時のタイムゾーンを維持するため、`Date` は現地時間を報告します。
+拡張コードに触れる前に、ホストはデフォルトの拒否 macOS サンドボックスで自身を制限します。ファイルを開いたり一覧表示したり、ネットワークを使用したり、他のプロセスやシステム サービスに接続したり、プログラムを起動したりすることはできません。リソース制限により、新しいファイル、子プロセス、またはコア ダンプは許可されません。 Dupin は [limits](./extension-api.ja.md#制限) 内の各パッケージのファイルを読み取り、そのテキストをプライベート ソケット経由で送信します。そのホストは、クエリと同じ期限、制限、ウォッチドッグの下でそれらをコンパイルし、準備ができた時点からカウントされ、バイトコードまたは診断を返して終了します。コンパイルは別の拡張機能のクエリを待つことはなく、あるパッケージが破壊したホストが別の拡張機能をコンパイルすることはありません。 Dupin はバイトコードを不透明なバイトとして保持し、ファイルの内容が変更されないままそれを再利用し、クエリごとに送り返すため、ホストが拡張機能フォルダーを読み取ることはなく、パッケージが独自のバイトコードを提供することはありません。デュパンはすべての答えを提示する前にもう一度チェックします。ホストは開始時のタイムゾーンを維持するため、`Date` は現地時間を報告します。
 
 サンドボックスには、QuickJS-ng の欠陥を通じてエンジンを突破する拡張機能が含まれています。ホストは、クエリの対象となる拡張機能のアクセス許可を使用して各クエリのリクエストに応答します。そのため、拡張機能フォルダーの拡張機能がアクセス許可を共有することはありません。そのような拡張機能は、独自のアクセス許可のみにアクセスできます。 Dupin が要求していないものを送信するホストは停止されます。
 

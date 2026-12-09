@@ -1,6 +1,6 @@
 # 拡張機能の機能：files と exec
 
-`dupin-host-services` は、[拡張機能プラットフォームの設計](./design/extension-platform.md#capabilities-and-consent)にある `files` と `exec` の機能をホスト側で実装します。ゲストは `dupin` module の `files` と `exec` から、[broker bridge](./capability-broker.md#the-broker-bridge)経由でアクセスします。bridge はインストール時の許可を確認してから機能を呼び出し、同意、保存、取り消し、実行時の確認を担当します。`files` の各 scope は Settings で選んだパス、または manifest に記載されたパスに結び付けます。`exec` の各 profile は宣言をもとに作成します。`{input}` placeholder は1行のテキスト入力として扱い、実行するプログラムは Settings で選ぶか manifest に指定します。この crate が同意を求めたり、許可を保存したり、macOS のアクセス許可を要求したりすることはありません。どちらの機能もユーザー自身の権限で動作するため、同意画面には各 scope や profile の `describe()` の内容をそのまま表示します。
+`dupin-host-services` は、[拡張機能プラットフォームの設計](./design/extension-platform.ja.md#capabilitiesと同意)にある `files` と `exec` の機能をホスト側で実装します。ゲストは `dupin` module の `files` と `exec` から、[broker bridge](./capability-broker.ja.md#ブローカーブリッジ)経由でアクセスします。bridge はインストール時の許可を確認してから機能を呼び出し、同意、保存、取り消し、実行時の確認を担当します。`files` の各 scope は Settings で選んだパス、または manifest に記載されたパスに結び付けます。`exec` の各 profile は宣言をもとに作成します。`{input}` placeholder は1行のテキスト入力として扱い、実行するプログラムは Settings で選ぶか manifest に指定します。この crate が同意を求めたり、許可を保存したり、macOS のアクセス許可を要求したりすることはありません。どちらの機能もユーザー自身の権限で動作するため、同意画面には各 scope や profile の `describe()` の内容をそのまま表示します。
 
 ## files
 
@@ -23,7 +23,7 @@
 
 profile は、名前、target、引数の template、型付き入力、オプションを結び付けます。ユーザーが target を選んで profile を許可し、ゲストは入力値だけを渡します。
 
-- **Target：** ユーザーが選んだ executable の絶対パス、または許可時に選択せず使用できるよう manifest の `program` に記載したプログラムです。`@script:<filename>` を指定すると、scripts フォルダーにインストール済みの[スクリプトコマンド](./features/scripts.md)を使います。
+- **Target：** ユーザーが選んだ executable の絶対パス、または許可時に選択せず使用できるよう manifest の `program` に記載したプログラムです。`@script:<filename>` を指定すると、scripts フォルダーにインストール済みの[スクリプトコマンド](./features/scripts.ja.md)を使います。
 - **Template：** 各要素が argv の1項目になります。`{name}` は入力値に置き換わります。`--count={count}` のように固定文字列の prefix／suffix と組み合わせられます。1要素につき placeholder は最大1つです。`{{` と `}}` で波括弧そのものを記述します。値のない任意入力は、その要素全体を削除します。そのため、`-o` などの直後に任意入力を単独の要素として置くと、次の要素が option に渡る可能性があります。代わりに `--output={out}` または `-o{out}` と書いてください。宣言した入力はすべて template に含める必要があります。固定文字列、prefix、suffix、選択肢、target、作業フォルダーには、制御文字、改行区切り文字、bidi override などの不可視な書式制御文字を含められません。同意文を偽装したり並べ替えたりできないようにするためです。
 - **Inputs：** `Text` は最大16 KiB の byte 上限を持ち、制御文字を拒否します。改行は明示的に許可できます。`Integer` は両端を含む範囲を持ち、`Choice` は列挙された文字列だけを受け付けます。引数の先頭に置く Text は、`option_like` と宣言するか、template 内で固定の `--` の後ろに配置しない限り `-` で始められません。値が option として解釈されるのを防ぐためです。同じ位置にある負の `Integer` も拒否します。不明な値、必須値の不足、型違いの値は拒否します。生成する argv は最大64項目、64 KiB です。
 - **Options：** 作業フォルダー（初期値はホームフォルダー）、最大5分の timeout（初期値30秒）、各 stream の最大1 MiB の出力上限（初期値64 KiB または宣言の `outputBytes`）、`return_output`、`ssh_agent` を指定します。bridge はコマンドを実行する呼び出しの残り時間から0.25秒を引いて timeout を設定します。呼び出し全体の deadline に達する前にコマンドを timeout で終了させるためです。

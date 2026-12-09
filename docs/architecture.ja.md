@@ -4,7 +4,7 @@
 
 ## プロバイダー
 
-検索結果を提供するものはすべて `Provider` です。`Provider` は `Item` のまとまりを順に送り、リクエストが置き換えられると停止します。`Request` には検索語、候補数の上限、画面遷移用の任意の `page` が含まれます。アプリ、ファイル名、ファイル内容にはそれぞれプロバイダーがあります。読み込まれた各[拡張機能](./features/extensions.md)にもプロバイダーがあり、ゲストを実行して、返されたビューとアクションを項目に変換します。
+検索結果を提供するものはすべて `Provider` です。`Provider` は `Item` のまとまりを順に送り、リクエストが置き換えられると停止します。`Request` には検索語、候補数の上限、画面遷移用の任意の `page` が含まれます。アプリ、ファイル名、ファイル内容にはそれぞれプロバイダーがあります。読み込まれた各[拡張機能](./features/extensions.ja.md)にもプロバイダーがあり、ゲストを実行して、返されたビューとアクションを項目に変換します。
 
 `package.json` に `dupin` キーがある場合、Dupin は `dupin-js-runtime` の制限付き `Sources` を使ってパッケージのファイルだけを読み込みます。`--extension-host` 付きで起動する Dupin の実行ファイルである拡張機能ホストは、ゲストコードに触れる前に macOS sandbox 内で動作します。oxc parser で TypeScript モジュールの型を取り除き、フォルダーのスキャン時に `dupin-js-runtime` 経由で QuickJS-ng 用にコンパイルします。各検索は、独自のヒープ、スタック、期限、Promise job 上限を持つ新しいランタイムで実行します。`dupin-extension-host` は各パッケージをコンパイルするために個別のプロセスを起動します。そのため、ほかのパッケージのコードが返却された bytecode に入り込むことはありません。
 
@@ -28,7 +28,7 @@
 
 キーボード選択は行の間だけ移動します。見出しは先頭行と同じキーを持つため、その行を表示すると見出しも表示されます。行を ID で管理します。一覧の先頭行にスクロール位置を固定すると、次の検索結果でその行が下へ移動するのを避けるためです。結果が変わる応答ごとに選択行を表示します。新しい検索では先頭行を、同じ検索の再取得や戻ったビューの再検索ではユーザーが選択した行を表示します。置き換えられる結果に合わせてスクロールしていた一覧は新しい選択行までスクロールします。先頭で先頭行を選択している場合は、フレームを遅くする不要なスクロールを要求しません。リンクを押すとセッションに戻ります。現在の行の詳細にリンクがある場合だけ開きます。
 
-登録済み route と共有 internal view がプラグイン移行を進めます。ネイティブプロバイダーは引き続き OS API を直接呼び出します。拡張機能の権限モデルは `dupin-broker` が持ちます。宣言された機能、リビジョンごとの許可、取り消し可能な許可トークンで構成します（[capability broker](./capability-broker.md)）。JavaScript ゲストは `dupin-extension-bridge` を通じてのみホストサービスにアクセスします。リクエストは helper の socket からアプリに届きます。アプリは呼び出しごとの session を作成し、アプリが受けたトリガーに基づいて各リクエストを broker に照合してから、`dupin-host-services` または `dupin-extension-http` に処理を渡します。その間に権限が変わった場合は結果を破棄します。ネイティブプロバイダーはこの経路を通りません。
+登録済み route と共有 internal view がプラグイン移行を進めます。ネイティブプロバイダーは引き続き OS API を直接呼び出します。拡張機能の権限モデルは `dupin-broker` が持ちます。宣言された機能、リビジョンごとの許可、取り消し可能な許可トークンで構成します（[capability broker](./capability-broker.ja.md)）。JavaScript ゲストは `dupin-extension-bridge` を通じてのみホストサービスにアクセスします。リクエストは helper の socket からアプリに届きます。アプリは呼び出しごとの session を作成し、アプリが受けたトリガーに基づいて各リクエストを broker に照合してから、`dupin-host-services` または `dupin-extension-http` に処理を渡します。その間に権限が変わった場合は結果を破棄します。ネイティブプロバイダーはこの経路を通りません。
 
 拡張機能は、それぞれ独自の scanner と watcher を持つ2つのフォルダーから読み込みます。同梱拡張機能は `Dupin.app/Contents/Resources/extensions` にあり、ソースツリーからビルドする場合はリポジトリの `extensions/` にあります。常にスキャンします。ユーザーの拡張機能は `config.toml` と同じ場所の `extensions/` にあり、`extensions = true` の間だけスキャンします。
 
@@ -44,7 +44,7 @@ Settings → Extensions では両方を表示します。有効でもキーワ�
 
 ## メインスレッド外の検索
 
-信頼された[スクリプトコマンド](./features/scripts.md)は、独立したネイティブ実行経路を使います。検出では上限付きの header だけを読み込みます。実行時には worker 上で executable を直接起動し、出力に上限を設け、Dupin が所有する process group で管理します。lifecycle lock は、プロセスの起動・グループ登録と、終了時の同期的な後処理を直列化します。スクリプト操作はゲスト用プロトコルには含まれません。
+信頼された[スクリプトコマンド](./features/scripts.ja.md)は、独立したネイティブ実行経路を使います。検出では上限付きの header だけを読み込みます。実行時には worker 上で executable を直接起動し、出力に上限を設け、Dupin が所有する process group で管理します。lifecycle lock は、プロセスの起動・グループ登録と、終了時の同期的な後処理を直列化します。スクリプト操作はゲスト用プロトコルには含まれません。
 
 各プロバイダーは独自の長期稼働 thread で動き、`Searcher` を介します。常に最新のリクエストを優先します。キュー内のリクエストは開始せず、実行中のリクエストは `Request::is_cancelled` でキャンセルを確認します。遅れて届いた batch は UI に渡す前に破棄します。Spotlight プロバイダーは `NSMetadataQuery` が通知を届ける thread の run loop を使うため、thread pool ではなく専用 thread を使います。
 
@@ -70,9 +70,9 @@ Dupin の fuzzy matcher で順位付けするプロバイダー（matcher が `b
 
 再起動後も必要で、平文のままディスクに置けないデータは、OS に依存しない `dupin-storage` を通します。各 owner に対し、暗号化済み JSON record と content-addressed blob を namespace ごとに保存し、保持期間の上限を設定します。data key は `KeyProvider` から受け取ります。macOS では `dupin-mac::keychain::KeychainKey`、それ以外ではアクセス制限付きの key file、テストではメモリ上の key を使います。
 
-ファイルと key を管理するのはホストです。拡張機能は broker の `storage` 機能を通じて、自分の namespace にだけアクセスできます。bridge は宣言された容量と保持期間で開きます。詳しくは[暗号化ストレージ](./features/storage.md)を参照してください。
+ファイルと key を管理するのはホストです。拡張機能は broker の `storage` 機能を通じて、自分の namespace にだけアクセスできます。bridge は宣言された容量と保持期間で開きます。詳しくは[暗号化ストレージ](./features/storage.ja.md)を参照してください。
 
-`dupin-sync` は iCloud Drive のような別のツールが同期するフォルダーを通じて、Mac 間で storage namespace を同期します。こちらも OS には依存しません。vault key の保存先（この Mac 用は `dupin-mac::keychain::VaultKeychain`、その項目を同期できる権限を持つビルドでは同期可能な項目用の `ICloudKeychain`）はホストが提供します。フォルダー内の各パスは、symlink をたどらず1つずつ開きます。詳しくは[Mac 間の Dupin 同期](./design/sync.md)を参照してください。
+`dupin-sync` は iCloud Drive のような別のツールが同期するフォルダーを通じて、Mac 間で storage namespace を同期します。こちらも OS には依存しません。vault key の保存先（この Mac 用は `dupin-mac::keychain::VaultKeychain`、その項目を同期できる権限を持つビルドでは同期可能な項目用の `ICloudKeychain`）はホストが提供します。フォルダー内の各パスは、symlink をたどらず1つずつ開きます。詳しくは[Mac 間の Dupin 同期](./design/sync.ja.md)を参照してください。
 
 ## パネル
 

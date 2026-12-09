@@ -29,9 +29,9 @@
 - **Restart**、**Shut Down**、**Log Out**、**Empty Trash** は初期状態では無効です。**System Command Automation** を有効にすると表示されます。
 - loginwindow または Finder に Apple Events を送ります。コマンドを確認した後、macOS がオートメーションの許可を求める場合があります。許可しなかった場合は、**System Settings → Privacy & Security → Automation** で Dupin の設定を確認してください。
 - 失敗した場合はランチャーに表示します。
-- コマンドはアプリと同じように順位付けされます。アプリと同様に、入力した文字ごとに選択したコマンドを記憶します（[アプリ](./apps.md#notes)）。
-- [ホットキー](./hotkeys.md#rows)を設定すると、パネルを開かずにコマンドを実行できます。Settings → Keywords で記録するか、`system/sleep` などを割り当てます。**Restart**、**Shut Down**、**Log Out**、**Empty Trash** は引き続き確認が必要です。ショートカットで行を表示し、<kbd>↩</kbd> で確認画面を開きます。
-- **Restart Dupin** と **Update Dupin** に System Command Automation は不要です。**Update Dupin** は自動更新に対応したリリースビルドでのみ表示されます。`DUPIN_DISABLE_UPDATES=1` の場合や Nix、cargo のビルドでは表示されません。詳しくは[アップデート](./updates.md)を参照してください。
+- コマンドはアプリと同じように順位付けされます。アプリと同様に、入力した文字ごとに選択したコマンドを記憶します（[アプリ](./apps.ja.md#補足)）。
+- [ホットキー](./hotkeys.ja.md#行)を設定すると、パネルを開かずにコマンドを実行できます。Settings → Keywords で記録するか、`system/sleep` などを割り当てます。**Restart**、**Shut Down**、**Log Out**、**Empty Trash** は引き続き確認が必要です。ショートカットで行を表示し、<kbd>↩</kbd> で確認画面を開きます。
+- **Restart Dupin** と **Update Dupin** に System Command Automation は不要です。**Update Dupin** は自動更新に対応したリリースビルドでのみ表示されます。`DUPIN_DISABLE_UPDATES=1` の場合や Nix、cargo のビルドでは表示されません。詳しくは[アップデート](./updates.ja.md)を参照してください。
 
 <details>
 <summary>Dupin のコマンド</summary>

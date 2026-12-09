@@ -6,7 +6,7 @@
 
 Dupin は Alfred の系譜を引き継ぎながら、その出発点にあたる人物から名前を取りました。Mac の検索ツールやランチャーには、Sherlock → Watson → Alfred という名前の流れがあります。探偵、その相棒、執事です。[C. Auguste Dupin](https://en.wikipedia.org/wiki/C._Auguste_Dupin) は [Edgar Allan Poe](https://en.wikipedia.org/wiki/Edgar_Allan_Poe) が生んだ探偵で、[Sherlock Holmes](https://en.wikipedia.org/wiki/Sherlock_Holmes) より先に登場しました。Holmes の作者が探偵小説の着想を得たのも Poe からです。
 
-Dupin はフランス語の名前で、発音は /dy.pɛ̃/ です（[Wiktionary](https://en.wiktionary.org/wiki/Dupin)）。Dupin が目指すものと、ここに挙げるランチャーから受け継いだものは[設計方針](./philosophy.md)に記載しています。
+Dupin はフランス語の名前で、発音は /dy.pɛ̃/ です（[Wiktionary](https://en.wiktionary.org/wiki/Dupin)）。Dupin が目指すものと、ここに挙げるランチャーから受け継いだものは[設計方針](./philosophy.ja.md)に記載しています。
 
 <a id="the-detective-at-the-source"></a>
 

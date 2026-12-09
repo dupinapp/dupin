@@ -24,9 +24,9 @@
 | アプリやファイルに割り当てた`dupin`     | 別名の行で<kbd>↩</kbd>を押したときと同じように開きます                                                   |
 | `app`への割り当て                       | アプリを起動するか前面に表示します。`hide_if_frontmost = true`なら、すでに前面の場合は隠します           |
 | `command`への割り当て                   | CLIなどのシェルコマンドをバックグラウンドで実行します                                                    |
-| `script`への割り当て                    | 引数を指定して[スクリプトコマンド](./scripts.md#hotkeys)を実行します                                     |
+| `script`への割り当て                    | 引数を指定して[スクリプトコマンド](./scripts.ja.md#ホットキー)を実行します                               |
 
-その他のキー操作は[キー操作](../usage.md#keys)を参照してください。
+その他のキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 注意点
 
@@ -49,10 +49,10 @@ hotkey = "cmd+space" # cmd、alt、ctrl、shiftなどの修飾キーを + でキ
 
 | `target`    | キー                                   | 意味                                                                                                                                      |
 | ----------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `"dupin"`   | `command`、任意で`query`               | [別名](./keywords.md#aliases)の転送先と同じ形式、または`<command>/<row>`形式の[行](#rows)。`query`はコマンドやWeb検索の検索欄に入力します |
+| `"dupin"`   | `command`、任意で`query`               | [別名](./keywords.ja.md#別名)の転送先と同じ形式、または`<command>/<row>`形式の[行](#rows)。`query`はコマンドやWeb検索の検索欄に入力します |
 | `"app"`     | `bundle_id`、任意で`hide_if_frontmost` | macOSのBundle IDでアプリを指定します。`hide_if_frontmost`の既定値は`false`です                                                            |
 | `"command"` | `command`                              | シェルコマンド                                                                                                                            |
-| `"script"`  | `script`、任意で`args`                 | 実行ファイル名（拡張子を含む）で[スクリプト](./scripts.md#hotkeys)を指定し、引数の配列を渡します                                          |
+| `"script"`  | `script`、任意で`args`                 | 実行ファイル名（拡張子を含む）で[スクリプト](./scripts.ja.md#ホットキー)を指定し、引数の配列を渡します                                    |
 
 ```toml
 [bindings."cmd+shift+v"]
@@ -91,16 +91,16 @@ script = "echo-message.sh"
 args = ["Hello from Dupin"]
 ```
 
-設定 → キーワードでは、コマンド、Web検索、別名を設定したアプリとファイル、システム操作へのDupin割り当てを記録できます（[キーワード › 設定](./keywords.md#settings)を参照）。
+設定 → キーワードでは、コマンド、Web検索、別名を設定したアプリとファイル、システム操作へのDupin割り当てを記録できます（[キーワード › 設定](./keywords.ja.md#設定画面)を参照）。
 
 ### 行
 
-| `command`         | 実行するもの                                                                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `system/<row>`    | [システム操作](./system-commands.md)：`sleep`、`lock-screen`、`sleep-displays`、`toggle-dark-mode`、`restart`、`shut-down`、`log-out`、`empty-trash`、`restart-dupin`、`update-dupin` |
-| `<package>/<row>` | 拡張機能の`items()`カタログがその`id`で登録する行。例：`running-apps/com.apple.Safari`はSafariを終了します。[起動中のアプリ](./running-apps.md)を参照してください                     |
+| `command`         | 実行するもの                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `system/<row>`    | [システム操作](./system-commands.ja.md)：`sleep`、`lock-screen`、`sleep-displays`、`toggle-dark-mode`、`restart`、`shut-down`、`log-out`、`empty-trash`、`restart-dupin`、`update-dupin` |
+| `<package>/<row>` | 拡張機能の`items()`カタログがその`id`で登録する行。例：`running-apps/com.apple.Safari`はSafariを終了します。[起動中のアプリ](./running-apps.ja.md)を参照してください                     |
 
-システム操作の行名は、タイトルを小文字にし、空白をハイフンに置き換えたものです。拡張機能の行IDは、[`items()`](./extension-api.md#itemsctx)が返す`id`です。`search`だけを持つパッケージには割り当てられる行がありません。クリップボード履歴やカレンダー予定など、組み込みコマンドの行には割り当てられません。
+システム操作の行名は、タイトルを小文字にし、空白をハイフンに置き換えたものです。拡張機能の行IDは、[`items()`](./extension-api.ja.md#items-ctx)が返す`id`です。`search`だけを持つパッケージには割り当てられる行がありません。クリップボード履歴やカレンダー予定など、組み込みコマンドの行には割り当てられません。
 
 > [!TIP]
 > Dupinのコマンドでパネルを開く場合は、シェルコマンドではなく`dupin`の割り当てを使ってください。たとえば`dupin open --query 'clip '`を実行すると、押すたびにシェルとCLIを起動し、4つの実行枠の1つを使います。

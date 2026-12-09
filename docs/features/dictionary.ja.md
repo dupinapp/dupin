@@ -24,16 +24,16 @@ Dupin は Dictionary.app で有効になっている辞書を使って、単語�
 
 ## できること
 
-| キー／操作                                                        | 動作                                                  |
-| ----------------------------------------------------------------- | ----------------------------------------------------- |
-| <kbd>↩</kbd>                                                      | Dictionary.app で単語を開きます                       |
-| <kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd>、または Actions リンク | アクションを表示します                                |
-| **Open in Dictionary**                                            | Dictionary.app で単語を開きます                       |
-| **Copy Definition**                                               | 辞書に記載された定義をそのままコピーします            |
-| **Send to…**                                                      | 定義をほかの機能に渡します（[Send to](./send-to.md)） |
-| 空の検索欄で <kbd>⌫</kbd>                                         | アプリ検索に戻ります                                  |
+| キー／操作                                                        | 動作                                                     |
+| ----------------------------------------------------------------- | -------------------------------------------------------- |
+| <kbd>↩</kbd>                                                      | Dictionary.app で単語を開きます                          |
+| <kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd>、または Actions リンク | アクションを表示します                                   |
+| **Open in Dictionary**                                            | Dictionary.app で単語を開きます                          |
+| **Copy Definition**                                               | 辞書に記載された定義をそのままコピーします               |
+| **Send to…**                                                      | 定義をほかの機能に渡します（[Send to](./send-to.ja.md)） |
+| 空の検索欄で <kbd>⌫</kbd>                                         | アプリ検索に戻ります                                     |
 
-ほかのキー操作は[キー操作](../usage.md#keys)を参照してください。
+ほかのキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 補足
 
@@ -49,7 +49,7 @@ dictionary_keywords = ["define", "d"] # キーワードの後に Space を押す
 | --------------------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
 | `dictionary_keywords` | `["define", "d"]` | 辞書検索のエイリアスです。項目の追加、削除、置き換えができます。有効な変更は再起動せずに反映されます |
 
-[`[aliases]`](./keywords.md#aliases) または Settings → Keywords からエイリアスを追加することもできます。
+[`[aliases]`](./keywords.ja.md#別名) または Settings → Keywords からエイリアスを追加することもできます。
 
 <details>
 <summary>エイリアスのルール</summary>
@@ -77,7 +77,7 @@ Dupin は Dictionary.app の文章を次のように整えて表示します。
 <details>
 <summary>仕組み</summary>
 
-Dictionary は、リポジトリの [`extensions/dictionary`](../../extensions/dictionary) に TypeScript で実装された `dictionary` という[同梱拡張機能](./extensions.md#bundled-extensions)です。[`dictionary` 機能](./extension-permissions.md#dictionary)を使って Dictionary Services から単語を調べ、Dupin で表示できる形に整えます。行の詳細には、項目の Markdown を表示します。
+Dictionary は、リポジトリの [`extensions/dictionary`](../../extensions/dictionary) に TypeScript で実装された `dictionary` という[同梱拡張機能](./extensions.ja.md#同梱拡張機能)です。[`dictionary` 機能](./extension-permissions.ja.md#辞書)を使って Dictionary Services から単語を調べ、Dupin で表示できる形に整えます。行の詳細には、項目の Markdown を表示します。
 
 Dictionary 自身のコマンドに応答するため、キーワードは `dictionary_keywords` で設定します。`package.json` の `keyword` は使いません。Settings → Extensions には、提供元、パッケージの切り替え、権限とともに組み込みコマンドとして表示されます。読み込みに失敗した場合は、辞書検索の代わりに理由を表示します。
 
@@ -92,6 +92,6 @@ Dictionary 自身のコマンドに応答するため、キーワードは `dict
 dupin ext eject dictionary
 ```
 
-拡張機能フォルダーが有効な間は、[組み込み機能の置き換え](./extensions.md#overriding-a-built-in)で説明しているように、コピーした拡張機能が同梱版に代わって辞書検索を行います。同梱パッケージから変更すると、サードパーティーの拡張機能として扱われます。定義を表示するには、パネルで有効にして、単語検索を許可してください。フィクスチャは `dupin ext test ~/.config/dupin/extensions/dictionary` で実行できます。
+拡張機能フォルダーが有効な間は、[組み込み機能の置き換え](./extensions.ja.md#組み込み機能の置き換え)で説明しているように、コピーした拡張機能が同梱版に代わって辞書検索を行います。同梱パッケージから変更すると、サードパーティーの拡張機能として扱われます。定義を表示するには、パネルで有効にして、単語検索を許可してください。フィクスチャは `dupin ext test ~/.config/dupin/extensions/dictionary` で実行できます。
 
 </details>

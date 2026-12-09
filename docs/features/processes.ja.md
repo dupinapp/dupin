@@ -1,6 +1,6 @@
 # プロセス
 
-Mac で実行中のプロセスを一覧表示する[サンプル拡張機能](./extensions.md#example-extensions)です。一覧を表示している間は最新の状態を保ち、指定したプロセスを停止できます。Dupin には同梱されていません。[`examples/extensions/proc`](../../examples/extensions/proc) からインストールしてください。
+Mac で実行中のプロセスを一覧表示する[サンプル拡張機能](./extensions.ja.md#拡張機能の例)です。一覧を表示している間は最新の状態を保ち、指定したプロセスを停止できます。Dupin には同梱されていません。[`examples/extensions/proc`](../../examples/extensions/proc) からインストールしてください。
 
 ## インストール
 

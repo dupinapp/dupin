@@ -8,20 +8,20 @@ dupin ext build .                          # npm依存があるパッケージ�
 dupin ext install github:someone/my-extension   # 最新のバージョンタグを使います
 ```
 
-| 手順       | ルール                                                                                                                                                                                                                                                                                    |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| エントリー | `dupin.main`をコミットします。JavaScriptや型消去可能なTypeScriptはそのまま、またはビルドしたバンドルを使います。`--bundle`のひな形はワークフローがバンドルをコミットします。[シェーダーパック](./shaders.md#sharing-shaders)にはエントリーがなく、登録した`.wgsl`ファイルをコミットします |
-| バージョン | `v1.2.3`や`1.2.3`などのタグを使います。タグがなければ既定ブランチからインストールします                                                                                                                                                                                                   |
-| 検索       | GitHubの`dupin-extension`トピックを使います。[`dupin ext new`](./extension-testing.md#creating-a-package)も`"keywords": ["dupin-extension"]`を作ります                                                                                                                                    |
-| サイズ     | 最大1024ファイル、1ファイル4 MiB、全体で16 MiBです。[インストール時の検査](#what-an-install-checks)を参照してください                                                                                                                                                                     |
+| 手順       | ルール                                                                                                                                                                                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| エントリー | `dupin.main`をコミットします。JavaScriptや型消去可能なTypeScriptはそのまま、またはビルドしたバンドルを使います。`--bundle`のひな形はワークフローがバンドルをコミットします。[シェーダーパック](./shaders.ja.md#シェーダーの共有)にはエントリーがなく、登録した`.wgsl`ファイルをコミットします |
+| バージョン | `v1.2.3`や`1.2.3`などのタグを使います。タグがなければ既定ブランチからインストールします                                                                                                                                                                                                       |
+| 検索       | GitHubの`dupin-extension`トピックを使います。[`dupin ext new`](./extension-testing.ja.md#パッケージの作成)も`"keywords": ["dupin-extension"]`を作ります                                                                                                                                       |
+| サイズ     | 最大1024ファイル、1ファイル4 MiB、全体で16 MiBです。[インストール時の検査](#what-an-install-checks)を参照してください                                                                                                                                                                         |
 
-インストーラーは[拡張機能プラットフォームの設計](../design/extension-platform.md#packaging-and-distribution)に従ってパッケージを読み込みます。
+インストーラーは[拡張機能プラットフォームの設計](../design/extension-platform.ja.md#パッケージングと配布)に従ってパッケージを読み込みます。
 
 ## バンドルの作成
 
 `dupin ext build <dir> [--sourcemap]`は、`source`を持つパッケージを[Rolldown](https://rolldown.rs)で単一のESモジュールにまとめ、npm依存と一緒に`dupin.main`へ出力します。`source`がないパッケージはJavaScriptまたはTypeScriptをそのまま実行できるため、ビルド不要です。`build`は内容を検査します。
 
-npmパッケージを使う場合は`--bundle`ひな形から始めます。Rolldownのバージョンを固定し、設定ファイルと、`main`へのpushで`dist/main.js`を再ビルドしてコミットするワークフローを作成します（[パッケージひな形の`--bundle`](./extension-testing.md#creating-a-package)）。[`examples/extensions/change-case`](../../examples/extensions/change-case)は依存が1つの例です。
+npmパッケージを使う場合は`--bundle`ひな形から始めます。Rolldownのバージョンを固定し、設定ファイルと、`main`へのpushで`dist/main.js`を再ビルドしてコミットするワークフローを作成します（[パッケージひな形の`--bundle`](./extension-testing.ja.md#パッケージの作成)）。[`examples/extensions/change-case`](../../examples/extensions/change-case)は依存が1つの例です。
 
 ```sh
 dupin ext new my-extension --bundle
@@ -52,7 +52,7 @@ Dupinはパッケージ内の`node_modules/.bin/rolldown`、または`PATH`上�
 
 ## 配布元からインストールする
 
-`dupin ext install`には`github:`リポジトリー、Git URL、またはフォルダーを指定します。コマンドは[拡張機能](./extensions.md#installing-and-updating)を参照してください。
+`dupin ext install`には`github:`リポジトリー、Git URL、またはフォルダーを指定します。コマンドは[拡張機能](./extensions.ja.md#インストールと更新)を参照してください。
 
 | 配布元                                                    | ref                                                            | 必要なもの |
 | --------------------------------------------------------- | -------------------------------------------------------------- | ---------- |
@@ -95,7 +95,7 @@ refを指定しない場合、最も新しいバージョンタグ（`v1.2.3`ま
 <details>
 <summary>配置方法</summary>
 
-ほかの拡張機能と同じ場所にある隠しフォルダーへ書き込み、最後に名前を変更します。更新時は前のコピーと入れ替えるため、起動中のDupinは常に古い版か新しい版のどちらかを読み、途中の状態を見ません。[拡張機能フォルダー](./extensions.md#turning-them-on)が有効なら、ほかの拡張機能と同じように実行します。拡張機能を同時に変更するコマンドは順番に実行します。
+ほかの拡張機能と同じ場所にある隠しフォルダーへ書き込み、最後に名前を変更します。更新時は前のコピーと入れ替えるため、起動中のDupinは常に古い版か新しい版のどちらかを読み、途中の状態を見ません。[拡張機能フォルダー](./extensions.ja.md#有効化)が有効なら、ほかの拡張機能と同じように実行します。拡張機能を同時に変更するコマンドは順番に実行します。
 
 </details>
 
@@ -111,7 +111,7 @@ dupin ext search clipboard  # "clipboard"にも一致するもの
 一覧には所有者と名前、説明、star数、最終push日、既定ブランチの`package.json`にあるtitle、version、name、keyword、要求するアクセス範囲、インストール用の正確な`dupin ext install github:owner/repo`コマンドを表示します。`--json`では同じ一覧と`"reviewed": false`を返します。
 
 > [!NOTE]
-> 一覧は審査済みではありません。誰でもトピックを追加できます。パッケージがアクセスできる範囲は審査ではなく[アクセス許可ブローカー](./extension-permissions.md)が決めます。インストール時には許可せず、有効化するときに自分で選びます。一覧は既定ブランチを読みます。refなしのインストールは最新バージョンタグを使うため、`dupin ext install`が要求するアクセス範囲を確認してください。
+> 一覧は審査済みではありません。誰でもトピックを追加できます。パッケージがアクセスできる範囲は審査ではなく[アクセス許可ブローカー](./extension-permissions.ja.md)が決めます。インストール時には許可せず、有効化するときに自分で選びます。一覧は既定ブランチを読みます。refなしのインストールは最新バージョンタグを使うため、`dupin ext install`が要求するアクセス範囲を確認してください。
 
 <details>
 <summary>セキュリティの詳細</summary>
@@ -124,7 +124,7 @@ dupin ext search clipboard  # "clipboard"にも一致するもの
 
 ## インストール済み拡張機能一覧
 
-`dupin ext install`で配置した拡張機能を、Dupinは[暗号化ストレージ](./storage.md#built-in-namespaces)に1パッケージ1レコードで固定します。`dupin ext list`で一覧表示できます。インストールできるパッケージは最大256個です。
+`dupin ext install`で配置した拡張機能を、Dupinは[暗号化ストレージ](./storage.ja.md#組み込み名前空間)に1パッケージ1レコードで固定します。`dupin ext list`で一覧表示できます。インストールできるパッケージは最大256個です。
 
 | 名前空間           | 保存内容                                                        |
 | ------------------ | --------------------------------------------------------------- |
@@ -145,10 +145,10 @@ dupin ext search clipboard  # "clipboard"にも一致するもの
 }
 ```
 
-`content_hash`は各ファイルのパス、実行属性、バイト列を含みます。`requested`には`dupin.capabilities`が宣言した範囲を記録します。[アクセス許可ブローカー](../capability-broker.md)と同じ名前を使います。たとえば`https://api.example.com`の`http`項目は`http:https://api.example.com`、`notes`という`files`項目は`files:notes`、`"clipboard": ["write"]`は`clipboard:write`を要求します。ブローカーが拒否する宣言があるとインストールを中止します。
+`content_hash`は各ファイルのパス、実行属性、バイト列を含みます。`requested`には`dupin.capabilities`が宣言した範囲を記録します。[アクセス許可ブローカー](../capability-broker.ja.md)と同じ名前を使います。たとえば`https://api.example.com`の`http`項目は`http:https://api.example.com`、`notes`という`files`項目は`files:notes`、`"clipboard": ["write"]`は`clipboard:write`を要求します。ブローカーが拒否する宣言があるとインストールを中止します。
 
 > [!NOTE]
-> 別のMacへの拡張機能一覧の再現は[同期](../design/sync.md#extensions)で行います。`extensions`レコードを同期し、各パッケージを固定コミットから再インストールする予定です。
+> 別のMacへの拡張機能一覧の再現は[同期](../design/sync.ja.md#extensions)で行います。`extensions`レコードを同期し、各パッケージを固定コミットから再インストールする予定です。
 
 <details>
 <summary>暗号化する理由と書き込み元</summary>

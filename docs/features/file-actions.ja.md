@@ -10,8 +10,8 @@
 
 - 検索語を入力して候補を絞り込める欄と、検索結果の名前を表示します。
 - 結果に応じて、Open、Browse（フォルダー）、Open with…、Reveal in Finder、Quick Look、Copy、Copy name、Rename…、Move to…、Copy to…、Duplicate、Compress、Move to Trash、Send to… の順にアクションを表示します。
-- アプリでは Open、Reveal in Finder、Quick Look、Pin to Recent Items または Unpin from Recent Items（[最近使った項目](./recent-items.md)が有効な場合）、Send to… を使えます。
-- ファイル検索、ファイル内検索、[フォルダー表示](./folder-browsing.md)、[最近使った項目](./recent-items.md)、名前を変更した検索結果では、同じ順序でファイル操作を表示します。
+- アプリでは Open、Reveal in Finder、Quick Look、Pin to Recent Items または Unpin from Recent Items（[最近使った項目](./recent-items.ja.md)が有効な場合）、Send to… を使えます。
+- ファイル検索、ファイル内検索、[フォルダー表示](./folder-browsing.ja.md)、[最近使った項目](./recent-items.ja.md)、名前を変更した検索結果では、同じ順序でファイル操作を表示します。
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/file-actions/actions-dark.png" />
@@ -32,7 +32,7 @@
 | <kbd>↩</kbd>                                                          | 選択したアクションを実行します                                                                                                                                 |
 | <kbd>Esc</kbd>、または入力していない状態で <kbd>←</kbd>／<kbd>⌫</kbd> | 元の検索語と選択位置に戻ります                                                                                                                                 |
 | **Open**                                                              | 項目を開きます                                                                                                                                                 |
-| **Browse**                                                            | フォルダーだけに表示します。パネルにフォルダーの中身を表示します（[フォルダー表示](./folder-browsing.md)）                                                     |
+| **Browse**                                                            | フォルダーだけに表示します。パネルにフォルダーの中身を表示します（[フォルダー表示](./folder-browsing.ja.md)）                                                  |
 | **Open with…**                                                        | 項目に登録されているアプリを、デフォルトのアプリから順に表示します。<kbd>↩</kbd> で選択したアプリから開き、<kbd>Esc</kbd> で元の状態のアクション画面に戻ります |
 | **Reveal in Finder**                                                  | Finder で項目を表示します                                                                                                                                      |
 | **Quick Look**                                                        | macOS のプレビューを開きます。<kbd>Esc</kbd> で検索語と選択位置を保ったまま選択画面に戻ります                                                                  |
@@ -43,7 +43,7 @@
 | **Duplicate**                                                         | 同じ場所にコピーします。例：`report copy.pdf`、次は `report copy 2.pdf`                                                                                        |
 | **Compress**                                                          | 同じ場所に zip ファイルを作ります。例：`report.pdf.zip`、次は `report.pdf 2.zip`                                                                               |
 | **Move to Trash**                                                     | **Cancel** を選択した確認画面を開きます。続けるには **Move to Trash** を選んでください                                                                         |
-| **Send to…**                                                          | 項目を共有するか、別の機能に渡します（[Send to](./send-to.md)）                                                                                                |
+| **Send to…**                                                          | 項目を共有するか、別の機能に渡します（[Send to](./send-to.ja.md)）                                                                                             |
 
 ## 補足
 
@@ -79,4 +79,4 @@ Move to Trash が成功すると、ファイルは現在の検索結果一覧か
 
 </details>
 
-[フォルダー表示](./folder-browsing.md) · [Send to](./send-to.md)
+[フォルダー表示](./folder-browsing.ja.md) · [Send to](./send-to.ja.md)

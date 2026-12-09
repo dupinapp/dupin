@@ -6,7 +6,7 @@ patch より大きなバージョン更新が必要な場合は、リリース�
 
 crate のバージョンは `0.0.0` のままで、Nix パッケージは `VERSION` を参照します。そのため、リリース時に `Cargo.lock` は変更しません。
 
-tagpr は `GITHUB_TOKEN` ではなく、リリース用 GitHub App のトークンで動作します。`GITHUB_TOKEN` による push や pull request ではワークフローが起動しないためです。リリース用 pull request では、CLA を含む `main` の必須チェック（[ブランチルール](./development.md#branch-rules)）が、ほかの pull request と同様に実行される必要があります。App の secret が設定されていない間は、ワークフローはここを案内する通知を出して tagpr をスキップするため、`main` は成功状態を保ちます。設定後に App のトークンを発行できない場合は、ワークフローが失敗します。
+tagpr は `GITHUB_TOKEN` ではなく、リリース用 GitHub App のトークンで動作します。`GITHUB_TOKEN` による push や pull request ではワークフローが起動しないためです。リリース用 pull request では、CLA を含む `main` の必須チェック（[ブランチルール](./development.ja.md#支店ルール)）が、ほかの pull request と同様に実行される必要があります。App の secret が設定されていない間は、ワークフローはここを案内する通知を出して tagpr をスキップするため、`main` は成功状態を保ちます。設定後に App のトークンを発行できない場合は、ワークフローが失敗します。
 
 ### リリース用 App
 
@@ -29,7 +29,7 @@ CI は Blacksmith の Apple silicon 搭載 macOS ランナーで `nix flake chec
 
 ## 署名済みビルド
 
-Nix パッケージは署名されず、自動更新もしません。リリースビルドは `scripts/package-app.nu` で作成します。Nix でビルドした `Dupin.app` をストアからコピーし（`nix build .#dupin-release`。テレメトリー用 collector のアドレスを組み込む唯一のビルドです。[テレメトリー](./features/telemetry.md)を参照）、macOS 標準の libiconv を使うようにします。`Info.plist` にチャンネルのバージョン、ビルド番号（コミット数）、更新フィードを書き込み、Developer ID で Hardened Runtime を有効にして署名し、公証してチケットを付加します。最後に `Dupin.zip`（アップデーターがインストールするファイル）、`Dupin.dmg`（手動ダウンロード用の署名・公証・チケット付加済みファイル）、`update.json` を作成します。zip から開いたアプリは Downloads に残り、App Translocation によって自動更新できないため、dmg も提供します。
+Nix パッケージは署名されず、自動更新もしません。リリースビルドは `scripts/package-app.nu` で作成します。Nix でビルドした `Dupin.app` をストアからコピーし（`nix build .#dupin-release`。テレメトリー用 collector のアドレスを組み込む唯一のビルドです。[テレメトリー](./features/telemetry.ja.md)を参照）、macOS 標準の libiconv を使うようにします。`Info.plist` にチャンネルのバージョン、ビルド番号（コミット数）、更新フィードを書き込み、Developer ID で Hardened Runtime を有効にして署名し、公証してチケットを付加します。最後に `Dupin.zip`（アップデーターがインストールするファイル）、`Dupin.dmg`（手動ダウンロード用の署名・公証・チケット付加済みファイル）、`update.json` を作成します。zip から開いたアプリは Downloads に残り、App Translocation によって自動更新できないため、dmg も提供します。
 
 `.github/workflows/package.yml` は両方のチャンネルをビルドします。
 

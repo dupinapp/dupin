@@ -31,7 +31,7 @@ Settings → Extensions で **Contacts** を有効にします。`contact` と�
 
 電話番号には、含まれる数字と文字をすべて使います。文字は電話のキーパッドに対応する数字として扱います（`1-800-FLOWERS` など）。後ろに続く内線番号（`x12`、`ext. 12`、`,12` など）は含めません。`*` や `#` など、それ以外の文字を含む番号は表示しません。メールには宛先、件名、本文を追加できないよう、単一のメールアドレスだけを表示します。
 
-ほかのキー操作は[キー操作](../usage.md#keys)を参照してください。
+ほかのキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 ## 補足
 
@@ -40,11 +40,11 @@ Settings → Extensions で **Contacts** を有効にします。`contact` と�
 - System Settings → Privacy & Security で後から連絡先へのアクセスを無効にすると、再度許可するまで Dupin は連絡先を読み取れません。
 - Dupin は連絡先を読み取るだけで、変更しません。一覧はメモリに保持し、使用中は5分ごとに読み直します。ディスクには保存しません。
 - 入力したすべての単語が、名前、所属、住所、電話番号のどこかに含まれる連絡先を、Contacts と同じ順序で表示します。
-- 連絡先は一度に500件ずつ読み込みます。一覧には最大9,999件まで表示できます（[拡張機能 API › 制限](./extension-api.md#limits)）。上限を超えると、先頭の連絡先だけを表示していることを最後の行に示します。
+- 連絡先は一度に500件ずつ読み込みます。一覧には最大9,999件まで表示できます（[拡張機能 API › 制限](./extension-api.ja.md#制限)）。上限を超えると、先頭の連絡先だけを表示していることを最後の行に示します。
 
 ## 設定
 
-Contacts に `config.toml` の設定項目はありません。Settings → Extensions で有効／無効を切り替えます。`config.toml` と同じ場所にある `extension-grants.toml` で事前に設定することもできます（[Nix での宣言](./extensions.md#declaring-them-with-nix)）。
+Contacts に `config.toml` の設定項目はありません。Settings → Extensions で有効／無効を切り替えます。`config.toml` と同じ場所にある `extension-grants.toml` で事前に設定することもできます（[Nix での宣言](./extensions.ja.md#nixで宣言する)）。
 
 ```toml
 version = 1
@@ -69,7 +69,7 @@ Settings → Extensions には、この拡張機能とともに次のスコー�
 <details>
 <summary>仕組みと変更方法</summary>
 
-一覧と連絡先のページは [`extensions/contacts`](../../extensions/contacts) にある TypeScript で実装されています。[`contacts` 機能](./extension-permissions.md#contacts)を使って連絡先を読み取ります。
+一覧と連絡先のページは [`extensions/contacts`](../../extensions/contacts) にある TypeScript で実装されています。[`contacts` 機能](./extension-permissions.ja.md#連絡先)を使って連絡先を読み取ります。
 
 変更する場合は、拡張機能を取り出して編集します。
 
@@ -77,6 +77,6 @@ Settings → Extensions には、この拡張機能とともに次のスコー�
 dupin ext eject contacts
 ```
 
-変更したコピーには、同梱版の権限は引き継がれず、独自の拡張機能として扱われます。詳しくは[組み込み機能の置き換え](./extensions.md#overriding-a-built-in)を参照してください。
+変更したコピーには、同梱版の権限は引き継がれず、独自の拡張機能として扱われます。詳しくは[組み込み機能の置き換え](./extensions.ja.md#組み込み機能の置き換え)を参照してください。
 
 </details>

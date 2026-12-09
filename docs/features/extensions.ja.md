@@ -1,12 +1,12 @@
 # 拡張機能
 
-拡張機能は、1つのキーワードに応答するJavaScriptまたはTypeScriptのパッケージです。キーワード、Space、クエリの順に入力すると、拡張機能が返した行をDupinが表示します。拡張機能はDupin内のサンドボックスで動作します。ターミナル、スクリプト、AIエージェントからDupinを操作する場合は、[コマンドライン](./cli.md)または[MCPサーバー](./mcp.md)を使います。
+拡張機能は、1つのキーワードに応答するJavaScriptまたはTypeScriptのパッケージです。キーワード、Space、クエリの順に入力すると、拡張機能が返した行をDupinが表示します。拡張機能はDupin内のサンドボックスで動作します。ターミナル、スクリプト、AIエージェントからDupinを操作する場合は、[コマンドライン](./cli.ja.md)または[MCPサーバー](./mcp.ja.md)を使います。
 
 Dupinの検索はすべてパイプラインです。このモデルはShougo Matsushita氏の[unite.vim](https://github.com/Shougo/unite.vim)、[denite.nvim](https://github.com/Shougo/denite.nvim)、[ddu.vim](https://github.com/Shougo/ddu.vim)（[Shougoism](https://zenn.dev/shougo/articles/vimconf-2024)）に着想を得ています。ソースが行を作り、フィルターが一致判定と並べ替えを行い、行の種類が操作を決めます。コアを小さく保ちながら、拡張機能で各段階に機能を追加できます。
 
 <Pipeline>
 
-ソースはクエリに対する行を作り、フィルター（マッチャーとソーター）は一致判定と並べ替えを行います。種類（テキスト、URL、ファイル、アプリ）は行ごとの操作を提供します。拡張機能は独自キーワードを持つソースになったり、マッチャーやソーター（`rows:<kind>` と `query` scope）を提供したり、種類の行に操作（`rows:<kind>`）を追加したりできます。[`[advanced]`](./advanced.md)では各段階を組み替えられます。
+ソースはクエリに対する行を作り、フィルター（マッチャーとソーター）は一致判定と並べ替えを行います。種類（テキスト、URL、ファイル、アプリ）は行ごとの操作を提供します。拡張機能は独自キーワードを持つソースになったり、マッチャーやソーター（`rows:<kind>` と `query` scope）を提供したり、種類の行に操作（`rows:<kind>`）を追加したりできます。[`[advanced]`](./advanced.ja.md)では各段階を組み替えられます。
 
 </Pipeline>
 
@@ -33,22 +33,22 @@ Dupinの検索はすべてパイプラインです。このモデルはShougo Ma
 
 ## 操作
 
-| キー／操作                                                 | 内容                                                                                                                                                                                                                |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <kbd>↩</kbd>                                               | 行の最初のアクションを実行します。                                                                                                                                                                                  |
-| <kbd>⌘↩</kbd>                                              | 行の別アクションを実行します。                                                                                                                                                                                      |
-| 入力末尾で<kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd>       | 行のアクション一覧を表示します。                                                                                                                                                                                    |
-| <kbd>Esc</kbd>、または入力欄が空のときの<kbd>⌫</kbd>       | 拡張機能が開いたページを閉じます。                                                                                                                                                                                  |
-| **Turn on _Name_?**                                        | <kbd>↩</kbd>で有効化して再検索します。<kbd>⌘↩</kbd>で設定を開きます。許可は付与しません。                                                                                                                           |
-| **Allow**／**Deny**                                        | 行の上のリクエストに回答します。<kbd>↩</kbd>で許可して再検索します。パスを選ぶfilesまたはexec scopeでは設定を開きます。キー操作は[許可のリクエスト](./extension-permissions.md#asking-for-more)を参照してください。 |
-| **Request Access**                                         | <kbd>↩</kbd>で必要なアクセスをmacOSに一度だけ要求します。<kbd>⌘↩</kbd>で設定を開きます。                                                                                                                            |
-| **_Name_ failed**                                          | <kbd>↩</kbd>で設定を開きます。実行中にアクセス権が変わった場合は、再入力します。                                                                                                                                    |
-| 設定 → Extensions → **Allow**、**Revoke**、**Delete Data** | scopeを許可または取り消すか、保存データを削除します。                                                                                                                                                               |
-| `dupin ext install`、`update`、`remove`                    | パッケージを管理します。[インストールと更新](#インストールと更新)を参照。                                                                                                                                           |
-| `dupin ext eject NAME`                                     | 同梱拡張機能をコピーして編集します。                                                                                                                                                                                |
-| `dupin ext new`、`dev`、`test`                             | 拡張機能を作成・テストします。[JavaScript拡張機能](#javascript-拡張機能)を参照。                                                                                                                                    |
+| キー／操作                                                 | 内容                                                                                                                                                                                                                  |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>↩</kbd>                                               | 行の最初のアクションを実行します。                                                                                                                                                                                    |
+| <kbd>⌘↩</kbd>                                              | 行の別アクションを実行します。                                                                                                                                                                                        |
+| 入力末尾で<kbd>→</kbd>、<kbd>⌘K</kbd>、<kbd>⌃K</kbd>       | 行のアクション一覧を表示します。                                                                                                                                                                                      |
+| <kbd>Esc</kbd>、または入力欄が空のときの<kbd>⌫</kbd>       | 拡張機能が開いたページを閉じます。                                                                                                                                                                                    |
+| **Turn on _Name_?**                                        | <kbd>↩</kbd>で有効化して再検索します。<kbd>⌘↩</kbd>で設定を開きます。許可は付与しません。                                                                                                                             |
+| **Allow**／**Deny**                                        | 行の上のリクエストに回答します。<kbd>↩</kbd>で許可して再検索します。パスを選ぶfilesまたはexec scopeでは設定を開きます。キー操作は[許可のリクエスト](./extension-permissions.ja.md#さらに質問する)を参照してください。 |
+| **Request Access**                                         | <kbd>↩</kbd>で必要なアクセスをmacOSに一度だけ要求します。<kbd>⌘↩</kbd>で設定を開きます。                                                                                                                              |
+| **_Name_ failed**                                          | <kbd>↩</kbd>で設定を開きます。実行中にアクセス権が変わった場合は、再入力します。                                                                                                                                      |
+| 設定 → Extensions → **Allow**、**Revoke**、**Delete Data** | scopeを許可または取り消すか、保存データを削除します。                                                                                                                                                                 |
+| `dupin ext install`、`update`、`remove`                    | パッケージを管理します。[インストールと更新](#インストールと更新)を参照。                                                                                                                                             |
+| `dupin ext eject NAME`                                     | 同梱拡張機能をコピーして編集します。                                                                                                                                                                                  |
+| `dupin ext new`、`dev`、`test`                             | 拡張機能を作成・テストします。[JavaScript拡張機能](#javascript-拡張機能)を参照。                                                                                                                                      |
 
-その他のキー操作は[キー操作](../usage.md#keys)を参照してください。
+その他のキー操作は[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 <details>
 <summary>各操作の詳細</summary>
@@ -65,7 +65,7 @@ Dupinの検索はすべてパイプラインです。このモデルはShougo Ma
 | 設定 → Extensions → **Allow**、**Revoke**                         | scopeを許可または取り消します。パス未指定のfilesまたはexec scopeは、ここで対象ファイル、フォルダー、プログラムを選びます。 |
 | `dupin ext install`、`list`、`update`、`remove`、`sync`、`search` | パッケージをインストール・管理します。                                                                                     |
 | `dupin ext eject NAME`                                            | [組み込み機能の置き換え](#組み込み機能の置き換え)を参照。                                                                  |
-| `dupin ext new`、`dev`、`check`、`run`、`test`、`render`、`types` | [拡張機能の開発とテスト](./extension-testing.md)を参照。                                                                   |
+| `dupin ext new`、`dev`、`check`、`run`、`test`、`render`、`types` | [拡張機能の開発とテスト](./extension-testing.ja.md)を参照。                                                                |
 
 </details>
 
@@ -86,7 +86,7 @@ Dupinの検索はすべてパイプラインです。このモデルはShougo Ma
 
 ## 注意事項
 
-- 同梱版以外の拡張機能は、[要求するアクセス](./extension-permissions.md#asking-for-more)をすべて有効化してscopeごとに許可するまで使いません。
+- 同梱版以外の拡張機能は、[要求するアクセス](./extension-permissions.ja.md#さらに質問する)をすべて有効化してscopeごとに許可するまで使いません。
 - インストール時にパッケージのコードは実行されず、パッケージの審査もありません。信頼できる拡張機能だけをインストールしてください。
 - 拡張機能はmacOS上でのみ、サンドボックス化されたヘルパープロセス内で動作します。
 
@@ -98,7 +98,7 @@ Dupinの検索はすべてパイプラインです。このモデルはShougo Ma
 - Dupinが独自にmacOSへアクセス許可を求めることはありません。
 - サードパーティー拡張機能は読み込まれるとキーワードに応答しますが、有効化するまで要求した機能を使わず、有効化後もscopeごとの許可が必要です。
 - 新しいアクセスを求めない更新では以前の選択を引き継ぎます。
-- パッケージマネージャー、インストールスクリプト、ビルドはありません。アクセス範囲は審査ではなく、許可した[capabilities](./extension-permissions.md)で決まります。
+- パッケージマネージャー、インストールスクリプト、ビルドはありません。アクセス範囲は審査ではなく、許可した[capabilities](./extension-permissions.ja.md)で決まります。
 - macOSへのアクセス要求は**Request Access**を選ぶか、無効状態で配布された同梱拡張機能を有効にしたときだけ行われます。
 - 組み込みコマンド、Web検索、同梱拡張機能が使用中のキーワードは割り当てられません。
 
@@ -128,13 +128,13 @@ extensions = true # config.toml と同じ場所の extensions フォルダーか
 
 `extensions`は`config.toml`の隣にある`extensions/`内のサードパーティーフォルダーを実行し、それぞれのキーワードに応答します。その後Dupinは`$XDG_CONFIG_HOME/dupin/extensions/`（または`~/.config/dupin/extensions/`）を読み込みます。各フォルダーに1つの拡張機能を置きます。同梱拡張機能はこの設定にかかわらず実行されます。
 
-Dupinの実行中にフォルダーやJavaScriptファイルを追加、編集、削除すると変更が反映されます。設定 → Extensionsには読み込み済み拡張機能、キーワード、個別スイッチと、スキップしたフォルダーおよび理由が表示されます。フォルダーから読み込んだ拡張機能は読み込み後にキーワードへ応答しますが、有効化するまで要求機能は使いません。無効にすると応答を停止します。選択内容は[暗号化ストレージ](./storage.md#built-in-namespaces)の`extension-grants`名前空間に保存されます。
+Dupinの実行中にフォルダーやJavaScriptファイルを追加、編集、削除すると変更が反映されます。設定 → Extensionsには読み込み済み拡張機能、キーワード、個別スイッチと、スキップしたフォルダーおよび理由が表示されます。フォルダーから読み込んだ拡張機能は読み込み後にキーワードへ応答しますが、有効化するまで要求機能は使いません。無効にすると応答を停止します。選択内容は[暗号化ストレージ](./storage.ja.md#組み込み名前空間)の`extension-grants`名前空間に保存されます。
 
 </details>
 
 ### Nixで宣言する
 
-[Home Managerモジュール](../configuration.md#nix)でパッケージと許可scopeを宣言することもできます。
+[Home Managerモジュール](../configuration.ja.md#nix)でパッケージと許可scopeを宣言することもできます。
 
 ```nix
 programs.dupin.extensions = [
@@ -183,7 +183,7 @@ programs.dupin = {
 | `deny`     | `[]`                 | Dupinからも許可できないscope。                                                              |
 | `enable`   | `true`               | `false`にするとDupinでの選択に関係なく無効になります。                                      |
 
-Nixで固定されるパッケージは[インストール済み拡張機能一覧](./extension-distribution.md#the-installed-extensions-list)に含まれません。`dupin ext update`と`remove`も変更せず、Home Managerに管理を任せます。
+Nixで固定されるパッケージは[インストール済み拡張機能一覧](./extension-distribution.ja.md#インストール済み拡張機能一覧)に含まれません。`dupin ext update`と`remove`も変更せず、Home Managerに管理を任せます。
 
 </details>
 
@@ -268,19 +268,19 @@ Dupinは同梱パッケージが宣言するscopeを事前許可します。同�
 
 一部の拡張機能はDupinに同梱され、extensionsフォルダー設定の有効・無効にかかわらず実行されます。各拡張機能には設定画面のスイッチがあります。
 
-| 拡張機能                          | キーワード | 内容                                                                                                         |
-| --------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| **Dupin**                         | `help`     | Dupinのドキュメント、Issue、ソース、Webサイトを検索します。                                                  |
-| [Emoji & Symbols](./emoji.md)     | `emoji`    | 英語または日本語名で絵文字や記号を選びます。                                                                 |
-| [Contacts](./contacts.md)         | `contact`  | 連絡先を検索し、書き込み、通話、FaceTimeを行います。初期状態では無効です。                                   |
-| [Running Apps](./running-apps.md) | `quit`     | 実行中アプリを隠す、終了する、強制終了するほか、アプリの行にこれらの操作を追加します。初期状態では無効です。 |
+| 拡張機能                             | キーワード | 内容                                                                                                         |
+| ------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| **Dupin**                            | `help`     | Dupinのドキュメント、Issue、ソース、Webサイトを検索します。                                                  |
+| [Emoji & Symbols](./emoji.ja.md)     | `emoji`    | 英語または日本語名で絵文字や記号を選びます。                                                                 |
+| [Contacts](./contacts.ja.md)         | `contact`  | 連絡先を検索し、書き込み、通話、FaceTimeを行います。初期状態では無効です。                                   |
+| [Running Apps](./running-apps.ja.md) | `quit`     | 実行中アプリを隠す、終了する、強制終了するほか、アプリの行にこれらの操作を追加します。初期状態では無効です。 |
 
 <details>
 <summary>パッケージとしての組み込み機能</summary>
 
-[Calculator](./calculator.md)、[Calendar検索](./calendar.md)、[Clipboard history](./clipboard.md)、[Dictionary](./dictionary.md)、[Snippets](./snippets.md)も同梱拡張機能です。固有の設定とキーワードを持ち、設定 → Extensionsでは組み込みコマンドとして表示されます。パッケージの`keyword`は組み込み機能が標準で応答するキーワードで、コピー側の`keyword`は無視されます。**Dupin**（`help`）はキーワードの後の単語を受け取ります。Web Searchはメイン検索で使えるWeb検索を別名で一覧表示します。変更するには[extensionsフォルダーへコピー](#組み込み機能の置き換え)します。
+[Calculator](./calculator.ja.md)、[Calendar検索](./calendar.ja.md)、[Clipboard history](./clipboard.ja.md)、[Dictionary](./dictionary.ja.md)、[Snippets](./snippets.ja.md)も同梱拡張機能です。固有の設定とキーワードを持ち、設定 → Extensionsでは組み込みコマンドとして表示されます。パッケージの`keyword`は組み込み機能が標準で応答するキーワードで、コピー側の`keyword`は無視されます。**Dupin**（`help`）はキーワードの後の単語を受け取ります。Web Searchはメイン検索で使えるWeb検索を別名で一覧表示します。変更するには[extensionsフォルダーへコピー](#組み込み機能の置き換え)します。
 
-Calculatorはメイン検索に応答するため、キーワードを宣言しません。入力に数字が含まれ、パッケージが`query`を保持している場合だけ入力を受け取ります。組み込み機能の設定行はパッケージの[preferences](./extension-manifest.md#preferences)として渡されます。機能を監視するパッケージは、機能が有効な間だけ監視します。Snippetsなど`config.toml`を読む機能の設定もpreferencesに含まれますが、受け取るのは同梱コピーだけです。コピーを変更するとサードパーティー扱いになり、設定は渡されません。
+Calculatorはメイン検索に応答するため、キーワードを宣言しません。入力に数字が含まれ、パッケージが`query`を保持している場合だけ入力を受け取ります。組み込み機能の設定行はパッケージの[preferences](./extension-manifest.ja.md#設定項目)として渡されます。機能を監視するパッケージは、機能が有効な間だけ監視します。Snippetsなど`config.toml`を読む機能の設定もpreferencesに含まれますが、受け取るのは同梱コピーだけです。コピーを変更するとサードパーティー扱いになり、設定は渡されません。
 
 </details>
 
@@ -300,7 +300,7 @@ Calculatorはメイン検索に応答するため、キーワードを宣言し�
 <details>
 <summary>許可とキーワード</summary>
 
-Running AppsとContactsを除く同梱拡張機能は、設定 → Extensionsで無効にするまで有効です。この2つは画面または[Nix](#nixで宣言する)で有効にするまで無効で、何にも応答しません。Dupinは`name`と`package.json`および各モジュールのハッシュで同梱版を識別します。配布時と同じファイルの間は[capability broker](../capability-broker.md)が宣言scopeを事前許可し、macOS自身のアクセス許可は初回使用時に要求されます（[アクセス許可](./permissions.md#extensions)）。ブローカーは許可とスイッチを`bundled:<name>`に保存し、extensionsフォルダーのパッケージと分けます。
+Running AppsとContactsを除く同梱拡張機能は、設定 → Extensionsで無効にするまで有効です。この2つは画面または[Nix](#nixで宣言する)で有効にするまで無効で、何にも応答しません。Dupinは`name`と`package.json`および各モジュールのハッシュで同梱版を識別します。配布時と同じファイルの間は[capability broker](../capability-broker.ja.md)が宣言scopeを事前許可し、macOS自身のアクセス許可は初回使用時に要求されます（[アクセス許可](./permissions.ja.md#拡張機能)）。ブローカーは許可とスイッチを`bundled:<name>`に保存し、extensionsフォルダーのパッケージと分けます。
 
 ユーザー拡張機能は組み込みコマンドと同様、同梱拡張機能のキーワードを使えません。`dupin ext install`は拒否します。すでにフォルダーにある場合は設定でスキップ対象となり、応答しないことが示されます。extensionsフォルダーの拡張機能は同梱版の読み込み後に読み込まれるため、起動中に一時的にキーワードを占有することもありません。
 
@@ -361,16 +361,16 @@ dupin ext eject dupin
 
 リポジトリの[`examples/extensions`](../../examples/extensions)にはDupinに同梱されないパッケージがあります。いずれもインストールまたはコピーして使える拡張機能です。CIは`dupin ext test`でフィクスチャを再生し、SDK変更による不具合を検出します。
 
-| 拡張機能                                    | キーワード | 内容                                                   |
-| ------------------------------------------- | ---------- | ------------------------------------------------------ |
-| [Processes](./processes.md)                 | `proc`     | 実行中プロセスを一覧表示し、終了します。               |
-| [Ports](./ports.md)                         | `port`     | 待ち受けポートと使用元を一覧表示します。               |
-| [Repositories](./repo.md)                   | `repo`     | Gitリポジトリをエディターまたはターミナルで開きます。  |
-| [Window Management](./window-management.md) | `window`   | フォーカス中のウィンドウを移動・サイズ変更します。     |
-| [Audio](../../examples/extensions/audio/)   | `audio`    | 音声の入出力先を選び、音量を設定します。               |
-| Reminders                                   | `rem`      | 未完了リマインダーを一覧表示し、完了にします。         |
-| Notes                                       | `note`     | リストでノートを管理し、フォームから追加・編集します。 |
-| Word Count                                  | `wc`       | キーワードの後に入力した単語数を数えます。             |
+| 拡張機能                                       | キーワード | 内容                                                   |
+| ---------------------------------------------- | ---------- | ------------------------------------------------------ |
+| [Processes](./processes.ja.md)                 | `proc`     | 実行中プロセスを一覧表示し、終了します。               |
+| [Ports](./ports.ja.md)                         | `port`     | 待ち受けポートと使用元を一覧表示します。               |
+| [Repositories](./repo.ja.md)                   | `repo`     | Gitリポジトリをエディターまたはターミナルで開きます。  |
+| [Window Management](./window-management.ja.md) | `window`   | フォーカス中のウィンドウを移動・サイズ変更します。     |
+| [Audio](../../examples/extensions/audio/)      | `audio`    | 音声の入出力先を選び、音量を設定します。               |
+| Reminders                                      | `rem`      | 未完了リマインダーを一覧表示し、完了にします。         |
+| Notes                                          | `note`     | リストでノートを管理し、フォームから追加・編集します。 |
+| Word Count                                     | `wc`       | キーワードの後に入力した単語数を数えます。             |
 
 リポジトリをcloneしてサンプルをインストールし、設定 → Extensionsでextensionsフォルダーとパッケージを有効にします。
 
@@ -384,7 +384,7 @@ dupin ext install ./dupin/examples/extensions/proc
 <details>
 <summary>Processes、Ports、Repositories、Window Managementは以前同梱されていました</summary>
 
-AlfredやRaycastから移行した人が初期設定で使うと期待し、単発で使われ、インストールでは得られない価値がある場合にだけDupinはパッケージを同梱します（[同梱の基準](../design/extension-platform.md#built-ins-as-bundled-extensions)）。この4つは監視するプロセス、ポート、リポジトリを一覧表示するか、実行中プログラムやフォルダーの読み取りを必要とするため、サンプルへ移動しました。
+AlfredやRaycastから移行した人が初期設定で使うと期待し、単発で使われ、インストールでは得られない価値がある場合にだけDupinはパッケージを同梱します（[同梱の基準](../design/extension-platform.ja.md#同梱拡張機能としての組み込み機能)）。この4つは監視するプロセス、ポート、リポジトリを一覧表示するか、実行中プログラムやフォルダーの読み取りを必要とするため、サンプルへ移動しました。
 
 以前有効にしていた場合でも、旧スイッチと許可は通知なしに無視されます。`bundled:<name>`に保存されていた設定ですが、該当名のパッケージはもうありません。再利用するにはサンプルをインストールし、改めて有効化してscopeを許可してください。`programs.dupin.bundledExtensions`ではこれらの名前を指定できなくなりました。Repositories専用だった`grants`と`bindings`も使えません。サンプルは`programs.dupin.extensions`で宣言してください。
 
@@ -406,7 +406,7 @@ dupin ext install github:someone/dupin-word-count   # 最新のバージョン�
 | `dupin ext remove NAME`    | パッケージ、許可、保存データを削除します。                                 |
 | `dupin ext sync`           | ロック済みcommitから、欠落または変更済みパッケージを再インストールします。 |
 
-[拡張機能の配布](./extension-distribution.md)には、取得元とrefの解決方法、インストール時の検査、[インストール済み拡張機能一覧](./extension-distribution.md#the-installed-extensions-list)の説明があります。
+[拡張機能の配布](./extension-distribution.ja.md)には、取得元とrefの解決方法、インストール時の検査、[インストール済み拡張機能一覧](./extension-distribution.ja.md#インストール済み拡張機能一覧)の説明があります。
 
 <details>
 <summary>取得元と各コマンドの詳細</summary>
@@ -423,7 +423,7 @@ dupin ext install ./word-count                              # 現時点のフォ
 
 | コマンド                   | 内容                                                                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `dupin ext search [QUERY]` | `dupin-extension`トピック付きGitHubリポジトリを一覧表示します。[パッケージ検索](./extension-distribution.md#finding-packages)を参照。      |
+| `dupin ext search [QUERY]` | `dupin-extension`トピック付きGitHubリポジトリを一覧表示します。[パッケージ検索](./extension-distribution.ja.md#パッケージを探す)を参照。   |
 | `dupin ext list`           | 取得元、commit、状態（インストール済み、欠落、変更済み）、インストール済みrevisionに許可されたscopeを表示します。                          |
 | `dupin ext update [NAME]`  | 指定または全パッケージを最新タグ（または既定ブランチ）へ更新するか、フォルダーを再コピーし、追加・削除されるcapability scopeを表示します。 |
 | `dupin ext remove NAME`    | フォルダーと登録情報、許可、保存データを削除します。                                                                                       |
@@ -454,9 +454,9 @@ export function search(query) {
 }
 ```
 
-`wc two words`と入力すると**2 words**と表示されます。Enterで`2`をコピーします。自作するには`dupin ext new word-count --ts`を実行し、編集中の変更を反映し続けるには`dupin ext dev word-count`を使います。[npmパッケージ](./extension-distribution.md#building-a-bundle)を使う場合は`--bundle`で作成し、`dupin ext dev`の前に`word-count`内で`bun install`を実行してください。
+`wc two words`と入力すると**2 words**と表示されます。Enterで`2`をコピーします。自作するには`dupin ext new word-count --ts`を実行し、編集中の変更を反映し続けるには`dupin ext dev word-count`を使います。[npmパッケージ](./extension-distribution.ja.md#バンドルの作成)を使う場合は`--bundle`で作成し、`dupin ext dev`の前に`word-count`内で`bun install`を実行してください。
 
-参考：[マニフェスト](./extension-manifest.md)、[API](./extension-api.md)、[capabilities](./extension-permissions.md)、[開発とテスト](./extension-testing.md)、[配布](./extension-distribution.md)。
+参考：[マニフェスト](./extension-manifest.ja.md)、[API](./extension-api.ja.md)、[capabilities](./extension-permissions.ja.md)、[開発とテスト](./extension-testing.ja.md)、[配布](./extension-distribution.ja.md)。
 
 <details>
 <summary>フォルダーとコマンド</summary>
@@ -488,4 +488,4 @@ dupin ext test greeter
 dupin ext render greeter greeter/fixtures/search.json search.png
 ```
 
-[拡張機能の開発とテスト](./extension-testing.md#testing-and-rendering)ではコマンド、[フィクスチャ形式](./extension-testing.md#fixtures)、エージェント向けの[MCPツール](./mcp.md#extension-tools)を説明しています。
+[拡張機能の開発とテスト](./extension-testing.ja.md#テストと描画)ではコマンド、[フィクスチャ形式](./extension-testing.ja.md#フィクスチャ)、エージェント向けの[MCPツール](./mcp.ja.md#拡張機能ツール)を説明しています。

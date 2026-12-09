@@ -1,10 +1,10 @@
 # アンインストール
 
-アプリを削除しても設定と[暗号化データ](./features/storage.md)は残ります。再インストールすると、以前の状態から使い続けられます。すべて削除する場合は、データも削除してください。
+アプリを削除しても設定と[暗号化データ](./features/storage.ja.md)は残ります。再インストールすると、以前の状態から使い続けられます。すべて削除する場合は、データも削除してください。
 
 ## アプリを削除する
 
-1. [同期](./features/sync.md)を有効にしていて、データも削除する場合は `dupin sync off` を実行します。この Mac だけが持つデータを、ほかの Mac に引き継げます。
+1. [同期](./features/sync.ja.md)を有効にしていて、データも削除する場合は `dupin sync off` を実行します。この Mac だけが持つデータを、ほかの Mac に引き継げます。
 2. Settings → General で **Launch at login** を無効にします（パネルで <kbd>⌘,</kbd>）。パネルで <kbd>⌘Q</kbd> を押して Dupin を終了します。
 3. インストール方法に応じてアプリを削除します。
 
@@ -34,7 +34,7 @@ tccutil reset All app.dupin.Dupin
 
 | 場所                                  | 内容                                                                                                                            |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `~/.config/dupin`                     | `config.toml`、[スクリプト](./features/scripts.md)、[拡張機能](./features/extensions.md)、`extension-grants.toml`               |
+| `~/.config/dupin`                     | `config.toml`、[スクリプト](./features/scripts.ja.md)、[拡張機能](./features/extensions.ja.md)、`extension-grants.toml`         |
 | `~/Library/Application Support/Dupin` | `storage/` 内の暗号化ストレージ、同期状態、完了前のファイル操作が残したコピー                                                   |
 | `~/Library/Caches/Dupin`              | 計算機の為替レート                                                                                                              |
 | `~/Library/Logs/Dupin`                | `dupin.log`                                                                                                                     |

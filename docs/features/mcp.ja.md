@@ -1,6 +1,6 @@
 # MCPサーバー
 
-`dupin mcp`は標準入出力を使って[Model Context Protocol](https://modelcontextprotocol.io)を提供します。Claude CodeなどのエージェントがDupinの設定を読み、パネルを操作できます。[コマンドライン](./cli.md)と同様、Dupinの外から操作します。[拡張機能](./extensions.md)はDupinの内部で動きます。
+`dupin mcp`は標準入出力を使って[Model Context Protocol](https://modelcontextprotocol.io)を提供します。Claude CodeなどのエージェントがDupinの設定を読み、パネルを操作できます。[コマンドライン](./cli.ja.md)と同様、Dupinの外から操作します。[拡張機能](./extensions.ja.md)はDupinの内部で動きます。
 
 <WaysIn>
 
@@ -26,11 +26,11 @@
 | `open_panel`                                     | パネルを開き、任意で検索語を入力します                                               |
 | `pick`                                           | パネルに`values`を表示して選択を待ちます                                             |
 | `pick`上で<kbd>↩</kbd>／<kbd>Esc</kbd>           | 選択した値を返すか、閉じて「Cancelled」を返します                                    |
-| `list_snapshots`、`read_snapshot`                | 保存済み[スナップショット](./snapshots.md)を一覧表示するか、内容を読み取ります       |
+| `list_snapshots`、`read_snapshot`                | 保存済み[スナップショット](./snapshots.ja.md)を一覧表示するか、内容を読み取ります    |
 | `open_snapshot`                                  | 設定のSnapshotsページを開きます                                                      |
 | `ext_check`、`ext_run`、`ext_test`、`ext_render` | 拡張機能パッケージを操作します。[拡張機能ツール](#extension-tools)を参照してください |
 
-パネル内のほかのキーは[キー操作](../usage.md#keys)を参照してください。
+パネル内のほかのキーは[キー操作](../usage.ja.md#キー操作)を参照してください。
 
 <details>
 <summary>各ツールの詳細</summary>
@@ -99,13 +99,13 @@ NixパッケージやHome Managerモジュールでは`dupin`が`PATH`にある�
 claude mcp add --scope user dupin -- dupin mcp
 ```
 
-このサーバーは[`dupin`コマンド](./cli.md)と同じローカル制御ソケットを使う軽量クライアントです。ウィンドウを開かず、独自の状態も保持しません。エージェントのセッションごとに`dupin mcp`プロセスを起動します。
+このサーバーは[`dupin`コマンド](./cli.ja.md)と同じローカル制御ソケットを使う軽量クライアントです。ウィンドウを開かず、独自の状態も保持しません。エージェントのセッションごとに`dupin mcp`プロセスを起動します。
 
 </details>
 
 ## 拡張機能ツール
 
-`--workspace DIR`を指定して起動すると、そのフォルダー内のパッケージ向けに`ext_check`、`ext_run`、`ext_test`、`ext_render`を提供します。エージェントはランチャーを使わずにパッケージを作成・確認できます。`ext_render`はパネルをPNGに描画し、上記のスナップショットツールは保存済み結果を読み取ります。[テストと描画](./extension-testing.md#testing-and-rendering)を参照してください。
+`--workspace DIR`を指定して起動すると、そのフォルダー内のパッケージ向けに`ext_check`、`ext_run`、`ext_test`、`ext_render`を提供します。エージェントはランチャーを使わずにパッケージを作成・確認できます。`ext_render`はパネルをPNGに描画し、上記のスナップショットツールは保存済み結果を読み取ります。[テストと描画](./extension-testing.ja.md#テストと描画)を参照してください。
 
 <details>
 <summary>ツール、引数、設定例</summary>

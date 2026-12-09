@@ -45,7 +45,7 @@ Calendars、Reminders、Contacts へのリクエストが完了したときと�
 
 ## 拡張機能
 
-macOS の許可は Dupin 全体に与えられますが、それだけで拡張機能が使えるようにはなりません。拡張機能が宣言する各機能（特定のウェブサイト、ユーザーが選んだフォルダー、クリップボードの読み取りなど）に対して、個別の許可が必要です。Dupin は macOS とは別に、[暗号化ストレージ](./storage.md#built-in-namespaces)で許可を管理します。
+macOS の許可は Dupin 全体に与えられますが、それだけで拡張機能が使えるようにはなりません。拡張機能が宣言する各機能（特定のウェブサイト、ユーザーが選んだフォルダー、クリップボードの読み取りなど）に対して、個別の許可が必要です。Dupin は macOS とは別に、[暗号化ストレージ](./storage.ja.md#組み込み名前空間)で許可を管理します。
 
 - 追加した拡張機能は、初期状態では無効で、何も許可されていません。
 - まだ判断していない機能を拡張機能が要求すると、検索結果の上に **Allow _Name_ to …?** と **Allow**、**Deny** が表示されます。
@@ -61,8 +61,8 @@ macOS の許可は Dupin 全体に与えられますが、それだけで拡張�
 - ユーザーが選んだアクションだけが、GET と HEAD 以外の通信、プログラムやスクリプトの実行、クリップボードの読み書きを許可します。バックグラウンド実行を許可したプログラムは例外です。Dupin は呼び出し情報にユーザーが選んだことを記録します。拡張機能が選択を偽装することはできません。
 - 拡張機能を無効にするか、許可を取り消すと、すぐに反映されます。無効にした拡張機能はキーワードに応答しなくなり、実行中の検索結果も破棄します。クリップボード監視も停止します。再び許可しても、破棄した結果は復元しません。
 - 許可されるのは承認したバージョンだけです。更新後に機能を追加すると再確認します。不要になった機能の許可は削除します。
-- 許可は平文ではなく Dupin の[暗号化ストレージ](./storage.md#built-in-namespaces)に保存します。Home Manager では、`config.toml` と同じ場所の `extension-grants.toml` に許可や拒否を事前に宣言できます。Dupin 上の選択で宣言済みの許可を取り消すことはできますが、範囲を広げることはできません。形式は[拡張機能](./extensions.md#declaring-them-with-nix)を参照してください。
-- [Dupin に同梱される拡張機能](./extensions.md#bundled-extensions)は初期状態で有効になっており、固有の許可も設定済みです。ただし macOS の権限は別途必要です。Running Apps と Contacts は例外で、Settings → Extensions で有効にするまで無効です。有効にすると、ほかの拡張機能と同じように許可を取得します。`dupin ext eject` で取り出して変更したコピーは、ほかの拡張機能と同様に扱い、同梱版の許可を引き継ぎません。
+- 許可は平文ではなく Dupin の[暗号化ストレージ](./storage.ja.md#組み込み名前空間)に保存します。Home Manager では、`config.toml` と同じ場所の `extension-grants.toml` に許可や拒否を事前に宣言できます。Dupin 上の選択で宣言済みの許可を取り消すことはできますが、範囲を広げることはできません。形式は[拡張機能](./extensions.ja.md#nixで宣言する)を参照してください。
+- [Dupin に同梱される拡張機能](./extensions.ja.md#同梱拡張機能)は初期状態で有効になっており、固有の許可も設定済みです。ただし macOS の権限は別途必要です。Running Apps と Contacts は例外で、Settings → Extensions で有効にするまで無効です。有効にすると、ほかの拡張機能と同じように許可を取得します。`dupin ext eject` で取り出して変更したコピーは、ほかの拡張機能と同様に扱い、同梱版の許可を引き継ぎません。
 
 </details>
 
@@ -71,13 +71,13 @@ macOS の許可は Dupin 全体に与えられますが、それだけで拡張�
 
 カレンダー予定を読む拡張機能には Calendars、連絡先を読む拡張機能には Contacts、クリップボードを読み取る・監視する拡張機能には Dupin からほかのアプリへの Paste、貼り付けやウィンドウの読み取り・移動を行う拡張機能には Accessibility、ペアリング済み Bluetooth 機器を一覧表示または接続する拡張機能には Bluetooth の許可が必要です。macOS が許可するまではリクエストが失敗し、**Request Access** で許可を求めます。
 
-表示中のファイルを参照することを許可された拡張機能（[`context:document`](./extension-permissions.md#context)）が Accessibility を使えるのは、ほかの機能がすでに許可を得ている場合だけです。この機能から Accessibility を要求することはありません。
+表示中のファイルを参照することを許可された拡張機能（[`context:document`](./extension-permissions.ja.md#コンテキスト)）が Accessibility を使えるのは、ほかの機能がすでに許可を得ている場合だけです。この機能から Accessibility を要求することはありません。
 
 **Request Access** を除き、macOS にアクセスを求めるのは、初期状態で無効な同梱拡張機能を有効にしたときだけです。拡張機能の切り替えが機能自体の切り替えになるため、必要な権限だけ要求します。Contacts を有効にすると Contacts へのアクセスを求めます。Running Apps に必要な macOS 権限はありません。
 
 Calendar や Clipboard history など、そのほかの拡張機能を有効にしても macOS に許可は求めません。各機能の設定で要求します。拡張機能フォルダー自体を有効にしても、権限は要求しません。
 
-Settings → Permissions は Accessibility、Bluetooth、Calendars、Contacts、Paste from Other Apps の利用元として拡張機能を一覧表示します。各権限を宣言したインストール済み拡張機能の名前と、未許可かどうかも表示します。ルールは[Capability broker](../capability-broker.md)を参照してください。
+Settings → Permissions は Accessibility、Bluetooth、Calendars、Contacts、Paste from Other Apps の利用元として拡張機能を一覧表示します。各権限を宣言したインストール済み拡張機能の名前と、未許可かどうかも表示します。ルールは[Capability broker](../capability-broker.ja.md)を参照してください。
 
 </details>
 

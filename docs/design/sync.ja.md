@@ -6,7 +6,7 @@
 
 所有者は複数のMacでDupinを使い、同じスニペット、設定、拡張機能、順位付け、必要ならクリップボード履歴も共有したいと考えています。現在はMacごとに設定、使用履歴、インストール済み拡張機能がローカルデータ領域にあり、手作業でコピーすると別のMacでの変更を上書きします。
 
-Dupinサーバーやアカウントなしで同期でき、同期先の提供者から内容を読めないようにし、一般的な同期ツールの挙動にも耐える必要があります。組み込み機能や拡張機能が独自同期を作らず、host経由で同期できる拡張機能プラットフォームに統合します。[暗号化ストレージ](https://github.com/dupinapp/dupin/pull/230)（dupin-storage、docs/features/storage.mdに記載）、[設定のレイヤー](../configuration.md)、[extension lock file](https://github.com/dupinapp/dupin/pull/229)を基盤にします。[拡張機能プラットフォーム](./extension-platform.md) · [追跡Issue](https://github.com/dupinapp/dupin/issues/218)
+Dupinサーバーやアカウントなしで同期でき、同期先の提供者から内容を読めないようにし、一般的な同期ツールの挙動にも耐える必要があります。組み込み機能や拡張機能が独自同期を作らず、host経由で同期できる拡張機能プラットフォームに統合します。[暗号化ストレージ](https://github.com/dupinapp/dupin/pull/230)（dupin-storage、docs/features/storage.mdに記載）、[設定のレイヤー](../configuration.ja.md)、[extension lock file](https://github.com/dupinapp/dupin/pull/229)を基盤にします。[拡張機能プラットフォーム](./extension-platform.ja.md) · [追跡Issue](https://github.com/dupinapp/dupin/issues/218)
 
 **状態：** 承認済み、実装中。storage format変更、dupin-sync engine／vault、dupin syncを含むsync host service、使用履歴が実装済みです。完了項目は[ロールアウト](#rollout)、未決定だった設計項目は[実装時の決定](#decisions-made-while-building)を参照してください。
 

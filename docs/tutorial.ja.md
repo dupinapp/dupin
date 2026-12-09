@@ -15,7 +15,7 @@ Dupin を使って、最初の検索から独自のショートカット作成�
 
 ## ファイルを探す
 
-入力欄が空のとき、パネルには何も表示されません。Settings → Search で **Show recent items** を有効にすると、最近開いた項目が一覧に表示されます（[最近使った項目](./features/recent-items.md)）。フォルダーを選んで Tab を押すと、その中身が表示されます。文字を入力すると項目を絞り込めます。
+入力欄が空のとき、パネルには何も表示されません。Settings → Search で **Show recent items** を有効にすると、最近開いた項目が一覧に表示されます（[最近使った項目](./features/recent-items.ja.md)）。フォルダーを選んで Tab を押すと、その中身が表示されます。文字を入力すると項目を絞り込めます。
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/tutorial/files-dark.webp" />
@@ -24,18 +24,18 @@ Dupin を使って、最初の検索から独自のショートカット作成�
 
 空の検索欄で Space を押すと、Spotlight でファイル名を検索します。`in` と入力して Space を押すと、ファイルの中身を検索します。↩ でファイルを開き、⌘↩ で Finder に表示します。
 
-ファイルやアプリを開かずに確認するには、選択して ⌘Y を押します。Quick Look が表示され、Esc を押すと検索語と選択位置を保ったまま一覧に戻ります（[ファイル操作](./features/file-actions.md)）。
+ファイルやアプリを開かずに確認するには、選択して ⌘Y を押します。Quick Look が表示され、Esc を押すと検索語と選択位置を保ったまま一覧に戻ります（[ファイル操作](./features/file-actions.ja.md)）。
 
 ## キーワードを使う
 
 キーワードの後に Space を押すと、コマンドに切り替わります。
 
-| 入力                | 表示される内容                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `d serendipity`     | macOS の辞書にある単語の説明                                                                                                    |
-| `cal` の後に Space  | Settings → Search でカレンダー検索を有効にすると、今後の予定が表示されます（[カレンダー](./features/calendar.md)）              |
-| `clip` の後に Space | Settings → Search でクリップボード履歴を有効にすると、コピーした項目が表示されます（[クリップボード](./features/clipboard.md)） |
-| `g rust`            | “rust” の Google 検索結果が表示されます（[ウェブ検索](./features/web-searches.md)）                                             |
+| 入力                | 表示される内容                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `d serendipity`     | macOS の辞書にある単語の説明                                                                                                       |
+| `cal` の後に Space  | Settings → Search でカレンダー検索を有効にすると、今後の予定が表示されます（[カレンダー](./features/calendar.ja.md)）              |
+| `clip` の後に Space | Settings → Search でクリップボード履歴を有効にすると、コピーした項目が表示されます（[クリップボード](./features/clipboard.ja.md)） |
+| `g rust`            | “rust” の Google 検索結果が表示されます（[ウェブ検索](./features/web-searches.ja.md)）                                             |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/tutorial/dictionary-dark.webp" />
@@ -55,7 +55,7 @@ Dupin を使って、最初の検索から独自のショートカット作成�
 
 ## 自分用に設定する
 
-⌘, を押すか、Dupin の実行中にアプリ行、Finder、Spotlight から Dupin をもう一度開くと Settings が表示されます。設定は `~/.config/dupin/config.toml` にも保存されています（[設定](./configuration.md)）。`[aliases]` を使って独自の短縮語を追加できます。
+⌘, を押すか、Dupin の実行中にアプリ行、Finder、Spotlight から Dupin をもう一度開くと Settings が表示されます。設定は `~/.config/dupin/config.toml` にも保存されています（[設定](./configuration.ja.md)）。`[aliases]` を使って独自の短縮語を追加できます。
 
 ```toml
 [aliases]
@@ -73,7 +73,7 @@ command = "clipboard"
 
 ## 次に読む
 
-- [Dupin の使い方](./usage.md)：パネルで使えるすべてのキー
-- [キーワード](./features/keywords.md)と[ホットキー](./features/hotkeys.md)
-- [拡張機能](./features/extensions.md)：TypeScript で拡張機能を作成します
-- [設計方針](./philosophy.md)：Dupin がこのように動作する理由
+- [Dupin の使い方](./usage.ja.md)：パネルで使えるすべてのキー
+- [キーワード](./features/keywords.ja.md)と[ホットキー](./features/hotkeys.ja.md)
+- [拡張機能](./features/extensions.ja.md)：TypeScript で拡張機能を作成します
+- [設計方針](./philosophy.ja.md)：Dupin がこのように動作する理由

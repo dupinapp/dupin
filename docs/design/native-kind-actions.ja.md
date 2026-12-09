@@ -2,13 +2,13 @@
 
 ## 課題と目的
 
-目指すのは最小限のコアです。拡張機能にできる機能は拡張機能にし、組み込み機能は同梱拡張機能として提供します。ユーザーやエージェントも同じ仕組みでアクションを拡張できます。パッケージはすでに種類別アクション（`provides.kinds.<kind>`、`actions`エクスポート、`rows:<kind>`で制限、`[advanced]`で構成。[Kind](./extension-platform.md#architecture)、移行手順9）を追加できます。この調査では、ネイティブの`text`、`url`、`file`、`app`種類が持つすべてのアクションと、ネイティブに残る組み込み機能を一覧にし、同梱パッケージへ移す、ネイティブのままにする、先にホストサービスを用意する、のいずれかを判断します。複数の移行を妨げるプラットフォームの不足と、それぞれの解決方法も記します。
+目指すのは最小限のコアです。拡張機能にできる機能は拡張機能にし、組み込み機能は同梱拡張機能として提供します。ユーザーやエージェントも同じ仕組みでアクションを拡張できます。パッケージはすでに種類別アクション（`provides.kinds.<kind>`、`actions`エクスポート、`rows:<kind>`で制限、`[advanced]`で構成。[Kind](./extension-platform.ja.md#architecture)、移行手順9）を追加できます。この調査では、ネイティブの`text`、`url`、`file`、`app`種類が持つすべてのアクションと、ネイティブに残る組み込み機能を一覧にし、同梱パッケージへ移す、ネイティブのままにする、先にホストサービスを用意する、のいずれかを判断します。複数の移行を妨げるプラットフォームの不足と、それぞれの解決方法も記します。
 
 [#381](https://github.com/dupinapp/dupin/issues/381)では、Quit、Hide、Force Quitを同梱の`running-apps`パッケージにするため、同梱パッケージの種類別アクションを既定で組み合わせる仕組みと、アクションが利用可能な条件を宣言する仕組みを実装中です。この設計は両方を前提とし、再説明しません。[プラットフォームの不足](#platform-gaps)には、以下の移行に必要な項目だけを記します。
 
 ## 判断基準
 
-[組み込み機能を同梱拡張機能にする](./extension-platform.md#built-ins-as-bundled-extensions)設計に従います。
+[組み込み機能を同梱拡張機能にする](./extension-platform.ja.md#同梱拡張機能としての組み込み機能)設計に従います。
 
 - ブローカーに既存機能があり、ゲストが処理の一部を担える種類別アクションなら**移行**します。
 - ネイティブUI、タイミング、サンドボックス内のゲストには難しい権限が必要な場合は**ネイティブのまま**にします。ホストサービスを追加しても、パッケージがアクション名を持って行を転送するだけになる場合も同様です。System commandsの判断が後者です。ホストの処理を移さず、アクセス許可だけを追加するためです。
@@ -43,7 +43,7 @@
 | Send to… → Share…、AirDrop、New Mail with Attachment                   | file／appペイロード  | ネイティブのまま   | `NSSharingServicePicker`はランチャーのビューに固定され、表示中はフォーカスを保持します（`dismiss_if_unfocused`）                                           |
 | Send to… → Copy path                                                   | file／appペイロード  | **移行**           | `clipboard:write`と`rows:file`の`path`で実現できます。Send to…への追加と既定構成が必要です                                                                 |
 | Send to… → Web検索                                                     | textペイロード       | **移行済み**       | 同梱`web-search`パッケージがデータを提供し、Dupinがネイティブ処理します                                                                                    |
-| Sleep、Lock Screen、Sleep Displays、Toggle Dark Mode                   | system commands      | ネイティブのまま   | [組み込み機能](./extension-platform.md#built-ins-as-bundled-extensions)で判断済みです。パッケージは名前を持つだけです                                      |
+| Sleep、Lock Screen、Sleep Displays、Toggle Dark Mode                   | system commands      | ネイティブのまま   | [組み込み機能](./extension-platform.ja.md#同梱拡張機能としての組み込み機能)で判断済みです。パッケージは名前を持つだけです                                  |
 | Restart、Shut Down、Log Out、Empty Trash                               | system commands      | ネイティブのまま   | 同様です。移行するとMacの再起動やログアウト権限を余計に追加します                                                                                          |
 | Dupin Settings、Snapshots（open、resume）、Restart Dupin、Update Dupin | Dupin自身の行        | ネイティブのまま   | ウィンドウ、保存済み結果、Dupinのプロセスを操作します                                                                                                      |
 | スクリプトコマンド、引数、設定済み`script`アクション                   | script commands      | ネイティブのまま   | 信頼済みランナーはホスト基盤で、パッケージにはブローカーを介した`exec`や`@script`の実行を提供します                                                        |
@@ -54,7 +54,7 @@
 
 27項目のうち、4件を移行（1件完了、1件実装中）、3件はホストサービスを先に用意し、20件はネイティブに残します。現在Dupinにドラッグ＆ドロップはありません。実装する場合もAppKitのドラッグセッションが必要なため、ネイティブ機能になります。
 
-[`[[advanced.kinds.<kind>.actions]]`](../features/advanced.md#kind-actions)で構成するscriptとURLアクションは、組み込み機能ではないため一覧に含めていません。
+[`[[advanced.kinds.<kind>.actions]]`](../features/advanced.ja.md#種類別の操作)で構成するscriptとURLアクションは、組み込み機能ではないため一覧に含めていません。
 
 ### Quick Look
 
@@ -80,7 +80,7 @@
 
 ### `[advanced]`でネイティブアクションを設定する
 
-**完了。** `[advanced.kinds.file]`と`[advanced.kinds.app]`で、アクションIDのリスト`hide`と`order`を設定できます。`[advanced]`のほかの項目と同様に検証します。[表示と順序](../features/advanced.md#hide-and-order)にすべてのIDがあり、`kind::FILE_ACTIONS`と`kind::APP_ACTIONS`が種類ごとの一覧に一致するかテストで確認します。各種類が持つアクションには共通ルールを適用します。`order`に指定したアクションをその順で先頭に置き、残りは既定位置に並べます。`hide`に指定したアクションは操作画面から隠します。種類別アクション名は、`[[actions]]`で組み合わせる場合も#381の既定構成の場合も`<package>/<action>`です。同じ2つのキーで配置・非表示にできます。IDのない`script`と`url`アクションは`actions`内の位置を維持します。
+**完了。** `[advanced.kinds.file]`と`[advanced.kinds.app]`で、アクションIDのリスト`hide`と`order`を設定できます。`[advanced]`のほかの項目と同様に検証します。[表示と順序](../features/advanced.ja.md#非表示と順序)にすべてのIDがあり、`kind::FILE_ACTIONS`と`kind::APP_ACTIONS`が種類ごとの一覧に一致するかテストで確認します。各種類が持つアクションには共通ルールを適用します。`order`に指定したアクションをその順で先頭に置き、残りは既定位置に並べます。`hide`に指定したアクションは操作画面から隠します。種類別アクション名は、`[[actions]]`で組み合わせる場合も#381の既定構成の場合も`<package>/<action>`です。同じ2つのキーで配置・非表示にできます。IDのない`script`と`url`アクションは`actions`内の位置を維持します。
 
 非表示にしてもアクションは無効になりません。ユーザーが明示して実行する経路やショートカットを設定変更で変えないため、Enter、⌘Enter、⌘Yは引き続き`open`、`reveal`、`quick-look`を実行します。`text`と`url`はこのキーを使いません。行は拡張機能が提供し、そのアクションを一覧表示します。Send to…は最後の位置を維持します。受信先は種類でなくペイロードに属するため、[Send to…への追加](#send-to-contributions)で別途扱います。
 
@@ -120,4 +120,4 @@ Send to…は種類ごとの`send_to`とWeb検索から作られ、パッケー�
 6. **種類別アクションの確認**と**行の効果**を実装してから、`trash`と**Move to Trash**を移します。
 7. オーナーが必要と判断した段階で、`fileActions`に**取り消し**を追加します。
 
-[拡張機能プラットフォーム](./extension-platform.md) · [ファイル操作](../features/file-actions.md) · [Send to](../features/send-to.md) · [高度な構成](../features/advanced.md)
+[拡張機能プラットフォーム](./extension-platform.ja.md) · [ファイル操作](../features/file-actions.ja.md) · [Send to](../features/send-to.ja.md) · [高度な構成](../features/advanced.ja.md)

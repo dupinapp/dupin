@@ -58,7 +58,7 @@ Dupin は、アトミックな置き換えやシンボリックリンクの参�
 <details>
 <summary>読み取り専用の config.toml</summary>
 
-`config.toml` が読み取り専用の場合、Dupin は[暗号化ストレージ](./features/storage.md)にトップレベルのキーごとに保存します。すべての Mac で共有するキーは `settings` namespace に、ホットキーや表示位置などの残りのキーは `settings-local` に保存します。場所は `~/Library/Application Support/Dupin/storage` です。`XDG_DATA_HOME` が設定されている場合は `$XDG_DATA_HOME/dupin/storage` を使います。
+`config.toml` が読み取り専用の場合、Dupin は[暗号化ストレージ](./features/storage.ja.md)にトップレベルのキーごとに保存します。すべての Mac で共有するキーは `settings` namespace に、ホットキーや表示位置などの残りのキーは `settings-local` に保存します。場所は `~/Library/Application Support/Dupin/storage` です。`XDG_DATA_HOME` が設定されている場合は `$XDG_DATA_HOME/dupin/storage` を使います。
 
 - `config.toml` に明示されたキーは固定され、優先されます。それ以外のトップレベルのキーは、保存値があればそれを使い、なければ初期値を使います。
 - `[theme]` のようなテーブルは、トップレベルのキー1つとして扱います。
@@ -73,7 +73,7 @@ Dupin は、アトミックな置き換えやシンボリックリンクの参�
 
 フォーカス中のウィンドウ（`display = "active"`）には、既存のアクセシビリティ許可を使います。許可がない場合やフォーカス中のウィンドウが見つからない場合は、通知を表示してメインディスプレイにパネルを開きます。許可がない場合は通知の **Set Up Accessibility** を選び、許可を求めるかアクセシビリティ設定を開いてください。
 
-Calendar 検索や Paste snippets を有効にする、初めて Selection hotkey を設定する、Settings で Contacts などの拡張機能を有効にする場合は、必要に応じて macOS の許可を求めます。起動、Settings を開く操作、`config.toml` の編集では、許可の状態だけを読み取ります。機能を使う前に Settings → Permissions から許可を求めることもできます。[権限](./features/permissions.md)を参照してください。
+Calendar 検索や Paste snippets を有効にする、初めて Selection hotkey を設定する、Settings で Contacts などの拡張機能を有効にする場合は、必要に応じて macOS の許可を求めます。起動、Settings を開く操作、`config.toml` の編集では、許可の状態だけを読み取ります。機能を使う前に Settings → Permissions から許可を求めることもできます。[権限](./features/permissions.ja.md)を参照してください。
 
 </details>
 
@@ -116,7 +116,7 @@ flake の home-manager モジュールは Dupin をインストールし、`sett
 }
 ```
 
-`settings` に指定したキーは Settings で **Managed by Nix** と表示されます。その他のキーの変更はローカルに保存されます。拡張機能は `extensions` と `bundledExtensions` で宣言できます。詳しくは[拡張機能 › Nix での宣言](./features/extensions.md#declaring-them-with-nix)を参照してください。
+`settings` に指定したキーは Settings で **Managed by Nix** と表示されます。その他のキーの変更はローカルに保存されます。拡張機能は `extensions` と `bundledExtensions` で宣言できます。詳しくは[拡張機能 › Nix での宣言](./features/extensions.ja.md#nixで宣言する)を参照してください。
 
 <details>
 <summary>Nix 管理のキーを変更する</summary>
@@ -144,23 +144,23 @@ nix.settings = {
 
 ## 機能ごとの設定
 
-- [応用設定](./features/advanced.md)：`[advanced]` でソース、フィルター、種類を組み替えます
-- [外観](./features/appearance.md)
-- [計算機](./features/calculator.md#configuration)
-- [カレンダー](./features/calendar.md#configuration)
-- [クリップボード履歴](./features/clipboard.md#configuration)
-- [辞書](./features/dictionary.md#configuration)
-- [拡張機能](./features/extensions.md#turning-them-on)
-- [ファイルの順位付け](./features/files.md#file-ranking)
-- [ホットキー](./features/hotkeys.md#configuration)
-- [キーワードとエイリアス](./features/keywords.md#aliases)
-- [ログイン時に起動](./features/settings.md#launch-at-login)
-- [最近使った項目](./features/recent-items.md#configuration)
-- [スクリプトコマンド](./features/scripts.md#configuration)
-- [選択したテキストの検索](./features/selected-text.md#configuration)
-- [スニペット](./features/snippets.md#configuration)
-- [同期](./features/sync.md#configuration)：`[sync]` と、この Mac の同期先フォルダー
-- [システムコマンド](./features/system-commands.md#configuration)
-- [テレメトリー](./features/telemetry.md#configuration)：`telemetry` と、1日1回送信する匿名の使用状況 ping
-- [アップデート](./features/updates.md#configuration)
-- [ウェブ検索](./features/web-searches.md#configuration)
+- [応用設定](./features/advanced.ja.md)：`[advanced]` でソース、フィルター、種類を組み替えます
+- [外観](./features/appearance.ja.md)
+- [計算機](./features/calculator.ja.md#設定)
+- [カレンダー](./features/calendar.ja.md#設定)
+- [クリップボード履歴](./features/clipboard.ja.md#設定)
+- [辞書](./features/dictionary.ja.md#設定)
+- [拡張機能](./features/extensions.ja.md#有効化)
+- [ファイルの順位付け](./features/files.ja.md#ファイルの順位付け)
+- [ホットキー](./features/hotkeys.ja.md#設定)
+- [キーワードとエイリアス](./features/keywords.ja.md#別名)
+- [ログイン時に起動](./features/settings.ja.md#ログイン時に起動)
+- [最近使った項目](./features/recent-items.ja.md#設定)
+- [スクリプトコマンド](./features/scripts.ja.md#設定)
+- [選択したテキストの検索](./features/selected-text.ja.md#設定)
+- [スニペット](./features/snippets.ja.md#設定)
+- [同期](./features/sync.ja.md#設定)：`[sync]` と、この Mac の同期先フォルダー
+- [システムコマンド](./features/system-commands.ja.md#設定)
+- [テレメトリー](./features/telemetry.ja.md#設定)：`telemetry` と、1日1回送信する匿名の使用状況 ping
+- [アップデート](./features/updates.ja.md#設定)
+- [ウェブ検索](./features/web-searches.ja.md#設定)

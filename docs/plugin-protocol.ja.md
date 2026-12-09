@@ -1,8 +1,8 @@
 # 試験的なクエリプロトコル
 
-これは[プラグイン提案](plugin-design.md)のうち、最初に実装した部分です。#6、#7、#96 で管理しています。安定版 SDK ではありません。機能の broker、streaming、form、状態の永続化は別の作業として残っています。
+これは[プラグイン提案](plugin-design.ja.md)のうち、最初に実装した部分です。#6、#7、#96 で管理しています。安定版 SDK ではありません。機能の broker、streaming、form、状態の永続化は別の作業として残っています。
 
-`dupin-plugin-protocol` は Serde だけに依存します。[ユーザー拡張機能](./features/extensions.md)は items、views、actions を返します。拡張機能ホストは JavaScript 拡張機能の行をこの上限と照合し、`dupin ext run --json` は `results` outcome として出力します。以下の message envelope は、Dupin が実行しなくなった Wasm guest の wire format です。履歴にある calculator fixture は `experiments/plugin-protocol` で Wasm memory 経由の動作を確認していました。
+`dupin-plugin-protocol` は Serde だけに依存します。[ユーザー拡張機能](./features/extensions.ja.md)は items、views、actions を返します。拡張機能ホストは JavaScript 拡張機能の行をこの上限と照合し、`dupin ext run --json` は `results` outcome として出力します。以下の message envelope は、Dupin が実行しなくなった Wasm guest の wire format です。履歴にある calculator fixture は `experiments/plugin-protocol` で Wasm memory 経由の動作を確認していました。
 
 ## メッセージ
 

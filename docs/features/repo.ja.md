@@ -1,6 +1,6 @@
 # リポジトリ
 
-Mac 上の Git リポジトリを一覧表示し、エディター、ターミナル、Finder、またはウェブページで開く[サンプル拡張機能](./extensions.md#example-extensions)です。Dupin には同梱されていません。[`examples/extensions/repo`](../../examples/extensions/repo) からインストールしてください。
+Mac 上の Git リポジトリを一覧表示し、エディター、ターミナル、Finder、またはウェブページで開く[サンプル拡張機能](./extensions.ja.md#拡張機能の例)です。Dupin には同梱されていません。[`examples/extensions/repo`](../../examples/extensions/repo) からインストールしてください。
 
 ## インストール
 
@@ -24,7 +24,7 @@ dupin ext install ./dupin/examples/extensions/repo
 - Settings → Extensions でエディター、ターミナル、フォルダー、検索する深さを設定します。フォルダーとプログラムは個別に許可します。どれかを許可しなくても、拡張機能は動作します。スコープと実装方法は[パッケージの README](../../examples/extensions/repo/README.md)を参照してください。
 
 > [!TIP]
-> `ghq` を使っている場合は、[エイリアス](./keywords.md#aliases)を追加すると `ghq` と <kbd>Space</kbd> で起動できます。`repo` と同じ機能です。
+> `ghq` を使っている場合は、[エイリアス](./keywords.ja.md#別名)を追加すると `ghq` と <kbd>Space</kbd> で起動できます。`repo` と同じ機能です。
 >
 > ```toml
 > [aliases]
