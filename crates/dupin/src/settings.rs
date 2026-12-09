@@ -108,15 +108,20 @@ pub fn check(source: &str) -> Result<Config, String> {
     };
     let known = layers::known(source).map_err(problem)?;
     let config = known.config;
-    crate::composition::check(&config.advanced)?;
-    crate::list_keys::check(&config)?;
-    crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
-    crate::hotkey::parse(&config.selection_hotkey)
-        .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
+    validate(&config)?;
     match known.unknown {
         Some(unknown) => Err(problem(unknown)),
         None => Ok(config),
     }
+}
+
+fn validate(config: &Config) -> Result<(), String> {
+    crate::composition::check(&config.advanced)?;
+    crate::list_keys::check(config)?;
+    crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
+    crate::hotkey::parse(&config.selection_hotkey)
+        .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
+    Ok(())
 }
 
 fn location(source: &str, offset: usize) -> (usize, usize) {

@@ -26,10 +26,10 @@ impl Paths {
     }
 
     pub(super) fn read(&self) -> Result<Layers, String> {
-        if let Some(path) = self.base.as_deref() {
+        let base_read_only = self.base.as_ref().is_some_and(|path| !super::writable(path));
+        if let Some(path) = self.base.as_deref().filter(|_| !base_read_only) {
             migrate(path)?;
         }
-        let base_read_only = self.base.as_ref().is_some_and(|path| !super::writable(path));
         let base = read_layer(self.base.as_deref(), "config.jsonc")?;
         let overlay = match &self.overlay {
             Some(overlay) if base_read_only => read_overlay(overlay)?,
@@ -83,7 +83,9 @@ fn migrate(path: &Path) -> Result<(), String> {
     let written = super::read_source(path)
         .map_err(|error| format!("could not check migrated {}: {error}", path.display()))?;
     if let Err(error) = check_migrated(&written) {
-        let _ = std::fs::remove_file(path);
+        if written == converted {
+            let _ = std::fs::remove_file(path);
+        }
         return Err(format!("could not check migrated {}: {error}", path.display()));
     }
     std::fs::remove_file(&toml_path).map_err(|error| {
@@ -97,12 +99,7 @@ fn migrate(path: &Path) -> Result<(), String> {
 
 fn check_migrated(source: &str) -> Result<(), String> {
     let config = known(source).map_err(|error| error.to_string())?.config;
-    crate::composition::check(&config.advanced)?;
-    crate::list_keys::check(&config)?;
-    crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
-    crate::hotkey::parse(&config.selection_hotkey)
-        .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
-    Ok(())
+    super::validate(&config)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
