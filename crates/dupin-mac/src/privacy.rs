@@ -244,22 +244,16 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
     let Some(key) = permission.usage_description() else {
         return false;
     };
-    let has_usage_description = NSBundle::mainBundle()
+    if NSBundle::mainBundle()
         .objectForInfoDictionaryKey(&NSString::from_str(key))
-        .is_some();
-    trace_request(&format!(
-        "{} queued usage_description={has_usage_description}",
-        permission.name()
-    ));
-    if !has_usage_description {
+        .is_none()
+    {
         return false;
     }
 
     let request = RcBlock::new(move || {
         let status = permission.status();
-        trace_request(&format!("{} running status={status:?}", permission.name()));
         if status != Access::NotDetermined {
-            trace_request(&format!("{} finished without prompt", permission.name()));
             prompts.finish(permission, Prompt::Finished, false);
             return;
         }
@@ -268,10 +262,8 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
         if !app.isActive() {
             app.activate();
         }
-        trace_request(&format!("{} app active={}", permission.name(), app.isActive()));
         let prompts = prompts.clone();
         let completion = RcBlock::new(move |_: Bool, _: *mut NSError| {
-            trace_request(&format!("{} prompt completed", permission.name()));
             prompts.finish(permission, Prompt::Finished, true);
         });
         thread_local! {
@@ -280,7 +272,6 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
         }
         // SAFETY: Each framework copies the completion block. Keep the stores on the main thread
         // for their lifetime.
-        trace_request(&format!("{} showing prompt", permission.name()));
         match permission {
             Permission::Calendars => EVENTS.with(|store| unsafe {
                 store.requestFullAccessToEventsWithCompletion(RcBlock::as_ptr(&completion));
@@ -299,12 +290,6 @@ fn queue_request(prompts: Prompts, permission: Permission) -> bool {
     // SAFETY: The copied block only captures thread-safe state.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&request) };
     true
-}
-
-fn trace_request(message: &str) {
-    if std::env::var_os("DUPIN_TRACE").is_some_and(|value| value != "0") {
-        eprintln!("dupin-trace: permission {message}");
-    }
 }
 
 pub(crate) fn calendar_authorization() -> EKAuthorizationStatus {

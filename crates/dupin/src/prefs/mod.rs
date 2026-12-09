@@ -125,6 +125,7 @@ pub struct Prefs {
     login: Option<LoginPreference>,
     permissions: Vec<PermissionStatus>,
     prompts: Prompts,
+    restore_settings: bool,
     advanced: bool,
     welcome: Option<welcome::Step>,
     pub(crate) hotkey_problem: Option<String>,
@@ -208,6 +209,7 @@ impl Prefs {
             login: LoginPreference::current(),
             permissions: Vec::new(),
             prompts,
+            restore_settings: false,
             advanced: false,
             welcome: welcome.then_some(welcome::Step::Hotkey),
         }
@@ -222,13 +224,14 @@ impl Prefs {
         }
     }
 
-    pub(crate) fn permission_request_completed(&mut self, permission: Permission, restore_settings: bool) {
-        crate::trace::settings(&format!(
-            "permission {} completed restore={restore_settings}",
-            permission.name()
-        ));
+    pub(crate) fn request_from_settings(&mut self, permission: Permission) {
+        self.restore_settings = true;
+        self.prompts.request_from_settings(permission);
+    }
+
+    pub(crate) fn permission_request_completed(&mut self, restore_settings: bool) {
         self.refresh_permissions();
-        if restore_settings {
+        if restore_settings && self.restore_settings {
             self.open_settings();
         }
     }
@@ -392,7 +395,7 @@ impl Prefs {
     }
 
     pub fn closed(&mut self, _: &mut Tx) {
-        crate::trace::settings("closed");
+        self.restore_settings = false;
         self.welcome = None;
         self.find = Default::default();
         self.panel.update(Ui::resume_restart);

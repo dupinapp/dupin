@@ -115,19 +115,14 @@ fn request_access(prompts: &Prompts, capability: Capability) {
 }
 
 fn request_access_from_settings(s: &mut Prefs, capability: Capability) {
-    if let Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) = capability {
-        crate::trace::settings(&format!(
-            "permission {} request headless={}",
-            permission.name(),
-            rune::tooling::is_headless()
-        ));
-    }
     if cfg!(test) || rune::tooling::is_headless() {
         return;
     }
     match capability {
-        Capability::Permission(permission @ (Permission::Calendars | Permission::Contacts)) => {
-            s.prompts.request_from_settings(permission);
+        Capability::Permission(
+            permission @ (Permission::Calendars | Permission::Reminders | Permission::Contacts),
+        ) => {
+            s.request_from_settings(permission);
         }
         _ => request_access(&s.prompts, capability),
     }
