@@ -16,5 +16,6 @@ runs:
         cache-scope: ${{ inputs.cache-scope }}
         save: ${{ inputs.save }}
         extra-conf: |
+          accept-flake-config = true
           keep-derivations = true
           keep-outputs = true
