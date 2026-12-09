@@ -405,7 +405,12 @@ impl Ui {
                 let config = self.configuration.values.borrow().clone();
                 self.apply_config(&config, tx);
             }
-            self.retry_extension_searches(std::collections::HashSet::from([id.clone()]), tx);
+            let current = self.session.command_id().clone();
+            let listed = std::collections::HashSet::from([id.clone()])
+                .into_iter()
+                .filter(|id| self.extensions.lists_catalogue_of(&current, id))
+                .collect();
+            self.retry_extension_searches(listed, tx);
         }
         self.prefs.update(|prefs, _| prefs.refresh_permissions());
     }
