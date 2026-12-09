@@ -228,7 +228,7 @@ fn visit(directory: &Path, depth: usize, seen: &mut HashSet<String>, apps: &mut 
         let kind = entry.file_type()?;
         let path = entry.path();
         if kind.is_dir() {
-            visit(&path, depth + 1, seen, apps)?;
+            let _ = visit(&path, depth + 1, seen, apps);
         } else if kind.is_file()
             && path
                 .extension()

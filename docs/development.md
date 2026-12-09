@@ -41,7 +41,7 @@ For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
 ## What CI runs
 
-Every workflow step that builds, tests, measures or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell install `just` (and Nushell where a recipe needs it) with `nix profile install --inputs-from .`; the jobs that already enter it run `nix develop --command just …`.
+Every workflow step that builds, tests, measures or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
 
 | Workflow and job          | Recipes                                                                                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,7 +61,7 @@ Every workflow step that builds, tests, measures or formats calls a `just` recip
 | Package (stable, nightly) | `just package-release <channel>`                                                                                                                                                   |
 | Testbox dev               | `just warm-tests`                                                                                                                                                                  |
 
-`ci-check`, `ci-build` and `formatter` build for the current system, `nix eval --impure --raw --expr builtins.currentSystem`; `just system=<system> ci-check` picks another. The `*-measure`, `*-report`, `*-fetch-main` and `latency-parity` recipes pass their arguments to the script they name, so run without any they take its local defaults. What stays inline in a workflow is GitHub's own plumbing: the `changes` job's path filter, the signing keychain, publishing releases and the comment workflows.
+`ci-check`, `ci-build` and `formatter` build for the current system, `nix eval --impure --raw --expr builtins.currentSystem`; `just system=<system> ci-check` picks another. The `*-measure`, `*-report`, `*-fetch-main` and `latency-parity` recipes pass their arguments to the script they name, so run without any they take its local defaults. What stays inline in a workflow is GitHub's own plumbing: the signing keychain, publishing releases and the comment workflows.
 
 ## Branch rules
 
@@ -137,8 +137,8 @@ not added to the remote Git index, so a Git flake build can omit them. Cargo
 reads them directly and reuses the box's ignored `target/` between runs. Push
 new Nix inputs before warming a ref that needs them.
 
-The box holds its own configuration and build outputs. `just e2e` works there through
-`run-shell`: the workflow installs agent-desktop and ffmpeg, and `just e2e` checks the grants
+The box holds its own configuration and build outputs. Run `nix run --inputs-from . nixpkgs#just -- e2e <app> --record`
+through `run-shell`. The workflow installs agent-desktop and ffmpeg, and the recipe checks the grants
 first and stops if one is missing.
 
 Stop a box when finished; the idle timeout is a fallback and the workflow has a
@@ -170,10 +170,10 @@ Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Run
 2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. `.cargo/config.toml` holds `cargo update` and `cargo add` to the same three-day release age Renovate waits for (versions already in `Cargo.lock` are exempt); the script lifts that for its relock, so a rev that needs a crate published since still relocks. If a patch still doesn't apply after that, because Dupin's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
 3. CI builds and tests the result like any other change.
 
-Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev that points at Rune and run the script; the dev shell doesn't evaluate until the hash matches, so take its tools from nixpkgs and the flake's toolchain:
+Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches, and an item in [Working around Rune](./rune-workarounds.md) may no longer be needed. To bump Rune by hand, change every rev that points at Rune and run the script; the dev shell doesn't evaluate until the hash matches, so supply the flake's Rust toolchain directly:
 
 ```sh
-nix shell --inputs-from . nixpkgs#nushell .#rust-toolchain --command nu scripts/update-rune.nu
+nix shell .#rust-toolchain --command ./scripts/update-rune.nu
 ```
 
 ## Build caching
@@ -247,8 +247,8 @@ Every build of Dupin, the released app included, takes Rune's headless flags (`-
 
 ```sh
 cargo build -p dupin
-nu scripts/render.nu
-nu scripts/render.nu --only calendar --theme dark # one scenario, in one appearance
+./scripts/render.nu
+./scripts/render.nu --only calendar --theme dark # one scenario, in one appearance
 ```
 
 `--theme light` or `--theme dark` fixes the appearance and adds it to each file name; without it the renders follow the Mac's. The renders show real results from the machine, file paths included, so they stay out of the repository. Calendar and dictionary scenarios use fixed fixtures instead, and clipboard scenarios the history in `scripts/fixtures/clipboard.json`, or a scenario's own in `<name>.clipboard/history.json`, whose `image` entries name PNG files beside it. A scenario with a `<name>.snapshots/snapshots.json`, a list of snapshots, starts with them saved in scratch storage. A scenario with a `<name>.home/` folder runs with a copy of it as its home: apps in its `Applications` folder are found like any other, and its `Library/Application Support/Dupin/history.json` is the usage history, where `$HOME` in an app's path stands for the copy's path. A scenario's own snapshots, clipboard history, extensions, grants and home are read only beside its own `<name>.toml`. Headless renders draw the panel's plain card where a window shows Liquid Glass.
@@ -275,7 +275,7 @@ One Rune app runs per page, so each demo is its own wasm with its own `app.js`, 
 
 ## Documentation images
 
-The images in `docs/images` are rendered, never taken by hand. `scripts/docs-images/images.toml` lists each one; `just docs-images` (`nu scripts/docs-images.nu` after `cargo build -p dupin`) renders every one in light and dark to `docs/images/<page>/<name>-<theme>.png`, compresses them losslessly with oxipng and deletes the images the list no longer has. `--only <text>` renders just the images whose `<page>/<name>` contains it. Re-run it after a change to anything an image shows, and commit the result.
+The images in `docs/images` are rendered, never taken by hand. `scripts/docs-images/images.toml` lists each one; `just docs-images` (`./scripts/docs-images.nu` after `cargo build -p dupin`) renders every one in light and dark to `docs/images/<page>/<name>-<theme>.png`, compresses them losslessly with oxipng and deletes the images the list no longer has. `--only <text>` renders just the images whose `<page>/<name>` contains it. Re-run it after a change to anything an image shows, and commit the result.
 
 Every image comes from fixtures, so a render on any Mac shows nothing of that Mac's: a bundled or example extension's own fixture through `dupin ext render`, or a headless scenario run in a scratch home that holds the fixture documents and usage history the list names, with the fixture clipboard history and snapshots, and with `DUPIN_HEADLESS_APPS=/System/Applications`. A headless run takes that `PATH`-style list in place of the app folders, so it lists only the stock apps; `dupin ext render` sets it empty. It treats as running only the app bundles `DUPIN_HEADLESS_RUNNING` lists the same way, none without it, so an action offered only while its app runs shows the same on every Mac. Neither inherits the shell's environment: each run gets only the variables it is given, so one set on the rendering Mac, such as `DO_NOT_TRACK`, changes nothing drawn. Spotlight indexes nothing in a scratch home, and on some Macs not even a fresh disk image, so no image shows a Spotlight search: the file images turn on Recent items and start from them. Settings pages are drawn from the `prefs` window (`--window prefs`).
 
@@ -288,15 +288,15 @@ A page embeds an image as a `<picture>` whose `prefers-color-scheme: dark` sourc
 </picture>
 ```
 
-Pixels differ from Mac to Mac (fonts, app icons and the GPU), so CI doesn't render the images again. `checks.docs-images` runs `nu scripts/docs-images.nu check` instead: every listed image, clip and composite exists in each of its themes, `docs/images` holds nothing else, some page, the README or the website embeds each one and every image either embeds exists.
+Pixels differ from Mac to Mac (fonts, app icons and the GPU), so CI doesn't render the images again. `checks.docs-images` runs the `check` subcommand of `scripts/docs-images.nu` instead: every listed image, clip and composite exists in each of its themes, `docs/images` holds nothing else, some page, the README or the website embeds each one and every image either embeds exists.
 
 ### Composites
 
-The list's `[[composites]]` are drawn from other entries' files rather than rendered, such as the README's hero, a `grid` of the home page's glass posters. `just docs-composites` (`nu scripts/docs-images.nu --kind composites`) draws them with ImageMagick and needs no build; `just docs-images` draws them after the images and clips. A composite needs nothing of the Mac it is drawn on, so `check` draws each again and fails when the committed file no longer matches, allowing for the few pixels the WebP encoder may differ by between machines. Run `just docs-composites` after recording any of its sources again.
+The list's `[[composites]]` are drawn from other entries' files rather than rendered, such as the README's hero, a `grid` of the home page's glass posters. `just docs-composites` (`./scripts/docs-images.nu --kind composites`) draws them with ImageMagick and needs no build; `just docs-images` draws them after the images and clips. A composite needs nothing of the Mac it is drawn on, so `check` draws each again and fails when the committed file no longer matches, allowing for the few pixels the WebP encoder may differ by between machines. Run `just docs-composites` after recording any of its sources again.
 
 ### Clips
 
-The same list's `[[clips]]` are short recordings: each plays its `steps` (typed text, keys and waits) into the panel in a headless `--realtime` run, in the same scratch home as the images, and saves `docs/images/<page>/<name>-<theme>.webp` in light and dark. `just docs-clips` (`nu scripts/docs-images.nu --kind clips`) renders only the clips; `just docs-images` renders both. Rune writes the frames at 10 fps and 1.25× scale, each clip is cut to the lowest edge the panel reaches in any frame, and a caption below the panel names each key pressed (`⇥ Tab`, `⌘K`) or the text typed so far (`type: cal`). ImageMagick draws the captions in Inter, the same on every Mac, which the dev shell provides as `DUPIN_CAPTION_FONT`, and `img2webp` encodes the frames as a lossy animated WebP, in which a frame that repeats the last costs nothing. A clip is embedded like an image, as a `<picture>` of its two WebP files:
+The same list's `[[clips]]` are short recordings: each plays its `steps` (typed text, keys and waits) into the panel in a headless `--realtime` run, in the same scratch home as the images, and saves `docs/images/<page>/<name>-<theme>.webp` in light and dark. `just docs-clips` (`./scripts/docs-images.nu --kind clips`) renders only the clips; `just docs-images` renders both. Rune writes the frames at 10 fps and 1.25× scale, each clip is cut to the lowest edge the panel reaches in any frame, and a caption below the panel names each key pressed (`⇥ Tab`, `⌘K`) or the text typed so far (`type: cal`). ImageMagick draws the captions in Inter, the same on every Mac, which the dev shell provides as `DUPIN_CAPTION_FONT`, and `img2webp` encodes the frames as a lossy animated WebP, in which a frame that repeats the last costs nothing. A clip is embedded like an image, as a `<picture>` of its two WebP files:
 
 ```html
 <picture>
@@ -311,7 +311,7 @@ The website's home page plays clips of its own, on page `home`: one per tab of i
 
 ### Liquid Glass clips
 
-A headless render draws Liquid Glass as an opaque fallback, since there is no desktop behind it to refract, so the clips marked `glass = true` are recorded from the real app instead. `just docs-glass` (`nu scripts/docs-glass.nu --app result/Applications/Dupin.app` after `nix build .#dupin`) needs macOS 26 or later in Dark mode, and a terminal already allowed Screen Recording and Accessibility; it never asks for either. For each clip it starts the bundle's `dupin` as an instance of its own, with the scratch home and configuration the headless clips use, `DUPIN_RECORDING=1`, no hotkey (so a Dupin already running keeps its own), its own `XDG_RUNTIME_DIR` and telemetry off, and nothing else of the shell's environment; covers the screens with a borderless window showing the wallpaper, so the desktop picture is never changed; records the screen with ffmpeg; opens the panel with `dupin open`; presses the clip's steps at their times through System Events; and cuts the recording to the panel and the wallpaper around it, with the same captions below, to the files `just docs-clips` would render. Its log, scratch home and raw recording stay in `target/docs-glass` until the next run. `DUPIN_RECORDING=1` makes the real app draw on fixtures as a headless run does: it scans only the folders `DUPIN_HEADLESS_APPS` names, and opens its storage, where the scratch home's usage history is migrated to, under a throwaway key instead of the Keychain, which a scratch home has no item in. It takes effect only when the launch's `HOME` is not the account's own, so a normal launch, whose `HOME` is, ignores a stray variable and never hides the user's apps or history. Its clipboard history is the fixture's, seeded into the scratch storage, and it never watches the real pasteboard, which a recording must not be allowed to read. Calendar search shows the headless calendar fixtures, on the day they are laid out around, and it never reads the Mac's calendars or asks for access to them.
+A headless render draws Liquid Glass as an opaque fallback, since there is no desktop behind it to refract, so the clips marked `glass = true` are recorded from the real app instead. `just docs-glass` (`./scripts/docs-glass.nu --app result/Applications/Dupin.app` after `nix build .#dupin`) needs macOS 26 or later in Dark mode, and a terminal already allowed Screen Recording and Accessibility; it never asks for either. For each clip it starts the bundle's `dupin` as an instance of its own, with the scratch home and configuration the headless clips use, `DUPIN_RECORDING=1`, no hotkey (so a Dupin already running keeps its own), its own `XDG_RUNTIME_DIR` and telemetry off, and nothing else of the shell's environment; covers the screens with a borderless window showing the wallpaper, so the desktop picture is never changed; records the screen with ffmpeg; opens the panel with `dupin open`; presses the clip's steps at their times through System Events; and cuts the recording to the panel and the wallpaper around it, with the same captions below, to the files `just docs-clips` would render. Its log, scratch home and raw recording stay in `target/docs-glass` until the next run. `DUPIN_RECORDING=1` makes the real app draw on fixtures as a headless run does: it scans only the folders `DUPIN_HEADLESS_APPS` names, and opens its storage, where the scratch home's usage history is migrated to, under a throwaway key instead of the Keychain, which a scratch home has no item in. It takes effect only when the launch's `HOME` is not the account's own, so a normal launch, whose `HOME` is, ignores a stray variable and never hides the user's apps or history. Its clipboard history is the fixture's, seeded into the scratch storage, and it never watches the real pasteboard, which a recording must not be allowed to read. Calendar search shows the headless calendar fixtures, on the day they are laid out around, and it never reads the Mac's calendars or asks for access to them.
 
 The wallpaper is the manifest's `wallpaper`, a clip's own `wallpaper`, or `--wallpaper` for every clip: a preset drawn by ImageMagick, each a landscape of a sky, a sun or moon, layered mountain ridges, a treeline and a lake (`dusk`, the default, `lagoon` for a day and `night`), whose edges and contrasts the glass visibly blurs and bends or the path to an image. Only wallpapers made here are published; macOS's own are Apple's.
 
@@ -350,9 +350,9 @@ For local inspection, the uploader defaults to a JSON manifest without network
 access. Explicit upload reads `GH_TOKEN` from the caller's environment:
 
 ```sh
-nu scripts/e2e-assets.nu dupinapp/dupin target/e2e
-nu scripts/e2e-assets.nu dupinapp/dupin target/e2e --upload
-nu scripts/tests/e2e-assets.nu
+./scripts/e2e-assets.nu dupinapp/dupin target/e2e
+./scripts/e2e-assets.nu dupinapp/dupin target/e2e --upload
+./scripts/tests/e2e-assets.nu
 ```
 
 The native CI suite also records the first 45 seconds of its real interaction:
@@ -377,7 +377,7 @@ Dupin's frames open only render passes, so they pay only the render pass's charg
 
 ```sh
 cargo build -p dupin
-nu scripts/footprint.nu
+./scripts/footprint.nu
 ```
 
 ## Timing a summon
@@ -390,10 +390,10 @@ nu scripts/footprint.nu
 
 ```sh
 cargo build --profile latency -p dupin                       # target/latency/dupin
-nu scripts/latency.nu run                                    # target/latency/results.json
-nu scripts/latency.nu run --only calendar --runs 1           # a quick look at one feature
-nu scripts/latency.nu compare main.json pr.json              # fails on a p95 regression
-nu scripts/latency.nu parity target/latency/results.json     # extensions against native
+./scripts/latency.nu run                                    # target/latency/results.json
+./scripts/latency.nu run --only calendar --runs 1           # a quick look at one feature
+./scripts/latency.nu compare main.json pr.json              # fails on a p95 regression
+./scripts/latency.nu parity target/latency/results.json     # extensions against native
 ```
 
 `nix build .#dupin-latency` builds the same binary, inside a `Dupin.app` whose Resources hold the repository's `extensions/`, so it runs the bundled extensions as the released app does; outside one, a binary built away from the source tree finds none. The `latency` profile is the release profile with thin LTO and symbols kept, so numbers are only comparable between builds of that profile on one machine.
@@ -460,12 +460,12 @@ Record a feature's baseline in the pull request that deletes its native implemen
 gh workflow run latency.yml --ref <your branch> -f ref=<last native commit>
 gh run download <run id> --name latency --dir target/latency/native-1
 # Repeat for more runs if you like, then record the median of each figure:
-nu scripts/latency.nu baseline dictionary target/latency/native-*/results.json
+./scripts/latency.nu baseline dictionary target/latency/native-*/results.json
 ```
 
 Only the app comes from `ref`. The workflow, its `just` recipes, `scripts/latency.nu`, `scripts/latency/measure.nu`, the clipboard fixture and the scenarios come from the branch the workflow runs on, so the commit needs none of them. The workflow checks `ref` out into `target/native-at`, builds that checkout's `.#dupin-latency` (`just latency-build ./target/native-at`), and runs `scripts/latency.nu run --native-at target/native-at`, which measures the native implementations the checkout's `scripts/latency/scenarios.toml` declares, with their configs and `extensions` folders read from it, under the branch's scenarios, `prefix` and `typed`. The results name that commit, and each carries the fingerprint of the branch's benchmark, which is the one `parity` compares a port's with. Every commit since the latency benchmark landed (#233) builds `.#dupin-latency` and declares its implementations in that file; an older one has nothing to measure, and `run` says so.
 
-A Blacksmith Testbox measures the same way: warm a box up, check out your branch and the commit beside it, run `just latency-build <checkout>` and then `nu scripts/latency.nu run --bin result-latency/bin/dupin --native-at <checkout>` once per result. The control makes either machine's figures usable, so long as each result measures the feature and the control together.
+A Blacksmith Testbox measures the same way: warm a box up, check out your branch and the commit beside it, run `nix run --inputs-from . nixpkgs#just -- latency-build <checkout>` and then `./scripts/latency.nu run --bin result-latency/bin/dupin --native-at <checkout>` once per result. The control makes either machine's figures usable, so long as each result measures the feature and the control together.
 
 `baseline` replaces only that feature's entries and records the commit, fingerprint and control they came from; `parity` names the commit in its table. It refuses results that carry no fingerprint, or more than one for a scenario, and results that do not all measure the feature and the same `search` scenarios. Commit the file with the change that needs it.
 
@@ -480,8 +480,8 @@ The comparison goes to the job's summary, and the Latency comment workflow (`lat
 Agents working on or reviewing a pull request should read its latency comment and investigate any scenario it flags before calling the work done.
 
 ```sh
-nu scripts/latency.nu fetch-main dupinapp/dupin <commit> --out target/latency/main.json   # needs gh
-nu scripts/latency.nu report target/latency/results.json target/latency/main.json
+./scripts/latency.nu fetch-main dupinapp/dupin <commit> --out target/latency/main.json   # needs gh
+./scripts/latency.nu report target/latency/results.json target/latency/main.json
 ```
 
 Scripts in this repository are written in Nushell.
@@ -494,9 +494,9 @@ On a pull request, `scripts/size.nu report` compares them with those of the CI r
 
 ```sh
 nix build .#dupin
-nu scripts/size.nu measure result/Applications/Dupin.app --out target/size.json
-nu scripts/size.nu report target/size.json                              # the sizes alone
-nu scripts/size.nu report target/size.json --repo dupinapp/dupin    # against main's (needs gh)
+./scripts/size.nu measure result/Applications/Dupin.app --out target/size.json
+./scripts/size.nu report target/size.json                              # the sizes alone
+./scripts/size.nu report target/size.json --repo dupinapp/dupin    # against main's (needs gh)
 ```
 
 There is no per-crate breakdown: the shipped binary is stripped, and `cargo bloat --crates` would need a second fat-LTO build with symbols, which takes several times the minute it could cost.
@@ -507,9 +507,9 @@ Keypress latency measures how fast the results arrive; search quality measures w
 
 ```sh
 cargo build -p dupin-search-quality                                    # or nix build .#dupin-search-quality
-nu scripts/search-quality.nu run                                       # target/search-quality/results.json
-nu scripts/search-quality.nu compare main.json target/search-quality/results.json
-nu scripts/search-quality.nu report target/search-quality/results.json --repo dupinapp/dupin   # against main's (needs gh)
+./scripts/search-quality.nu run                                       # target/search-quality/results.json
+./scripts/search-quality.nu compare main.json target/search-quality/results.json
+./scripts/search-quality.nu report target/search-quality/results.json --repo dupinapp/dupin   # against main's (needs gh)
 ```
 
 `scripts/search-quality/corpus.toml` holds the fixtures, none of them read from a real Mac: a stock macOS install's apps and a plausible set of third-party ones chosen for names that compete for the same letters (Arc, Ardia and Arto; AppCleaner, Activity Monitor and Alfred 6), the other names Spotlight knows an app by (System Settings as System Preferences, Music as Apple Radio), the commands keywords enter (`cal`, `d`, `clip`, `emoji`, `snap`, …), web search aliases, `[aliases]` for apps, and named histories of picks: `base`, a heavy user's month, and smaller ones for particular scenarios, such as the report of #300. The web search's own row stands in for the bundled web-search extension, which the benchmark leaves out: it only has to take the pinned first place a typed alias gives it.
