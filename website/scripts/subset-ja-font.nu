@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from ../.. nixpkgs#nushell --command nu --no-config-file
 
 const ROOT = path self ../..
 const FONT_COMMIT = "0eb7e7be6f65e356cfffd0de8caf3e74e4e9437c"
