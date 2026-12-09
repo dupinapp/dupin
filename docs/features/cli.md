@@ -69,7 +69,7 @@ They talk to the resident instance over the control socket, and fail with `Dupin
 
 `dupin sync on --passphrase-stdin` and `dupin sync join --passphrase-stdin` read the passphrase from the first line of stdin, up to 1,024 bytes. `dupin sync join` in a terminal asks for it instead, without echoing it; an empty answer uses iCloud Keychain.
 
-`dupin open` and `dupin snapshots open` fail with `Busy: picker active` while a picker is open, and `dupin pick` and `dupin config set` fail with `Busy` when settings or a picker are in use.
+`dupin open`, `dupin snapshots open` and `dupin pick` fail with `Busy: picker active` while a picker is open, and `dupin config set` fails with `Busy: settings save pending` while an earlier settings save is still pending.
 
 ### Commands that need no running Dupin
 
