@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 concurrency:
@@ -24,11 +25,10 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#just
-      - run: just ci-check
+      - run: nix run --inputs-from . nixpkgs#just -- ci-check
 
   changes:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 15
     permissions:
       contents: read
@@ -44,36 +44,13 @@ jobs:
       - uses: ./.github/actions/setup-nix-cache
       - id: diff
         name: Decide whether the app or the collector could have changed
-        shell: nix shell --inputs-from . nixpkgs#nushell --command nu {0}
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
-        run: |
-          let full = $env.EVENT == 'pull_request' and (
-            gh api $"repos/($env.GITHUB_REPOSITORY)/pulls/($env.PR)" --jq '.labels[].name'
-            | lines | any {|label| $label == 'ci:full' }
-          )
-          let paths = if $env.EVENT == 'pull_request' and not $full {
-            # A rename counts by both paths, so moving a file into docs/ still builds.
-            (gh api --paginate $"repos/($env.GITHUB_REPOSITORY)/pulls/($env.PR)/files"
-              --jq '.[] | .filename, (.previous_filename // empty)')
-            | lines
-          }
-          def prose []: string -> bool {
-            let path = $in
-            let prose_dir = ['website/' 'docs/' 'experiments/'] | any {|dir| $path | str starts-with $dir }
-            let top_markdown = ($path | str ends-with '.md') and not ($path | str contains '/')
-            $prose_dir or $top_markdown
-          }
-          def collector []: string -> bool {
-            let path = $in
-            ($path | str starts-with 'telemetry/') and $path != 'telemetry/src/v1/ping-schema.gen.ts'
-          }
-          # Anything but a pull request (a push to main, a dispatch) runs everything.
-          let app = $paths == null or ($paths | any {|path| not (($path | prose) or ($path | collector)) })
-          let telemetry = $paths == null or ($paths | any {|path| not ($path | prose) })
-          $"app=($app)\ntelemetry=($telemetry)\n" | save --append $env.GITHUB_OUTPUT
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: ./scripts/ci-changes.nu
 
   telemetry:
     needs: changes
@@ -85,10 +62,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12 nixpkgs#just
-      - run: just telemetry::test
-      - run: just telemetry::typecheck
-      - run: just telemetry::build
+      - run: nix profile install --inputs-from . nixpkgs#nodejs nixpkgs#pnpm_12
+      - run: nix run --inputs-from . nixpkgs#just -- telemetry::test
+      - run: nix run --inputs-from . nixpkgs#just -- telemetry::typecheck
+      - run: nix run --inputs-from . nixpkgs#just -- telemetry::build
 
   build:
     needs: changes
@@ -101,15 +78,14 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
-      - run: just ci-build
+      - run: nix run --inputs-from . nixpkgs#just -- ci-build
       - name: Push the app to Cachix
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-        run: just cache-push
+        run: nix run --inputs-from . nixpkgs#just -- cache-push
 
-      - run: just bundle-archive "$RUNNER_TEMP/Dupin.app.tar.gz"
+      - run: nix run --inputs-from . nixpkgs#just -- bundle-archive "$RUNNER_TEMP/Dupin.app.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Dupin.app
@@ -118,7 +94,7 @@ jobs:
 
       - name: Measure the app's size
         continue-on-error: true
-        run: just size-measure --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/size/size.json"
+        run: nix run --inputs-from . nixpkgs#just -- size-measure --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/size/size.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
         with:
@@ -132,7 +108,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: >-
-          just size-report "$RUNNER_TEMP/size/size.json" --repo "$GITHUB_REPOSITORY" --commit "$HEAD"
+          nix run --inputs-from . nixpkgs#just -- size-report "$RUNNER_TEMP/size/size.json" --repo "$GITHUB_REPOSITORY" --commit "$HEAD"
           >> "$GITHUB_STEP_SUMMARY"
 
   extension-host:
@@ -170,12 +146,11 @@ jobs:
       - uses: ./.github/actions/setup-nix-cache
         with:
           cache-scope: search-quality
-      - run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
 
-      - run: just search-quality-build
+      - run: nix run --inputs-from . nixpkgs#just -- search-quality-build
 
       - name: Measure
-        run: just search-quality-measure --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/search-quality/results.json"
+        run: nix run --inputs-from . nixpkgs#just -- search-quality-measure --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/search-quality/results.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -190,7 +165,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: >-
-          just search-quality-report "$RUNNER_TEMP/search-quality/results.json"
+          nix run --inputs-from . nixpkgs#just -- search-quality-report "$RUNNER_TEMP/search-quality/results.json"
           --repo "$GITHUB_REPOSITORY" --commit "$HEAD" >> "$GITHUB_STEP_SUMMARY"
 
   e2e-tests:

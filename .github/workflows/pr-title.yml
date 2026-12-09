@@ -3,6 +3,7 @@ name: PR title
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
+  merge_group:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,14 +15,14 @@ permissions:
 
 jobs:
   pr-title:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: github.event_name == 'pull_request'
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
       - env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: just pr-title-check "$TITLE"
+        run: nix run --inputs-from . nixpkgs#just -- pr-title-check "$TITLE"

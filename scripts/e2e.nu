@@ -1,5 +1,5 @@
 #!/usr/bin/env nix
-#! nix shell --inputs-from .. nixpkgs#nushell --command nu
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
@@ -17,6 +17,7 @@ use e2e/audio.nu audio-stage
 use e2e/reminders.nu reminders-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
+use e2e/sectioned-list.nu [sectioned-list-stage]
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -33,6 +34,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         scripts-stage $out
         extension-images-stage $out
         extension-hide-stage $out
+        sectioned-list-stage $out
         audio-stage $out
         reminders-stage $out
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }

@@ -48,7 +48,7 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
 `read_config` reports the base's `path`, `exists`, `readOnly` and TOML `source` at the top level. The `overlay`, what Settings saved over a read-only base, has `exists`, its TOML `source`, read from encrypted storage or from the running launcher that holds it, and `active`, which is true when the base is read-only. `lockedKeys` is empty for a writable base and null if the read-only base has invalid TOML syntax.
 
-`validate_config` answers `{"valid": true, "config": {...}}` with the resulting values, or `{"valid": false, "problem": "line 2, column 1: ..."}`.
+`validate_config` answers `{"valid": true, "config": {...}}` with the resulting values, or `{"valid": false, "problem": "line 2, column 1: ..."}`. A key Dupin doesn't know is a problem too, reported only when nothing else is wrong, since Dupin ignores it when loading.
 
 `pick` answers `{"value": ...}` with the chosen value unchanged.
 

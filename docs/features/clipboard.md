@@ -4,7 +4,7 @@ Dupin keeps the text, images and files you copy, encrypted, so you can search th
 
 ## Open it
 
-Turn on **Clipboard history** in Settings → Search, then type `clip` <kbd>Space</kbd>, or an [alias](./keywords.md#aliases) for `clipboard`, or press a [shortcut](./hotkeys.md#configuration) bound to `clipboard`, such as <kbd>⇧⌘V</kbd>.
+Turn on **Clipboard history** in Settings → Search, then type `clip` <kbd>Space</kbd>, or an [alias](./keywords.md#aliases) for `clipboard`, or press a [shortcut](./hotkeys.md#configuration) bound to `clipboard`, such as <kbd>⇧⌘V</kbd>. Record one with **Clipboard history shortcut**, just below the switch; it is the same shortcut as Clipboard History's in Settings → Keywords.
 
 ## What you see
 

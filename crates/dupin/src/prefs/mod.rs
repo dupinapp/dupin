@@ -1300,6 +1300,69 @@ mod tests {
     }
 
     #[test]
+    fn the_clipboard_shortcut_records_from_search_once_history_is_on_and_shows_in_keywords() {
+        use rune::accesskit::{Action, Role};
+
+        let current = Rc::new(RefCell::new(Config::default()));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut state = state(current, settings, false);
+        state.show(Page::Search);
+        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        let recorder = |runtime: &mut rune::Runtime<Prefs>| {
+            runtime.frame(0.0);
+            runtime
+                .accessibility_tree()
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button && node.label() == Some("Open Clipboard History")
+                })
+                .map(|(_, node)| (node.value().map(str::to_owned), node.is_disabled()))
+                .expect("Clipboard History's shortcut recorder")
+        };
+        let recorded = |runtime: &mut rune::Runtime<Prefs>| recorder(runtime).0.unwrap_or_default();
+        assert!(recorder(&mut runtime).1, "disabled while history is off");
+        runtime.accessibility_action("shortcut-clipboard", Action::Click, None);
+        runtime.frame(0.0);
+        assert!(
+            !runtime
+                .state
+                .keywords
+                .shortcuts
+                .get("clipboard")
+                .is_some_and(ShortcutState::is_recording)
+        );
+
+        runtime.update(|s, _| s.set(|c| c.clipboard.enabled = true));
+        assert_eq!(recorder(&mut runtime), (Some("Not set".to_owned()), false));
+
+        assert!(runtime.accessibility_action("shortcut-clipboard", Action::Click, None));
+        runtime.frame(0.0);
+        assert!(runtime.state.keywords.shortcuts["clipboard"].is_recording());
+        runtime.physical_input(rune::PhysicalInput::Key {
+            key: rune::PhysicalKeyCode::KeyH,
+            mods: rune::Mods {
+                shift: true,
+                cmd: true,
+                ..rune::Mods::default()
+            },
+            pressed: true,
+            repeat: false,
+            text: None,
+            consumed_mods: Default::default(),
+        });
+        runtime.frame(0.0);
+        assert!(!runtime.state.keywords.shortcuts["clipboard"].is_recording());
+        let bound: Vec<_> = runtime.state.config.bindings.keys().cloned().collect();
+        let chord: Shortcut = "shift+cmd+h".parse().unwrap();
+        assert_eq!(bound, [chord.to_string()]);
+        assert_eq!(recorded(&mut runtime), "⇧⌘H");
+
+        runtime.update(|s, _| s.show(Page::Keywords));
+        assert_eq!(recorded(&mut runtime), "⇧⌘H");
+    }
+
+    #[test]
     fn a_built_in_extension_is_found_by_its_commands_configured_keywords() {
         use dupin_extension_bridge::{Bridge, Broker, PackageId, Services};
 
