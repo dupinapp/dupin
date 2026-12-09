@@ -283,6 +283,8 @@ These change the format in #230. Landing them in #230, or right after it and bef
   - In passphrase mode the rotating Mac asks for a new passphrase and rewrites `vault.dupin` with the new epoch and its wrapped key. Every other Mac sees the new epoch and asks for the new passphrase.
   - Each Mac keeps its epoch-n local copy until nothing on it is still sealed under that epoch and its own folder files are re-sealed, then deletes it. The synchronizable epoch-n item is deleted only once every device's descriptor reports a newer epoch, because deleting it reaches every Mac at once, and only if it still holds the key being retired. A Mac without the new key keeps working locally and does not export.
   - A Mac never replaces or deletes another Mac's different key for the same vault and epoch in the shared Keychain: the item is added only if absent, and removed only if it holds the key the Mac itself put there.
+  - In iCloud Keychain mode the new key also syncs through the shared item, so a lost Mac still signed in to the same Apple ID can read it; it has to be removed from the Apple ID before rotating.
+  - In passphrase mode a Mac that lags keeps exporting to the epoch n namespace until it enters the new passphrase; `finish_previous_epoch` removes those files once the Mac has moved.
   - The lost Mac can still read data from before the rotation.
 - Same-user code on any Mac, as for local storage in #230.
 
