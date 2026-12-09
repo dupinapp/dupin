@@ -65,6 +65,7 @@ names = [
 	"rune-core",
 	"rune-edit",
 	"rune-gpu",
+	"rune-headless",
 	"rune-image",
 	"rune-kit",
 	"rune-media",

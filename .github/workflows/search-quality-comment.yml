@@ -55,7 +55,7 @@ jobs:
           fi
 
           body=$RUNNER_TEMP/body.md
-          nix shell --inputs-from . nixpkgs#nushell --command nu --no-config-file scripts/search-quality.nu report \
+          ./scripts/search-quality.nu report \
             "$directory/results.json" --repo "$REPO" --branch "$BRANCH" --commit "$SHA" --run-url "$RUN_URL" >"$body"
 
           if [[ $(current_pr) != "$number" ]]; then

@@ -46,7 +46,6 @@ jobs:
       - uses: ./.github/actions/setup-nix-cache
         with:
           save: 'false'
-      - run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
 
       - name: Import the Developer ID certificate
         env:
@@ -72,7 +71,7 @@ jobs:
         run: |
           export NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
           printf '%s' "$NOTARY_KEY" > "$NOTARY_KEY_PATH"
-          just package-release "$CHANNEL"
+          nix run --inputs-from . nixpkgs#just -- package-release "$CHANNEL"
           rm "$NOTARY_KEY_PATH"
 
       - name: Publish the stable release

@@ -1,3 +1,6 @@
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
+
 export def published-commit [feed: string]: nothing -> record {
     let parsed = try {
         $feed | from json
