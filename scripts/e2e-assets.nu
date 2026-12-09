@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 const MAX_ASSETS = 50
 const MAX_IMAGE_BYTES = 10_000_000

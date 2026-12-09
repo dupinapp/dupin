@@ -33,15 +33,13 @@ jobs:
         uses: ./.github/actions/setup-nix-cache
         with:
           save: 'false'
-      - if: github.event_name == 'schedule'
-        run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
       - id: published
         name: Check whether the nightly is already up to date
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.head.outputs.sha }}
-        run: just nightly-check "$GITHUB_REPOSITORY" "$SHA"
+        run: nix run --inputs-from . nixpkgs#just -- nightly-check "$GITHUB_REPOSITORY" "$SHA"
 
   package:
     needs: changed
