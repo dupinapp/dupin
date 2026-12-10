@@ -218,7 +218,7 @@ impl Ignored {
         if self.invalid_declared {
             notices.push(ignored(
                 "a keyword, name or text is invalid",
-                "Review snippets in config.toml.",
+                "Review snippets in config.jsonc.",
             ));
         }
         if self.invalid_stored {
@@ -247,7 +247,7 @@ impl Ignored {
                 named.push_str(&format!(" and {more} more"));
             }
             notices.push(format!(
-                "config.toml's snippets take the place of stored ones with the same keyword: {named}. Rename the stored ones in Settings › Snippets."
+                "config.jsonc's snippets take the place of stored ones with the same keyword: {named}. Rename the stored ones in Settings › Snippets."
             ));
         }
         notices
@@ -300,7 +300,7 @@ pub fn check_save(
     };
     if problems.keyword.is_none() {
         if declared.contains_key(&draft.keyword) {
-            problems.keyword = Some("config.toml already has a snippet with this keyword".into());
+            problems.keyword = Some("config.jsonc already has a snippet with this keyword".into());
         } else if replaces != Some(draft.keyword.as_str())
             && stored.iter().any(|snippet| snippet.keyword == draft.keyword)
         {
@@ -440,7 +440,7 @@ mod tests {
             .snippets
             .insert("huge".into(), snippet(None, &"x".repeat(MAX_TEXT_BYTES + 1)));
         let (preferences, notice) = super::preferences(&config.snippets, &[], false);
-        assert!(notice.unwrap().contains("config.toml"));
+        assert!(notice.unwrap().contains("config.jsonc"));
         assert_eq!(preferences["snippets"].as_array().unwrap().len(), 3);
         assert!(
             super::preferences(&self::config(false).snippets, &[], false)
@@ -483,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn config_toml_wins_a_keyword_both_hold_and_says_so() {
+    fn config_jsonc_wins_a_keyword_both_hold_and_says_so() {
         let config = config(false);
         let listing = listing(
             &config.snippets,
@@ -550,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn saving_checks_each_field_as_config_toml_does() {
+    fn saving_checks_each_field_as_config_jsonc_does() {
         let declared = BTreeMap::new();
         let check = |draft: super::Snippet| check_save(&declared, &[], &draft.normalized(), None);
         assert!(check(stored("sig", Some("  Signature "), "x")).is_empty());
@@ -604,7 +604,7 @@ mod tests {
         };
         assert_eq!(
             save(stored("sig", None, "x"), None).as_deref(),
-            Some("config.toml already has a snippet with this keyword")
+            Some("config.jsonc already has a snippet with this keyword")
         );
         assert_eq!(
             save(stored("todo", None, "x"), None).as_deref(),
@@ -620,7 +620,7 @@ mod tests {
         assert_eq!(
             save(stored("memo", None, "x"), Some("sig")).as_deref(),
             Some("The snippet you were editing is no longer stored"),
-            "config.toml's snippets are never edited as stored ones"
+            "config.jsonc's snippets are never edited as stored ones"
         );
         assert!(save(stored("memo", None, "x"), Some("gone")).is_some());
     }

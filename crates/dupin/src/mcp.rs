@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 const VERSIONS_NEWEST_FIRST: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_MESSAGE: usize = control::MAX_FRAME;
 const MAX_CONFIG: usize = 64 * 1024;
-const INSTRUCTIONS: &str = "Dupin is a macOS launcher. These tools read and validate its config.toml and show its panel; \
+const INSTRUCTIONS: &str = "Dupin is a macOS launcher. These tools read and validate its config.jsonc and show its panel; \
      open_panel and pick need the launcher running, as do the snapshot tools, which only read saved snapshots or show \
      their window. They never write configuration, run scripts or open files. \
      Started with --workspace, ext_check, ext_run, ext_test and ext_render check, run, replay the fixtures of and render \
@@ -51,10 +51,10 @@ fn config_files(paths: &crate::settings::Paths) -> Result<Value, String> {
         .base
         .as_deref()
         .ok_or("no config path: neither XDG_CONFIG_HOME nor HOME is set")?;
-    let source = read_layer(Some(base), "config.toml")?;
+    let source = read_layer(Some(base), "config.jsonc")?;
     let read_only = !writable(base);
     let locked_keys = if read_only {
-        top_level(source.as_deref().unwrap_or_default(), "config.toml")
+        top_level(source.as_deref().unwrap_or_default(), "config.jsonc")
             .ok()
             .map(|table| table.keys().cloned().collect::<LockedKeys>())
     } else {
@@ -69,6 +69,7 @@ fn config_files(paths: &crate::settings::Paths) -> Result<Value, String> {
         "exists": source.is_some(),
         "readOnly": read_only,
         "source": source,
+        "schema": dupin_core::config::source::SCHEMA_URL,
         "lockedKeys": locked_keys,
         "overlay": {
             "exists": overlay_source.is_some(),
@@ -349,17 +350,17 @@ fn tools(workspace: bool) -> Vec<Value> {
         json!({
             "name": "read_config",
             "title": "Read configuration",
-            "description": "Reports config.toml, its path and TOML source, the overlay Settings saves over a read-only one as TOML, and which top-level keys are locked. Works whether or not Dupin is running.",
+            "description": "Reports config.jsonc, its path and JSONC source, the URL of the JSON Schema it follows, the overlay Settings saves over a read-only one as JSON, and which top-level keys are locked. Works whether or not Dupin is running.",
             "inputSchema": none,
             "annotations": read_only,
         }),
         json!({
             "name": "validate_config",
             "title": "Validate configuration",
-            "description": "Check a complete config.toml source as Dupin would load it, without writing anything. Returns valid with the resulting values, or the problem with its line and column.",
+            "description": "Check a complete config.jsonc source as Dupin would load it, without writing anything. Returns valid with the resulting values, or the problem with its line and column.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"source": {"type": "string", "description": "The TOML source of a whole config.toml.", "maxLength": MAX_CONFIG}},
+                "properties": {"source": {"type": "string", "description": "The JSONC source of a whole config.jsonc.", "maxLength": MAX_CONFIG}},
                 "required": ["source"],
                 "additionalProperties": false,
             },
@@ -759,7 +760,7 @@ mod tests {
         }
         fn config_file(&self) -> Result<Value, String> {
             Ok(
-                json!({"path": "/fixture/config.toml", "exists": true, "readOnly": false, "source": "file_limit = 30\n"}),
+                json!({"path": "/fixture/config.jsonc", "exists": true, "readOnly": false, "source": "{ \"file_limit\": 30 }\n"}),
             )
         }
     }
@@ -892,8 +893,16 @@ mod tests {
         let host = Fake::default();
         let input = [
             call(1, "read_config", json!({})),
-            call(2, "validate_config", json!({"source": "file_limit = 30\n"})),
-            call(3, "validate_config", json!({"source": "file_limit = \"many\"\n"})),
+            call(
+                2,
+                "validate_config",
+                json!({"source": "{ \"file_limit\": 30 }\n"}),
+            ),
+            call(
+                3,
+                "validate_config",
+                json!({"source": "{ \"file_limit\": \"many\" }\n"}),
+            ),
             call(4, "validate_config", json!({"source": 1})),
             call(5, "read_config", json!({"path": "/etc/passwd"})),
             call(
@@ -906,7 +915,10 @@ mod tests {
         let mut replies = exchange(&host, &input);
         replies.sort_by_key(|reply| reply["id"].as_u64());
         let result = |n: usize| &replies[n]["result"];
-        assert_eq!(result(0)["structuredContent"]["source"], "file_limit = 30\n");
+        assert_eq!(
+            result(0)["structuredContent"]["source"],
+            "{ \"file_limit\": 30 }\n"
+        );
         assert_eq!(result(0)["isError"], false);
         assert_eq!(
             serde_json::from_str::<Value>(result(0)["content"][0]["text"].as_str().unwrap()).unwrap(),
@@ -919,7 +931,7 @@ mod tests {
             result(2)["structuredContent"]["problem"]
                 .as_str()
                 .unwrap()
-                .starts_with("line 1, column 14: ")
+                .starts_with("line 1, column 17: ")
         );
         for reply in &replies[3..6] {
             assert_eq!(reply["result"]["isError"], true, "{reply}");

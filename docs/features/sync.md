@@ -15,8 +15,8 @@ Open **Settings → Sync** (<kbd>⌘,</kbd> in the panel), or use `dupin sync` i
 **What syncs today:**
 
 - Usage history, the ranking Dupin learns from what you open. Each Mac keeps its own log and every Mac ranks with all of them added together.
-- The [snippets](./snippets.md) you add in Dupin, one per keyword: the later edit of a keyword wins, deleting one deletes it on every Mac, and `config.toml`'s snippets stay on each Mac, winning a keyword both hold.
-- Settings saved over a read-only `config.toml`, such as one Home Manager writes: the keys every Mac shares (theme, web searches, keyword lists and the like). Device-local ones (hotkeys, display, permissions-related switches, `[sync]`) never leave the Mac, and a writable `config.toml` is still each Mac's own.
+- The [snippets](./snippets.md) you add in Dupin, one per keyword: the later edit of a keyword wins, deleting one deletes it on every Mac, and `config.jsonc`'s snippets stay on each Mac, winning a keyword both hold.
+- Settings saved over a read-only `config.jsonc`, such as one Home Manager writes: the keys every Mac shares (theme, web searches, keyword lists and the like). Device-local ones (hotkeys, display, permissions-related switches, `sync`) never leave the Mac, and a writable `config.jsonc` is still each Mac's own.
 - What an extension stores, once you grant it `storage:sync` on each Mac ([Extensions](./extensions.md)).
 
 The list of installed extensions and, if you choose, clipboard history follow.
@@ -83,24 +83,27 @@ Each Mac keeps its own log and every Mac ranks with all of them added together, 
 
 ## Configuration
 
-`[sync]` is never synced; each Mac has its own.
+`sync` is never synced; each Mac has its own.
 
-```toml
-[sync]
-folder = "~/Library/Mobile Documents/com~apple~CloudDocs/Dupin" # wins over the folder chosen with `dupin sync on`
-allow_nfs = false
-usage = true # usage history
-snippets = true # the snippets you add in Dupin
-settings = true # shared settings stored over a read-only config.toml
+```jsonc
+{
+	"sync": {
+		"folder": "~/Library/Mobile Documents/com~apple~CloudDocs/Dupin", // wins over the folder chosen with `dupin sync on`
+		"allow_nfs": false,
+		"usage": true, // usage history
+		"snippets": true, // the snippets you add in Dupin
+		"settings": true, // shared settings stored over a read-only config.jsonc
+	},
+}
 ```
 
-| Key         | Default                                | Meaning                                                    |
-| ----------- | -------------------------------------- | ---------------------------------------------------------- |
-| `folder`    | The folder chosen with `dupin sync on` | The synced folder; set here, it wins over the chosen one   |
-| `allow_nfs` | `false`                                | Allow a folder on an NFS share                             |
-| `usage`     | `true`                                 | Sync usage history                                         |
-| `snippets`  | `true`                                 | Sync the snippets you add in Dupin                         |
-| `settings`  | `true`                                 | Sync shared settings stored over a read-only `config.toml` |
+| Key         | Default                                | Meaning                                                     |
+| ----------- | -------------------------------------- | ----------------------------------------------------------- |
+| `folder`    | The folder chosen with `dupin sync on` | The synced folder; set here, it wins over the chosen one    |
+| `allow_nfs` | `false`                                | Allow a folder on an NFS share                              |
+| `usage`     | `true`                                 | Sync usage history                                          |
+| `snippets`  | `true`                                 | Sync the snippets you add in Dupin                          |
+| `settings`  | `true`                                 | Sync shared settings stored over a read-only `config.jsonc` |
 
 Settings → Sync has the same switches while sync is on.
 
@@ -115,7 +118,7 @@ With Home Manager, set `programs.dupin.settings.sync.folder`. A folder set this 
 
 ## Which folders
 
-Any folder a sync tool keeps in step works, except one inside Dupin's data folder or holding it, and one on an SMB, AFP, WebDAV or FTP share, which can't replace a file in one step. NFS is refused unless `allow_nfs = true` is set in `[sync]`. A folder that already holds a vault is joined, never given a second one.
+Any folder a sync tool keeps in step works, except one inside Dupin's data folder or holding it, and one on an SMB, AFP, WebDAV or FTP share, which can't replace a file in one step. NFS is refused unless `"allow_nfs": true` is set in `sync`. A folder that already holds a vault is joined, never given a second one.
 
 <details>
 <summary>How Dupin uses the folder</summary>

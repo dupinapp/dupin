@@ -18,7 +18,7 @@ const LIMITS: Limits = Limits {
 #[serde(deny_unknown_fields)]
 struct Entry {
     key: String,
-    value: toml::Value,
+    value: serde_json::Value,
 }
 
 pub struct Overlay {
@@ -29,7 +29,7 @@ pub struct Overlay {
 struct Open {
     shared: Arc<Store>,
     local: Arc<Store>,
-    stored: BTreeMap<String, (bool, toml::Value)>,
+    stored: BTreeMap<String, (bool, serde_json::Value)>,
 }
 
 type Listener = Box<dyn Fn() + Send + Sync>;
@@ -69,17 +69,17 @@ impl Overlay {
         if open.stored.is_empty() {
             return Ok(None);
         }
-        let table: toml::Table = open
+        let table: super::Table = open
             .stored
             .iter()
             .map(|(key, (_, value))| (key.clone(), value.clone()))
             .collect();
-        toml::to_string(&table)
+        serde_json::to_string_pretty(&table)
             .map(Some)
             .map_err(|error| Error::Corrupt(format!("the stored settings ({error})")))
     }
 
-    pub fn write(&self, overlay: &toml::Table) -> Result<(), Error> {
+    pub fn write(&self, overlay: &super::Table) -> Result<(), Error> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let open = self.opened(&mut open)?;
         for (key, value) in overlay {
@@ -187,7 +187,7 @@ fn shared_overlay() -> Option<Arc<Overlay>> {
     shared()
 }
 
-fn read_both(shared: &Store, local: &Store) -> Result<BTreeMap<String, (bool, toml::Value)>, Error> {
+fn read_both(shared: &Store, local: &Store) -> Result<BTreeMap<String, (bool, serde_json::Value)>, Error> {
     let mut stored = BTreeMap::new();
     for (namespace, in_shared) in [(shared, true), (local, false)] {
         for (key, value) in entries(namespace)? {
@@ -197,7 +197,7 @@ fn read_both(shared: &Store, local: &Store) -> Result<BTreeMap<String, (bool, to
     Ok(stored)
 }
 
-fn entries(namespace: &Store) -> Result<Vec<(String, toml::Value)>, Error> {
+fn entries(namespace: &Store) -> Result<Vec<(String, serde_json::Value)>, Error> {
     let mut entries = Vec::new();
     let mut before = None;
     loop {
@@ -227,8 +227,8 @@ mod tests {
         Arc::new(Storage::new(root, dupin_storage::MemoryKey::new(key.clone())))
     }
 
-    fn table(source: &str) -> toml::Table {
-        source.parse().unwrap()
+    fn table(source: &str) -> super::super::Table {
+        dupin_core::config::source::read(source).unwrap()
     }
 
     fn files(dir: &std::path::Path) -> Vec<Vec<u8>> {
@@ -257,7 +257,7 @@ mod tests {
         assert!(!root.path().join(SHARED).exists(), "nothing opened before a save");
 
         let saved = table(
-            "hotkey = \"ctrl+alt+k\"\nfile_limit = 123\nfile_demotions = [\"~/Secret Project\"]\n[theme]\npanel_width = 900\n",
+            r#"{ "hotkey": "ctrl+alt+k", "file_limit": 123, "file_demotions": ["~/Secret Project"], "theme": { "panel_width": 900 } }"#,
         );
         overlay.write(&saved).unwrap();
         assert_eq!(
@@ -278,16 +278,16 @@ mod tests {
         let read = reopened.read().unwrap().unwrap();
         assert_eq!(table(&read), saved);
 
-        reopened.write(&table("file_limit = 7\n")).unwrap();
+        reopened.write(&table(r#"{ "file_limit": 7 }"#)).unwrap();
         assert_eq!(records(root.path(), SHARED), 1);
         assert_eq!(records(root.path(), LOCAL), 0);
         drop(reopened);
         let reopened = Overlay::new(storage(root.path(), &key));
         assert_eq!(
             table(&reopened.read().unwrap().unwrap()),
-            table("file_limit = 7\n")
+            table(r#"{ "file_limit": 7 }"#)
         );
-        reopened.write(&toml::Table::new()).unwrap();
+        reopened.write(&super::super::Table::new()).unwrap();
         assert_eq!(reopened.read().unwrap(), None);
     }
 
@@ -296,14 +296,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let key = dupin_storage::DataKey::generate().unwrap();
         let overlay = Overlay::new(storage(root.path(), &key));
-        overlay.write(&table("file_limit = 9\n")).unwrap();
+        overlay.write(&table(r#"{ "file_limit": 9 }"#)).unwrap();
         assert_matches!(Overlay::new(storage(root.path(), &key)).read(), Err(Error::Busy));
         drop(overlay);
         let before = files(root.path());
 
         let wrong = Overlay::new(storage(root.path(), &dupin_storage::DataKey::generate().unwrap()));
         assert!(wrong.read().is_err());
-        assert!(wrong.write(&table("file_limit = 1\n")).is_err());
+        assert!(wrong.write(&table(r#"{ "file_limit": 1 }"#)).is_err());
         drop(wrong);
         let locked = Overlay::new(Arc::new(Storage::new(root.path(), NoKey)));
         assert_matches!(locked.read(), Err(Error::Key(_)));
@@ -311,7 +311,10 @@ mod tests {
         assert_eq!(files(root.path()).len(), before.len(), "nothing written");
 
         let right = Overlay::new(storage(root.path(), &key));
-        assert_eq!(table(&right.read().unwrap().unwrap()), table("file_limit = 9\n"));
+        assert_eq!(
+            table(&right.read().unwrap().unwrap()),
+            table(r#"{ "file_limit": 9 }"#)
+        );
     }
 
     #[test]
@@ -323,7 +326,7 @@ mod tests {
             let namespace = storage.open(SHARED, LIMITS).unwrap();
             let data = serde_json::to_value(Entry {
                 key: "file_limit".into(),
-                value: toml::Value::Integer(1),
+                value: serde_json::Value::from(1),
             })
             .unwrap();
             namespace

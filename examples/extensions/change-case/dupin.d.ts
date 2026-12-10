@@ -303,7 +303,7 @@ declare module 'dupin' {
 
 	/**
 	 * What the user chose for each of the manifest's `preferences`, or its default. The package
-	 * Dupin shipped for a built-in that reads config.toml also finds that built-in's settings
+	 * Dupin shipped for a built-in that reads config.jsonc also finds that built-in's settings
 	 * here, as Web Search finds `webSearches` and `webFallbacks`; a change asks `items` again
 	 * with reason `load`. Dupin freezes it through and through.
 	 */
@@ -445,7 +445,7 @@ declare module 'dupin' {
 
 	/**
 	 * What a filter receives: the titles of one batch of a source's candidates, up to 1,000 of
-	 * 512 bytes each, and for a matcher what was typed. Only a source `[advanced]` composes the
+	 * 512 bytes each, and for a matcher what was typed. Only a source `advanced` composes the
 	 * filter onto hands it a batch, and only while the user allows `rows` for that source's kind
 	 * (and `query`, for a matcher). Dupin freezes it.
 	 */
@@ -551,14 +551,14 @@ declare module 'dupin' {
 		preferences?: Record<string, PreferenceDeclaration>;
 		/** The most the extension may do. The user allows each scope separately. */
 		capabilities?: Capabilities;
-		/** Filters and kind actions `[advanced]` in config.toml may compose onto Dupin's own sources and kinds. */
+		/** Filters and kind actions `advanced` in config.jsonc may compose onto Dupin's own sources and kinds. */
 		provides?: Provides;
 		/** Up to 16 backdrop shaders, by names of 1–64 lowercase letters, digits or hyphens. */
 		shaders?: Record<string, ShaderDeclaration>;
 	}
 
 	/**
-	 * A backdrop shader the package contributes, which Settings lists and config.toml picks as
+	 * A backdrop shader the package contributes, which Settings lists and config.jsonc picks as
 	 * `backdrop = "ext:<package>/<name>"`.
 	 */
 	export interface ShaderDeclaration {
@@ -583,7 +583,7 @@ declare module 'dupin' {
 
 	/**
 	 * One kind action. With `default`, Dupin composes it onto every row of its kind, after the
-	 * actions config.toml adds, in the order of their names, while the package runs; config.toml
+	 * actions config.jsonc adds, in the order of their names, while the package runs; config.jsonc
 	 * hides or moves it with `hide` and `order`, naming it `<package>/<action>`. `confirm` asks before it
 	 * runs and `when: 'running'` offers an app action only while the app runs, wherever it is
 	 * composed; Dupin checks that as the action screen opens.
@@ -968,12 +968,12 @@ declare module 'dupin' {
 
 	/**
 	 * `snippets` capability: the snippets the user stores in Dupin, encrypted, beside the ones
-	 * config.toml declares, which no package changes. Only an action the user chose may call it.
+	 * config.jsonc declares, which no package changes. Only an action the user chose may call it.
 	 */
 	export const snippets: {
 		/**
 		 * Stores the snippet in place of the stored one keyed `replaces`, or as a new one without
-		 * it. Dupin checks it as config.toml's: a keyword of 1–32 bytes without spaces that no
+		 * it. Dupin checks it as config.jsonc's: a keyword of 1–32 bytes without spaces that no
 		 * other snippet has, a one-line name of up to 80 characters or none, and 1 byte to 64 KiB
 		 * of text; a keyword or name over 1 KiB, or text over 128 KiB, fails with `invalid`.
 		 * Resolves to what is wrong, by field, which a form's `fieldErrors` can show as it is.

@@ -1,0 +1,24 @@
+{
+	"auto_update": false,
+	"advanced": {
+		"sources": {
+			"apps": {
+				"matcher": "builtin.prefix",
+			},
+		},
+		"kinds": {
+			"app": {
+				"actions": [
+					{
+						"title": "Show in App Store",
+						"url": "https://apps.apple.com/search?term={name}",
+					},
+					{
+						"title": "Inspect bundle",
+						"script": "inspect-bundle",
+					},
+				],
+			},
+		},
+	},
+}

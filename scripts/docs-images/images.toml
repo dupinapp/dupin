@@ -50,19 +50,19 @@ scenario = "scripts/headless/keywords-ca.json"
 page = "recent-items"
 name = "recent"
 scenario = "scripts/docs-images/recent-items.json"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 
 [[images]]
 page = "file-actions"
 name = "actions"
 scenario = "scripts/docs-images/file-actions.json"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 
 [[images]]
 page = "folder-browsing"
 name = "browse"
 scenario = "scripts/docs-images/folder-browsing.json"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 
 [[images]]
 page = "web-searches"
@@ -149,13 +149,13 @@ step = 1
 page = "appearance"
 name = "ocean"
 scenario = "scripts/themes/preview.json"
-config = "scripts/themes/ocean.toml"
+config = "scripts/themes/ocean.jsonc"
 
 [[images]]
 page = "appearance"
 name = "rose"
 scenario = "scripts/themes/preview.json"
-config = "scripts/themes/rose.toml"
+config = "scripts/themes/rose.jsonc"
 
 [[images]]
 page = "settings"
@@ -182,7 +182,7 @@ width = 760
 page = "settings"
 name = "snippets"
 scenario = "scripts/docs-images/settings-snippets.json"
-config = "scripts/headless/snippets.toml"
+config = "scripts/headless/snippets.jsonc"
 window = "prefs"
 width = 760
 
@@ -241,7 +241,7 @@ steps = [{ type = "maps" }, { key = "k", cmd = true }]
 [[clips]]
 page = "tutorial"
 name = "files"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 steps = [{ wait = 1.2 }, { key = "tab" }, { type = "ann" }]
 
 [[clips]]
@@ -347,13 +347,13 @@ steps = [
 [[clips]]
 page = "recent-items"
 name = "clip"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 steps = [{ wait = 1.2 }, { key = "down" }, { key = "down" }, { key = "down" }]
 
 [[clips]]
 page = "folder-browsing"
 name = "clip"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 steps = [
 	{ wait = 1.2 },
 	{ key = "tab" },
@@ -366,7 +366,7 @@ steps = [
 [[clips]]
 page = "file-actions"
 name = "clip"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 steps = [
 	{ wait = 1.2 },
 	{ key = "down" },
@@ -469,7 +469,7 @@ steps = [{ type = "maps" }, { wait = 0.4 }, { key = "k", cmd = true }, { key = "
 [[clips]]
 page = "home"
 name = "files"
-config = "scripts/docs-images/recent.toml"
+config = "scripts/docs-images/recent.jsonc"
 glass = true
 backdrop = "flow"
 themes = ["dark"]

@@ -4,7 +4,7 @@ Appearance sets the panel's theme (palette, font and geometry) and an animated b
 
 ## Open it
 
-Open **Settings → Appearance** (<kbd>⌘,</kbd> in the panel), or set `[theme]` and `backdrop` in `config.toml`.
+Open **Settings → Appearance** (<kbd>⌘,</kbd> in the panel), or set `theme` and `backdrop` in `config.jsonc`.
 
 ## What you see
 
@@ -25,69 +25,71 @@ On [dupin.app](https://dupin.app/docs/features/appearance/) this page runs in th
 
 ## What you can do
 
-| Key / action                  | What it does                                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------- |
-| **Palette**                   | Picks **Default**, **Ocean** or **Rose** palette; a palette set in TOML shows as **Custom** |
-| **Font**                      | Picks **System**, **Monospace** or an installed family                                      |
-| **Width**                     | Picks **Narrow**, **Regular** or **Wide**                                                   |
-| **Rows**                      | Picks **Compact**, **Comfy** or **Spacious**                                                |
-| **Background opacity**        | Sets how much of the theme background covers Liquid Glass, from **0%** to **100%**          |
-| **Corners**                   | Picks **Square**, **14** or **28**; shows **Relaunch to apply** until a relaunch            |
-| **Reset**                     | Returns the theme to the default panel                                                      |
-| **Backdrop**                  | Picks **Off**, **Flow** or a shader; see [Backdrop](#backdrop)                              |
-| **Shaders folder** → **Open** | Opens the `shaders` folder beside `config.toml`                                             |
+| Key / action                  | What it does                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| **Palette**                   | Picks **Default**, **Ocean** or **Rose** palette; a palette set in JSONC shows as **Custom** |
+| **Font**                      | Picks **System**, **Monospace** or an installed family                                       |
+| **Width**                     | Picks **Narrow**, **Regular** or **Wide**                                                    |
+| **Rows**                      | Picks **Compact**, **Comfy** or **Spacious**                                                 |
+| **Background opacity**        | Sets how much of the theme background covers Liquid Glass, from **0%** to **100%**           |
+| **Corners**                   | Picks **Square**, **14** or **28**; shows **Relaunch to apply** until a relaunch             |
+| **Reset**                     | Returns the theme to the default panel                                                       |
+| **Backdrop**                  | Picks **Off**, **Flow** or a shader; see [Backdrop](#backdrop)                               |
+| **Shaders folder** → **Open** | Opens the `shaders` folder beside `config.jsonc`                                             |
 
 ## Notes
 
 - Width, rows, palette, typography and background opacity apply live without clearing the search; corner radius needs a relaunch.
-- The menus offer presets; use the slider or edit TOML for precise background opacity.
-- The menus are locked only when a read-only `config.toml` sets `[theme]`; otherwise edits are saved in Dupin's [encrypted storage](./storage.md).
+- The menus offer presets; use the slider or edit `config.jsonc` for precise background opacity.
+- The menus are locked only when a read-only `config.jsonc` sets `theme`; otherwise edits are saved in Dupin's [encrypted storage](./storage.md).
 - An invalid reload keeps the last good configuration and shows an error.
 
 ## Configuration
 
-```toml
-backdrop = "off" # "off", "flow", "ext:<package>/<shader>", or the path to a WGSL shader
-
-[theme]
-panel_width = 680
-row_height = 72
-corner_radius = 14
-background_opacity = 45 # 0–100%; defaults to the current appearance
-font_family = "monospace" # "system", "monospace", or an installed family's name
-font_size = 18
-search_icon = "sf:sparkle" # "sf:" and an SF Symbol's name, or a few characters of text
-
-[theme.light]
-background = "#E9F4FA"
-accent = "#176EA6"
-
-[theme.dark]
-background = "#142734"
-accent = "#176EA6"
+```jsonc
+{
+	"backdrop": "off", // "off", "flow", "ext:<package>/<shader>", or the path to a WGSL shader
+	"theme": {
+		"panel_width": 680,
+		"row_height": 72,
+		"corner_radius": 14,
+		"background_opacity": 45, // 0–100%; defaults to the current appearance
+		"font_family": "monospace", // "system", "monospace", or an installed family's name
+		"font_size": 18,
+		"search_icon": "sf:sparkle", // "sf:" and an SF Symbol's name, or a few characters of text
+		"light": {
+			"background": "#E9F4FA",
+			"accent": "#176EA6",
+		},
+		"dark": {
+			"background": "#142734",
+			"accent": "#176EA6",
+		},
+	},
+}
 ```
 
-| Key                                                                                                                 | Range or values                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `backdrop`                                                                                                          | `"off"` (default), `"flow"`, a package's shader as `"ext:<package>/<shader>"`, or the path to a WGSL file; see [Shaders](./shaders.md) |
-| `panel_width`                                                                                                       | 400–1200 points                                                                                                                        |
-| `row_height`                                                                                                        | 52–100 points, and at least `3 * font_size + 7`                                                                                        |
-| `corner_radius`                                                                                                     | 0–32 points; applies after a relaunch                                                                                                  |
-| `background_opacity`                                                                                                | 0–100%; defaults to 45% and affects only the theme background over Liquid Glass                                                        |
-| `font_family`                                                                                                       | `"system"` (San Francisco), `"monospace"` (SF Mono), or an installed family                                                            |
-| `font_size`                                                                                                         | 12–20 points                                                                                                                           |
-| `search_icon`                                                                                                       | `"sf:magnifyingglass"` (default), `"sf:"` and another SF Symbol's name, or up to 8 characters of text                                  |
-| `[theme.light]`, `[theme.dark]`: `background`, `text`, `secondary`, `accent`, `selected_text`, `hover`, `separator` | `#RRGGBB`; an omitted colour uses the system palette                                                                                   |
+| Key                                                                                                             | Range or values                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `backdrop`                                                                                                      | `"off"` (default), `"flow"`, a package's shader as `"ext:<package>/<shader>"`, or the path to a WGSL file; see [Shaders](./shaders.md) |
+| `panel_width`                                                                                                   | 400–1200 points                                                                                                                        |
+| `row_height`                                                                                                    | 52–100 points, and at least `3 * font_size + 7`                                                                                        |
+| `corner_radius`                                                                                                 | 0–32 points; applies after a relaunch                                                                                                  |
+| `background_opacity`                                                                                            | 0–100%; defaults to 45% and affects only the theme background over Liquid Glass                                                        |
+| `font_family`                                                                                                   | `"system"` (San Francisco), `"monospace"` (SF Mono), or an installed family                                                            |
+| `font_size`                                                                                                     | 12–20 points                                                                                                                           |
+| `search_icon`                                                                                                   | `"sf:magnifyingglass"` (default), `"sf:"` and another SF Symbol's name, or up to 8 characters of text                                  |
+| `theme.light`, `theme.dark`: `background`, `text`, `secondary`, `accent`, `selected_text`, `hover`, `separator` | `#RRGGBB`; an omitted colour uses the system palette                                                                                   |
 
 ## Backdrop
 
-A shader can animate behind the panel, the query field and its results, while it shows, as Ghostty's `custom-shader` does behind a terminal. `"off"`, the default, draws nothing and leaves the panel plain glass; `"flow"` is the built-in one, the accent colour flowing as warped noise, swelling as you type. Settings also offers the example shaders and every `.wgsl` file in the `shaders` folder beside `config.toml`.
+A shader can animate behind the panel, the query field and its results, while it shows, as Ghostty's `custom-shader` does behind a terminal. `"off"`, the default, draws nothing and leaves the panel plain glass; `"flow"` is the built-in one, the accent colour flowing as warped noise, swelling as you type. Settings also offers the example shaders and every `.wgsl` file in the `shaders` folder beside `config.jsonc`.
 
 [Shaders](./shaders.md) covers the examples and how they load; see [Writing your own shader](./shaders.md#writing-your-own-shader) to make one.
 
 ## Themes
 
-Themes are built in: share the `[theme]` section without installing an extension. Omitting `[theme]` preserves the default panel and follows system light/dark appearance. Geometry uses integer points. Choose a contrasting colour for text and selection when overriding the palette.
+Themes are built in: share the `theme` object without installing an extension. Omitting `theme` preserves the default panel and follows system light/dark appearance. Geometry uses integer points. Choose a contrasting colour for text and selection when overriding the palette.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/appearance/ocean-dark.png" />
@@ -115,7 +117,7 @@ The background remains a tint over Liquid Glass; headless rendering uses its opa
 
 Settings → Appearance shows a scaled-down preview of the panel in light, dark or the system appearance, as glass over a still wallpaper tinted by the palette's accent (the backdrop shader doesn't run there), with controls for palette, font and geometry presets. Edit TOML for precise values.
 
-Changes use the usual settings save/conflict handling; the theme section is one setting for conflict detection. The menu is locked only when a read-only `config.toml` sets `[theme]`; otherwise edits are saved in Dupin's encrypted storage. Invalid reloads keep the last good configuration and show an error.
+Changes use the usual settings save/conflict handling; the theme section is one setting for conflict detection. The menu is locked only when a read-only `config.jsonc` sets `theme`; otherwise edits are saved in Dupin's encrypted storage. Invalid reloads keep the last good configuration and show an error.
 
 Width, rows, palette and typography apply live without clearing the search. Corner radius requires relaunch because pinned Rune only sets native corners at window creation; the running panel keeps both its native and drawn corners at the launch radius.
 
@@ -124,7 +126,7 @@ Width, rows, palette and typography apply live without clearing the search. Corn
 <details>
 <summary>Headless theme previews</summary>
 
-For headless checks, copy one of `scripts/themes/{default,ocean,rose}.toml` to `$XDG_CONFIG_HOME/dupin/config.toml` under a temporary directory, then run:
+For headless checks, copy one of `scripts/themes/{default,ocean,rose}.jsonc` to `$XDG_CONFIG_HOME/dupin/config.jsonc` under a temporary directory, then run:
 
 ```sh
 target/debug/dupin --script scripts/themes/preview.json --realtime \

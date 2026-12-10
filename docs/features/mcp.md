@@ -37,8 +37,8 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
 | Tool                | What it does                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `read_config`       | Returns both configuration files and the `lockedKeys` from a read-only `config.toml`. Works without the launcher.             |
-| `validate_config`   | Checks a whole `config.toml` source as Dupin would load it, hotkey included, and writes nothing. Works without the launcher.  |
+| `read_config`       | Returns both configuration files and the `lockedKeys` from a read-only `config.jsonc`. Works without the launcher.            |
+| `validate_config`   | Checks a whole `config.jsonc` source as Dupin would load it, hotkey included, and writes nothing. Works without the launcher. |
 | `get_active_config` | Returns the values the launcher has applied, as `dupin config get` prints them.                                               |
 | `open_panel`        | Shows the panel, optionally with a `query` typed in, as `dupin open --query` does.                                            |
 | `pick`              | Shows `values` (1 to 1000 JSON values) in the panel and waits up to five minutes for you to choose one, as `dupin pick` does. |
@@ -46,7 +46,7 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 | `read_snapshot`     | Takes an `id` and returns that snapshot's saved content: what the Snapshots page shows of it.                                 |
 | `open_snapshot`     | Shows the Snapshots page in Settings, with the snapshot `id` selected if given, as `dupin snapshots open [--id]` does.        |
 
-`read_config` reports the base's `path`, `exists`, `readOnly` and TOML `source` at the top level. The `overlay`, what Settings saved over a read-only base, has `exists`, its TOML `source`, read from encrypted storage or from the running launcher that holds it, and `active`, which is true when the base is read-only. `lockedKeys` is empty for a writable base and null if the read-only base has invalid TOML syntax.
+`read_config` reports the base's `path`, `exists`, `readOnly`, JSONC `source` and the `schema` URL at the top level. The `overlay`, what Settings saved over a read-only base, has `exists`, its `source` as JSON, read from encrypted storage or from the running launcher that holds it, and `active`, which is true when the base is read-only. `lockedKeys` is empty for a writable base and null if the read-only base has invalid JSONC syntax.
 
 `validate_config` answers `{"valid": true, "config": {...}}` with the resulting values, or `{"valid": false, "problem": "line 2, column 1: ..."}`. A key Dupin doesn't know is a problem too, reported only when nothing else is wrong, since Dupin ignores it when loading.
 

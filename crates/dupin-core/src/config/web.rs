@@ -1,9 +1,14 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WebSearch {
+    #[schemars(description = "The name shown for the search; it may not contain {query}.")]
     pub name: String,
+    #[schemars(
+        description = "An HTTP or HTTPS URL template with exactly one {query} in its path, query or fragment, or exactly \"maps://?q={query}\" for Apple Maps."
+    )]
     pub url: String,
 }
 
@@ -18,30 +23,28 @@ mod tests {
         assert!(defaults.web_fallbacks.is_empty());
 
         let config = Config::parse(
-            r#"
-web_searches."docs".name = "Docs"
-web_searches."docs".url = "https://docs.example/search?q={query}"
-web_fallbacks = ["docs", "g"]
-"#,
+            r#"{
+  "web_searches": { "docs": { "name": "Docs", "url": "https://docs.example/search?q={query}" } },
+  "web_fallbacks": ["docs", "g"]
+}"#,
         )
         .unwrap();
         let searches = config.web_searches.as_ref().unwrap();
         assert_eq!(searches["docs"].name, "Docs");
         assert_eq!(searches.len(), 1);
         assert_eq!(
-            Config::parse("web_searches = {}").unwrap().web_searches,
+            Config::parse(r#"{ "web_searches": {} }"#).unwrap().web_searches,
             Some(Default::default())
         );
         assert_eq!(config.web_fallbacks, ["docs", "g"]);
 
         assert!(
             Config::parse(
-                r#"
-[web_searches.docs]
-name = "Docs"
-url = "https://docs.example/search?q={query}"
-unexpected = true
-"#
+                r#"{
+  "web_searches": {
+    "docs": { "name": "Docs", "url": "https://docs.example/search?q={query}", "unexpected": true }
+  }
+}"#
             )
             .is_err()
         );

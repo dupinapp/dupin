@@ -44,8 +44,10 @@ objc2-service-management = { version = "0.3", default-features = false }
 memmap2 = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+serde_path_to_error = "0.1"
+jsonc-parser = { version = "0.34", default-features = false }
+schemars = { version = "1", default-features = false, features = ["derive", "std"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
-toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 wgpu = { version = "30.0.2", default-features = false }
 naga = { version = "30.0.1", default-features = false, features = ["wgsl-in"] }
 

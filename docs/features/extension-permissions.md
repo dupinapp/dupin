@@ -446,7 +446,7 @@ With either of the last two, `result` was worked out with a placeholder rate and
 
 ## Snippets
 
-`"snippets": ["write"]` lets `snippets.save` and `snippets.delete` change the [snippets](./snippets.md) you store in Dupin, only from an action you chose or a form you submitted. It can't read them or touch `config.toml`'s.
+`"snippets": ["write"]` lets `snippets.save` and `snippets.delete` change the [snippets](./snippets.md) you store in Dupin, only from an action you chose or a form you submitted. It can't read them or touch `config.jsonc`'s.
 
 <details>
 <summary>Functions, checks and consent</summary>
@@ -470,7 +470,7 @@ export const actions = {
 
 The package Dupin ships for Snippets is handed the snippets as its preferences, and no other package is. The shipped package holds the scope from the start; any other package, an edited copy of it included, asks, as the consent line **add, change and delete the snippets you store in Dupin** says.
 
-Dupin checks a snippet exactly as [Snippets](./snippets.md#configuration) describes: a keyword no other snippet has, in storage or `config.toml`, a name or none, the text, and Dupin's limits. A `replaces` that names no stored snippet is refused on `keyword`, so a package can't edit a `config.toml` snippet as a stored one. Before any check, a keyword, name or `replaces` over 1 KiB, text over 128 KiB, or a field of the wrong type fails with `invalid`.
+Dupin checks a snippet exactly as [Snippets](./snippets.md#configuration) describes: a keyword no other snippet has, in storage or `config.jsonc`, a name or none, the text, and Dupin's limits. A `replaces` that names no stored snippet is refused on `keyword`, so a package can't edit a `config.jsonc` snippet as a stored one. Before any check, a keyword, name or `replaces` over 1 KiB, text over 128 KiB, or a field of the wrong type fails with `invalid`.
 
 </details>
 
@@ -819,7 +819,7 @@ A copy is read in the one form clipboard history keeps, in this order of prefere
 1. `{ "type": "files", "files": [{ "path", "name", "folder", "size", "kind" }] }`
 2. `{ "type": "url", "url" }`
 3. `{ "type": "text", "text" }`
-4. an image converted to PNG and scaled to 4096 pixels on its longest side: `{ "type": "image", "mediaType": "image/png", "width", "height", "data": "<base64>" }`, up to 2 MiB for a read and `[clipboard] max_image_bytes` for a watch.
+4. an image converted to PNG and scaled to 4096 pixels on its longest side: `{ "type": "image", "mediaType": "image/png", "width", "height", "data": "<base64>" }`, up to 2 MiB for a read and `clipboard.max_image_bytes` for a watch.
 
 Files are described, never read, and Finder's names for them are never read as text. Like clipboard history, reads and watches skip copies that password managers mark concealed, transient or auto-generated, copies from the [excluded apps](./clipboard.md#configuration) clipboard history ignores, followed from the next copy when they change, and text longer than its `max_entry_bytes`; Dupin checks those markers and apps before it reads the contents. Which app made a copy is only known if Dupin's clipboard monitor saw it land, by the app frontmost then, so while any app is excluded, a read returns `null` for a copy made before the clipboard service started or within the half second before the read.
 

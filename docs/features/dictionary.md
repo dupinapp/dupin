@@ -41,15 +41,17 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-```toml
-dictionary_keywords = ["define", "d"] # type any keyword, then Space, to look up a word
+```jsonc
+{
+	"dictionary_keywords": ["define", "d"], // type any keyword, then Space, to look up a word
+}
 ```
 
 | Key                   | Default           | Meaning                                                                                                    |
 | --------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
 | `dictionary_keywords` | `["define", "d"]` | Aliases for Dictionary search; add, remove or replace entries. Valid edits take effect without relaunching |
 
-You can also add an alias in [`[aliases]`](./keywords.md#aliases) or Settings → Keywords.
+You can also add an alias in [`aliases`](./keywords.md#aliases) or Settings → Keywords.
 
 <details>
 <summary>Alias rules</summary>

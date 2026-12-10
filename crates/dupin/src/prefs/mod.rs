@@ -459,7 +459,7 @@ fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
     {
         "Managed by Nix"
     } else {
-        "Set in config.toml"
+        "Set in config.jsonc"
     }
 }
 
@@ -874,7 +874,7 @@ mod tests {
     fn the_keywords_page_lists_commands_and_edits_aliases_unless_locked() {
         use rune::accesskit::Role;
 
-        let config = Config::parse("[aliases]\nlookup = \"dictionary\"\nd = \"calendar\"").unwrap();
+        let config = Config::parse(r#"{ "aliases": { "lookup": "dictionary", "d": "calendar" } }"#).unwrap();
         let current = Rc::new(RefCell::new(config));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
@@ -932,7 +932,7 @@ mod tests {
         use rune::accesskit::Role;
 
         let config = Config::parse(
-            "[bindings.\"ctrl+alt+c\"]\ntarget = \"app\"\nbundle_id = \"com.apple.calculator\"",
+            r#"{ "bindings": { "ctrl+alt+c": { "target": "app", "bundle_id": "com.apple.calculator" } } }"#,
         )
         .unwrap();
         let current = Rc::new(RefCell::new(config));
@@ -1040,9 +1040,10 @@ mod tests {
         use dupin_core::config::{Address, HotkeyTarget};
         use rune::accesskit::Role;
 
-        let config =
-            Config::parse("[bindings.\"alt+cmd+s\"]\ntarget = \"dupin\"\ncommand = \"system/sleep\"")
-                .unwrap();
+        let config = Config::parse(
+            r#"{ "bindings": { "alt+cmd+s": { "target": "dupin", "command": "system/sleep" } } }"#,
+        )
+        .unwrap();
         let current = Rc::new(RefCell::new(config));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
@@ -1212,11 +1213,13 @@ mod tests {
     }
 
     #[test]
-    fn the_snippets_page_lists_config_toml_snippets_read_only_and_adds_stored_ones() {
+    fn the_snippets_page_lists_config_jsonc_snippets_read_only_and_adds_stored_ones() {
         use rune::accesskit::Role;
 
-        let config =
-            Config::parse("[snippets.sig]\nname = \"Email signature\"\ntext = \"Best wishes\"").unwrap();
+        let config = Config::parse(
+            r#"{ "snippets": { "sig": { "name": "Email signature", "text": "Best wishes" } } }"#,
+        )
+        .unwrap();
         let current = Rc::new(RefCell::new(config));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut state = state(current, settings, false);
@@ -1234,7 +1237,7 @@ mod tests {
                 .any(|(_, node)| node.role() == Role::Button && node.label() == Some(label))
         };
         assert!(button("Add Snippet"));
-        assert!(!button("Edit"), "config.toml's snippet is never edited here");
+        assert!(!button("Edit"), "config.jsonc's snippet is never edited here");
         assert!(!button("Delete"));
         assert!(
             tree.nodes
@@ -1827,7 +1830,7 @@ mod tests {
     #[test]
     fn editing_stale_preferences_preserves_the_latest_external_values() {
         let path = std::env::temp_dir().join(format!(
-            "dupin-prefs-{}-{}.toml",
+            "dupin-prefs-{}-{}.jsonc",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1848,11 +1851,11 @@ mod tests {
             hotkey: "ctrl+alt+k".into(),
             dictionary_keywords: vec!["lookup".into()],
             ..Config::parse(
-                "[bindings.\"ctrl+alt+c\"]\ntarget = \"app\"\nbundle_id = \"com.apple.calculator\"",
+                r#"{ "bindings": { "ctrl+alt+c": { "target": "app", "bundle_id": "com.apple.calculator" } } }"#,
             )
             .unwrap()
         };
-        std::fs::write(&path, toml::to_string(&external).unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_string_pretty(&external).unwrap()).unwrap();
         *current.borrow_mut() = external.clone();
         state.set(|config| config.file_limit = 123);
         let expected = Config {
@@ -1873,7 +1876,7 @@ mod tests {
         );
         assert_eq!(saved.revision, settings.revision());
         let persisted = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(toml::from_str::<Config>(&persisted).unwrap(), expected);
+        assert_eq!(Config::parse(&persisted).unwrap(), expected);
         drop(state);
         drop(settings);
         std::fs::remove_file(path).unwrap();

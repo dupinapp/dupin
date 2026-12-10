@@ -56,7 +56,7 @@ Type <kbd>?</kbd> in the panel. [Keywords](./features/keywords.md) lists them.
 <details>
 <summary>Can I add my own shortcuts and aliases?</summary>
 
-Yes. `[aliases]` in `config.toml` adds your own shorthands for a command, an app, a web search or a file, and global shortcuts open a command from any app ([Aliases](./features/keywords.md#aliases), [Shortcuts](./features/keywords.md#shortcuts)).
+Yes. `aliases` in `config.jsonc` adds your own shorthands for a command, an app, a web search or a file, and global shortcuts open a command from any app ([Aliases](./features/keywords.md#aliases), [Shortcuts](./features/keywords.md#shortcuts)).
 
 </details>
 
@@ -65,7 +65,7 @@ Yes. `[aliases]` in `config.toml` adds your own shorthands for a command, an app
 <details>
 <summary>Does Dupin send any data?</summary>
 
-Official releases send one anonymous ping a day with a random ID, the version, the channel, the macOS major version and the CPU architecture, and never anything you search or open. Turn it off in Settings or with `telemetry = false`; Nix and source builds never send it ([Telemetry](./features/telemetry.md)).
+Official releases send one anonymous ping a day with a random ID, the version, the channel, the macOS major version and the CPU architecture, and never anything you search or open. Turn it off in Settings or with `"telemetry": false`; Nix and source builds never send it ([Telemetry](./features/telemetry.md)).
 
 </details>
 
