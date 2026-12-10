@@ -62,7 +62,7 @@ Contacts holds one scope, which Settings → Extensions lists with the extension
 | --------------- | -------------------------------------------------------------- |
 | `contacts:read` | Read your contacts' names, companies, emails and phone numbers |
 
-As a bundled extension it has it while it runs as shipped; revoking it there stops the list.
+As a bundled extension, it has this scope while it runs as shipped; revoking it there stops the list.
 
 </details>
 

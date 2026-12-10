@@ -1,6 +1,6 @@
 # Tutorial
 
-Five minutes with Dupin, from the first search to your own shortcuts.
+Five minutes with Dupin, from your first search to your own shortcuts.
 
 ## Open an app
 
@@ -15,38 +15,38 @@ Press ⌘Space, type a few letters of an app's name and press ↩.
 
 ## Find a file
 
-With nothing typed, the panel is empty. Turn on Settings → Search → **Show recent items** and it lists what you opened recently instead ([Recent items](./features/recent-items.md)). Tab on a folder lists what is in it, and typing filters it.
+With nothing typed, the panel starts empty. Turn on Settings → Search → **Show recent items** to list recently opened items instead ([Recent items](./features/recent-items.md)). Pressing Tab on a folder opens it, and typing filters its contents.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/tutorial/files-dark.webp" />
 <img alt="Recent items with the Reports folder first; Tab lists the folder, and typing “ann” leaves Annual report 2026.pdf." src="images/tutorial/files-light.webp" width="680" />
 </picture>
 
-Press Space on an empty query to search every file by name with Spotlight, or type `in` and Space to search inside files. ↩ opens a file and ⌘↩ reveals it in Finder.
+Press Space on an empty query to search all files by name with Spotlight, or type `in` followed by Space to search inside files. Press ↩ to open a file and ⌘↩ to reveal it in Finder.
 
-To peek without opening, press ⌘Y on a file or an app: Quick Look shows it, and Esc brings you back to the list with your search and selection as they were ([File actions](./features/file-actions.md)).
+To preview without opening, press ⌘Y on a file or app: Quick Look opens it, and Esc returns you to the list with your search and selection intact ([File actions](./features/file-actions.md)).
 
 ## Use a keyword
 
-A keyword and Space enters a command:
+Type a keyword followed by Space to enter a command:
 
-| Type            | And you get                                                                                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `d serendipity` | The word in the macOS dictionaries                                                                         |
-| `cal`, Space    | Your upcoming events, once Calendar search is on in Settings → Search ([Calendar](./features/calendar.md)) |
-| `clip`, Space   | What you copied, once clipboard history is on in Settings → Search ([Clipboard](./features/clipboard.md))  |
-| `g rust`        | A Google search for “rust” ([Web searches](./features/web-searches.md))                                    |
+| Type            | What you get                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| `d serendipity` | The word's entry in the macOS dictionaries                                                                      |
+| `cal`, Space    | Your upcoming events, once Calendar search is enabled in Settings → Search ([Calendar](./features/calendar.md)) |
+| `clip`, Space   | Your clipboard history, once enabled in Settings → Search ([Clipboard](./features/clipboard.md))                |
+| `g rust`        | A Google search for “rust” ([Web searches](./features/web-searches.md))                                         |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/tutorial/dictionary-dark.webp" />
 <img alt="Typing “d” and Space enters the Define mode; typing “serendipity” shows its pronunciation, meaning and origin." src="images/tutorial/dictionary-light.webp" width="680" />
 </picture>
 
-⌫ on an empty query leaves the command.
+Press ⌫ on an empty query to leave the command.
 
 ## See every keyword
 
-Type `?`, and choose one to enter it.
+Type `?`, then pick any command to enter it.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/tutorial/keywords-dark.webp" />
@@ -55,7 +55,7 @@ Type `?`, and choose one to enter it.
 
 ## Make it yours
 
-⌘, opens Settings, and so does opening Dupin again while it runs: its app row, Finder or Spotlight. Everything there is also in `~/.config/dupin/config.jsonc` ([Configuration](./configuration.md)). Add your own shorthands with `aliases`:
+Press ⌘, to open Settings, or launch Dupin again while it's already running (from Dupin's own app row, Finder or Spotlight). Every setting also lives in `~/.config/dupin/config.jsonc` ([Configuration](./configuration.md)). Add your own shorthands with `aliases`:
 
 ```jsonc
 {
@@ -66,7 +66,7 @@ Type `?`, and choose one to enter it.
 }
 ```
 
-And give a command a global shortcut of its own with `bindings`, here ⇧⌘V for clipboard history, or record one in Settings → Keywords:
+You can also assign a global shortcut to any command with `bindings` (here, ⇧⌘V for clipboard history), or record one in Settings → Keywords:
 
 ```jsonc
 {

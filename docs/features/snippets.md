@@ -1,6 +1,6 @@
 # Snippets
 
-Snippets are saved pieces of text that Dupin copies or pastes, with the date, time or clipboard filled in.
+Snippets are saved pieces of text that Dupin can copy or paste, with optional placeholders for the date, time, or clipboard.
 
 ## Open it
 
@@ -10,12 +10,12 @@ Snippets are saved pieces of text that Dupin copies or pastes, with the date, ti
 
 - A "Snippets" chip.
 - **Add Snippet** as the first row.
-- Each snippet's name, its keyword and the start of its text; a snippet from `config.jsonc` is tagged **config.jsonc**.
-- Snippets you use often ranked higher, as apps are.
+- Each snippet's name, keyword, and opening text; snippets defined in `config.jsonc` are tagged **config.jsonc**.
+- Frequently used snippets ranked higher, just like apps.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/snippets/list-dark.png" />
-<img alt="The snippets list: Add Snippet, then Home address, Quote the clipboard, Email signature and Checked stamp, each with its keyword, the start of its text and a config.jsonc tag." src="../images/snippets/list-light.png" width="680" />
+<img alt="The snippets list: Add Snippet, then Home address, Quote the clipboard, Email signature, and Checked stamp, each with its keyword, the start of its text, and a config.jsonc tag." src="../images/snippets/list-light.png" width="680" />
 </picture>
 
 <picture>
@@ -25,22 +25,22 @@ Snippets are saved pieces of text that Dupin copies or pastes, with the date, ti
 
 ## What you can do
 
-| Key / action                                 | What it does                                                                                                                 |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| <kbd>↩</kbd>                                 | Copy the text, placeholders filled in, and close the panel; with **Paste snippets** on, paste it into the app you were using |
-| <kbd>⌘↩</kbd>                                | With **Paste snippets** on, only copy it                                                                                     |
-| <kbd>→</kbd>, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Show its actions                                                                                                             |
-| **Paste into Front App**                     | Paste it, when **Paste snippets** is on                                                                                      |
-| **Copy to Clipboard**                        | Copy it                                                                                                                      |
-| **Edit Snippet**, **Delete Snippet**         | For a snippet you added: change it, or delete it after a confirmation                                                        |
-| **Add Snippet**                              | Open the form for a new snippet; every row offers it                                                                         |
-| <kbd>⌫</kbd> on an empty query               | Return to app search                                                                                                         |
+| Key / action                                  | What it does                                                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>↩</kbd>                                  | Copy the text (with placeholders filled in) and close the panel; with **Paste snippets** on, paste it into the app you were using |
+| <kbd>⌘↩</kbd>                                 | With **Paste snippets** on, only copy it                                                                                          |
+| <kbd>→</kbd>, <kbd>⌘K</kbd>, or <kbd>⌃K</kbd> | Show actions for the snippet                                                                                                      |
+| **Paste into Front App**                      | Paste it, when **Paste snippets** is on                                                                                           |
+| **Copy to Clipboard**                         | Copy it                                                                                                                           |
+| **Edit Snippet**, **Delete Snippet**          | For a stored snippet: edit it, or delete it after confirmation                                                                    |
+| **Add Snippet**                               | Open the form for a new snippet; every row offers it                                                                              |
+| <kbd>⌫</kbd> on an empty query                | Return to app search                                                                                                              |
 
 Other keys: [Keys](../usage.md#keys).
 
 ### Adding and editing
 
-**Add Snippet** opens a form with a name, a keyword and the text. Settings → Snippets lists every snippet and adds, edits and deletes the ones stored in Dupin there too.
+**Add Snippet** opens a form with fields for a name, keyword, and text. Settings → Snippets also lists all snippets and lets you add, edit, and delete the ones stored in Dupin.
 
 | Key / action                | What it does                       |
 | --------------------------- | ---------------------------------- |
@@ -51,25 +51,25 @@ Other keys: [Keys](../usage.md#keys).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/snippets-dark.png" />
-<img alt="Settings → Snippets: an Add Snippet button above Home address, Quote the clipboard, Email signature and Checked stamp, each with its keyword and text and marked From config.jsonc." src="../images/settings/snippets-light.png" width="760" />
+<img alt="Settings → Snippets: an Add Snippet button above Home address, Quote the clipboard, Email signature, and Checked stamp, each with its keyword and text and marked From config.jsonc." src="../images/settings/snippets-light.png" width="760" />
 </picture>
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/snippets/add-dark.webp" />
-<img alt="Add Snippet opens a form; typing a name, Tab, a keyword, Tab and the text, then ⌘Return saves the new snippet." src="../images/snippets/add-light.webp" width="680" />
+<img alt="Add Snippet opens a form; typing a name, Tab, a keyword, Tab, and the text, then ⌘Return saves the new snippet." src="../images/snippets/add-light.webp" width="680" />
 </picture>
 
 ## Notes
 
 - Snippets don't expand as you type in other apps.
-- Pasting needs Accessibility access. Turning on **Paste snippets** in Settings → Search requests it when needed; with `snippet_paste` set in `config.jsonc`, Dupin requests it on the first paste that needs it. While access is unavailable, Dupin copies the text.
+- Pasting requires Accessibility access. Turning on **Paste snippets** in Settings → Search requests it when needed; if `snippet_paste` is set in `config.jsonc`, Dupin requests it on the first paste that needs it. While access is unavailable, Dupin falls back to copying the text.
 - Dupin stores the snippets you add in its [encrypted storage](./storage.md), never in `config.jsonc`. They sync to your other Macs while [sync](./sync.md) is on.
-- A keyword another snippet has, in storage or in `config.jsonc`, is refused with a message under the field.
-- The launcher's form holds up to 16 KiB of text; a longer snippet is edited in Settings, and its row offers no Edit Snippet.
+- Duplicate keywords (whether in storage or in `config.jsonc`) are rejected with a message under the field.
+- The launcher's form supports up to 16 KiB of text; longer snippets must be edited in Settings, and their rows do not offer **Edit Snippet**.
 
 ## Configuration
 
-`config.jsonc` can declare snippets too, as a read-only source: Dupin lists them beside the stored ones, and neither Settings nor the launcher changes them. Each entry under `snippets` is keyed by a short keyword and holds the text to copy, with an optional display name.
+You can also declare read-only snippets in `config.jsonc`. Dupin lists them alongside your stored snippets, and neither Settings nor the launcher can modify them. Each entry under `snippets` is keyed by a short keyword and holds the text to copy, along with an optional display name.
 
 ```jsonc
 {
@@ -91,33 +91,33 @@ Other keys: [Keys](../usage.md#keys).
 }
 ```
 
-| Key                       | Default    | Meaning                                                                                                                                                       |
-| ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `snippet_keywords`        | `["snip"]` | Aliases for Snippets search, under the same rules as [`dictionary_keywords`](./dictionary.md#configuration), beside any in [`aliases`](./keywords.md#aliases) |
-| `snippet_paste`           | `false`    | <kbd>↩</kbd> also pastes the snippet into the app you were using by pressing <kbd>⌘V</kbd>. Settings → Search → **Paste snippets**                            |
-| `snippets.<keyword>.name` |            | Optional display name, up to 80 characters                                                                                                                    |
-| `snippets.<keyword>.text` |            | Required text, up to 64 KiB                                                                                                                                   |
+| Key                       | Default    | Meaning                                                                                                                                                              |
+| ------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snippet_keywords`        | `["snip"]` | Aliases for Snippets search, following the same rules as [`dictionary_keywords`](./dictionary.md#configuration), alongside any in [`aliases`](./keywords.md#aliases) |
+| `snippet_paste`           | `false`    | <kbd>↩</kbd> also pastes the snippet into the app you were using by pressing <kbd>⌘V</kbd>. Settings → Search → **Paste snippets**                                   |
+| `snippets.<keyword>.name` |            | Optional display name, up to 80 characters                                                                                                                           |
+| `snippets.<keyword>.text` |            | Required text, up to 64 KiB                                                                                                                                          |
 
-| Placeholder   | Becomes                                             |
-| ------------- | --------------------------------------------------- |
-| `{date}`      | The local date, as `2026-01-31`                     |
-| `{time}`      | The local time on a 24-hour clock, as `09:05`       |
-| `{datetime}`  | Both, as `2026-01-31 09:05`                         |
-| `{clipboard}` | The clipboard's text, or nothing when it holds none |
+| Placeholder   | Becomes                                                               |
+| ------------- | --------------------------------------------------------------------- |
+| `{date}`      | The local date, as `2026-01-31`                                       |
+| `{time}`      | The local time on a 24-hour clock, as `09:05`                         |
+| `{datetime}`  | Both, as `2026-01-31 09:05`                                           |
+| `{clipboard}` | The clipboard's text, or an empty string if the clipboard has no text |
 
 Placeholders are filled in when the snippet is used, not when it is listed. Any other braces are ordinary text, so code snippets need no escaping. Dupin reads the clipboard only when the snippet uses `{clipboard}`.
 
 <details>
 <summary>Limits</summary>
 
-Keywords are case-sensitive, up to 32 bytes, without spaces. Names are up to 80 characters; text is required and up to 64 KiB. Dupin lists up to 10,000 snippets, stored and `config.jsonc`'s together, whose keywords, names and text together hold up to 1 MiB. Invalid snippets, and those past either limit in keyword order, are skipped with a notice in the panel; the rest still work. Stored snippets are checked by the same rules. Edits apply live, including to an open snippet search.
+Keywords are case-sensitive, up to 32 bytes, and cannot contain spaces. Names can be up to 80 characters; text is required and can be up to 64 KiB. Dupin lists up to 10,000 snippets across stored and `config.jsonc` sources combined, with a total size limit of 1 MiB for all keywords, names, and text. Invalid snippets, and any beyond either limit (in keyword order), are skipped with a notice in the panel while the rest continue to work. Stored snippets follow the same rules. Edits take effect immediately, including in an open snippet search.
 
 </details>
 
 <details>
 <summary>Edge cases</summary>
 
-- When there is no snippet at all, the Snippets command isn't suggested as you type a keyword and `?` doesn't list it, so an unused feature stays out of the way. Its keywords still work: `snip`, then Space, shows **Add Snippet**, where you add the first one.
+- When you have no snippets, the Snippets command isn't suggested as you type a keyword and `?` doesn't list it, keeping an unused feature out of the way. Its keywords still work: typing `snip` <kbd>Space</kbd> shows **Add Snippet** so you can create your first one.
 - While access for pasting is unavailable, later attempts also explain how to grant access. Settings → Search shows an Open button for System Settings → Privacy & Security → Accessibility.
 
 </details>
@@ -125,29 +125,29 @@ Keywords are case-sensitive, up to 32 bytes, without spaces. Names are up to 80 
 <details>
 <summary>config.jsonc and stored snippets</summary>
 
-When `config.jsonc` and storage both have a snippet with the same keyword, `config.jsonc`'s is listed and used, and a notice names the keyword: the file is the declared base, which a stored snippet never silently replaces. Rename the stored one in Settings → Snippets. [Sync](./sync.md) keeps the same rule: `config.jsonc`'s wins on its own Mac and is never synced.
+When both `config.jsonc` and encrypted storage define a snippet with the same keyword, the `config.jsonc` entry takes precedence and a notice names the keyword: the config file is the declared base and is never silently overridden by a stored snippet. Rename the stored snippet in Settings → Snippets to resolve the conflict. [Sync](./sync.md) follows the same rule: `config.jsonc` entries win on their own Mac and are never synced.
 
-Dupin never writes `config.jsonc`'s snippets, whether the file is writable or one Home Manager makes read-only: Settings → Snippets lists them as they are, and to store one in Dupin instead, add it there and delete it from the file.
+Dupin never modifies snippets in `config.jsonc`, whether the file is writable or made read-only by Home Manager. Settings → Snippets lists them as they are; to move one into Dupin's storage instead, add it there and delete it from `config.jsonc`.
 
 </details>
 
 <details>
 <summary>How it works</summary>
 
-Snippets are the [bundled extension](./extensions.md#bundled-extensions) `snippets`, a TypeScript package in [`extensions/snippets`](../../extensions/snippets) that ships inside Dupin.app. It answers the `snip` keyword and your `snippet_keywords`. Settings → Extensions lists it as a built-in command, with where it comes from, its package switch and its grants, as [Overriding a built-in](./extensions.md#overriding-a-built-in) describes.
+Snippets is the [bundled extension](./extensions.md#bundled-extensions) `snippets`, a TypeScript package in [`extensions/snippets`](../../extensions/snippets) that ships inside Dupin.app. It handles the `snip` keyword and your configured `snippet_keywords`. Settings → Extensions lists it as a built-in command, showing its source, package switch, and grants, as described in [Overriding a built-in](./extensions.md#overriding-a-built-in).
 
-The package reads neither `config.jsonc` nor storage: Dupin checks the snippets as above and hands the valid ones, each with where it comes from (`"source": "config"` or `"stored"`), and `snippet_paste`, to the shipped package as its read-only [`ctx.preferences`](./extension-api.md#itemsctx). The package lists them once with [`items()`](./extension-api.md#itemsctx), and again only when they change; Dupin matches what you type against each name and keyword itself, so typing runs no extension code.
+The package reads neither `config.jsonc` nor storage directly. Dupin validates the snippets as described above and passes the valid ones—each tagged with its source (`"source": "config"` or `"stored"`)—along with `snippet_paste` to the shipped package as read-only [`ctx.preferences`](./extension-api.md#itemsctx). The package returns the list once via [`items()`](./extension-api.md#itemsctx) and only refreshes it when snippets change; Dupin matches your input against names and keywords directly, so typing runs no extension code.
 
-Each row's copy and paste actions are [templates](./extension-api.md#templates): Dupin fills the placeholders when you choose one, so the extension never sees the time or your clipboard. Pasting goes through the extension's `clipboard:paste` scope and editing through its `snippets` scope, which the shipped package holds from the start; Accessibility access stays Dupin's to ask for, as above.
+Each row's copy and paste actions use [templates](./extension-api.md#templates): Dupin fills in the placeholders when you trigger an action, so the extension never sees the current time or your clipboard. Pasting uses the extension's `clipboard:paste` scope and editing uses its `snippets` scope, both granted to the shipped package by default. Accessibility access is still requested by Dupin, as described above.
 
 </details>
 
 <details>
 <summary>Storage</summary>
 
-Stored snippets live in the `snippets` namespace of Dupin's [encrypted storage](./storage.md), the one the [sync design](../design/sync.md#snippets) names, one record per snippet keyed by its keyword, which [sync](./sync.md) carries while it is on, the later edit of a keyword winning.
+Stored snippets live in the `snippets` namespace of Dupin's [encrypted storage](./storage.md) (as defined in the [sync design](../design/sync.md#snippets)), with one record per snippet keyed by its keyword. When [sync](./sync.md) is enabled, these records sync across devices, with the most recent edit for a given keyword winning.
 
-Dupin reads them on a worker thread when it starts, and only once something was stored there, so a Mac without stored snippets never reads the storage key for them. The form's Save and the Delete action call the [`snippets`](./extension-permissions.md#snippets) capability, which only an action you chose may use; Dupin checks and stores the snippet, hands the package the new list before the action answers, and the list shows it at once.
+Dupin loads stored snippets on a worker thread at startup, and only if data has been stored there, so a Mac with no stored snippets never reads the storage key. Saving the form or choosing Delete invokes the [`snippets`](./extension-permissions.md#snippets) capability, which is restricted to user-triggered actions. Dupin validates and saves the change, passes the updated list to the package before the action completes, and updates the UI immediately.
 
 </details>
 
@@ -160,6 +160,6 @@ To change how snippets are listed, copy the package into the extensions folder a
 dupin ext eject snippets
 ```
 
-While the extensions folder is on, your copy answers the snippet keywords in place of the bundled one, as [Overriding a built-in](./extensions.md#overriding-a-built-in) describes. Once it differs from the bundled package it is a third-party extension: Dupin no longer hands it your snippets or fills its templates, and it must be allowed to paste, and to change your stored snippets, before Dupin asks macOS for Accessibility access or stores anything for it. Delete the copy to go back. `dupin ext test` replays the package's [fixtures](./extension-testing.md#fixtures) in `extensions/snippets/fixtures`, whose `snippets` calls change the snippets they hand the package as Dupin's do.
+While the extensions folder is enabled, your copy handles the snippet keywords in place of the bundled package, as described in [Overriding a built-in](./extensions.md#overriding-a-built-in). Once modified, it is treated as a third-party extension: Dupin no longer passes it your snippets or fills its templates, and you must grant it permission to paste and modify stored snippets before Dupin requests Accessibility access or saves data for it. Delete the copy to revert to the bundled version. Run `dupin ext test` to replay the package's [fixtures](./extension-testing.md#fixtures) in `extensions/snippets/fixtures`, where `snippets` calls update the snippets passed to the package just as Dupin does.
 
 </details>

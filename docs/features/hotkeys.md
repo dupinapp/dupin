@@ -4,12 +4,12 @@ Global shortcuts show the panel, open one of Dupin's commands or web searches, r
 
 ## Open it
 
-Press the chord from any app: <kbd>⌘Space</kbd> for the panel by default, or one you set in [`bindings`](#configuration) or Settings → Keywords.
+Press the shortcut from any app: <kbd>⌘Space</kbd> for the panel by default, or any shortcut you set in [`bindings`](#configuration) or Settings → Keywords.
 
 ## What you see
 
-- A Dupin binding to a command or a web search shows the panel already in it, such as clipboard history for <kbd>⇧⌘V</kbd>, from whatever it showed before.
-- A Dupin binding to a row, such as **Sleep** or Running Apps' **Quit** for one app, shows nothing: the row runs as choosing it does. The panel shows only for what the row has to say, or for a row that asks first or opens something to choose from.
+- A Dupin binding for a command or web search opens the panel directly in it, such as clipboard history for <kbd>⇧⌘V</kbd>, regardless of what it showed before.
+- A Dupin binding for a row, such as **Sleep** or Running Apps' **Quit** for a specific app, runs immediately, as choosing it does, without showing the panel. The panel only appears if the row displays a message, asks for confirmation or opens something to choose from.
 - In `?` and as you type, a command's row shows its shortcut beside its keywords.
 - Settings → General lists the configured bindings.
 
@@ -30,12 +30,12 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Notes
 
-- macOS delivers a chord to only one app, so [free the hotkey](#freeing-the-hotkey) elsewhere first; ⌘Space belongs to Spotlight by default.
-- Each shortcut must be distinct from the panel and selection shortcuts and other bindings. Dupin reports clashes, unavailable commands and invalid script bindings in Settings and in the panel.
-- A binding whose command isn't available, because its feature is off, no extension that is on has that package name, no web search answers to its keyword, or its system command needs **System Command Automation** or isn't in this build, is skipped with a notice that names it; the rest of the configuration applies. Turning the feature, the extension or the setting on makes the shortcut work without a restart.
-- Restart, Shut Down, Log Out and Empty Trash never run straight from a shortcut: it shows their row in the main search, and <kbd>↩</kbd> asks as it always does. A row of an extension's that asks first, or opens a list or a view, shows its package's command with the row's title typed, the same way.
-- An extension's row is looked up when you press the shortcut, so a row the package no longer lists is reported then.
-- When an extension's row needs access its package hasn't been given, such as a scope you haven't allowed or Accessibility, the shortcut shows the panel in that package's command with the request above the results. Once you allow it, the row runs, as long as that is within two minutes of the press; **Deny** drops it.
+- macOS delivers a shortcut to only one app, so [free the hotkey](#freeing-the-hotkey) elsewhere first; ⌘Space belongs to Spotlight by default.
+- Each shortcut must be distinct from the panel shortcut, the selection shortcut and other bindings. Dupin reports conflicts, unavailable commands and invalid script bindings in Settings and in the panel.
+- If a binding's command is unavailable, because its feature is off, no enabled extension has that package name, no web search answers to its keyword, or its system command needs **System Command Automation** or isn't in this build, the binding is skipped with a notice naming it, while the rest of the configuration still applies. Turning on the feature, extension or setting makes the shortcut work without a restart.
+- Restart, Shut Down, Log Out and Empty Trash never run directly from a shortcut: instead, the shortcut shows their row in the main search, and pressing <kbd>↩</kbd> asks for confirmation as usual. Similarly, an extension row that asks first or opens a list or view shows its package's command with the row's title typed in.
+- Extension rows are looked up when you press the shortcut, so if a package no longer lists that row, Dupin reports it at that time.
+- When an extension row needs permissions its package doesn't have yet (such as an unapproved scope or Accessibility access), the shortcut opens the panel in that package's command with the permission request above the results. Allowing it within two minutes of the press runs the row; **Deny** drops it.
 - Up to four shell commands can run at a time.
 - Edits reload automatically.
 
@@ -47,14 +47,14 @@ Other keys: [Keys](../usage.md#keys).
 }
 ```
 
-An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed by its chord, for each other shortcut:
+An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed by its chord, for each additional shortcut:
 
-| `target`    | Keys                                      | Meaning                                                                                                                                                                               |
-| ----------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"dupin"`   | `command`, optional `query`               | What an [alias](./keywords.md#aliases) reaches, written as an alias's target is, or one [row](#rows) as `<command>/<row>`; `query` is typed into a command's or a web search's search |
-| `"app"`     | `bundle_id`, optional `hide_if_frontmost` | An app by its macOS bundle identifier; `hide_if_frontmost` defaults to `false`                                                                                                        |
-| `"command"` | `command`                                 | A shell command line                                                                                                                                                                  |
-| `"script"`  | `script`, optional `args`                 | A [script](./scripts.md#hotkeys) by its executable's filename, including its extension, with an array of arguments                                                                    |
+| `target`    | Keys                                      | Meaning                                                                                                                                                                                    |
+| ----------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"dupin"`   | `command`, optional `query`               | Any target an [alias](./keywords.md#aliases) can reach (using the same syntax), or a single [row](#rows) written as `<command>/<row>`; `query` pre-fills a command's or web search's input |
+| `"app"`     | `bundle_id`, optional `hide_if_frontmost` | An app by its macOS bundle identifier; `hide_if_frontmost` defaults to `false`                                                                                                             |
+| `"command"` | `command`                                 | A shell command line                                                                                                                                                                       |
+| `"script"`  | `script`, optional `args`                 | A [script](./scripts.md#hotkeys) by its executable's filename, including its extension, with an array of arguments                                                                         |
 
 ```jsonc
 {
@@ -115,9 +115,9 @@ A system command's row is its title in lowercase with hyphens for spaces. An ext
 <details>
 <summary>Dupin bindings</summary>
 
-The panel shows the command at once, without starting a process. Pressing the shortcut again while the panel shows that command hides it, as the panel's own hotkey does.
+The panel opens the command immediately without spawning a process. Pressing the shortcut again while the panel shows that command hides it, just like the panel hotkey.
 
-A command name is lowercase letters, digits and hyphens, a row ID after the slash is 1 to 256 bytes on one line, and a query is at most 1024 bytes on one line; anything else makes `config.jsonc` invalid. A `query` beside a row, an app or a file makes the configuration fail to apply, naming the shortcut.
+A command name must contain only lowercase letters, digits and hyphens; a row ID after the slash must be 1 to 256 bytes on a single line; and a query must be at most 1024 bytes on a single line. Anything else makes `config.jsonc` invalid. Setting `query` alongside a row, app or file makes the configuration fail to apply, with a message naming the shortcut.
 
 </details>
 
@@ -142,13 +142,13 @@ programs.dupin.settings.bindings."cmd+shift+v" = {
 };
 ```
 
-`bindings` is then set in a read-only `config.jsonc`, so Settings shows the recorders on Keywords locked, **Managed by Nix**. If the script is missing, unavailable or its arguments are invalid, Dupin skips that binding and applies the rest of the configuration. Fixing the script or binding makes the shortcut available automatically.
+`bindings` is then set in a read-only `config.jsonc`, so Settings shows the shortcut recorders on the Keywords page as locked (**Managed by Nix**). If a script is missing, unavailable or has invalid arguments, Dupin skips that binding and applies the rest of the configuration. Fixing the script or binding makes the shortcut work automatically.
 
 </details>
 
 ## Freeing the hotkey
 
-macOS delivers a chord to only one app, so free Dupin's hotkey elsewhere first. For the default ⌘Space:
+macOS delivers a shortcut to only one app, so free Dupin's hotkey elsewhere first. For the default ⌘Space:
 
 1. Turn off Spotlight's shortcut: System Settings → Keyboard → Keyboard Shortcuts… → Spotlight → untick "Show Spotlight search".
 2. Remove ⌘Space from any other launcher that uses it, such as Raycast (Settings → General → Raycast Hotkey) or Alfred.
@@ -164,8 +164,8 @@ If the hotkey can't be registered, Dupin doesn't fail silently. It:
 - posts a notification, when it runs as the bundled app;
 - opens the panel with the message, since it has no other window.
 
-It also names a macOS shortcut that holds the chord (Spotlight's, for one), which registers without an error but would take the key first.
+It also identifies any macOS shortcut that claims the same keys (such as Spotlight's), which registers without an error but would intercept the shortcut first.
 
-One case can't be detected: another app holding the chord through a non-exclusive registration, as Raycast and Alfred can. macOS accepts both registrations and delivers the key to only one of them, which is why step 2 above matters.
+One case can't be detected: another app holding the shortcut through a non-exclusive registration, as Raycast and Alfred can. macOS accepts both registrations and delivers the shortcut to only one of them, which is why step 2 above matters.
 
 </details>

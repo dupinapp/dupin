@@ -1,6 +1,6 @@
 # Web searches
 
-A keyword and a query open a search on Google, GitHub, YouTube or any site you configure.
+Type a keyword and a query to open a search on Google, GitHub, YouTube or any site you configure.
 
 ## Open it
 
@@ -11,7 +11,7 @@ A keyword and a query open a search on Google, GitHub, YouTube or any site you c
 
 - The search as the first result, alongside any matching apps.
 - A globe and the search's keyword as a tag on each web search row.
-- The search's row as soon as you type its keyword, or the start of it, such as `y` ([Keywords](./keywords.md)).
+- A row for the search as soon as you type its keyword or prefix, such as `y` ([Keywords](./keywords.md)).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/web-searches/alias-dark.png" />
@@ -30,18 +30,18 @@ A keyword and a query open a search on Google, GitHub, YouTube or any site you c
 
 ## What you can do
 
-| Key / action                       | What it does                                            |
-| ---------------------------------- | ------------------------------------------------------- |
-| <kbd>↩</kbd>                       | Open the search in the default browser                  |
-| <kbd>⇥</kbd> on a keyword-only row | Add a space, ready to type the query                    |
-| **Send to…** on selected text      | Offers each web search for it ([Send to](./send-to.md)) |
+| Key / action                       | What it does                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| <kbd>↩</kbd>                       | Open the search in the default browser                                  |
+| <kbd>⇥</kbd> on a keyword-only row | Add a space, ready to type the query                                    |
+| **Send to…** on selected text      | Offer each configured web search for the text ([Send to](./send-to.md)) |
 
 Other keys: [Keys](../usage.md#keys).
 
 ## Notes
 
 - Typing a query sends no network request. Dupin encodes the query into the URL when it builds the result and opens the browser or Maps only on activation.
-- Web results do not count towards usage ranking. Query recall behaves as it does for other app-mode searches.
+- Web results do not count towards usage ranking. Query recall behaves the same as for other app-mode searches.
 - A custom `web_searches` object replaces the defaults, so add the `maps` entry below to keep [Apple Maps](./maps.md).
 - Turning off the **Web Search** extension in Settings → Extensions turns every web search off.
 
@@ -77,26 +77,26 @@ An [alias](./keywords.md#aliases) such as `"goo": "web:g"` gives a web search an
 <details>
 <summary>URL templates</summary>
 
-Each entry has a display name and an HTTP or HTTPS URL template with exactly one `{query}` in its path, query or fragment. The exact template `maps://?q={query}` opens Apple Maps directly. Dupin encodes the text as UTF-8 URL data. Templates cannot contain credentials or put the placeholder in the origin. A name may not contain `{query}`.
+Each entry has a display name and an HTTP or HTTPS URL template with exactly one `{query}` placeholder in its path, query or fragment. The exact template `maps://?q={query}` opens Apple Maps directly. Dupin percent-encodes the text as UTF-8. Templates cannot contain credentials or place `{query}` in the origin, and display names cannot contain `{query}`.
 
 </details>
 
 <details>
 <summary>Keyword rules</summary>
 
-Keywords contain up to 32 ASCII letters, digits, underscores or hyphens, and are case-sensitive.
+Keywords can contain up to 32 ASCII letters, digits, underscores or hyphens, and are case-sensitive.
 
-`in`, configured Dictionary aliases and snippet aliases such as the default `snip` take precedence over web searches, and web searches over extension keywords ([who gets a keyword](./keywords.md#who-gets-a-keyword)). `cal` and `clip` also take precedence when Calendar search and clipboard history are enabled, respectively.
+`in`, configured Dictionary aliases and snippet aliases (such as the default `snip`) take precedence over web searches, and web searches take precedence over extension keywords ([who gets a keyword](./keywords.md#who-gets-a-keyword)). `cal` and `clip` also take precedence when Calendar search and clipboard history are enabled, respectively.
 
-Invalid or conflicting web searches, the default ones included, and fallbacks without one are skipped with a notice; valid entries still work. Changes apply live to the active search; no browser is opened by a configuration reload.
+Invalid or conflicting web searches (including defaults), as well as fallbacks referencing a missing keyword, are skipped with a notice while valid entries continue to work. Changes apply live to the active search; reloading the configuration never opens a browser.
 
 </details>
 
 <details>
 <summary>How it works</summary>
 
-Web searches are the bundled **Web Search** extension, [`extensions/web-search`](../../extensions/web-search), which lists them as [web search items](./extension-api.md#web-searches). Dupin matches the keyword and fills the URL itself, so typing never waits on the extension. When another command, such as a Dictionary or snippet alias or a `web` entry in `web_searches`, uses its keyword `web`, Settings says so and only typing `web` to list every search stops working.
+Web searches are provided by the bundled **Web Search** extension, [`extensions/web-search`](../../extensions/web-search), which declares them as [web search items](./extension-api.md#web-searches). Dupin matches keywords and fills in the URL directly, so typing never waits on the extension. If another command (such as a Dictionary or snippet alias or a `web` entry in `web_searches`) claims the `web` keyword, Settings notes the conflict and only typing `web` to list every search stops working.
 
-`dupin ext eject web-search` copies it into the extensions folder. An unchanged copy behaves as the bundled one. Once you change it, it is a third-party extension: it no longer receives `web_searches` or `web_fallbacks` from config.jsonc, and its web searches are listed only under its keyword `web`. Only the bundled package, or an unchanged copy, adds aliases and fallbacks to the main search and searches to Send to, so no other extension can put a search there that receives what you type.
+Run `dupin ext eject web-search` to copy it into the extensions folder. An unchanged copy behaves like the bundled package. Once modified, it is treated as a third-party extension: it no longer receives `web_searches` or `web_fallbacks` from `config.jsonc`, and its web searches appear only under the `web` keyword. Only the bundled package (or an unchanged copy) can add aliases and fallbacks to the main search and searches to Send to, so no other extension can put a search there that receives what you type.
 
 </details>

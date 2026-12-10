@@ -9,7 +9,7 @@ Show the panel and type part of an app's name.
 ## What you see
 
 - One row per matching app, closest match first.
-- When an app matches through another of its names, that name shows before its folder.
+- When an app matches through one of its other names, that name is shown before its folder.
 - Executable [script commands](./scripts.md) appear in the same list.
 
 <picture>
@@ -26,19 +26,19 @@ Show the panel and type part of an app's name.
 | <kbd>⌘Y</kbd>                                | Preview it with Quick Look                                                                                                            |
 | <kbd>→</kbd>, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Show its actions: Open, Reveal in Finder, Quick Look, Pin to Recent Items or Unpin from Recent Items (with recent items on), Send to… |
 
-Pinned apps lead the [recent items](./recent-items.md) shown before you type. Recent items are off by default, and while they are off no app offers a pin, since there is nowhere to show it. Pins are saved in `pinned_apps` in `config.jsonc` and stay on this Mac. Typing a search keeps the normal match and usage ranking.
+Pinned apps appear at the top of the [recent items](./recent-items.md) list shown before you type. Recent items are off by default, and while they are off no app offers a pin, since there is nowhere to show it. Pins are saved in `pinned_apps` in `config.jsonc` and stay on this Mac. Typing a query keeps the normal match and usage ranking.
 
-With [Running Apps](./running-apps.md) on, the actions of an app that runs add **Hide**, **Quit** and **Force Quit…**.
+With [Running Apps](./running-apps.md) on, running apps also include **Hide**, **Quit** and **Force Quit…** in their actions.
 
 Other keys: [Keys](../usage.md#keys).
 
 ## Notes
 
-- Dupin finds the `.app` bundles in `/Applications`, `/System/Applications` and `~/Applications`, one folder deep (so `Utilities` is included), and these apps macOS keeps elsewhere: Finder, Archive Utility, Directory Utility, Feedback Assistant, Keychain Access, Ticket Viewer and Wireless Diagnostics.
+- Dupin finds the `.app` bundles in `/Applications`, `/System/Applications` and `~/Applications`, one folder deep (so `Utilities` is included), as well as these apps macOS keeps elsewhere: Finder, Archive Utility, Directory Utility, Feedback Assistant, Keychain Access, Ticket Viewer and Wireless Diagnostics.
 - An app matches by any name macOS knows it by:
   - the name Finder shows, localized (システム設定 for System Settings on a Japanese Mac);
   - its file name, when that differs;
-  - Spotlight's alternate names and keywords: ChatGPT answers to "Codex", its former name, System Settings to "System Preferences", Safari to "browser".
+  - Spotlight's alternate names and keywords: ChatGPT matches "Codex" (its former name), System Settings matches "System Preferences" and Safari matches "browser".
 - Scripts with arguments open a separate argument field; their output can stay inline or stream into the Script Output window.
 
 <details>
@@ -47,13 +47,13 @@ Other keys: [Keys](../usage.md#keys).
 Matches rank in four tiers, best first:
 
 1. The whole name, ignoring case, spaces and `.app` (`line` for LINE).
-2. A name the query starts, or that has a word the query starts (`ar` for Ardia, `time` for FaceTime: a capital inside a name starts a word).
-3. The name's initials, from its first word (`am` for Activity Monitor, `vsc` or `vscode` for Visual Studio Code, `ar` for Music by its other name Apple Radio).
-4. Any other name that holds the query's letters in order (`ar` in Calendar).
+2. A name or word that starts with the query (`ar` for Ardia, `time` for FaceTime: a capital letter inside a name starts a new word).
+3. The name's initials, starting from its first word (`am` for Activity Monitor, `vsc` or `vscode` for Visual Studio Code, `ar` for Music by its other name Apple Radio).
+4. Any other name containing the query's letters in order (`ar` in Calendar).
 
-Within a tier, closer matches come first: initials that start every word before those that skip one or stop short, and an app's own name a little before its other names. Usage moves up the apps you open most and those you opened for the same query, but only within a tier: however often you opened a looser match, it never hides a better one, such as an app whose name starts with what you typed. What you opened for a query counts in full for a few days, then less as it ages, with the same age steps as how often you open an app: an app you once opened for `ar` by mistake gives way to the one you open for it now.
+Within a tier, closer matches come first: initials that start every word rank above those that skip a word or stop short, and an app's own name ranks slightly above its other names. Usage moves up the apps you open most and those you opened for the same query, but only within a tier: however often you opened a looser match, it never hides a better one, such as an app whose name starts with what you typed. What you opened for a query counts in full for a few days, then less as it ages, with the same age steps as how often you open an app, so an app you once opened for `ar` by mistake gives way to the one you open for it now.
 
-[System commands](./system-commands.md), scripts, System Settings panes and extension catalogues are ranked with apps in these tiers, and learn from your picks the same way: `lock` puts Lock Screen, which it starts, above Clock, which only holds it. Between equal matches apps come first. An apps [matcher](./advanced.md#sources) other than `builtin.fuzzy` scores on a scale of its own, so apps are then listed before the others instead.
+[System commands](./system-commands.md), scripts, System Settings panes and extension catalogues are ranked alongside apps in these same tiers and learn from your picks the same way: `lock` places Lock Screen, which it starts, above Clock, which only contains it. For equal matches, apps come first. An apps [matcher](./advanced.md#sources) other than `builtin.fuzzy` scores on a scale of its own, so apps are then listed before the others instead.
 
 </details>
 
