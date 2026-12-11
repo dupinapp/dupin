@@ -4,6 +4,7 @@ use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
+use settings-updates-fixture.nu prepare-settings-updates
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use keys.nu key-script
 
@@ -89,6 +90,7 @@ export def run-suite [
     mkdir $runtime
     ^chmod 700 $runtime
     let binary = $app | path join Contents MacOS dupin
+    prepare-settings-updates $out $binary $config $data $runtime
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home

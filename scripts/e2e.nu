@@ -12,6 +12,7 @@ use e2e/system-settings.nu system-pane
 use e2e/files.nu file-actions-stage
 use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
+use e2e/extension-updates.nu extension-updates-stage
 use e2e/extension-hide.nu extension-hide-stage
 use e2e/audio.nu audio-stage
 use e2e/reminders.nu reminders-stage
@@ -28,6 +29,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out $cli
+        extension-updates-stage $out
         system-commands-stage $out
         system-pane $out
         file-actions-stage $out

@@ -72,7 +72,7 @@ fn selected<'a>(s: &Prefs, shown: &[(usize, &'a Listed)]) -> Option<(usize, &'a 
 }
 
 pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
-    let folder = card(k, vec![folder_setting(s, k)]);
+    let folder = card(k, vec![folder_setting(s, k), manager_controls(s, k)]);
     let Some(bridge) = &s.access else {
         return std::iter::once(folder).chain(skipped(s, k)).collect();
     };
@@ -119,7 +119,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                     ),
             );
             rows.push(
-                card(k, package_rows(bridge, k, index, extension)).key(format!("extension-{index}-card")),
+                card(k, package_rows(s, bridge, k, index, extension)).key(format!("extension-{index}-card")),
             );
         }
         if shown.is_empty() {
@@ -437,7 +437,7 @@ fn detail(
             .selectable(true),
         )
         .children(waiting.into_iter().flatten())
-        .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
+        .child(card(k, package_rows(s, bridge, k, index, extension)).key("extension-card"))
         .children(explanations(k))
 }
 
@@ -579,7 +579,54 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
     )
 }
 
-fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> Vec<El> {
+fn manager_controls(s: &Prefs, k: &Kit) -> El {
+    let busy = s.extension_manager_busy;
+    let check = Button::new("Check for Updates")
+        .variant(ButtonVariant::Outline)
+        .disabled(busy)
+        .on_press(|s: &mut Prefs| s.check_extension_updates())
+        .build(k)
+        .key("extensions-check-updates");
+    let update = Button::new("Update All")
+        .variant(ButtonVariant::Submit)
+        .disabled(busy || s.managed_extensions.is_empty())
+        .on_press(|s: &mut Prefs| s.update_extensions(None))
+        .build(k)
+        .key("extensions-update-all");
+    let message = if busy {
+        s.extension_manager_progress
+            .clone()
+            .unwrap_or_else(|| "Preparing installed extensions…".to_owned())
+    } else if let Some(problem) = &s.extension_manager_problem {
+        problem.clone()
+    } else if s.managed_extensions_loaded {
+        let available = s
+            .extension_updates
+            .iter()
+            .filter(|(_, status)| status == "Update available")
+            .count();
+        if available > 0 {
+            format!(
+                "{} installed with dupin ext install · {available} update{} available",
+                s.managed_extensions.len(),
+                if available == 1 { "" } else { "s" }
+            )
+        } else {
+            format!("{} installed with dupin ext install", s.managed_extensions.len())
+        }
+    } else {
+        "Manage extensions installed with dupin ext install".to_owned()
+    };
+    stacked(
+        k,
+        &icons::REFRESH,
+        "Installed packages",
+        &message,
+        row().gap(8.0).center_y().child(check).child(update),
+    )
+}
+
+fn package_rows(s: &Prefs, bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> Vec<El> {
     let enabled = bridge.is_enabled(&extension.package);
     let runs = !bridge.is_turned_off(&extension.package);
     let id = extension.package.clone();
@@ -591,6 +638,60 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
         .key(format!("extension-{index}-enabled"));
     let status = status(extension, enabled, runs);
     let mut rows = vec![setting(k, &icons::PUZZLE, "On", Some(&status), switch)];
+    if let Some(package) = s
+        .managed_extensions
+        .iter()
+        .find(|package| package.name == extension.package.as_str())
+    {
+        let entry = &package.entry;
+        let commit = entry
+            .commit
+            .as_deref()
+            .map(|commit| format!(" · {}", &commit[..commit.len().min(12)]))
+            .unwrap_or_default();
+        let rev = entry
+            .rev
+            .as_deref()
+            .map(|rev| format!(" · {rev}"))
+            .unwrap_or_default();
+        rows.push(setting(
+            k,
+            &icons::INFO,
+            "Installed package",
+            Some(&format!(
+                "Version {} · {}{}{}",
+                entry.version, entry.source, rev, commit
+            )),
+            row(),
+        ));
+        rows.push(setting(
+            k,
+            &icons::REFRESH,
+            "Last updated",
+            Some(&entry.installed_at),
+            row(),
+        ));
+        let update_status = s
+            .extension_updates
+            .iter()
+            .find(|(name, _)| name == &package.name)
+            .map(|(_, status)| status.as_str())
+            .unwrap_or("Check for updates to see whether a newer version is available.");
+        let id = package.name.clone();
+        let update = Button::new("Update")
+            .variant(ButtonVariant::Outline)
+            .disabled(s.extension_manager_busy)
+            .on_press(move |s: &mut Prefs| s.update_extensions(Some(id.clone())))
+            .build(k)
+            .key(format!("extension-{index}-update"));
+        rows.push(setting(
+            k,
+            &icons::REFRESH,
+            "Update status",
+            Some(update_status),
+            row().child(update),
+        ));
+    }
     let scopes = bridge.scopes(&extension.package);
     if scopes.is_empty() {
         rows.push(setting(
@@ -778,6 +879,153 @@ pub(super) fn shown_path(path: &std::path::Path) -> String {
 }
 
 impl Prefs {
+    pub(super) fn load_managed_extensions(&mut self) {
+        if self.extension_manager_busy {
+            return;
+        }
+        self.extension_manager_busy = true;
+        self.extension_manager_progress = Some("Checking installed extensions…".into());
+        let me = self.me.clone();
+        std::thread::spawn(move || {
+            let result = crate::extension_install::installer()
+                .map_err(|error| error.to_string())
+                .and_then(|(installer, _)| installer.list().map_err(|error| error.to_string()));
+            me.update(move |s, _| {
+                s.extension_manager_busy = false;
+                match result {
+                    Ok(packages) => {
+                        s.managed_extensions = packages;
+                        s.managed_extensions_loaded = true;
+                        s.extension_manager_problem = None;
+                    }
+                    Err(problem) => s.extension_manager_problem = Some(problem),
+                }
+            });
+        });
+    }
+
+    fn merge_extension_updates(&mut self, fresh: Vec<(String, String)>) {
+        for (name, status) in fresh {
+            match self
+                .extension_updates
+                .iter_mut()
+                .find(|(known, _)| *known == name)
+            {
+                Some(entry) => entry.1 = status,
+                None => self.extension_updates.push((name, status)),
+            }
+        }
+        let installed = &self.managed_extensions;
+        self.extension_updates
+            .retain(|(name, _)| installed.iter().any(|package| package.name == *name));
+    }
+
+    pub(super) fn check_extension_updates(&mut self) {
+        if self.extension_manager_busy {
+            return;
+        }
+        self.extension_manager_busy = true;
+        self.extension_manager_problem = None;
+        let me = self.me.clone();
+        std::thread::spawn(move || {
+            let result = crate::extension_install::installer()
+                .map_err(|error| error.to_string())
+                .and_then(|(installer, _)| {
+                    let packages = installer.list().map_err(|error| error.to_string())?;
+                    let progress_me = me.clone();
+                    let updates = installer
+                        .check_updates(None, move |name| {
+                            let message = format!("Checking {name} for updates…");
+                            progress_me.update(move |s, _| {
+                                s.extension_manager_progress = Some(message);
+                            });
+                        })
+                        .map_err(|error| error.to_string())?
+                        .into_iter()
+                        .map(|(name, result)| {
+                            let status = match result {
+                                Ok(true) => "Update available".to_owned(),
+                                Ok(false) => "Up to date".to_owned(),
+                                Err(error) if error.code == "local-source" => {
+                                    "From a local folder; there is no remote update to check".to_owned()
+                                }
+                                Err(error) => error.to_string(),
+                            };
+                            (name, status)
+                        })
+                        .collect();
+                    Ok((packages, updates))
+                });
+            me.update(move |s, _| {
+                s.extension_manager_busy = false;
+                s.extension_manager_progress = None;
+                match result {
+                    Ok((packages, updates)) => {
+                        s.managed_extensions = packages;
+                        s.managed_extensions_loaded = true;
+                        s.merge_extension_updates(updates);
+                        s.extension_manager_problem = None;
+                    }
+                    Err(problem) => s.extension_manager_problem = Some(problem),
+                }
+            });
+        });
+    }
+
+    pub(super) fn update_extensions(&mut self, name: Option<String>) {
+        if self.extension_manager_busy {
+            return;
+        }
+        self.extension_manager_busy = true;
+        self.extension_manager_progress = Some("Preparing package update…".into());
+        self.extension_manager_problem = None;
+        let me = self.me.clone();
+        std::thread::spawn(move || {
+            let result = crate::extension_install::installer()
+                .map_err(|error| error.to_string())
+                .and_then(|(installer, bundled)| {
+                    let taken = crate::extension_install::routed_keywords(bundled);
+                    let progress_me = me.clone();
+                    let outcomes = installer
+                        .update_with_progress(name.as_deref(), &taken, move |name| {
+                            let message = format!("Updating {name}…");
+                            progress_me.update(move |s, _| {
+                                s.extension_manager_progress = Some(message);
+                            });
+                        })
+                        .map_err(|error| error.to_string())?;
+                    let statuses: Vec<_> = outcomes
+                        .into_iter()
+                        .map(|(name, result)| {
+                            let status = match result {
+                                Ok(change) if change.unchanged() => {
+                                    format!("Up to date · {}", change.entry.version)
+                                }
+                                Ok(change) => format!("Updated · {}", change.entry.version),
+                                Err(error) => format!("Update failed: {error}"),
+                            };
+                            (name, status)
+                        })
+                        .collect();
+                    let packages = installer.list().map_err(|error| error.to_string())?;
+                    Ok((packages, statuses))
+                });
+            me.update(move |s, _| {
+                s.extension_manager_busy = false;
+                s.extension_manager_progress = None;
+                match result {
+                    Ok((packages, statuses)) => {
+                        s.managed_extensions = packages;
+                        s.managed_extensions_loaded = true;
+                        s.merge_extension_updates(statuses);
+                        s.extension_manager_problem = None;
+                    }
+                    Err(problem) => s.extension_manager_problem = Some(problem),
+                }
+            });
+        });
+    }
+
     pub(super) fn extensions_key(&mut self, ev: &KeyEvent, tx: &mut Tx, selection_shown: bool) -> bool {
         match ev.key {
             Key::Command('f') => tx.focus("extension-search", false),
