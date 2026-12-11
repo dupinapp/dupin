@@ -26,6 +26,9 @@ cache-push:
 build-debug:
     cargo build -p dupin
 
+build-windows:
+    cargo build --release -p dupin-windows --target x86_64-pc-windows-msvc
+
 run: build
     open result/Applications/Dupin.app
 
@@ -71,6 +74,7 @@ ci-check:
       esac
     done
     nix build --no-link "${checks[@]}"
+    nix develop --command cargo check -p dupin -p dupin-extension-host -p dupin-extension-http -p dupin-extension-install -p dupin-host-services -p dupin-spawn -p dupin-sync --target x86_64-pc-windows-gnu
 
 # Clippy, tests, Hawk, the release app bundle and the scopes its bundled extensions declare
 ci-build:

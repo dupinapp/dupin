@@ -1,0 +1,20 @@
+[package]
+name = "dupin-windows"
+description = "Windows launcher entry point for Dupin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+homepage.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dupin"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+dupin-win = { path = "../dupin-win" }
+rune = { workspace = true, features = ["accessibility", "svg"] }
+
+[lints]
+workspace = true

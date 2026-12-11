@@ -1,5 +1,9 @@
+#[cfg(windows)]
+use std::fs::File;
 use std::io;
+#[cfg(unix)]
 use std::os::fd::OwnedFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -17,6 +21,11 @@ use dupin_plugin_protocol::{MAX_RESPONSE_BYTES, is_web_url};
 use dupin_spawn::{Child, Command, Stdio};
 
 use crate::wire::{self, Answer, Call, FromHelper, Preferences, ToHelper};
+
+#[cfg(unix)]
+type TransportWriter = UnixStream;
+#[cfg(windows)]
+type TransportWriter = File;
 
 const GRACE: Duration = Duration::from_millis(150);
 const TICK: Duration = Duration::from_millis(5);
@@ -778,7 +787,7 @@ impl Solo {
 
 struct Helper {
     child: Child,
-    socket: Arc<Mutex<UnixStream>>,
+    socket: Arc<Mutex<TransportWriter>>,
     replies: mpsc::Receiver<(FromHelper, Vec<u8>)>,
     started: Instant,
     greeted: bool,
@@ -805,16 +814,43 @@ impl Helper {
                 .hint("Reinstall Dupin if this keeps happening."),
             )
         };
-        let (ours, theirs) = UnixStream::pair().map_err(unavailable)?;
         let mut command = launch().map_err(unavailable)?;
-        command
-            .stdin(Stdio::from(OwnedFd::from(theirs)))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        #[cfg(unix)]
+        let (reader, writer) = {
+            let (ours, theirs) = UnixStream::pair().map_err(unavailable)?;
+            command
+                .stdin(Stdio::from(OwnedFd::from(theirs)))
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            (ours.try_clone().map_err(unavailable)?, ours)
+        };
+        #[cfg(windows)]
+        {
+            command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .sandboxed();
+        }
+        #[cfg(unix)]
         let child = command.spawn().map_err(unavailable)?;
+        #[cfg(windows)]
+        let mut child = command.spawn().map_err(unavailable)?;
         let (replies, received) = mpsc::sync_channel(1);
-        let mut reader = io::BufReader::new(ours.try_clone().map_err(unavailable)?);
-        ours.set_write_timeout(Some(HANDSHAKE)).map_err(unavailable)?;
+        #[cfg(windows)]
+        let (reader, writer) = (
+            child
+                .stdout
+                .take()
+                .ok_or_else(|| unavailable(io::Error::other("extension host stdout was not piped")))?,
+            child
+                .stdin
+                .take()
+                .ok_or_else(|| unavailable(io::Error::other("extension host stdin was not piped")))?,
+        );
+        let mut reader = io::BufReader::new(reader);
+        #[cfg(unix)]
+        writer.set_write_timeout(Some(HANDSHAKE)).map_err(unavailable)?;
         std::thread::Builder::new()
             .name("extension-host-replies".into())
             .spawn(move || {
@@ -827,7 +863,7 @@ impl Helper {
             .map_err(unavailable)?;
         Ok(Self {
             child,
-            socket: Arc::new(Mutex::new(ours)),
+            socket: Arc::new(Mutex::new(writer)),
             replies: received,
             started: Instant::now(),
             greeted: false,
@@ -1047,7 +1083,7 @@ struct Requests {
     cancelled: Arc<AtomicBool>,
     run: u64,
     token: u64,
-    socket: Arc<Mutex<UnixStream>>,
+    socket: Arc<Mutex<TransportWriter>>,
     workers: Arc<Workers>,
     last: u32,
     waiting: Arc<AtomicUsize>,
@@ -1059,7 +1095,7 @@ impl Requests {
     fn new(
         services: Arc<dyn Services>,
         run: u64,
-        socket: Arc<Mutex<UnixStream>>,
+        socket: Arc<Mutex<TransportWriter>>,
         workers: Arc<Workers>,
     ) -> Self {
         Self {
@@ -1171,7 +1207,7 @@ impl Workers {
 struct Reply {
     run: u64,
     call: u32,
-    socket: Arc<Mutex<UnixStream>>,
+    socket: Arc<Mutex<TransportWriter>>,
     cancelled: Arc<AtomicBool>,
     waiting: Arc<AtomicUsize>,
     sent: Arc<Mutex<HashSet<u32>>>,
@@ -1197,7 +1233,7 @@ impl Reply {
     }
 }
 
-fn write(socket: &Mutex<UnixStream>, message: &ToHelper, tail: &[&[u8]]) -> io::Result<()> {
+fn write(socket: &Mutex<TransportWriter>, message: &ToHelper, tail: &[&[u8]]) -> io::Result<()> {
     let mut socket = socket.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     wire::write(&mut *socket, message, tail)
 }

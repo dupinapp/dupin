@@ -12,7 +12,7 @@ pub const NAMESPACES: &str = "ns";
 pub const BLOBS: &str = "blobs";
 pub const STAGING: &str = "tmp.nosync";
 
-const NETWORK: &[&str] = &["smbfs", "afpfs", "webdav", "cifs", "smb3", "ftp"];
+const NETWORK: &[&str] = &["smbfs", "afpfs", "webdav", "cifs", "smb3", "ftp", "Remote"];
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FolderOptions {
@@ -40,7 +40,10 @@ impl Folder {
         match std::fs::symlink_metadata(path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let mut builder = std::fs::DirBuilder::new();
+                #[cfg(unix)]
                 std::os::unix::fs::DirBuilderExt::mode(builder.recursive(true), 0o700);
+                #[cfg(windows)]
+                builder.recursive(true);
                 builder.create(path)?;
             }
             Err(error) => return Err(error.into()),
