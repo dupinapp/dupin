@@ -97,7 +97,10 @@ impl Session {
         };
         let cancel = http::CancelToken::new();
         let response = with_cancel(&cancel, op.deadline, asker.ended, || {
-            self.bridge.services.http.fetch(request, &scope, &cancel)
+            self.bridge
+                .services
+                .http
+                .fetch(request, &scope, &cancel, &|| self.release(&permit, asker).is_ok())
         })
         .map_err(|error| Failure::new(error.code(), error.to_string()))?;
         self.release(&permit, asker)?;
