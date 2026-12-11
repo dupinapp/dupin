@@ -75,11 +75,16 @@ pub(crate) fn run() {
         trace::settings("created");
     })
     .on_ready(|_| trace::settings("ready"))
-    .on_focus(|s, focused, _| {
+    .on_focus(|s, focused, tx| {
         if focused {
             s.refresh_login_item();
             s.refresh_permissions();
             s.refresh_hotkey();
+        } else {
+            #[cfg(target_os = "macos")]
+            if dupin_mac::window::frontmost_app_is_full_screen() == Some(true) {
+                tx.close_window();
+            }
         }
         trace::settings(if focused { "focused" } else { "unfocused" });
     })

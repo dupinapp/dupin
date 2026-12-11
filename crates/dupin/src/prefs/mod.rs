@@ -243,6 +243,8 @@ impl Prefs {
         if self.welcome.is_none() && self.page == Page::Snapshots {
             self.show(self.settings_page);
         }
+        #[cfg(target_os = "macos")]
+        dupin_mac::window::activate();
         self.me.open();
     }
 

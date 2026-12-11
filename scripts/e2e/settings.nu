@@ -1,14 +1,18 @@
 use driver.nu [
+    activate-app
+    click-menu-item
     summon
     DUPIN
     ad
     log-count
+    mentions
     poll
     press
     evidence
     type-text
     wait-condition
     wait-for-log
+    wait-full-screen
     wait-frontmost
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
@@ -16,7 +20,7 @@ use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
-    wait-frontmost Calculator
+    activate-app Calculator
     summon $out press-hotkey-again | ignore
     poll $out field-again $focused find --app $DUPIN --role textfield --first
     press $out open-settings 'cmd+,' | ignore
@@ -378,4 +382,92 @@ export def settings-stage [out: path, cli: record] {
     wait-for-log --after $moved_before $log 'dupin-trace: navigation up moved selection 1->0'
     evidence $out navigation-custom-keys
     press $out navigation-close-panel escape | ignore
+}
+
+export def settings-fullscreen-stage [out: path] {
+    let focused = {|r| is-focused-match $r }
+    let settings = {|r| $r.ok and (
+        $r.data | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
+    ) }
+    let preview = $out | path join launched.png
+    let preview_before = poll $out fullscreen-preview-before-apps {|r| $r.ok } list-apps
+    if (mentions $preview_before 'Preview') {
+        error make {msg: 'Preview was already running; fullscreen state could be stale'}
+    }
+    let preview_focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    let preview_failure = try {
+        let opened = (^open -a Preview $preview | complete)
+        if $opened.exit_code != 0 {
+            error make {
+                msg: $'Could not open the E2E screenshot in Preview: ($opened.stderr)'
+            }
+        }
+        wait-frontmost Preview
+        poll $out fullscreen-preview-focused $preview_focused list-windows --app Preview
+        click-menu-item $out fullscreen-reset Preview View 'Exit Full Screen' --if-enabled | ignore
+        wait-full-screen Preview false
+        click-menu-item $out fullscreen-enter Preview View 'Enter Full Screen' | ignore
+        wait-full-screen Preview true
+        summon $out fullscreen-open-launcher | ignore
+        poll $out fullscreen-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
+        press $out fullscreen-open-settings cmd+, | ignore
+        poll $out settings-opens-in-fullscreen $settings list-windows --app $DUPIN
+        evidence $out settings-opens-in-fullscreen
+        activate-app Preview
+        let settings_dismissed = {|r| $r.ok and not (
+            $r.data | any {|window| $window.title == 'Dupin Settings' }
+        ) }
+        poll $out settings-dismissed-in-fullscreen $settings_dismissed list-windows --app $DUPIN
+        evidence $out settings-dismissed-in-fullscreen
+        summon $out fullscreen-reopen-launcher | ignore
+        poll $out fullscreen-reopen-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
+        press $out fullscreen-reopen-settings cmd+, | ignore
+        poll $out settings-reopens-in-fullscreen $settings list-windows --app $DUPIN
+        evidence $out settings-reopens-in-fullscreen
+        press $out fullscreen-close-settings cmd+w | ignore
+        poll $out settings-closed-in-fullscreen {|r| $r.ok and not ($r.data | any {|window| $window.title == 'Dupin Settings' }) } list-windows --app $DUPIN
+        activate-app Preview
+        poll $out fullscreen-preview-focused-before-exit $preview_focused list-windows --app Preview
+        click-menu-item $out fullscreen-exit Preview View 'Exit Full Screen' | ignore
+        wait-full-screen Preview false
+        null
+    } catch {|failure| $failure }
+    let preview_cleanup_failure = try {
+        let running = poll $out fullscreen-preview-before-quit {|r| $r.ok } list-apps
+        if (mentions $running 'Preview') {
+            ^osascript -e 'tell application "Preview" to quit'
+            wait-condition 'Preview quitting' {
+                let remaining = ad $out fullscreen-preview-quit-check list-apps
+                $remaining.ok and not (mentions $remaining 'Preview')
+            }
+        }
+        null
+    } catch {|failure| $failure }
+    if $preview_failure != null { error make $preview_failure }
+    if $preview_cleanup_failure != null { error make $preview_cleanup_failure }
+}
+
+export def settings-focus-loss-stage [out: path] {
+    let focused = {|r| is-focused-match $r }
+    let settings = {|r| $r.ok and (
+        $r.data
+        | any {|window| $window.title == 'Dupin Settings' and $window.is_focused }
+    ) }
+    let settings_unfocused = {|r| $r.ok and (
+        $r.data
+        | any {|window| $window.title == 'Dupin Settings' and not $window.is_focused }
+    ) }
+
+    activate-app Calculator
+    summon $out settings-regular-space-open-launcher | ignore
+    poll $out settings-regular-space-launcher-field $focused find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
+    press $out settings-regular-space-open cmd+, | ignore
+    poll $out settings-regular-space-opened $settings list-windows --app $DUPIN
+    evidence $out settings-regular-space-focused
+
+    activate-app Calculator
+    poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
+    evidence $out settings-regular-space-unfocused
 }

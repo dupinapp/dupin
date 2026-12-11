@@ -223,6 +223,52 @@ export def press [out: path, name: string, ...chords: string]: nothing -> record
     system-events-reply $out $name {chords: $chords} $result
 }
 
+export def click-menu-item [
+    out: path
+    name: string
+    app: string
+    menu: string
+    item: string
+    --if-enabled
+] {
+    let script = 'on run argv
+        set processName to item 1 of argv
+        set menuName to item 2 of argv
+        set itemName to item 3 of argv
+        tell application "System Events"
+            tell process processName
+                set targetMenu to menu bar item menuName of menu bar 1
+                click targetMenu
+                delay 0.2
+                if exists (menu item itemName of menu 1 of targetMenu) then
+                    set targetItem to menu item itemName of menu 1 of targetMenu
+                    set targetEnabled to enabled of targetItem
+                    if targetEnabled then
+                        click targetItem
+                    else
+                        click targetMenu
+                        if not IF_ENABLED then error "Target menu item is disabled"
+                    end if
+                    return targetEnabled
+                else
+                    click targetMenu
+                    if not IF_ENABLED then error "Target menu item is disabled"
+                    return false
+                end if
+            end tell
+        end tell
+    end run'
+    let script = $script | str replace --all 'IF_ENABLED' ($if_enabled | into string)
+    let result = ^osascript -e $script $app $menu $item | complete
+    let reply = (system-events-reply
+        $out
+        $name
+        {app: $app, menu: $menu, item: $item, if_enabled: $if_enabled}
+        $result
+    )
+    $reply | merge {stdout: ($result.stdout | str trim)}
+}
+
 export def type-text [out: path, name: string, text: string]: nothing -> record {
     let result = (
         ^osascript -e 'on run argv
@@ -310,6 +356,33 @@ export def wait-frontmost [app: string, --tries: int = 20] {
         sleep 500ms
     }
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
+}
+
+export def activate-app [app: string] {
+    let reply = (^open -a $app | complete)
+    if $reply.exit_code != 0 {
+        error make {msg: $'Could not activate ($app): ($reply.stderr)'}
+    }
+    wait-frontmost $app
+}
+
+export def wait-full-screen [app: string, expected: bool, --tries: int = 20] {
+    let script = 'tell application "System Events"
+        set targetWindow to value of attribute "AXFocusedWindow" of process "APP"
+        get value of attribute "AXFullScreen" of targetWindow
+    end tell'
+    let script = $script | str replace APP $app
+    let expected = $expected | into string
+    mut actual = ''
+    for _ in (attempts $tries) {
+        let reply = (^osascript -e $script | complete)
+        $actual = $reply.stdout | str trim | str downcase
+        if $reply.exit_code == 0 and $actual == $expected { return }
+        sleep 500ms
+    }
+    error make {
+        msg: $"timed out waiting for ($app) full-screen state to be ($expected); it is ($actual)"
+    }
 }
 
 def attempts [tries: int]: nothing -> range {
