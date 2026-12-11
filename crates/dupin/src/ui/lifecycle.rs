@@ -63,7 +63,8 @@ impl Ui {
         self.shown_at = tx.clock();
         self.force_input_source();
         self.me.show();
-        if self.session.query().is_empty() {
+        let retried_extension = self.retry_pending_extension_searches(tx);
+        if self.session.query().is_empty() && !retried_extension {
             self.refresh_default(tx);
         }
     }

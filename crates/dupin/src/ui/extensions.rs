@@ -347,6 +347,32 @@ impl Ui {
         }
     }
 
+    pub(super) fn retry_pending_extension_searches(&mut self, tx: &mut Tx) -> bool {
+        let current = self.session.command_id().clone();
+        let listed = self
+            .extensions
+            .search_on_change
+            .iter()
+            .filter(|id| self.extensions.lists_catalogue_of(&current, id))
+            .cloned()
+            .collect();
+        self.retry_extension_searches(listed, tx)
+    }
+
+    fn retry_extension_searches(
+        &mut self,
+        listed: std::collections::HashSet<PackageId>,
+        tx: &mut Tx,
+    ) -> bool {
+        let on_screen = self.on_screen();
+        let ids = take_search_on_change(&mut self.extensions.search_on_change, on_screen, &listed);
+        let retried = !ids.is_empty();
+        for id in ids {
+            self.search_again_if_listed(&id, true, tx);
+        }
+        retried
+    }
+
     pub(crate) fn extension_access_changed(&mut self, notice: Notice, tx: &mut Tx) {
         if let Notice::Changed(id) = &notice {
             self.resume_bound_row(id, tx);
@@ -379,9 +405,12 @@ impl Ui {
                 let config = self.configuration.values.borrow().clone();
                 self.apply_config(&config, tx);
             }
-            if self.extensions.search_on_change.remove(id) {
-                self.search_again_if_listed(id, true, tx);
-            }
+            let current = self.session.command_id().clone();
+            let listed = std::collections::HashSet::from([id.clone()])
+                .into_iter()
+                .filter(|id| self.extensions.lists_catalogue_of(&current, id))
+                .collect();
+            self.retry_extension_searches(listed, tx);
         }
         self.prefs.update(|prefs, _| prefs.refresh_permissions());
     }
@@ -819,6 +848,38 @@ impl Ui {
 
 fn searches_again(request: &ExtensionRequest) -> bool {
     matches!(request, ExtensionRequest::TurnOn | ExtensionRequest::Allow { .. })
+}
+
+fn take_search_on_change(
+    pending: &mut HashSet<PackageId>,
+    on_screen: bool,
+    listed: &HashSet<PackageId>,
+) -> Vec<PackageId> {
+    if !on_screen {
+        return Vec::new();
+    }
+    let retry: Vec<_> = pending.intersection(listed).cloned().collect();
+    for id in &retry {
+        pending.remove(id);
+    }
+    retry
+}
+
+#[cfg(test)]
+#[test]
+fn permission_search_retry_waits_until_panel_and_catalogue_are_available() {
+    let (allowed, other) = (
+        PackageId::new("allowed").unwrap(),
+        PackageId::new("other").unwrap(),
+    );
+    let mut pending = HashSet::from([allowed.clone(), other.clone()]);
+    let listed = HashSet::from([allowed.clone()]);
+
+    assert!(take_search_on_change(&mut pending, false, &listed).is_empty());
+    assert_eq!(pending, HashSet::from([allowed.clone(), other.clone()]));
+
+    assert_eq!(take_search_on_change(&mut pending, true, &listed), [allowed]);
+    assert_eq!(pending, HashSet::from([other]));
 }
 
 fn lists_catalogue_of<'a>(

@@ -3,6 +3,7 @@ use ../e2e-script-fixtures.nu [prepare-scripts cleanup-scripts]
 use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
+use permission-flow-fixture.nu prepare-permission-flow-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use keys.nu key-script
@@ -55,6 +56,7 @@ export def run-suite [
     mkdir ($config | path join dupin)
     prepare-image-extension $out
     prepare-audio-extension $out
+    prepare-permission-flow-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
     let calendar = if $recording {

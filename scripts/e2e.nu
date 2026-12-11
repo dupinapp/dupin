@@ -13,6 +13,7 @@ use e2e/files.nu file-actions-stage
 use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
+use e2e/permission-flow.nu permission-flow-stage
 use e2e/audio.nu audio-stage
 use e2e/reminders.nu reminders-stage
 use e2e/cli.nu cli-stage
@@ -49,7 +50,15 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
         cp $file ($out | path join $name)
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, CLI picker, Snapshot controls, Script Commands, the Audio example and joining a calendar meeting passed'
+    let permissions = $out | path join permission-flow
+    run-suite $app $permissions --record=$record {|out, _cli|
+        permission-flow-stage $out
+    }
+    for file in (glob ($permissions | path join '*.{png,mp4}')) {
+        let name = $file | path basename
+        cp $file ($out | path join $'permission-flow-($name)')
+    }
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, CLI picker, Snapshot controls, Script Commands, the Audio example, sequential extension permission grants and joining a calendar meeting passed'
 }
 
 def main [] {
