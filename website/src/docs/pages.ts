@@ -1,6 +1,8 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
 import { repo } from '../site.ts';
 
-export const sections = [
+const englishSections = [
 	{
 		title: 'Getting started',
 		pages: ['usage.md', 'tutorial.md', 'configuration.md', 'features/keywords.md', 'uninstall.md'],
@@ -77,19 +79,72 @@ export const sections = [
 	},
 ] as const satisfies readonly { title: string; intro?: string; pages: readonly string[] }[];
 
-export type DocPath = (typeof sections)[number]['pages'][number];
+const docsRoot = path.resolve(import.meta.dirname, '../../../docs');
+const markdownFiles = (relative = ''): string[] =>
+	readdirSync(path.join(docsRoot, relative), { withFileTypes: true }).flatMap((entry) => {
+		const child = path.posix.join(relative, entry.name);
+		if (entry.isDirectory()) return markdownFiles(child);
+		return entry.isFile() && entry.name.endsWith('.ja.md') ? [child] : [];
+	});
 
-export const docPaths: readonly DocPath[] = sections.flatMap((section) => section.pages);
+const japaneseDocPaths = markdownFiles().sort();
+const japaneseDocSet = new Set(japaneseDocPaths);
+const japaneseSectionTitles: Record<string, string> = {
+	'Getting started': 'はじめに',
+	About: 'Dupinについて',
+	'Built-in features': '組み込み機能',
+	'Bundled extensions': '同梱拡張機能',
+	'Example extensions': '拡張機能の例',
+	'Your own extensions': '拡張機能の開発',
+	'Scripts and agents': 'スクリプトとエージェント',
+};
+const translatedSections = englishSections
+	.map((section) => ({
+		title: japaneseSectionTitles[section.title] ?? section.title,
+		pages: section.pages
+			.map((page) => page.replace(/\.md$/, '.ja.md'))
+			.filter((page) => japaneseDocSet.has(page)),
+	}))
+	.filter((section) => section.pages.length > 0);
+const groupedJapanesePages = new Set(translatedSections.flatMap((section) => section.pages));
+const otherJapanesePages = japaneseDocPaths.filter((page) => !groupedJapanesePages.has(page));
+
+export const sections = [
+	...englishSections,
+	...translatedSections,
+	...(otherJapanesePages.length > 0
+		? [{ title: 'その他の日本語ドキュメント', pages: otherJapanesePages }]
+		: []),
+];
+
+export type DocPath = string;
+
+export const docPaths: readonly DocPath[] = [
+	...englishSections.flatMap((section) => section.pages),
+	...japaneseDocPaths,
+];
 
 const published = new Set<string>(docPaths);
 
 export const isPublished = (path: string): path is DocPath => published.has(path);
 
-export const docRoute = (path: DocPath) =>
-	path === 'usage.md' ? '/docs/' : `/docs/${path.replace(/\.md$/, '')}/`;
+export const docRoute = (path: DocPath) => {
+	if (path.endsWith('.ja.md')) {
+		const englishPath = path.replace(/\.ja\.md$/, '.md');
+		return englishPath === 'usage.md' ? '/ja/' : `/ja/docs/${englishPath.replace(/\.md$/, '')}/`;
+	}
+	return path === 'usage.md' ? '/docs/' : `/docs/${path.replace(/\.md$/, '')}/`;
+};
 
-export const markdownRoute = (path: DocPath) =>
-	path === 'usage.md' ? '/docs.md' : `/docs/${path.replace(/\.md$/, '')}.md`;
+export const markdownRoute = (path: DocPath) => {
+	if (path.endsWith('.ja.md')) {
+		const englishPath = path.replace(/\.ja\.md$/, '.md');
+		return englishPath === 'usage.md'
+			? '/ja.md'
+			: `/ja/docs/${englishPath.replace(/\.md$/, '')}.md`;
+	}
+	return path === 'usage.md' ? '/docs.md' : `/docs/${path.replace(/\.md$/, '')}.md`;
+};
 
 export const githubUrl = (repoPath: string, kind: 'blob' | 'tree' = 'blob') =>
 	`${repo}/${kind}/main/${repoPath}`;
