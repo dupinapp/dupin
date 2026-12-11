@@ -10,6 +10,7 @@ use crate::descriptor::{self, Descriptor, MAX_DESCRIPTOR_BYTES};
 use crate::error::Error;
 use crate::folder::{BLOBS, DEVICES, Folder, NAMESPACES};
 use crate::fsx::{Contents, Dir, Kind, id_name};
+use crate::keys::{LocalKeyStore, SharedKeyStore};
 use crate::vault::{HEADER_NAME, VaultHeader};
 
 mod pass;
@@ -52,6 +53,7 @@ pub struct DeviceStatus {
     pub id: DeviceId,
     pub name: String,
     pub seen_at: u64,
+    pub epoch: u32,
     pub inactive: bool,
     pub retired: bool,
 }
@@ -67,11 +69,25 @@ pub struct Report {
     pub losing_vault: bool,
     pub newer_format: bool,
     pub newer_epoch: bool,
+    pub every_device_at_epoch: bool,
     pub reminted: bool,
     pub left: Vec<String>,
     pub changed: BTreeSet<String>,
     pub blocked_adoption: BTreeSet<DeviceId>,
     pub devices: Vec<DeviceStatus>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Settlement {
+    pub remaining: Vec<u32>,
+    pub waiting_on: Vec<String>,
+    pub problem: Option<String>,
+}
+
+struct Descriptors {
+    found: BTreeMap<DeviceId, Descriptor>,
+    behind: BTreeMap<DeviceId, Descriptor>,
+    unreadable: BTreeSet<DeviceId>,
 }
 
 #[derive(Clone)]
@@ -101,6 +117,8 @@ pub struct Engine {
     storage: Arc<Storage>,
     vault: VaultKey,
     header: VaultHeader,
+    previous: Vec<VaultKey>,
+    descriptors_pending: bool,
     info: DeviceInfo,
     clock: Arc<dyn Clock>,
     own: Descriptor,
@@ -145,6 +163,8 @@ impl Engine {
             storage,
             vault,
             header,
+            previous: Vec::new(),
+            descriptors_pending: false,
             info,
             clock,
             own: Descriptor::default(),
@@ -157,6 +177,119 @@ impl Engine {
         })
     }
 
+    pub fn follow_rotation_from(&mut self, previous: VaultKey) {
+        if previous.id() == self.vault.id() && previous.epoch() < self.vault.epoch() {
+            self.storage.hold_vault_key(previous.clone());
+            self.previous.retain(|held| held.epoch() != previous.epoch());
+            self.previous.push(previous);
+        }
+    }
+
+    fn finish_previous_epoch(&self, names: &[&str]) -> Result<(), Error> {
+        if self.previous.is_empty() {
+            return Ok(());
+        }
+        let me = self.me()?;
+        let retired: Vec<DeviceId> = self.own.retired.keys().copied().collect();
+        if let Some(namespaces) = self.folder.root().open_dir(NAMESPACES)? {
+            for previous in &self.previous {
+                for name in names {
+                    let old = previous.namespace_id(name);
+                    let Some(ns_dir) = namespaces.open_dir(&old)? else {
+                        continue;
+                    };
+                    for device in std::iter::once(me).chain(retired.iter().copied()) {
+                        ns_dir.remove_tree(&device.to_string())?;
+                    }
+                    let others_remain = ns_dir
+                        .entries()?
+                        .iter()
+                        .any(|entry| entry.kind == Kind::Dir && entry.name != BLOBS);
+                    if !others_remain {
+                        namespaces.remove_tree(&old)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn settle_previous_epochs(
+        &mut self,
+        pending: &[u32],
+        names: &[&str],
+        report: &Report,
+        local: &dyn LocalKeyStore,
+        shared: Option<&dyn SharedKeyStore>,
+    ) -> Settlement {
+        let mut settlement = Settlement::default();
+        if report.newer_epoch || report.losing_vault || report.newer_format {
+            settlement.remaining = pending.to_vec();
+            return settlement;
+        }
+        if let Err(error) = self.finish_previous_epoch(names) {
+            settlement.remaining = pending.to_vec();
+            settlement.problem = Some(error.to_string());
+            return settlement;
+        }
+        for &epoch in pending {
+            match self.settle_epoch(epoch, report, local, shared) {
+                Ok(None) => {}
+                Ok(Some(waiting)) => {
+                    settlement.remaining.push(epoch);
+                    settlement.waiting_on.extend(waiting);
+                }
+                Err(error) => {
+                    settlement.remaining.push(epoch);
+                    settlement.problem.get_or_insert(error.to_string());
+                }
+            }
+        }
+        settlement.waiting_on.sort();
+        settlement.waiting_on.dedup();
+        self.previous
+            .retain(|held| !pending.contains(&held.epoch()) || settlement.remaining.contains(&held.epoch()));
+        settlement
+    }
+
+    fn settle_epoch(
+        &self,
+        epoch: u32,
+        report: &Report,
+        local: &dyn LocalKeyStore,
+        shared: Option<&dyn SharedKeyStore>,
+    ) -> Result<Option<Vec<String>>, Error> {
+        let id = self.vault.id();
+        let waiting = self.storage.namespaces_sealed_under(id, epoch)?;
+        if !waiting.is_empty() {
+            return Ok(Some(waiting));
+        }
+        let Some(key) = local.load(id, epoch)? else {
+            self.storage.forget_vault_key(id, epoch);
+            return Ok(None);
+        };
+        if let Some(shared) = shared
+            && shared.load(id, epoch)?.is_some()
+        {
+            if !report.every_device_at_epoch {
+                return Ok(Some(Vec::new()));
+            }
+            shared.delete_matching(id, epoch, &key)?;
+            if shared
+                .load(id, epoch)?
+                .is_some_and(|left| left.as_bytes() == key.as_bytes())
+            {
+                return Err(Error::KeyStore(
+                    "the retired sync key is still in iCloud Keychain after deleting it; Dupin will retry"
+                        .into(),
+                ));
+            }
+        }
+        local.delete(id, epoch)?;
+        self.storage.forget_vault_key(id, epoch);
+        Ok(None)
+    }
+
     pub fn on_dataless(&mut self, request: impl Fn(&str) + Send + Sync + 'static) {
         self.dataless = Some(Box::new(request));
     }
@@ -167,6 +300,11 @@ impl Engine {
 
     pub fn key_mode(&self) -> crate::vault::KeyMode {
         self.header.mode
+    }
+
+    #[cfg(test)]
+    pub(crate) fn followed_epochs(&self) -> Vec<u32> {
+        self.previous.iter().map(VaultKey::epoch).collect()
     }
 
     #[cfg(test)]
@@ -202,10 +340,15 @@ impl Engine {
             self.staging_cleared = Some(me);
         }
         let devices_dir = self.folder.root().create_dir(DEVICES)?;
-        let mut others = self.read_descriptors(&devices_dir, me, &mut report)?;
+        let Descriptors {
+            found: mut others,
+            behind,
+            unreadable,
+        } = self.read_descriptors(&devices_dir, me, &mut report)?;
 
         let retired_by_others: Option<u64> = others
             .values()
+            .chain(behind.values())
             .filter_map(|descriptor| descriptor.retired.get(&me).copied())
             .max();
         if let Some(hlc) = retired_by_others {
@@ -221,13 +364,17 @@ impl Engine {
         }
 
         let mut retired: BTreeMap<DeviceId, u64> = self.own.retired.clone();
-        for descriptor in others.values() {
+        for descriptor in others.values().chain(behind.values()) {
             for (device, hlc) in &descriptor.retired {
                 retired.entry(*device).or_insert(*hlc);
             }
         }
         retired.remove(&me);
         self.own.retired = retired.clone();
+        self.descriptors_pending = unreadable
+            .iter()
+            .chain(behind.keys())
+            .any(|device| *device != me && !retired.contains_key(device));
 
         for namespace in namespaces {
             let nsid = namespace.store.namespace_id();
@@ -254,15 +401,23 @@ impl Engine {
         self.own.seen_at = self.storage.clock_hlc()?;
         self.write_descriptor(&devices_dir, me)?;
 
+        report.every_device_at_epoch = !self.descriptors_pending
+            && others
+                .iter()
+                .filter(|(id, _)| !retired.contains_key(id))
+                .all(|(_, descriptor)| descriptor.epoch >= self.vault.epoch());
+
         let now = self.now();
         let mut devices: Vec<DeviceStatus> = others
             .iter()
+            .chain(behind.iter().filter(|(id, _)| **id != me))
             .map(|(id, descriptor)| {
                 let seen = descriptor.seen_at >> COUNTER_BITS;
                 DeviceStatus {
                     id: *id,
                     name: descriptor.name.clone(),
                     seen_at: seen,
+                    epoch: descriptor.epoch,
                     inactive: now.saturating_sub(seen) > duration_ms(INACTIVE_AFTER),
                     retired: retired.contains_key(id),
                 }
@@ -293,7 +448,7 @@ impl Engine {
         }
         if parsed
             .iter()
-            .any(|(_, header)| header.id == self.vault.id() && header.epoch > self.vault.epoch())
+            .any(|(_, header)| header.outranks(&self.header) && !header.verify(&self.vault))
         {
             report.newer_epoch = true;
             return Ok(false);
@@ -321,8 +476,10 @@ impl Engine {
         devices: &Dir,
         me: DeviceId,
         report: &mut Report,
-    ) -> Result<BTreeMap<DeviceId, Descriptor>, Error> {
+    ) -> Result<Descriptors, Error> {
         let mut found = BTreeMap::new();
+        let mut behind = BTreeMap::new();
+        let mut unreadable = BTreeSet::new();
         for entry in devices.entries()? {
             let Some(id) = id_name::<16>(&entry.name, ".dev") else {
                 continue;
@@ -344,17 +501,34 @@ impl Engine {
                         }
                         found.insert(device, descriptor);
                     }
-                    None => report.unreadable.push(format!("{DEVICES}/{}", entry.name)),
+                    None => match self
+                        .previous
+                        .iter()
+                        .find_map(|previous| Descriptor::open(&bytes, previous, device))
+                    {
+                        Some(old) => {
+                            behind.insert(device, old);
+                        }
+                        None => {
+                            report.unreadable.push(format!("{DEVICES}/{}", entry.name));
+                            unreadable.insert(device);
+                        }
+                    },
                 },
                 Contents::Missing => {}
                 Contents::Unavailable => {
                     report.not_arrived += 1;
+                    unreadable.insert(device);
                     self.request_download(&format!("{DEVICES}/{}", entry.name));
                 }
             }
         }
         self.own_loaded = true;
-        Ok(found)
+        Ok(Descriptors {
+            found,
+            behind,
+            unreadable,
+        })
     }
 
     fn request_download(&self, path: &str) {
@@ -568,9 +742,10 @@ impl Engine {
             .map(|(_, descriptor)| descriptor)
             .collect();
         let alone = remaining.is_empty();
-        let taken_over = remaining
-            .iter()
-            .all(|descriptor| descriptor.adopted.get(&nsid).is_some_and(|set| set.contains(&me)));
+        let taken_over = !self.descriptors_pending
+            && remaining
+                .iter()
+                .all(|descriptor| descriptor.adopted.get(&nsid).is_some_and(|set| set.contains(&me)));
         if taken_over {
             if !alone {
                 ns_dir.remove_tree(&me.to_string())?;

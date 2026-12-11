@@ -242,6 +242,8 @@ impl Prefs {
     pub fn open_settings(&mut self) {
         if self.welcome.is_none() && self.page == Page::Snapshots {
             self.show(self.settings_page);
+        } else if self.welcome.is_none() && self.page == Page::Sync {
+            self.sync_ask(crate::control::SyncAction::Status {});
         }
         self.me.open();
     }

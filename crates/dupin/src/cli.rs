@@ -1,7 +1,7 @@
 use crate::control::{self, Command, Request, exchange};
 use serde_json::Value;
 use std::io::{self, Read};
-const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
+const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync rotate [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
 fn ext_help() -> String {
     HELP.lines()
         .filter(|line| line.starts_with("dupin ext "))
@@ -153,8 +153,13 @@ fn parse(args: &[String]) -> Result<Action, String> {
         ["mcp"] if !json && !build_flags && !update && step.is_none() && frames.is_none() && !sync_flags => {
             Ok(Action::Mcp(workspace))
         }
-        ["sync", verb @ ("on" | "join")]
-            if !build_flags && !update && step.is_none() && frames.is_none() && workspace.is_none() =>
+        ["sync", verb @ ("on" | "join" | "rotate")]
+            if !build_flags
+                && !update
+                && step.is_none()
+                && frames.is_none()
+                && workspace.is_none()
+                && (*verb != "rotate" || folder.is_none()) =>
         {
             use crate::control::SyncAction;
             let action = match *verb {
@@ -162,6 +167,7 @@ fn parse(args: &[String]) -> Result<Action, String> {
                     folder,
                     passphrase: None,
                 },
+                "rotate" => SyncAction::Rotate { passphrase: None },
                 _ => SyncAction::Join {
                     folder,
                     passphrase: None,
@@ -1511,6 +1517,7 @@ mod tests {
             &["ext", "check", "greeter", "--check"],
             &["ext", "test", "greeter", "--check"],
             &["sync", "on", "--check"],
+            &["sync", "rotate", "--folder", "Sync"],
             &["ext", "build", "greeter", "--ts"],
             &["ext", "check", "greeter", "--ts"],
             &["ext", "dev", "greeter", "--bundle"],
@@ -1519,6 +1526,10 @@ mod tests {
         ] {
             assert!(parse(&args(invalid)).is_err(), "{invalid:?}");
         }
+        assert_eq!(
+            parse(&args(&["sync", "rotate", "--passphrase-stdin", "--json"])).unwrap(),
+            Action::Sync(crate::control::SyncAction::Rotate { passphrase: None }, true)
+        );
         assert!(parse(&args(&["ext", "check", "--query"])).is_err());
         {
             use crate::extension_install::Command as Packages;

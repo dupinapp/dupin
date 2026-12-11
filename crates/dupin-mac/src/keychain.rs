@@ -8,7 +8,8 @@ use objc2_security::{
     errSecSuccess, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock,
     kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccount, kSecAttrLabel, kSecAttrService,
     kSecAttrSynchronizable, kSecClass, kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitOne,
-    kSecReturnData, kSecUseDataProtectionKeychain, kSecValueData,
+    kSecReturnData, kSecReturnPersistentRef, kSecUseDataProtectionKeychain, kSecValueData,
+    kSecValuePersistentRef,
 };
 use zeroize::Zeroizing;
 
@@ -22,6 +23,8 @@ enum Keychain {
     DataProtection,
     Login,
 }
+
+type Pinned = (Zeroizing<Vec<u8>>, Vec<u8>);
 
 struct Item<'a> {
     service: &'a str,
@@ -105,6 +108,73 @@ impl Item<'_> {
         let result = unsafe { CFRetained::from_raw(result) };
         let data = result.downcast_ref::<CFData>().ok_or(errSecItemNotFound)?;
         Ok(Some(Zeroizing::new(data.to_vec())))
+    }
+
+    fn find_pinned(&self) -> Result<Option<Pinned>, i32> {
+        for &keychain in self.keychains() {
+            // SAFETY: As above.
+            let query = unsafe {
+                self.query(
+                    keychain,
+                    &[
+                        (kSecReturnData, CFBoolean::new(true).as_ref()),
+                        (kSecReturnPersistentRef, CFBoolean::new(true).as_ref()),
+                        (kSecMatchLimit, kSecMatchLimitOne.as_ref()),
+                    ],
+                )
+            };
+            let mut result: *const CFType = ptr::null();
+            // SAFETY: A valid query and out pointer; with both kSecReturnData and
+            // kSecReturnPersistentRef the result is a CFDictionary we own (Create rule).
+            let status = unsafe { SecItemCopyMatching(query.as_opaque(), &mut result) };
+            match status {
+                _ if status == errSecItemNotFound || status == ERR_SEC_MISSING_ENTITLEMENT => continue,
+                _ if status != errSecSuccess => return Err(status),
+                _ => {}
+            }
+            let Some(result) = NonNull::new(result.cast_mut()) else {
+                continue;
+            };
+            // SAFETY: Owned per the Create rule, as above.
+            let result = unsafe { CFRetained::from_raw(result) };
+            let Ok(dictionary) = result.downcast::<CFDictionary>() else {
+                return Err(errSecItemNotFound);
+            };
+            // SAFETY: The dictionary came from Security.framework with CFString keys and
+            // CFType values.
+            let dictionary =
+                unsafe { CFRetained::cast_unchecked::<CFDictionary<CFString, CFType>>(dictionary) };
+            // SAFETY: Immutable constants exported by Security.framework.
+            let (data, pinned) = unsafe {
+                (
+                    dictionary.get(kSecValueData),
+                    dictionary.get(kSecValuePersistentRef),
+                )
+            };
+            let found = data.zip(pinned).and_then(|(data, pinned)| {
+                let data = data.downcast_ref::<CFData>()?.to_vec();
+                let pinned = pinned.downcast_ref::<CFData>()?.to_vec();
+                Some((Zeroizing::new(data), pinned))
+            });
+            return found.map(Some).ok_or(errSecItemNotFound);
+        }
+        Ok(None)
+    }
+
+    fn delete_pinned(&self, pinned: &[u8]) -> Result<(), i32> {
+        let reference = CFData::from_bytes(pinned);
+        let pairs: [(&CFString, &CFType); 1] = [
+            // SAFETY: An immutable constant exported by Security.framework.
+            (unsafe { kSecValuePersistentRef }, reference.as_ref()),
+        ];
+        let (keys, values): (Vec<_>, Vec<_>) = pairs.into_iter().unzip();
+        let query = CFDictionary::from_slices(&keys, &values);
+        // SAFETY: A valid query dictionary.
+        let status = unsafe { SecItemDelete(query.as_opaque()) };
+        match status {
+            _ if status == errSecSuccess || status == errSecItemNotFound => Ok(()),
+            status => Err(status),
+        }
     }
 
     fn add(&self, bytes: &[u8]) -> Result<(), i32> {
@@ -209,7 +279,8 @@ fn put(item: &Item<'_>, key: &DataKey) -> Result<(), dupin_sync::Error> {
             let stored = item.find().map_err(|status| sync_failure("read", status))?;
             match stored {
                 Some(bytes) if same_key(&bytes, key.as_bytes()) => Ok(()),
-                _ => Err(sync_failure("add", status)),
+                Some(_) => Err(dupin_sync::Error::KeyConflict),
+                None => Err(sync_failure("add", status)),
             }
         }
         Err(status) => Err(sync_failure("add", status)),
@@ -218,6 +289,18 @@ fn put(item: &Item<'_>, key: &DataKey) -> Result<(), dupin_sync::Error> {
 
 fn same_key(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+fn remove_if_holding(item: &Item<'_>, key: &DataKey) -> Result<(), dupin_sync::Error> {
+    match item
+        .find_pinned()
+        .map_err(|status| sync_failure("read", status))?
+    {
+        Some((bytes, pinned)) if same_key(&bytes, key.as_bytes()) => item
+            .delete_pinned(&pinned)
+            .map_err(|status| sync_failure("delete", status)),
+        _ => Ok(()),
+    }
 }
 
 fn get(item: &Item<'_>) -> Result<Option<DataKey>, dupin_sync::Error> {
@@ -281,13 +364,16 @@ impl SharedKeyStore for ICloudKeychain {
         get(&shared_item(&account(vault, epoch)))
     }
 
-    fn store(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), dupin_sync::Error> {
+    fn store_without_replacing(
+        &self,
+        vault: [u8; 16],
+        epoch: u32,
+        key: &DataKey,
+    ) -> Result<(), dupin_sync::Error> {
         put(&shared_item(&account(vault, epoch)), key)
     }
 
-    fn delete(&self, vault: [u8; 16], epoch: u32) -> Result<(), dupin_sync::Error> {
-        shared_item(&account(vault, epoch))
-            .delete()
-            .map_err(|status| sync_failure("delete", status))
+    fn delete_matching(&self, vault: [u8; 16], epoch: u32, key: &DataKey) -> Result<(), dupin_sync::Error> {
+        remove_if_holding(&shared_item(&account(vault, epoch)), key)
     }
 }

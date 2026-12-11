@@ -432,3 +432,104 @@ fn a_namespace_can_sync_under_a_name_other_than_its_directory() {
     assert!(device.root.join("ext-u-local").is_dir());
     assert!(!device.root.join("ext-s-portable").exists());
 }
+
+#[test]
+fn a_new_epoch_reseals_keyed_records_and_blobs_and_the_old_one_is_then_forgotten() {
+    let device = Device::new();
+    let first = vault(1);
+    let second = VaultKey::new([7; 16], 2, DataKey::from_slice(&[43; 32]).unwrap()).unwrap();
+    let synced = device.open();
+    synced.upsert("kept", text("keyed")).unwrap();
+    let image = synced
+        .put(NewRecord {
+            data: json!("random id"),
+            blobs: vec![b"blob".to_vec()],
+        })
+        .unwrap();
+    drop(synced);
+    assert!(device.storage.holds_files_sealed_under([7; 16], 1).unwrap());
+    assert!(!device.storage.holds_files_sealed_under([7; 16], 2).unwrap());
+
+    device.storage.hold_vault_key(first);
+    let moved = device
+        .storage
+        .open_synced("notes", Limits::default(), &second)
+        .unwrap();
+    assert_eq!(texts(&moved), ["random id", "keyed"]);
+    assert_eq!(moved.namespace_id(), second.namespace_id("notes"));
+    assert_ne!(moved.namespace_id(), vault(1).namespace_id("notes"));
+    let blob = moved.get(&image.id).unwrap().unwrap().blobs[0].handle;
+    assert_eq!(&**moved.read_blob(&blob).unwrap(), b"blob");
+    assert_eq!(moved.open_report().skipped_records, 0);
+    drop(moved);
+    assert!(!device.storage.holds_files_sealed_under([7; 16], 1).unwrap());
+    assert!(device.storage.holds_files_sealed_under([7; 16], 2).unwrap());
+
+    device.storage.forget_vault_key([7; 16], 1);
+    let again = device
+        .storage
+        .open_synced("notes", Limits::default(), &second)
+        .unwrap();
+    assert_eq!(texts(&again), ["random id", "keyed"]);
+}
+
+#[test]
+fn a_namespace_nothing_has_opened_is_resealed_under_the_new_epoch_and_names_what_is_left() {
+    let device = Device::new();
+    let second = VaultKey::new([7; 16], 2, DataKey::from_slice(&[43; 32]).unwrap()).unwrap();
+    let extension = device
+        .storage
+        .open_synced_as("ext-u-local", "ext-s-portable", Limits::default(), &vault(1))
+        .unwrap();
+    extension.upsert("older", text("older")).unwrap();
+    device.clock.advance(Duration::from_secs(1));
+    extension.upsert("newer", text("newer")).unwrap();
+    drop(extension);
+
+    device.storage.hold_vault_key(vault(1));
+    assert_eq!(
+        device.storage.namespaces_sealed_under([7; 16], 1).unwrap(),
+        ["ext-u-local"]
+    );
+
+    let local_only = device.storage.open("ext-u-private", Limits::default()).unwrap();
+    local_only.upsert("mine", text("never synced")).unwrap();
+    drop(local_only);
+    device
+        .storage
+        .reseal_synced_as("ext-u-private", "ext-s-private", &second)
+        .unwrap();
+    assert_eq!(
+        device.storage.namespaces_sealed_under([7; 16], 2).unwrap(),
+        Vec::<String>::new(),
+        "a namespace that never synced is not moved onto the vault key"
+    );
+
+    device
+        .storage
+        .reseal_synced_as("ext-u-local", "ext-s-portable", &second)
+        .unwrap();
+    assert!(
+        device
+            .storage
+            .namespaces_sealed_under([7; 16], 1)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        device.storage.namespaces_sealed_under([7; 16], 2).unwrap(),
+        ["ext-u-local"]
+    );
+    device.storage.forget_vault_key([7; 16], 1);
+    let opened = device
+        .storage
+        .open_synced_as("ext-u-local", "ext-s-portable", Limits::default(), &second)
+        .unwrap();
+    assert_eq!(texts(&opened), ["newer", "older"]);
+
+    device
+        .storage
+        .reseal_synced_as("ext-u-never-existed", "ext-s-never-existed", &second)
+        .unwrap();
+    assert!(!device.root.join("ext-u-never-existed").exists());
+}
