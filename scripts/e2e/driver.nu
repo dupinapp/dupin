@@ -57,25 +57,16 @@ export def run-suite [
     prepare-audio-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
-    let calendar = if $recording {
-        {
-            calendar: {enabled: true}
-        }
-    } else {
-        {}
-    }
-    {
-        hotkey: $HOTKEY
-        backdrop: flow
-        up_key: "ctrl+p"
-        down_key: "ctrl+n"
-        position: center
-        rows: auto
-        extensions: true
-    }
-    | merge $calendar
-    | to json --indent 2
-    | save --force ($config | path join dupin config.jsonc)
+    let config_toml = [
+        $'hotkey = "($HOTKEY)"'
+        'backdrop = "flow"'
+        'up_key = "ctrl+p"'
+        'down_key = "ctrl+n"'
+        'position = "center"'
+        'rows = "auto"'
+        'extensions = true'
+    ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
+    $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
         try { cleanup $out }
