@@ -108,7 +108,7 @@ fn show_panel(state: &mut Launcher, _: &mut Tx) {
             inset: 0.0,
         },
     );
-    state.window.show();
+    state.window.open();
 }
 
 pub fn run() {
