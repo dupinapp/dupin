@@ -47,7 +47,7 @@ Other keys: [Keys](../usage.md#keys).
 }
 ```
 
-`hotkey` and `selection_hotkey` also take a modifier tapped twice: `"double-ctrl"`, `"double-alt"`, `"double-shift"` or `"double-cmd"`, or one side only, such as `"double-right_alt"` or `"double-left_ctrl"`. The second tap has to come within 350 ms of the first, with no other key between them. The two can't share a modifier, so `"double-ctrl"` with `"double-left_ctrl"` is refused. Settings shows such a hotkey in its recorder, as <kbd>⌃⌃</kbd>; recording a chord replaces it and Clear removes it.
+`hotkey` and `selection_hotkey` also take a modifier tapped twice: `"double-ctrl"`, `"double-alt"`, `"double-shift"` or `"double-cmd"`, or one side only, such as `"double-right_alt"` or `"double-left_ctrl"`. The second press has to come within 350 ms of releasing the first, with no other key pressed and no other modifier held in between. In another app, Dupin sees the other key only with Accessibility access: without it, ⌃A then ⌃E typed quickly counts as <kbd>⌃⌃</kbd>, so Settings → Permissions lists double-tap hotkeys under Accessibility. The two can't share a modifier, so `"double-ctrl"` with `"double-left_ctrl"` is refused. Settings shows such a hotkey in its recorder, as <kbd>⌃⌃</kbd>; recording a chord replaces it and Clear removes it.
 
 An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed by its chord, for each other shortcut:
 

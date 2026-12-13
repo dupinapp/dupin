@@ -323,6 +323,7 @@ mod tests {
                         "extensions that paste or arrange windows",
                         "focused window display",
                         "selected-text search",
+                        "double-tap hotkeys",
                         "snippet pasting",
                     ],
                 ),
