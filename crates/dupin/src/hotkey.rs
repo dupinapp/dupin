@@ -157,6 +157,28 @@ impl<Id> Default for State<Id> {
     }
 }
 
+impl<Id> State<Id> {
+    fn forget_lost(&mut self, error: &ShortcutError) {
+        let State {
+            ids,
+            targets,
+            launch_failures,
+        } = self;
+        targets.retain(|trigger, target| {
+            if ids.contains_key(trigger) {
+                return true;
+            }
+            if let Target::Launcher(kind) = target {
+                launch_failures[*kind as usize] = Some(LaunchFailure {
+                    trigger: Some(trigger.clone()),
+                    problem: LaunchProblem::Registration(error.clone()),
+                });
+            }
+            false
+        });
+    }
+}
+
 struct LaunchFailure {
     trigger: Option<Trigger>,
     problem: LaunchProblem,
@@ -167,6 +189,7 @@ pub enum LaunchProblem {
     Occupied(String),
     Registration(ShortcutError),
     AssignedToPanel,
+    SharesKeyWithPanel,
 }
 
 impl LaunchProblem {
@@ -176,6 +199,7 @@ impl LaunchProblem {
             Self::Registration(ShortcutError::Conflict) => "another app already uses it".into(),
             Self::Registration(error) => error.to_string(),
             Self::AssignedToPanel => "already assigned to the panel".into(),
+            Self::SharesKeyWithPanel => "the panel hotkey uses the same modifier".into(),
         }
     }
 }
@@ -246,10 +270,15 @@ impl<R: Registrar> Binding<R> {
             return Ok(());
         };
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if state.ids.keys().any(|held| held.overlaps(&trigger)) {
+        if let Some(held) = state.ids.keys().find(|held| held.overlaps(&trigger)) {
+            let problem = if *held == trigger {
+                LaunchProblem::AssignedToPanel
+            } else {
+                LaunchProblem::SharesKeyWithPanel
+            };
             return Err(LaunchFailure {
                 trigger: Some(trigger),
-                problem: LaunchProblem::AssignedToPanel,
+                problem,
             });
         }
         let unreported_owner = self.owner(&trigger);
@@ -281,8 +310,10 @@ impl<R: Registrar> Binding<R> {
         let targets = replacement_targets(&state, kind, next.as_ref(), |shortcut| {
             system_hotkey::owner(shortcut).is_some()
         })?;
-        self.update_registrations(&mut state, &targets)
-            .map_err(|(_, error)| error)?;
+        if let Err((_, error)) = self.update_registrations(&mut state, &targets) {
+            state.forget_lost(&error);
+            return Err(error);
+        }
         state.targets = targets;
         state.launch_failures[kind as usize] = None;
         Ok(())
@@ -313,7 +344,10 @@ impl<R: Registrar> Binding<R> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let targets = state.targets.clone();
         if let Err((trigger, error)) = self.update_registrations(&mut state, &targets) {
-            crate::log::warn(&format!("Couldn't release the {trigger} shortcut: {error}."));
+            crate::log::warn(&format!(
+                "Couldn't discard the hotkey reservations ({trigger}: {error})."
+            ));
+            state.forget_lost(&error);
         }
     }
 
@@ -329,6 +363,7 @@ impl<R: Registrar> Binding<R> {
         let previous_bindings = binding_targets(previous);
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let mut keep_unavailable = [false; 2];
+        let mut retrying = Vec::new();
         for kind in LauncherShortcut::ALL {
             let index = kind as usize;
             if state.launch_failures[index].is_none() {
@@ -340,31 +375,25 @@ impl<R: Registrar> Binding<R> {
             }
             let Some(trigger) = next else { continue };
             keep_unavailable[index] = true;
-            if state.ids.contains_key(&trigger) {
-                continue;
-            }
-            match self.claim(&trigger) {
-                Ok(id) => {
-                    state.ids.insert(trigger.clone(), id);
-                    state.targets.insert(trigger, Target::Launcher(kind));
-                    state.launch_failures[index] = None;
-                    keep_unavailable[index] = false;
-                }
-                Err(_) => {
-                    targets.remove(&trigger);
-                }
+            if !state.ids.contains_key(&trigger) {
+                retrying.push((index, trigger));
             }
         }
         if change == Change::ReserveForSave {
-            targets.retain(|trigger, _| {
-                state.targets.contains_key(trigger)
-                    || !state.targets.keys().any(|held| held.overlaps(trigger))
-            });
-            targets.extend(state.targets.clone());
+            let kept: Vec<_> = state
+                .targets
+                .iter()
+                .filter(|(held, _)| !targets.keys().any(|next| next != *held && next.overlaps(held)))
+                .map(|(held, target)| (held.clone(), target.clone()))
+                .collect();
+            targets.extend(kept);
         }
         let register = |trigger: &Trigger| self.claim(trigger);
         let unregister = |id| self.registrar.unregister(id);
         let skip = |trigger: &Trigger, error: &ShortcutError| {
+            if retrying.iter().any(|(_, retried)| retried == trigger) {
+                return true;
+            }
             if *error != ShortcutError::Conflict || !unchanged_binding(trigger, &targets, &previous_bindings)
             {
                 return false;
@@ -379,14 +408,20 @@ impl<R: Registrar> Binding<R> {
         let State {
             ids, targets: active, ..
         } = &mut *state;
-        sync_transaction(ids, active, &targets, register, unregister, skip).map_err(|(trigger, error)| {
-            format!(
+        if let Err((trigger, error)) = sync_transaction(ids, active, &targets, register, unregister, skip) {
+            state.forget_lost(&error);
+            return Err(format!(
                 "Couldn't apply {}: {}.",
                 trigger.keycaps().join(""),
                 self.why(&trigger, &error)
-            )
-        })?;
+            ));
+        }
         if change == Change::Apply {
+            for (index, trigger) in &retrying {
+                if state.ids.contains_key(trigger) {
+                    keep_unavailable[*index] = false;
+                }
+            }
             targets.retain(|trigger, _| state.ids.contains_key(trigger));
             state.targets = targets;
             for (failure, keep) in state.launch_failures.iter_mut().zip(keep_unavailable) {
@@ -732,7 +767,8 @@ fn acquire<Id: Copy>(
             ids,
             |held| !targets.contains_key(held) && held.overlaps(trigger),
             &unregister,
-        )?;
+        )
+        .map_err(|(_, error)| (trigger.clone(), error))?;
         match register(trigger) {
             Ok(id) => {
                 ids.insert(trigger.clone(), id);
@@ -775,13 +811,17 @@ fn sync_transaction<Id: Copy>(
     unregister: impl Fn(Id) -> Result<(), ShortcutError>,
     skip: impl FnMut(&Trigger, &ShortcutError) -> bool,
 ) -> Result<(), (Trigger, ShortcutError)> {
-    if let Err(error) = sync(ids, targets, &register, &unregister, skip) {
-        if let Err((trigger, error)) = sync(ids, previous, register, unregister, |_, _| false) {
-            crate::log::warn(&format!("Couldn't restore the {trigger} shortcut: {error}."));
-        }
-        return Err(error);
+    let Err(error) = sync(ids, targets, &register, &unregister, skip) else {
+        return Ok(());
+    };
+    let restore = sync(ids, previous, register, unregister, |trigger, error| {
+        crate::log::warn(&format!("Couldn't restore the {trigger} shortcut: {error}."));
+        true
+    });
+    if let Err((trigger, error)) = restore {
+        crate::log::warn(&format!("Couldn't release the {trigger} shortcut: {error}."));
     }
-    Ok(())
+    Err(error)
 }
 
 pub fn parse(accelerator: &str) -> Result<Option<Shortcut>, ShortcutError> {
@@ -793,10 +833,11 @@ pub fn parse(accelerator: &str) -> Result<Option<Shortcut>, ShortcutError> {
 }
 
 pub fn parse_trigger(accelerator: &str) -> Result<Option<Trigger>, ShortcutError> {
+    let accelerator = accelerator.trim();
     let tapped = accelerator
-        .trim()
-        .strip_prefix("double-")
-        .and_then(|modifier| modifier.parse::<ShortcutModifier>().ok());
+        .get(.."double-".len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case("double-"))
+        .and_then(|_| accelerator["double-".len()..].parse::<ShortcutModifier>().ok());
     match tapped {
         Some(modifier) => Ok(Some(Trigger::DoublePress(DoublePress::new(modifier)))),
         None => parse(accelerator).map(|chord| chord.map(Trigger::Chord)),
@@ -834,7 +875,7 @@ pub fn keycaps(accelerator: &str) -> String {
 
 #[cfg(test)]
 pub(crate) struct Fake {
-    refusal: fn(&Trigger) -> Option<ShortcutError>,
+    refusal: Mutex<fn(&Trigger) -> Option<ShortcutError>>,
     held: Mutex<HashMap<u32, Trigger>>,
     next: std::sync::atomic::AtomicU32,
 }
@@ -843,10 +884,14 @@ pub(crate) struct Fake {
 impl Fake {
     pub(crate) fn refusing(refusal: fn(&Trigger) -> Option<ShortcutError>) -> Self {
         Fake {
-            refusal,
+            refusal: Mutex::new(refusal),
             held: Mutex::default(),
             next: Default::default(),
         }
+    }
+
+    fn refuse(&self, refusal: fn(&Trigger) -> Option<ShortcutError>) {
+        *self.refusal.lock().unwrap() = refusal;
     }
 
     fn held(&self) -> std::collections::HashSet<Trigger> {
@@ -860,7 +905,7 @@ impl Registrar for Fake {
 
     fn register(&self, trigger: &Trigger) -> Result<u32, ShortcutError> {
         let mut held = self.held.lock().unwrap();
-        if let Some(error) = (self.refusal)(trigger) {
+        if let Some(error) = (self.refusal.lock().unwrap())(trigger) {
             return Err(error);
         }
         if held.values().any(|other| other.overlaps(trigger)) {
@@ -941,6 +986,7 @@ mod tests {
             (" double-right_alt ", ShortcutModifier::RightAlt, "Right ⌥⌥"),
             ("double-cmd", ShortcutModifier::Super, "⌘⌘"),
             ("double-left-shift", ShortcutModifier::LeftShift, "Left ⇧⇧"),
+            ("Double-Ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
         ] {
             let double = Trigger::DoublePress(DoublePress::new(modifier));
             assert_eq!(parse_trigger(accelerator), Ok(Some(double.clone())));
@@ -975,8 +1021,64 @@ mod tests {
         assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
         assert!(matches!(
             binding.launch_problem(LauncherShortcut::Selection, Some(&trigger("double-left_ctrl"))),
-            Some(LaunchProblem::AssignedToPanel)
+            Some(LaunchProblem::SharesKeyWithPanel)
         ));
+    }
+
+    #[test]
+    fn a_launcher_that_shared_a_key_at_launch_registers_once_the_panel_lets_go_of_it() {
+        let launched = Config {
+            hotkey: "double-ctrl".into(),
+            selection_hotkey: "double-left_ctrl".into(),
+            ..Config::default()
+        };
+        let binding = Binding::new(Fake::refusing(|_| None));
+        binding.register_at_launch(&launched, false);
+        let selection = trigger("double-left_ctrl");
+
+        let freed = with_hotkey(&launched, "cmd+space");
+        assert_eq!(
+            binding.apply_config(&freed, &launched, None, &|_| Ok(())),
+            Ok(None)
+        );
+        assert_eq!(
+            binding.registrar.held(),
+            HashSet::from([chord("cmd+space"), selection.clone()])
+        );
+        assert!(
+            binding
+                .launch_problem(LauncherShortcut::Selection, Some(&selection))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_double_press_lost_while_moving_to_the_same_key_is_reported_and_comes_back() {
+        let binding = Binding::new(Fake::refusing(|_| None));
+        let ctrl = with_hotkey(&Config::default(), "double-ctrl");
+        binding.register_at_launch(&ctrl, false);
+        binding.registrar.refuse(|trigger| {
+            matches!(trigger, Trigger::DoublePress(_)).then(|| ShortcutError::Backend("no monitor".into()))
+        });
+        let panel = trigger("double-ctrl");
+
+        let left = with_hotkey(&ctrl, "double-left_ctrl");
+        assert!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())).is_err());
+        assert!(binding.registrar.held().is_empty());
+        assert!(binding.target(&panel).is_none());
+        assert!(matches!(
+            binding.launch_problem(LauncherShortcut::Panel, Some(&panel)),
+            Some(LaunchProblem::Registration(_))
+        ));
+
+        binding.registrar.refuse(|_| None);
+        assert_eq!(binding.apply_config(&ctrl, &ctrl, None, &|_| Ok(())), Ok(None));
+        assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
+        assert!(
+            binding
+                .launch_problem(LauncherShortcut::Panel, Some(&panel))
+                .is_none()
+        );
     }
 
     #[test]
@@ -1056,6 +1158,34 @@ mod tests {
         );
         binding.discard_reservations();
         assert_eq!(binding.registrar.held(), HashSet::from([panel]));
+    }
+
+    #[test]
+    fn a_save_that_moves_a_double_press_to_the_same_key_tries_it_before_writing() {
+        let binding = Binding::new(Fake::refusing(|trigger| {
+            (trigger.to_string() == "double-left_ctrl").then_some(ShortcutError::Unsupported)
+        }));
+        let ctrl = with_hotkey(&Config::default(), "double-ctrl");
+        binding.register_at_launch(&ctrl, false);
+        let (panel, moved) = (trigger("double-ctrl"), trigger("double-left_ctrl"));
+        let left = with_hotkey(&ctrl, "double-left_ctrl");
+
+        assert!(binding.reserve_for_save(&left, &ctrl, None, &|_| Ok(())).is_err());
+        assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
+
+        binding.registrar.refuse(|_| None);
+        binding.reserve_for_save(&left, &ctrl, None, &|_| Ok(())).unwrap();
+        assert_eq!(binding.registrar.held(), HashSet::from([moved.clone()]));
+        binding.discard_reservations();
+        assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
+
+        binding.reserve_for_save(&left, &ctrl, None, &|_| Ok(())).unwrap();
+        assert_eq!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())), Ok(None));
+        assert_eq!(binding.registrar.held(), HashSet::from([moved.clone()]));
+        assert!(matches!(
+            binding.target(&moved),
+            Some(Target::Launcher(LauncherShortcut::Panel))
+        ));
     }
 
     fn app() -> HotkeyTarget {
