@@ -10,7 +10,7 @@ const rows: Item[] = [
 		url: `${docs}/`,
 	},
 	{
-		title: 'Settings and config.toml',
+		title: 'Settings and config.jsonc',
 		subtitle: 'Every setting and its default',
 		url: `${docs}/configuration/`,
 	},

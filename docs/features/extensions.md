@@ -6,7 +6,7 @@ Every search in Dupin is a pipeline, a model Dupin owes to Shougo Matsushita's [
 
 <Pipeline>
 
-Sources produce rows for the query, filters (matchers and sorters) match and order them, and kinds (text, URL, file and app) give each row its actions. An extension can be a source with its own keyword, provide a matcher or sorter (with the `rows:<kind>` and `query` scopes), or add an action to a kind's rows (with `rows:<kind>`); [`[advanced]`](./advanced.md) recomposes the stages.
+Sources produce rows for the query, filters (matchers and sorters) match and order them, and kinds (text, URL, file and app) give each row its actions. An extension can be a source with its own keyword, provide a matcher or sorter (with the `rows:<kind>` and `query` scopes), or add an action to a kind's rows (with `rows:<kind>`); [`advanced`](./advanced.md) recomposes the stages.
 
 </Pipeline>
 
@@ -108,15 +108,17 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
 ### Turning them on
 
-Switch on **Extensions folder** in Settings → Extensions, or set this in `config.toml`:
+Switch on **Extensions folder** in Settings → Extensions, or set this in `config.jsonc`:
 
-```toml
-extensions = true # run extensions from the extensions folder beside config.toml
+```jsonc
+{
+	"extensions": true, // run extensions from the extensions folder beside config.jsonc
+}
 ```
 
-| Key          | Default | Meaning                                                 |
-| ------------ | ------- | ------------------------------------------------------- |
-| `extensions` | `false` | Runs the folders in `extensions/` beside `config.toml`. |
+| Key          | Default | Meaning                                                  |
+| ------------ | ------- | -------------------------------------------------------- |
+| `extensions` | `false` | Runs the folders in `extensions/` beside `config.jsonc`. |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/extensions-dark.png" />
@@ -126,7 +128,7 @@ extensions = true # run extensions from the extensions folder beside config.toml
 <details>
 <summary>The folder, reloads and where choices are kept</summary>
 
-`extensions` runs the third-party folders in `extensions/` beside `config.toml`, each answering its own keyword. Dupin then reads `$XDG_CONFIG_HOME/dupin/extensions/` (or `~/.config/dupin/extensions/`); each folder in it holds one extension. Bundled extensions run whether or not this is on.
+`extensions` runs the third-party folders in `extensions/` beside `config.jsonc`, each answering its own keyword. Dupin then reads `$XDG_CONFIG_HOME/dupin/extensions/` (or `~/.config/dupin/extensions/`); each folder in it holds one extension. Bundled extensions run whether or not this is on.
 
 Adding, editing or removing a folder, or any JavaScript file in it, applies while Dupin runs. Settings → Extensions lists the loaded extensions with their keywords and a switch for each, and every folder it skipped with the reason. An extension from the folder answers its keyword once it loads but can use nothing it asks for until you turn it on; turning it off stops it answering. Your choice is kept in Dupin's [encrypted storage](./storage.md#built-in-namespaces), in the `extension-grants` namespace.
 
@@ -193,7 +195,7 @@ These packages are pinned by Nix, so they aren't in the [installed extensions li
 <details>
 <summary>The grants file</summary>
 
-Its grants go to `extension-grants.toml` beside `config.toml`, the broker's read-only base, in the broker's own format:
+Its grants go to `extension-grants.toml` beside `config.jsonc`, the broker's read-only base, in the broker's own format:
 
 ```toml
 version = 1
@@ -283,7 +285,7 @@ Some extensions ship inside Dupin and run whether or not the extensions folder i
 
 [Calculator](./calculator.md), [Calendar search](./calendar.md), [Clipboard history](./clipboard.md), [Dictionary](./dictionary.md) and [Snippets](./snippets.md) are bundled extensions too. Each keeps its own settings and keywords, and Settings → Extensions lists it as a built-in command. Its package's `keyword` is the one its built-in answers by default, and a copy's own `keyword` is ignored. **Dupin** (`help`) takes a word typed after its keyword. Web Search lists the web searches that the main search reaches by their alias. To change any bundled extension, [copy it](#overriding-a-built-in) into the extensions folder.
 
-Calculator answers the main search rather than a keyword, so its package declares none: Dupin hands its package only what you type there that has a digit in it, and only while the package holds `query`. A feature's Settings rows reach its package as the package's [preferences](./extension-manifest.md#preferences), and a package that watches on a feature's behalf watches only while the feature is on. One that reads config.toml, as Snippets does, gets those settings in its preferences too, and only the copy that shipped gets them: once an ejected copy is changed, it is third-party and gets none.
+Calculator answers the main search rather than a keyword, so its package declares none: Dupin hands its package only what you type there that has a digit in it, and only while the package holds `query`. A feature's Settings rows reach its package as the package's [preferences](./extension-manifest.md#preferences), and a package that watches on a feature's behalf watches only while the feature is on. One that reads config.jsonc, as Snippets does, gets those settings in its preferences too, and only the copy that shipped gets them: once an ejected copy is changed, it is third-party and gets none.
 
 </details>
 

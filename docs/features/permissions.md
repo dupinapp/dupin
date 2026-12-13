@@ -32,7 +32,7 @@ Open **Settings → Permissions** (<kbd>⌘,</kbd> in the panel). An extension's
 ## Notes
 
 - Starting Dupin, opening Settings and reloading configuration only check access; they never ask.
-- A feature enabled through `config.toml` can prompt on first use.
+- A feature enabled through `config.jsonc` can prompt on first use.
 - File search uses the Spotlight index and needs no grant.
 - macOS access for Dupin never lets an extension use it; each extension also needs your own grant.
 
@@ -61,7 +61,7 @@ macOS grants access to Dupin as a whole, but that never lets an extension use it
 - Only an action you choose lets an extension send anything but GET or HEAD, run a program or script, or read or write the clipboard. The exception is a program you allowed to run in the background, whose request says so. Dupin attaches that to the call; the extension can't claim it.
 - Turning an extension off or revoking a grant takes effect at once: an extension turned off stops answering its keyword, its results in flight are dropped, its clipboard watch stops and allowing again doesn't bring them back.
 - A grant covers the exact version you approved. An update that asks for more asks you again; anything it no longer needs is dropped.
-- Grants are kept in Dupin's [encrypted storage](./storage.md#built-in-namespaces), never in the clear. Home Manager can declare grants and denials ahead of time in `extension-grants.toml` beside `config.toml`; a choice made in Dupin can take a declared grant away but never widen it. [Extensions](./extensions.md#declaring-them-with-nix) has the format.
+- Grants are kept in Dupin's [encrypted storage](./storage.md#built-in-namespaces), never in the clear. Home Manager can declare grants and denials ahead of time in `extension-grants.toml` beside `config.jsonc`; a choice made in Dupin can take a declared grant away but never widen it. [Extensions](./extensions.md#declaring-them-with-nix) has the format.
 - [Extensions that ship with Dupin](./extensions.md#bundled-extensions) are on by default with their own grants in place, but still need macOS access. Running Apps and Contacts are the exceptions: each stays off until you turn it on in Settings → Extensions, and then holds its grants as the others do. A copy you change, such as one `dupin ext eject` made, is treated like any other extension and loses those grants.
 
 </details>

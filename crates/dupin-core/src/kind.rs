@@ -875,11 +875,11 @@ mod tests {
         );
 
         kinds.configure(&configured(
-            r#"
-[advanced.kinds.app]
-hide = ["running-apps/hide"]
-order = ["open", "running-apps/quit"]
-"#,
+            r#"{
+  "advanced": {
+    "kinds": { "app": { "hide": ["running-apps/hide"], "order": ["open", "running-apps/quit"] } }
+  }
+}"#,
         ));
         assert_eq!(
             listed(&app(&kinds).actions),
@@ -896,11 +896,13 @@ order = ["open", "running-apps/quit"]
         );
 
         kinds.configure(&configured(
-            r#"
-[[advanced.kinds.app.actions]]
-title = "Force Quit Now"
-extension = "running-apps/quit_forcibly"
-"#,
+            r#"{
+  "advanced": {
+    "kinds": {
+      "app": { "actions": [{ "title": "Force Quit Now", "extension": "running-apps/quit_forcibly" }] }
+    }
+  }
+}"#,
         ));
         let item = app(&kinds);
         assert_eq!(
@@ -910,7 +912,7 @@ extension = "running-apps/quit_forcibly"
                 "provided-app-running-apps-hide",
                 "provided-app-running-apps-quit"
             ],
-            "an action config.toml adds under its own title isn't added again by default"
+            "an action config.jsonc adds under its own title isn't added again by default"
         );
         let own = item.item_action(&configured_id("app", 0)).unwrap();
         assert_eq!(
@@ -941,19 +943,19 @@ extension = "running-apps/quit_forcibly"
         let before = source.file(path.clone(), "a b.txt".into(), vec![], false);
         assert!(!kinds.configure(&KindActions::default()));
         assert!(kinds.configure(&configured(
-            r#"
-[[advanced.kinds.file.actions]]
-title = "Open in Zed"
-script = "open-in-zed"
-
-[[advanced.kinds.file.actions]]
-title = "Search the name"
-url = "https://search.example/?q={name}&in={path}"
-
-[[advanced.kinds.url.actions]]
-title = "Archive"
-url = "https://web.archive.org/save/{url}"
-"#
+            r#"{
+  "advanced": {
+    "kinds": {
+      "file": {
+        "actions": [
+          { "title": "Open in Zed", "script": "open-in-zed" },
+          { "title": "Search the name", "url": "https://search.example/?q={name}&in={path}" }
+        ]
+      },
+      "url": { "actions": [{ "title": "Archive", "url": "https://web.archive.org/save/{url}" }] }
+    }
+  }
+}"#
         )));
         let after = source.file(path.clone(), "a b.txt".into(), vec![], false);
         assert_eq!(after.actions[..before.actions.len()], before.actions[..]);
@@ -997,7 +999,7 @@ url = "https://web.archive.org/save/{url}"
     fn a_configured_action_skips_a_path_it_would_misname() {
         let kinds = kinds();
         kinds.configure(&configured(
-            "[[advanced.kinds.file.actions]]\ntitle = \"Run\"\nscript = \"run\"",
+            r#"{ "advanced": { "kinds": { "file": { "actions": [{ "title": "Run", "script": "run" }] } } } }"#,
         ));
         let path = PathBuf::from(OsStr::from_bytes(b"/fixture/file-\xff.txt"));
         let item = kinds.file(path, "Example".into(), vec![], false);
@@ -1066,14 +1068,14 @@ url = "https://web.archive.org/save/{url}"
         let path = PathBuf::from("/fixture/a.txt");
         let before = kinds.file(path.clone(), "a.txt".into(), vec![], false);
         kinds.configure(&configured(
-            r#"
-[advanced.kinds.file]
-hide = ["quick-look", "open", "duplicate"]
-order = ["trash", "reveal"]
-
-[advanced.kinds.app]
-order = ["quick-look"]
-"#,
+            r#"{
+  "advanced": {
+    "kinds": {
+      "file": { "hide": ["quick-look", "open", "duplicate"], "order": ["trash", "reveal"] },
+      "app": { "order": ["quick-look"] }
+    }
+  }
+}"#,
         ));
         let item = kinds.file(path.clone(), "a.txt".into(), vec![], false);
         assert_eq!(
@@ -1125,27 +1127,22 @@ order = ["quick-look"]
     fn order_places_a_packages_kind_action_and_leaves_script_and_url_actions_in_theirs() {
         let kinds = kinds();
         kinds.configure(&configured(
-            r#"
-[advanced.kinds.app]
-order = ["uploader/upload", "reveal"]
-hide = ["uploader/send"]
-
-[[advanced.kinds.app.actions]]
-title = "Run"
-script = "run"
-
-[[advanced.kinds.app.actions]]
-title = "Upload"
-extension = "uploader/upload"
-
-[[advanced.kinds.app.actions]]
-title = "Send"
-extension = "uploader/send"
-
-[[advanced.kinds.app.actions]]
-title = "Search"
-url = "https://search.example/?q={name}"
-"#,
+            r#"{
+  "advanced": {
+    "kinds": {
+      "app": {
+        "order": ["uploader/upload", "reveal"],
+        "hide": ["uploader/send"],
+        "actions": [
+          { "title": "Run", "script": "run" },
+          { "title": "Upload", "extension": "uploader/upload" },
+          { "title": "Send", "extension": "uploader/send" },
+          { "title": "Search", "url": "https://search.example/?q={name}" }
+        ]
+      }
+    }
+  }
+}"#,
         ));
         let app = kinds.app("/Applications/Safari.app".into(), "Safari".into(), vec![]);
         assert_eq!(
@@ -1171,7 +1168,11 @@ url = "https://search.example/?q={name}"
     fn an_extensions_copy_borrows_the_kinds_own_action_whatever_the_order() {
         let kinds = kinds();
         kinds.configure(&configured(
-            "[[advanced.kinds.text.actions]]\ntitle = \"Translate\"\nurl = \"https://translate.example/?q={text}\"",
+            r#"{
+  "advanced": {
+    "kinds": { "text": { "actions": [{ "title": "Translate", "url": "https://translate.example/?q={text}" }] } }
+  }
+}"#,
         ));
         assert_eq!(
             kinds.primary(&Subject::Text("x".into()), "x"),

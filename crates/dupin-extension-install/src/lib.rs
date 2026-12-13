@@ -365,7 +365,7 @@ impl Installer {
             Error::new("keyword-taken", format!("`{keyword}` is already used by {owner}"))
             .file(manifest::PACKAGE_JSON)
             .field("dupin.keyword")
-            .hint("Choose another `dupin.keyword`, or free this one in config.toml or by removing the extension that uses it.")
+            .hint("Choose another `dupin.keyword`, or free this one in config.jsonc or by removing the extension that uses it.")
         };
         if let Some(owner) = taken(keyword) {
             return Err(clash(owner));

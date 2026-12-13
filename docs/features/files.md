@@ -69,9 +69,11 @@ Narrow either mode with qualifiers: `report kind:pdf modified:7d`.
 
 ### File ranking
 
-```toml
-file_limit = 200 # the most files a Spotlight search shows
-file_demotions = ["~/Library", "Caches", "node_modules", ".git", "target", "build", "dist"]
+```jsonc
+{
+	"file_limit": 200, // the most files a Spotlight search shows
+	"file_demotions": ["~/Library", "Caches", "node_modules", ".git", "target", "build", "dist"],
+}
 ```
 
 | Key              | Default  | Meaning                                                                                    |

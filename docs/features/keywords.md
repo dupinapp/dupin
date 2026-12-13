@@ -76,16 +76,19 @@ A row's icon is a bundled extension's or a package's own [`dupin.icon`](./extens
 
 ### Aliases
 
-`[aliases]` in config.toml maps a shorthand you type in the main search to what it reaches:
+`aliases` in config.jsonc maps a shorthand you type in the main search to what it reaches:
 
-```toml
-[aliases]
-c = "calendar" # c, then Space, enters Calendar search, as cal does
-lookup = "dictionary"
-wc = "word-count" # an extension, by its package name
-ff = "app:org.mozilla.firefox" # typing ff shows Firefox first
-goo = "web:g" # goo rust searches Google, as g rust does
-dl = "file:~/Downloads" # typing dl shows the Downloads folder first
+```jsonc
+{
+	"aliases": {
+		"c": "calendar", // c, then Space, enters Calendar search, as cal does
+		"lookup": "dictionary",
+		"wc": "word-count", // an extension, by its package name
+		"ff": "app:org.mozilla.firefox", // typing ff shows Firefox first
+		"goo": "web:g", // goo rust searches Google, as g rust does
+		"dl": "file:~/Downloads", // typing dl shows the Downloads folder first
+	},
+}
 ```
 
 | Target            | Reaches                                                                                                                                                                             |
@@ -100,7 +103,7 @@ dl = "file:~/Downloads" # typing dl shows the Downloads folder first
 <details>
 <summary>Alias rules</summary>
 
-An alias is 1 to 32 ASCII letters, digits, underscores or hyphens, and config.toml takes up to 64. A malformed alias or target makes config.toml invalid, naming the entry and what is wrong, and a reload keeps the previous configuration.
+An alias is 1 to 32 ASCII letters, digits, underscores or hyphens, and config.jsonc takes up to 64. A malformed alias or target makes config.jsonc invalid, naming the entry and what is wrong, and a reload keeps the previous configuration.
 
 An alias that is well formed but reaches nothing is left out with a notice, and Settings → Keywords says why beside it: its keyword is taken, its command's feature is off, its extension isn't installed or on, no web search answers to its keyword, or its app or file isn't there.
 
@@ -108,16 +111,15 @@ An alias that is well formed but reaches nothing is left out with a notice, and 
 
 ### Shortcuts
 
-A global shortcut can reach whatever a keyword reaches from any app: a command or a web search shows the panel already in it, and pressing it again hides the panel; an app or file opens. Record one in [Settings → Keywords](#settings), or write a `target = "dupin"` binding that names it as an alias's target does, as [Hotkeys](./hotkeys.md#configuration) describes:
+A global shortcut can reach whatever a keyword reaches from any app: a command or a web search shows the panel already in it, and pressing it again hides the panel; an app or file opens. Record one in [Settings → Keywords](#settings), or write a `"target": "dupin"` binding that names it as an alias's target does, as [Hotkeys](./hotkeys.md#configuration) describes:
 
-```toml
-[bindings."cmd+shift+v"]
-target = "dupin"
-command = "clipboard"
-
-[bindings."alt+cmd+y"]
-target = "dupin"
-command = "web:yt"
+```jsonc
+{
+	"bindings": {
+		"cmd+shift+v": { "target": "dupin", "command": "clipboard" },
+		"alt+cmd+y": { "target": "dupin", "command": "web:yt" },
+	},
+}
 ```
 
 The same `command` also names one row, such as `system/sleep` or `running-apps/com.apple.Safari`, which the shortcut runs without showing the panel ([Hotkeys › Rows](./hotkeys.md#rows)).
@@ -127,10 +129,10 @@ The same `command` also names one row, such as `system/sleep` or `running-apps/c
 Every keyword reaches one command, web search, app or file. Dupin registers them in this order, and a keyword already taken is skipped with a notice that names the setting to fix:
 
 1. Built-in commands: `in`, and `cal` and `clip` while Calendar search and clipboard history are on.
-2. `dictionary_keywords` and `snippet_keywords` in config.toml.
+2. `dictionary_keywords` and `snippet_keywords` in config.jsonc.
 3. `snap` for snapshots.
 4. Web search aliases, from `web_searches` or the defaults `g`, `gh`, `maps` and `yt`.
-5. [Aliases](#aliases) in `[aliases]`.
+5. [Aliases](#aliases) in `aliases`.
 6. Extension keywords, bundled extensions first, then the extensions folder in order.
 
 So an alias never takes a keyword a built-in, `dictionary_keywords`, `snippet_keywords` or a web search already has, and an extension's keyword never takes an alias. `dupin ext install` refuses a package whose keyword one of these already holds.
@@ -146,7 +148,7 @@ Settings → Keywords lists every command, web search, app and file a keyword re
 
 | Key / action                                         | What it does                                                           |
 | ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| Click a row's shortcut, or **Record**, press a chord | Save it to `[bindings]`                                                |
+| Click a row's shortcut, or **Record**, press a chord | Save it to `bindings`                                                  |
 | <kbd>⌫</kbd> while recording, or **×** beside it     | Remove the shortcut                                                    |
 | <kbd>Esc</kbd> while recording                       | Cancel                                                                 |
 | **Remove** beside an alias                           | Delete the alias                                                       |
@@ -158,8 +160,8 @@ Settings → Keywords lists every command, web search, app and file a keyword re
 
 - Each command, web search and aliased app or file has a shortcut recorder below its keywords, and each system command has one in the card below them.
 - A chord the panel, the selection hotkey, another binding or macOS already uses is refused with what holds it.
-- When `bindings` is set in a read-only config.toml, such as one Home Manager writes, the recorders are locked and say so; otherwise a read-only config.toml's other keys stay locked and the shortcut is saved with Dupin's own settings, as [Configuration](../configuration.md) describes.
+- When `bindings` is set in a read-only config.jsonc, such as one Home Manager writes, the recorders are locked and say so; otherwise a read-only config.jsonc's other keys stay locked and the shortcut is saved with Dupin's own settings, as [Configuration](../configuration.md) describes.
 - Each alias shows what it reaches and, if it is left out, why.
-- A key set in a read-only config.toml, such as one Home Manager writes, is shown locked.
+- A key set in a read-only config.jsonc, such as one Home Manager writes, is shown locked.
 
 </details>

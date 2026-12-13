@@ -727,7 +727,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
         }
         Action::ExtDev(folder, options) => {
             let extensions = crate::extensions::directory()
-                .ok_or("couldn't find the extensions folder beside config.toml")?;
+                .ok_or("couldn't find the extensions folder beside config.jsonc")?;
             let package_dir = std::path::Path::new(&folder);
             let rolldown = dupin_ext_sdk::Rolldown::find(package_dir);
             let copy = dupin_ext_sdk::dev::DevCopy {

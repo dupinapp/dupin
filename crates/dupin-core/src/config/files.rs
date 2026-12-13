@@ -35,7 +35,7 @@ mod tests {
             ]
         );
 
-        let config = Config::parse("file_demotions = [\"~/Library\", \"Vendor/Cache\", \"\"]").unwrap();
+        let config = Config::parse(r#"{ "file_demotions": ["~/Library", "Vendor/Cache", ""] }"#).unwrap();
         assert_eq!(config.file_demotions, ["~/Library", "Vendor/Cache", ""]);
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);

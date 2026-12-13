@@ -67,10 +67,12 @@ The launch that told you sends nothing, so you can turn it off before the first 
 Any of these turns it off, and each takes effect at once, in the running launcher:
 
 - **Settings → General → Advanced → Anonymous usage ping**: switch it off.
-- In `config.toml`:
+- In `config.jsonc`:
 
-  ```toml
-  telemetry = false
+  ```jsonc
+  {
+  	"telemetry": false,
+  }
   ```
 
   With Home Manager, `programs.dupin.settings.telemetry = false;` sets it, and Settings shows the row as managed by Nix.

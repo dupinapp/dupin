@@ -43,7 +43,7 @@ impl Off {
     pub fn describe(self) -> String {
         match self {
             Off::Env(name) => format!("Off because {name} is set"),
-            Off::Setting => "Off in Settings or config.toml".into(),
+            Off::Setting => "Off in Settings or config.jsonc".into(),
             Off::Unofficial | Off::Unsigned => {
                 "Never sent from this build; only signed releases send it".into()
             }

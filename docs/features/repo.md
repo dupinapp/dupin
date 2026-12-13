@@ -26,7 +26,8 @@ Then turn on the extensions folder and **Repositories** in Settings → Extensio
 > [!TIP]
 > Used to `ghq`? Add an [alias](./keywords.md#aliases), and `ghq` <kbd>Space</kbd> opens it as `repo` does:
 >
-> ```toml
-> [aliases]
-> ghq = "repo"
+> ```jsonc
+> {
+> 	"aliases": { "ghq": "repo" },
+> }
 > ```

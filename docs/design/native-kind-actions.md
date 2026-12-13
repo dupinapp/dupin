@@ -2,7 +2,7 @@
 
 ## Problem and goals
 
-The owner wants a minimal core: anything that can be an extension should be one, so built-in features ship as bundled extensions and users and agents extend actions the same way. Packages already add kind actions (`provides.kinds.<kind>`, an `actions` export, gated by `rows:<kind>` and composed through `[advanced]`; [Kind](./extension-platform.md#architecture), rollout step 9). This audit lists every action the native `text`, `url`, `file` and `app` kinds offer, and the other built-ins that are still native, and decides for each whether it moves to a bundled package, stays native, or needs a host service first. It also names the platform gaps that block several moves at once and proposes one mechanism for each.
+The owner wants a minimal core: anything that can be an extension should be one, so built-in features ship as bundled extensions and users and agents extend actions the same way. Packages already add kind actions (`provides.kinds.<kind>`, an `actions` export, gated by `rows:<kind>` and composed through `advanced`; [Kind](./extension-platform.md#architecture), rollout step 9). This audit lists every action the native `text`, `url`, `file` and `app` kinds offer, and the other built-ins that are still native, and decides for each whether it moves to a bundled package, stays native, or needs a host service first. It also names the platform gaps that block several moves at once and proposes one mechanism for each.
 
 Two mechanisms are being built for [#381](https://github.com/dupinapp/dupin/issues/381) (Quit, Hide and Force Quit as a bundled `running-apps` package): a bundled package composing its kind actions by default, and actions declaring their availability. This design depends on both and does not specify them again; [Platform gaps](#platform-gaps) only records what the moves below need from them.
 
@@ -54,7 +54,7 @@ Two facts about how a kind action runs decide most verdicts:
 
 Of 27 rows, 4 move (one done, one in flight), 3 need a host service first and 20 stay native. Dupin has no drag-and-drop today; one would be native, since a drag session belongs to AppKit.
 
-[`[[advanced.kinds.<kind>.actions]]`](../features/advanced.md#kind-actions) script and URL actions are already composition, not built-ins, so they are not listed.
+[`advanced.kinds.<kind>.actions`](../features/advanced.md#kind-actions) script and URL actions are already composition, not built-ins, so they are not listed.
 
 ### Quick Look
 
@@ -64,7 +64,7 @@ The preview panel is `QLPreviewPanel`, so it is native in any design. The questi
 - **Focus.** `Previewer::show` must run while the launcher's view is key and in the responder chain, or Quick Look adopts no controller and the panel closes again; `dismiss_if_unfocused` keeps the launcher open only because it can ask whether the preview owns focus. An answer arriving a helper launch later can find the launcher dismissed, another row selected or another window key, and the failure is either no preview or a preview that dismisses the launcher.
 - **Nothing moves.** The package would receive the path and hand it back. That is the System commands case: a capability and a round trip for no work out of the host.
 
-What a user would want from a port, hiding the action or putting it elsewhere in the list, comes from [native actions in `[advanced]`](#native-actions-in-advanced) without one.
+What a user would want from a port, hiding the action or putting it elsewhere in the list, comes from [native actions in `advanced`](#native-actions-in-advanced) without one.
 
 ## Platform gaps
 
@@ -72,15 +72,15 @@ Each gap is generic: it blocks more than one move, or makes stay-native actions 
 
 ### Default composition with a position (#381)
 
-#381 lets a bundled package compose its kind actions by default. Copy name sits between Quick Look and Rename…, and Copy path in Send to…, so a default composition needs a place relative to the kind's own actions, not only after them: an anchor such as `after = "quick-look"`, naming a native action's ID, which the parity tests for the file kind's order (`files_offer_ordered_choices_and_confirmed_trash` in `dupin-core/src/kind.rs`) then hold.
+#381 lets a bundled package compose its kind actions by default. Copy name sits between Quick Look and Rename…, and Copy path in Send to…, so a default composition needs a place relative to the kind's own actions, not only after them: an anchor such as `"after": "quick-look"`, naming a native action's ID, which the parity tests for the file kind's order (`files_offer_ordered_choices_and_confirmed_trash` in `dupin-core/src/kind.rs`) then hold.
 
 ### Availability (#381)
 
 #381 lets an action declare when it is available. Rows are resolved on every keystroke, so availability must be decided by the host from what it already knows of the subject, never by a guest call per row. The moves above need: a file or a folder, a name that is UTF-8 (Rename…, Move to…, Copy to…, Duplicate and Compress hide without one today), and, for #381, whether an app is running.
 
-### Native actions in `[advanced]`
+### Native actions in `advanced`
 
-**Done.** `[advanced.kinds.file]` and `[advanced.kinds.app]` take `hide` and `order`, lists of action IDs, validated like the rest of `[advanced]`; [Hide and order](../features/advanced.md#hide-and-order) lists every ID (`kind::FILE_ACTIONS` and `kind::APP_ACTIONS`, held to each kind's list by a test). The one rule for every action a kind lists: `order` puts the actions it names first, in its order, and the rest follow in their default place; `hide` takes the actions it names out of the action screen. A package's kind action is named `<package>/<action>`, whether `[[actions]]` composes it or #381's default composition does, so the same two keys place and hide it; a `script` or `url` action has no ID and keeps its place in `actions`. Hiding never disables: Enter, ⌘Enter and ⌘Y still run `open`, `reveal` and `quick-look`, because a route or shortcut is an explicit binding the user pressed, and refusing to hide the Enter route or moving Enter elsewhere would make a list setting change what a key does. `text` and `url` take neither key: their rows come from extensions and list the extension's actions. Send to… stays last, and its receivers are not covered: they belong to the payload, not the kind, and come with [Send to… contributions](#send-to-contributions).
+**Done.** `advanced.kinds.file` and `advanced.kinds.app` take `hide` and `order`, lists of action IDs, validated like the rest of `advanced`; [Hide and order](../features/advanced.md#hide-and-order) lists every ID (`kind::FILE_ACTIONS` and `kind::APP_ACTIONS`, held to each kind's list by a test). The one rule for every action a kind lists: `order` puts the actions it names first, in its order, and the rest follow in their default place; `hide` takes the actions it names out of the action screen. A package's kind action is named `<package>/<action>`, whether `advanced.kinds.<kind>.actions` composes it or #381's default composition does, so the same two keys place and hide it; a `script` or `url` action has no ID and keeps its place in `actions`. Hiding never disables: Enter, ⌘Enter and ⌘Y still run `open`, `reveal` and `quick-look`, because a route or shortcut is an explicit binding the user pressed, and refusing to hide the Enter route or moving Enter elsewhere would make a list setting change what a key does. `text` and `url` take neither key: their rows come from extensions and list the extension's actions. Send to… stays last, and its receivers are not covered: they belong to the payload, not the kind, and come with [Send to… contributions](#send-to-contributions).
 
 ### Row file handles
 
@@ -111,7 +111,7 @@ No native file action can be undone today; Move to Trash relies on the Trash. Un
 Smallest and safest first. Each PR keeps the action list, routes and ranking unchanged unless it says otherwise.
 
 1. **Copy name** to a bundled `file-actions` package, once #381's default composition and availability land, with the position anchor. It proves the path from a native kind action to a bundled one against the existing order tests, with only `clipboard:write` and `rows:file`.
-2. **Native actions in `[advanced]`** (done): `hide` and `order` over native IDs. No guest code; it makes every stay-native action composable, Quick Look included.
+2. **Native actions in `advanced`** (done): `hide` and `order` over native IDs. No guest code; it makes every stay-native action composable, Quick Look included.
 3. **Send to… contributions**, then **Copy path** into `file-actions`.
 4. **Row file handles and `fileActions` with `compress`**, then **Compress** into `file-actions`. Compress creates a new item and replaces nothing, so it is the safest write.
 5. **`duplicate`**, then **Duplicate**.

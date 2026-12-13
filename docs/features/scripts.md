@@ -67,7 +67,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Executable script commands live beside the configuration in the `scripts` directory. Their headers define their titles, arguments and output mode; no `config.toml` key is required.
+Executable script commands live beside the configuration in the `scripts` directory. Their headers define their titles, arguments and output mode; no `config.jsonc` key is required.
 
 ### Headers and arguments
 

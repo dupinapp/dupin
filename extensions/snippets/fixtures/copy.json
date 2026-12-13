@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Snippets from config.toml are listed by keyword, marked as config.toml's, found by name or keyword, and copied with their placeholders left for Dupin to fill.",
+	"description": "Snippets from config.jsonc are listed by keyword, marked as config.jsonc's, found by name or keyword, and copied with their placeholders left for Dupin to fill.",
 	"environment": {
 		"now": "2026-01-01T09:00:00Z",
 		"seed": 1,
@@ -64,7 +64,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -89,7 +89,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -114,7 +114,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -139,7 +139,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -171,7 +171,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -213,7 +213,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [

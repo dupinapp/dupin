@@ -1,6 +1,7 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields, try_from = "ClipboardValues")]
 pub struct Clipboard {
     pub enabled: bool,
@@ -34,7 +35,7 @@ const CLIPBOARD_ENTRIES: std::ops::RangeInclusive<usize> = 1..=10_000;
 const CLIPBOARD_ENTRY_BYTES: std::ops::RangeInclusive<usize> = 1024..=1024 * 1024;
 const CLIPBOARD_IMAGE_BYTES: std::ops::RangeInclusive<usize> = 64 * 1024..=32 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Retention {
     #[serde(rename = "1d")]
     Day,
@@ -131,18 +132,36 @@ impl Default for Clipboard {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 struct ClipboardValues {
+    #[schemars(description = "Keeps what you copy, searchable with clip.")]
     enabled: bool,
+    #[schemars(
+        description = "The most entries kept, from 1 to 10000; past it, the oldest entry goes first."
+    )]
     max_entries: usize,
+    #[schemars(
+        description = "The largest text kept, from 1024 to 1048576 bytes; larger text is skipped, never truncated."
+    )]
     max_entry_bytes: usize,
+    #[schemars(description = "How long copies are kept: \"1d\", \"7d\", \"30d\", \"90d\" or \"forever\".")]
     retention: Retention,
+    #[schemars(description = "Records images and screenshots, converted to PNG.")]
     include_images: bool,
+    #[schemars(description = "Records files copied in Finder, kept by their location.")]
     include_files: bool,
+    #[schemars(
+        description = "The largest image kept after converting it to PNG, from 65536 to 33554432 bytes."
+    )]
     max_image_bytes: usize,
+    #[schemars(
+        description = "Bundle identifiers whose copies are never read, replacing the default list of password managers."
+    )]
     ignored_apps: Option<Vec<String>>,
+    #[schemars(description = "Bundle identifiers whose copies are never read, besides the defaults.")]
     add_ignored_apps: Vec<String>,
+    #[schemars(description = "Default exclusions whose copies are read after all.")]
     remove_ignored_apps: Vec<String>,
 }
 
@@ -228,7 +247,18 @@ mod tests {
         );
 
         let config = Config::parse(
-            "[clipboard]\nenabled = true\nmax_entries = 50\nmax_entry_bytes = 4096\nretention = \"forever\"\ninclude_images = false\ninclude_files = false\nmax_image_bytes = 65536\nignored_apps = [\"com.example.vault\"]",
+            r#"{
+  "clipboard": {
+    "enabled": true,
+    "max_entries": 50,
+    "max_entry_bytes": 4096,
+    "retention": "forever",
+    "include_images": false,
+    "include_files": false,
+    "max_image_bytes": 65536,
+    "ignored_apps": ["com.example.vault"]
+  }
+}"#,
         )
         .unwrap();
         assert!(config.clipboard.enabled);
@@ -238,7 +268,10 @@ mod tests {
         assert!(!config.clipboard.include_images && !config.clipboard.include_files);
         assert_eq!(config.clipboard.max_image_bytes, 65536);
         assert_eq!(config.clipboard.ignored_apps(), ["com.example.vault"]);
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);
     }
@@ -251,15 +284,19 @@ mod tests {
         config.clipboard.set_app_ignored("com.apple.Passwords", false);
         config.clipboard.set_app_ignored("com.bitwarden.desktop", false);
         config.clipboard.set_app_ignored("com.bitwarden.desktop", true);
-        let written = toml::to_string(&config).unwrap();
-        assert!(
-            written.contains(
-                "add_ignored_apps = [\"org.example.vault\"]\nremove_ignored_apps = [\"com.apple.Passwords\"]\n"
-            ),
+        let written = serde_json::to_value(&config).unwrap();
+        assert_eq!(
+            written["clipboard"]["add_ignored_apps"],
+            serde_json::json!(["org.example.vault"]),
             "{written}"
         );
-        assert!(!written.contains("\nignored_apps"), "{written}");
-        assert_eq!(Config::parse(&written).unwrap(), config);
+        assert_eq!(
+            written["clipboard"]["remove_ignored_apps"],
+            serde_json::json!(["com.apple.Passwords"]),
+            "{written}"
+        );
+        assert!(written["clipboard"].get("ignored_apps").is_none(), "{written}");
+        assert_eq!(Config::parse(&written.to_string()).unwrap(), config);
         assert_eq!(
             config.clipboard.ignored_apps(),
             [
@@ -279,7 +316,7 @@ mod tests {
     #[test]
     fn an_explicit_ignored_apps_replaces_the_defaults_until_settings_changes_one() {
         let mut config = Config::parse(
-            "[clipboard]\nignored_apps = [\"com.example.vault\"]\nadd_ignored_apps = [\"org.example.notes\"]",
+            r#"{ "clipboard": { "ignored_apps": ["com.example.vault"], "add_ignored_apps": ["org.example.notes"] } }"#,
         )
         .unwrap();
         assert_eq!(
@@ -292,13 +329,13 @@ mod tests {
             config.clipboard.ignored_apps(),
             ["com.apple.Passwords", "org.example.notes"]
         );
-        let written = toml::to_string(&config).unwrap();
-        assert!(!written.contains("\nignored_apps"), "{written}");
-        assert_eq!(Config::parse(&written).unwrap(), config);
+        let written = serde_json::to_value(&config).unwrap();
+        assert!(written["clipboard"].get("ignored_apps").is_none(), "{written}");
+        assert_eq!(Config::parse(&written.to_string()).unwrap(), config);
         let encoded = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&encoded).unwrap(), config);
 
-        let empty = Config::parse("[clipboard]\nignored_apps = []").unwrap();
+        let empty = Config::parse(r#"{ "clipboard": { "ignored_apps": [] } }"#).unwrap();
         assert!(empty.clipboard.ignored_apps().is_empty());
     }
 
@@ -311,7 +348,8 @@ mod tests {
             ("90d", Retention::Quarter),
             ("forever", Retention::Forever),
         ] {
-            let config = Config::parse(&format!("[clipboard]\nretention = \"{value}\"")).unwrap();
+            let config =
+                Config::parse(&format!(r#"{{ "clipboard": {{ "retention": "{value}" }} }}"#)).unwrap();
             assert_eq!(config.clipboard.retention, retention);
             assert_eq!(
                 serde_json::to_value(retention).unwrap(),
@@ -325,19 +363,19 @@ mod tests {
     #[test]
     fn clipboard_limits_and_unknown_keys_are_rejected() {
         for field in [
-            "max_entries = 0",
-            "max_entries = 10001",
-            "max_entry_bytes = 1023",
-            "max_entry_bytes = 1048577",
-            "max_entries = -1",
-            "max_image_bytes = 65535",
-            "max_image_bytes = 33554433",
-            "retention = \"2d\"",
-            "retention = 7",
-            "history = true",
+            r#""max_entries": 0"#,
+            r#""max_entries": 10001"#,
+            r#""max_entry_bytes": 1023"#,
+            r#""max_entry_bytes": 1048577"#,
+            r#""max_entries": -1"#,
+            r#""max_image_bytes": 65535"#,
+            r#""max_image_bytes": 33554433"#,
+            r#""retention": "2d""#,
+            r#""retention": 7"#,
+            r#""history": true"#,
         ] {
             assert!(
-                Config::parse(&format!("[clipboard]\n{field}")).is_err(),
+                Config::parse(&format!(r#"{{ "clipboard": {{ {field} }} }}"#)).is_err(),
                 "{field}"
             );
         }

@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -7,7 +8,7 @@ pub const MAX_ALIASES: usize = 64;
 const MAX_ALIAS_CHARS: usize = 32;
 const MAX_TARGET_BYTES: usize = 1024;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(try_from = "BTreeMap<String, AliasTarget>")]
 pub struct Aliases(pub BTreeMap<String, AliasTarget>);
 
@@ -129,6 +130,19 @@ impl fmt::Display for AliasTarget {
     }
 }
 
+impl JsonSchema for AliasTarget {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "AliasTarget".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "description": "A command name, \"app:<bundle id>\", \"web:<keyword>\" or \"file:<path>\"."
+        })
+    }
+}
+
 impl Serialize for AliasTarget {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(self)
@@ -150,15 +164,16 @@ mod tests {
     #[test]
     fn aliases_round_trip_each_kind_of_target() {
         let config = Config::parse(
-            r#"
-[aliases]
-c = "calendar"
-ff = "app:org.mozilla.firefox"
-goo = "web:g"
-dl = "file:~/Downloads"
-root = "file:/"
-wc = "word-count"
-"#,
+            r#"{
+  "aliases": {
+    "c": "calendar",
+    "ff": "app:org.mozilla.firefox",
+    "goo": "web:g",
+    "dl": "file:~/Downloads",
+    "root": "file:/",
+    "wc": "word-count"
+  }
+}"#,
         )
         .unwrap();
         let aliases = &config.aliases.0;
@@ -168,37 +183,58 @@ wc = "word-count"
         assert_eq!(aliases["dl"], AliasTarget::File("~/Downloads".into()));
         assert_eq!(aliases["root"], AliasTarget::File("/".into()));
         assert_eq!(aliases["wc"], AliasTarget::Command("word-count".into()));
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
         assert!(Config::default().aliases.is_empty());
-        assert!(!toml::to_string(&Config::default()).unwrap().contains("aliases"));
+        assert!(
+            serde_json::to_value(Config::default())
+                .unwrap()
+                .get("aliases")
+                .is_none()
+        );
     }
 
     #[test]
     fn a_bad_alias_names_the_entry_and_what_is_wrong() {
         for (source, expected) in [
             (
-                r#"aliases."has space" = "calendar""#,
+                r#"{ "aliases": { "has space": "calendar" } }"#,
                 r#"aliases."has space": an alias is"#,
             ),
-            (r#"aliases.x = "Calendar""#, "a command is named in lowercase"),
-            (r#"aliases.x = "app:""#, "`app:` takes a bundle identifier"),
-            (r#"aliases.x = "web:g q""#, "`web:` takes a web search's keyword"),
             (
-                r#"aliases.x = "file:Documents""#,
+                r#"{ "aliases": { "x": "Calendar" } }"#,
+                "a command is named in lowercase",
+            ),
+            (
+                r#"{ "aliases": { "x": "app:" } }"#,
+                "`app:` takes a bundle identifier",
+            ),
+            (
+                r#"{ "aliases": { "x": "web:g q" } }"#,
+                "`web:` takes a web search's keyword",
+            ),
+            (
+                r#"{ "aliases": { "x": "file:Documents" } }"#,
                 "`file:` takes an absolute or `~/` path",
             ),
             (
-                r#"aliases.x = "url:https://example.com""#,
+                r#"{ "aliases": { "x": "url:https://example.com" } }"#,
                 "a target is a command name",
             ),
-            (r#"aliases.x = 1"#, "invalid type"),
+            (r#"{ "aliases": { "x": 1 } }"#, "invalid type"),
         ] {
             let error = Config::parse(source).unwrap_err().to_string();
             assert!(error.contains(expected), "{source}: {error}");
         }
-        let many: String = (0..=MAX_ALIASES)
-            .map(|index| format!("aliases.a{index} = \"calendar\"\n"))
-            .collect();
+        let many = format!(
+            r#"{{ "aliases": {{ {} }} }}"#,
+            (0..=MAX_ALIASES)
+                .map(|index| format!(r#""a{index}": "calendar""#))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         assert!(
             Config::parse(&many)
                 .unwrap_err()

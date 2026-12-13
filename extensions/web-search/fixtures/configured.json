@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "web_searches from config.toml replace the defaults, and the query is percent-encoded as UTF-8.",
+	"description": "web_searches from config.jsonc replace the defaults, and the query is percent-encoded as UTF-8.",
 	"preferences": {
 		"webSearches": {
 			"docs": {

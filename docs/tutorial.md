@@ -55,20 +55,25 @@ Type `?`, and choose one to enter it.
 
 ## Make it yours
 
-⌘, opens Settings, and so does opening Dupin again while it runs: its app row, Finder or Spotlight. Everything there is also in `~/.config/dupin/config.toml` ([Configuration](./configuration.md)). Add your own shorthands with `[aliases]`:
+⌘, opens Settings, and so does opening Dupin again while it runs: its app row, Finder or Spotlight. Everything there is also in `~/.config/dupin/config.jsonc` ([Configuration](./configuration.md)). Add your own shorthands with `aliases`:
 
-```toml
-[aliases]
-c = "calendar" # c, then Space, enters Calendar search
-ff = "app:org.mozilla.firefox" # ff shows Firefox first
+```jsonc
+{
+	"aliases": {
+		"c": "calendar", // c, then Space, enters Calendar search
+		"ff": "app:org.mozilla.firefox", // ff shows Firefox first
+	},
+}
 ```
 
-And give a command a global shortcut of its own with `[bindings]`, here ⇧⌘V for clipboard history, or record one in Settings → Keywords:
+And give a command a global shortcut of its own with `bindings`, here ⇧⌘V for clipboard history, or record one in Settings → Keywords:
 
-```toml
-[bindings."cmd+shift+v"]
-target = "dupin"
-command = "clipboard"
+```jsonc
+{
+	"bindings": {
+		"cmd+shift+v": { "target": "dupin", "command": "clipboard" },
+	},
+}
 ```
 
 ## Next

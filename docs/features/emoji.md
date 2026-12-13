@@ -50,7 +50,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Emoji & Symbols is a [bundled extension](./extensions.md#bundled-extensions) called `emoji`: it ships inside Dupin and is on from the start, whether or not the extensions folder is on. Its switch is in Settings → Extensions; it has no `config.toml` key.
+Emoji & Symbols is a [bundled extension](./extensions.md#bundled-extensions) called `emoji`: it ships inside Dupin and is on from the start, whether or not the extensions folder is on. Its switch is in Settings → Extensions; it has no `config.jsonc` key.
 
 <details>
 <summary>Group order</summary>

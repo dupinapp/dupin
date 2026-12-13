@@ -206,7 +206,7 @@ mod tests {
             before
         );
         assert!(session.pending(&origin, generation));
-        let invalid = Config::parse("[theme]\npanel_width = nan").map_err(|e| e.to_string());
+        let invalid = Config::parse(r#"{ "theme": { "panel_width": "wide" } }"#).map_err(|e| e.to_string());
         let (retained, problem) = reconcile_snapshot(invalid, &themed, true);
         assert_eq!(retained.unwrap(), themed);
         assert!(problem.is_some());
@@ -215,9 +215,9 @@ mod tests {
     #[test]
     fn a_failed_save_and_invalid_snapshot_restore_acknowledged_values() {
         let acknowledged = Config::default();
-        let (restored, problem) = reconcile_snapshot(Err("invalid TOML".into()), &acknowledged, true);
+        let (restored, problem) = reconcile_snapshot(Err("invalid JSON".into()), &acknowledged, true);
         assert_eq!(restored, Ok(acknowledged.clone()));
-        assert_eq!(problem.as_deref(), Some("invalid TOML"));
+        assert_eq!(problem.as_deref(), Some("invalid JSON"));
         let disk = Config {
             file_limit: 30,
             ..acknowledged.clone()
@@ -227,7 +227,7 @@ mod tests {
             (Ok(disk), None)
         );
         assert!(
-            reconcile_snapshot(Err("invalid TOML".into()), &acknowledged, false)
+            reconcile_snapshot(Err("invalid JSON".into()), &acknowledged, false)
                 .0
                 .is_err()
         );

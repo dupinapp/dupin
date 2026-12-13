@@ -4,7 +4,7 @@
 
 - [Using Dupin](./usage.md): keys, app search, file and content search
 - [Tutorial](./tutorial.md): first steps, from opening an app to your own shortcuts
-- [Configuration](./configuration.md): `config.toml`, the home-manager module, the hotkey and what happens when it's taken
+- [Configuration](./configuration.md): `config.jsonc`, the home-manager module, the hotkey and what happens when it's taken
 - [Keywords](./features/keywords.md)
 
 ## About
@@ -34,7 +34,7 @@ Native to Dupin and always there.
 - [Encrypted storage](./features/storage.md): how Dupin keeps data on disk, its key and its threat model
 - [Sync](./features/sync.md): keeping your Macs in step through a synced folder, end-to-end encrypted
 - [Updates](./features/updates.md)
-- [Advanced composition](./features/advanced.md): `[advanced]` in `config.toml`, recomposing the built-in sources, filters and kinds
+- [Advanced composition](./features/advanced.md): `advanced` in `config.jsonc`, recomposing the built-in sources, filters and kinds
 
 ## Bundled extensions
 

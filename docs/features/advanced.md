@@ -1,14 +1,14 @@
 # Advanced composition
 
-`[advanced]` in `config.toml` changes how Dupin's searches are put together: which matcher and sorter a source uses, what the main search also searches, and which actions every row of a kind gets, in what order. This composition follows the model of Shougo Matsushita's [ddu.vim](https://github.com/Shougo/ddu.vim).
+`advanced` in `config.jsonc` changes how Dupin's searches are put together: which matcher and sorter a source uses, what the main search also searches, and which actions every row of a kind gets, in what order. This composition follows the model of Shougo Matsushita's [ddu.vim](https://github.com/Shougo/ddu.vim).
 
 ## Open it
 
-Edit the `[advanced]` table in `config.toml`; Settings → Search shows what it sets.
+Edit the `advanced` object in `config.jsonc`; Settings → Search shows what it sets.
 
 ## What you see
 
-- In Settings → Search, the composition `[advanced]` sets, read-only.
+- In Settings → Search, the composition `advanced` sets, read-only.
 - Rows matched and ordered by the matcher and sorter you chose.
 - In the main search, results from the sources you appended, below the apps.
 - In the action screen, the actions you added to a kind, after the kind's own, then the ones a package that is on adds by default.
@@ -28,10 +28,10 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
 ## Notes
 
-- A table changes only the parts it names; without one, Dupin behaves as it does with an empty file.
+- An object changes only the parts it names; without one, Dupin behaves as it does with an empty file.
 - Hiding an action only takes it out of the action screen; see [Hide and order](#hide-and-order).
-- An invalid `[advanced]` makes `config.toml` invalid; see [Problems](#problems).
-- With the [Home Manager module](../configuration.md#nix), write it under `settings.advanced`, which locks the whole table in Settings.
+- An invalid `advanced` makes `config.jsonc` invalid; see [Problems](#problems).
+- With the [Home Manager module](../configuration.md#nix), write it under `settings.advanced`, which locks the whole object in Settings.
 
 <details>
 <summary>More notes</summary>
@@ -43,52 +43,67 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 
 ## Configuration
 
-```toml
-[advanced.sources.apps]
-matcher = "builtin.prefix"
-
-[[advanced.kinds.url.actions]]
-title = "Open in the Wayback Machine"
-url = "https://web.archive.org/web/{url}"
-
-[advanced.kinds.file]
-hide = ["quick-look"]
-order = ["reveal"]
+```jsonc
+{
+	"advanced": {
+		"sources": {
+			"apps": { "matcher": "builtin.prefix" },
+		},
+		"kinds": {
+			"url": {
+				"actions": [
+					{ "title": "Open in the Wayback Machine", "url": "https://web.archive.org/web/{url}" },
+				],
+			},
+			"file": {
+				"hide": ["quick-look"],
+				"order": ["reveal"],
+			},
+		},
+	},
+}
 ```
 
-| Table                               | Changes                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `[advanced.sources.<source>]`       | A source's [matcher and sorter](#sources).                                            |
-| `[advanced.commands.default]`       | What [the main search](#the-main-search) searches besides apps.                       |
-| `[[advanced.kinds.<kind>.actions]]` | [Actions](#kind-actions) added to every row of a kind.                                |
-| `[advanced.kinds.<kind>]`           | Which of a kind's actions the action screen [hides and lists first](#hide-and-order). |
+| Key                             | Changes                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| `advanced.sources.<source>`     | A source's [matcher and sorter](#sources).                                            |
+| `advanced.commands.default`     | What [the main search](#the-main-search) searches besides apps.                       |
+| `advanced.kinds.<kind>.actions` | [Actions](#kind-actions) added to every row of a kind.                                |
+| `advanced.kinds.<kind>`         | Which of a kind's actions the action screen [hides and lists first](#hide-and-order). |
 
 <details>
 <summary>How composition works, and a fuller example</summary>
 
-Every built-in search is a composition: sources produce items, filters match and order them, and kinds give each row its actions. `[advanced]` changes parts of that composition and leaves the rest as the features set it. Settings → Search lists the composition `[advanced]` sets, read-only; edit `config.toml` to change it.
+Every built-in search is a composition: sources produce items, filters match and order them, and kinds give each row its actions. `advanced` changes parts of that composition and leaves the rest as the features set it. Settings → Search lists the composition `advanced` sets, read-only; edit `config.jsonc` to change it.
 
-```toml
-[advanced.sources.apps]
-matcher = "builtin.prefix"
-
-[advanced.commands.default]
-append_sources = ["files"]
-
-[[advanced.kinds.file.actions]]
-title = "Open in Zed"
-script = "open-in-zed"
-
-[[advanced.kinds.url.actions]]
-title = "Open in the Wayback Machine"
-url = "https://web.archive.org/web/{url}"
+```jsonc
+{
+	"advanced": {
+		"sources": {
+			"apps": { "matcher": "builtin.prefix" },
+		},
+		"commands": {
+			"default": { "append_sources": ["files"] },
+		},
+		"kinds": {
+			"file": {
+				"actions": [{ "title": "Open in Zed", "script": "open-in-zed" }],
+			},
+			"url": {
+				"actions": [
+					{ "title": "Open in the Wayback Machine", "url": "https://web.archive.org/web/{url}" },
+				],
+			},
+		},
+	},
+}
 ```
 
 </details>
 
 ## Sources
 
-`[advanced.sources.<source>]` sets the `matcher` and `sorter` of `apps` (installed apps) or `folder` ([folder browsing](./folder-browsing.md)).
+`advanced.sources.<source>` sets the `matcher` and `sorter` of `apps` (installed apps) or `folder` ([folder browsing](./folder-browsing.md)).
 
 | Key       | Default             | Values                                                                                   |
 | --------- | ------------------- | ---------------------------------------------------------------------------------------- |
@@ -121,7 +136,7 @@ A browsed folder keeps its folders first under either sorter.
 
 ## The main search
 
-`[advanced.commands.default]` `append_sources` lists sources the main search also searches, after its own: `files` and `files.contents` add Spotlight results, up to `file_limit` of them, below the apps.
+`advanced.commands.default` `append_sources` lists sources the main search also searches, after its own: `files` and `files.contents` add Spotlight results, up to `file_limit` of them, below the apps.
 
 <details>
 <summary>What can't be appended</summary>
@@ -132,7 +147,7 @@ A browsed folder keeps its folders first under either sorter.
 
 ## Kind actions
 
-`[[advanced.kinds.<kind>.actions]]` adds up to 16 actions to every row of a kind (`text`, `url`, `file` or `app`), after the kind's own, in the action screen. Each has a `title` and one of `script`, `url` or `extension`.
+`advanced.kinds.<kind>.actions` adds up to 16 actions to every row of a kind (`text`, `url`, `file` or `app`), after the kind's own, in the action screen. Each has a `title` and one of `script`, `url` or `extension`.
 
 <details>
 <summary>Kinds, keys and placeholders</summary>
@@ -165,12 +180,19 @@ Dupin finds the script when the action runs. The script's output mode decides wh
 
 ## Hide and order
 
-`[advanced.kinds.file]` and `[advanced.kinds.app]` take `hide` and `order`, lists of action IDs. `hide` leaves actions out of the action screen. `order` lists actions first, in its order; every other action follows in its usual place.
+`advanced.kinds.file` and `advanced.kinds.app` take `hide` and `order`, lists of action IDs. `hide` leaves actions out of the action screen. `order` lists actions first, in its order; every other action follows in its usual place.
 
-```toml
-[advanced.kinds.file]
-hide = ["quick-look", "compress"]
-order = ["reveal", "open"]
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"file": {
+				"hide": ["quick-look", "compress"],
+				"order": ["reveal", "open"],
+			},
+		},
+	},
+}
 ```
 
 | Key     | Takes                                                     | Does                                                                           |
@@ -221,11 +243,16 @@ A [package's kind action](#extensions), whether you add it in `actions` or the p
 
 ## Extensions
 
-An extension can provide filters and kind actions, declared in the `provides` object of its [manifest](./extension-manifest.md). Nothing is composed until `config.toml` names one as `<package>/<name>`, except a kind action the package declares `default`, which joins every row of its kind while the package is on ([Default kind actions](#default-kind-actions)):
+An extension can provide filters and kind actions, declared in the `provides` object of its [manifest](./extension-manifest.md). Nothing is composed until `config.jsonc` names one as `<package>/<name>`, except a kind action the package declares `default`, which joins every row of its kind while the package is on ([Default kind actions](#default-kind-actions)):
 
-```toml
-[advanced.sources.apps]
-matcher = "kana/romaji"
+```jsonc
+{
+	"advanced": {
+		"sources": {
+			"apps": { "matcher": "kana/romaji" },
+		},
+	},
+}
 ```
 
 <details>
@@ -233,13 +260,19 @@ matcher = "kana/romaji"
 
 `<package>` is the package's `name` in its package.json, and each is exported from the package's entry module.
 
-```toml
-[advanced.sources.apps]
-matcher = "kana/romaji"
-
-[[advanced.kinds.file.actions]]
-title = "Upload"
-extension = "uploader/upload"
+```jsonc
+{
+	"advanced": {
+		"sources": {
+			"apps": { "matcher": "kana/romaji" },
+		},
+		"kinds": {
+			"file": {
+				"actions": [{ "title": "Upload", "extension": "uploader/upload" }],
+			},
+		},
+	},
+}
 ```
 
 ```json
@@ -262,10 +295,10 @@ export const filters = {
 };
 ```
 
-| Provides                       | Declared with                            | Composed as                                       | Needs                                                         |
-| ------------------------------ | ---------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------- |
-| `provides.filters.<name>`      | `stage`: `matcher` or `sorter`           | `matcher` or `sorter` of `apps` or `folder`       | `rows:app` or `rows:file` with `title`; `query` for a matcher |
-| `provides.kinds.<kind>.<name>` | `field`: `text`, `url`, `name` or `path` | `extension = "<package>/<name>"` on a kind action | `rows:<kind>` with that field                                 |
+| Provides                       | Declared with                            | Composed as                                        | Needs                                                         |
+| ------------------------------ | ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------- |
+| `provides.filters.<name>`      | `stage`: `matcher` or `sorter`           | `matcher` or `sorter` of `apps` or `folder`        | `rows:app` or `rows:file` with `title`; `query` for a matcher |
+| `provides.kinds.<kind>.<name>` | `field`: `text`, `url`, `name` or `path` | `"extension": "<package>/<name>"` on a kind action | `rows:<kind>` with that field                                 |
 
 A kind action may also declare `title`, `default`, `confirm` and, on an app action, `when`:
 
@@ -300,15 +333,22 @@ A kind action is an `actions` export. It appears only on rows Dupin's own source
 
 ### Default kind actions
 
-A package's `default` kind actions follow the ones `[[advanced.kinds.<kind>.actions]]` adds, each package's in the order of their names. They are named `<package>/<action>`, so [`hide` and `order`](#hide-and-order) hide and move them as they do the kind's own actions:
+A package's `default` kind actions follow the ones `advanced.kinds.<kind>.actions` adds, each package's in the order of their names. They are named `<package>/<action>`, so [`hide` and `order`](#hide-and-order) hide and move them as they do the kind's own actions:
 
-```toml
-[advanced.kinds.app]
-hide = ["running-apps/quit_forcibly"]
-order = ["open", "running-apps/quit"]
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"app": {
+				"hide": ["running-apps/quit_forcibly"],
+				"order": ["open", "running-apps/quit"],
+			},
+		},
+	},
+}
 ```
 
-Naming one in `[[advanced.kinds.<kind>.actions]]` adds it under your own title instead, in that place, and Dupin doesn't add it again.
+Naming one in `advanced.kinds.<kind>.actions` adds it under your own title instead, in that place, and Dupin doesn't add it again.
 
 <details>
 <summary>When they show</summary>
@@ -319,11 +359,11 @@ Default actions show only on rows Dupin's own sources found, as every package's 
 
 ## Problems
 
-A mistake in `[advanced]` makes `config.toml` invalid, with the problem named: at launch Dupin uses the defaults, and during a reload it keeps the last valid configuration.
+A mistake in `advanced` makes `config.jsonc` invalid, with the problem named: at launch Dupin uses the defaults, and during a reload it keeps the last valid configuration.
 
 <details>
 <summary>What counts as a problem</summary>
 
-A key Dupin doesn't read, a source, matcher or sorter it doesn't have, a stage a source doesn't take, a script name with a `/`, a URL template outside these rules, or a package's filter or action not written `<package>/<name>` makes `config.toml` invalid. So does a `hide` or `order` that names an ID the kind doesn't have, names one twice, or that both lists name, or one on `text` or `url`. During a reload Dupin keeps the last valid configuration, its composition included. A missing script is reported when its action runs.
+A key Dupin doesn't read, a source, matcher or sorter it doesn't have, a stage a source doesn't take, a script name with a `/`, a URL template outside these rules, or a package's filter or action not written `<package>/<name>` makes `config.jsonc` invalid. So does a `hide` or `order` that names an ID the kind doesn't have, names one twice, or that both lists name, or one on `text` or `url`. During a reload Dupin keeps the last valid configuration, its composition included. A missing script is reported when its action runs.
 
 </details>

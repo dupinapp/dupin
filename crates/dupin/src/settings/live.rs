@@ -75,7 +75,7 @@ impl Service {
 
     pub fn save(&self, base: &Config, desired: &Config) -> Result<u64, String> {
         if self.base.is_none() {
-            return Err("config.toml has no path".into());
+            return Err("config.jsonc has no path".into());
         }
 
         let mut next = self.next_revision.lock().unwrap_or_else(|e| e.into_inner());
@@ -407,8 +407,8 @@ fn save_to_disk(
                 dropped.push(key.as_str());
             }
         }
-        let before = toml::Table::try_from(&effective.config).map_err(|_| "could not encode the settings")?;
-        let after = toml::Table::try_from(&current).map_err(|_| "could not encode the settings")?;
+        let before = config_object(&effective.config)?;
+        let after = config_object(&current)?;
         overlay.extend(
             after
                 .into_iter()
@@ -423,12 +423,12 @@ fn save_to_disk(
             .map_err(|error| format!("could not save the settings: {error}"))?;
         Ok((!dropped.is_empty()).then(|| {
             format!(
-                "Removed saved settings that config.toml now sets: {}.",
+                "Removed saved settings that config.jsonc now sets: {}.",
                 dropped.join(", ")
             )
         }))
     } else {
-        let path = paths.base.as_deref().ok_or("config.toml has no path")?;
+        let path = paths.base.as_deref().ok_or("config.jsonc has no path")?;
         let source = super::document::edit(layers.base_source(), &effective.config, &current)?;
         unchanged_since(paths, &layers)?;
         write(path, &source).map_err(|error| format!("could not save {}: {error}", path.display()))?;
@@ -453,7 +453,14 @@ pub fn check_locked(base: &Config, desired: &Config, locked: &LockedKeys) -> Res
 }
 
 fn config_value(config: &Config) -> Result<serde_json::Value, String> {
-    serde_json::to_value(config).map_err(|_| "could not compare config.toml".to_owned())
+    serde_json::to_value(config).map_err(|_| "could not compare config.jsonc".to_owned())
+}
+
+fn config_object(config: &Config) -> Result<super::Table, String> {
+    match serde_json::to_value(config) {
+        Ok(serde_json::Value::Object(object)) => Ok(object),
+        _ => Err("could not encode the settings".into()),
+    }
 }
 
 fn reject_locked_changes(
@@ -463,7 +470,7 @@ fn reject_locked_changes(
 ) -> Result<(), String> {
     if let Some(key) = locked.iter().find(|key| base.get(*key) != desired.get(*key)) {
         return Err(format!(
-            "'{key}' is set in read-only config.toml. Change it where config.toml is managed."
+            "'{key}' is set in read-only config.jsonc. Change it where config.jsonc is managed."
         ));
     }
     Ok(())
@@ -485,7 +492,7 @@ fn merge(
     let (Some(base), Some(desired), Some(merged)) =
         (base.as_object(), desired.as_object(), merged.as_object_mut())
     else {
-        return Err("could not compare config.toml".into());
+        return Err("could not compare config.jsonc".into());
     };
 
     for (key, desired_value) in desired {
@@ -493,10 +500,10 @@ fn merge(
             continue;
         }
         let Some(base_value) = base.get(key) else {
-            return Err("could not compare config.toml".into());
+            return Err("could not compare config.jsonc".into());
         };
         let Some(current_value) = merged.get(key) else {
-            return Err("could not compare config.toml".into());
+            return Err("could not compare config.jsonc".into());
         };
         let base_value = original_base
             .as_ref()
@@ -514,8 +521,7 @@ fn merge(
         merged.insert(key.clone(), desired_value.clone());
     }
 
-    serde_json::from_value(serde_json::Value::Object(merged.clone()))
-        .map_err(|_| "could not merge config.toml".into())
+    Config::from_object(merged.clone()).map_err(|_| "could not merge config.jsonc".into())
 }
 
 #[cfg(test)]
@@ -569,10 +575,10 @@ mod tests {
     }
 
     fn linked_base(temp: &TempDir, source: &str) -> (Paths, PathBuf, std::sync::Arc<Overlay>) {
-        let target = temp.path().join("managed.toml");
+        let target = temp.path().join("managed.jsonc");
         fs::write(&target, source).unwrap();
         fs::set_permissions(&target, fs::Permissions::from_mode(0o444)).unwrap();
-        let base = temp.path().join("config.toml");
+        let base = temp.path().join("config.jsonc");
         symlink(&target, &base).unwrap();
         let storage = dupin_storage::Storage::new(
             temp.path().join("data/storage"),
@@ -589,14 +595,18 @@ mod tests {
         )
     }
 
-    fn stored(overlay: &Overlay) -> Option<toml::Table> {
-        overlay.read().unwrap().map(|source| source.parse().unwrap())
+    fn table(source: &str) -> crate::settings::Table {
+        dupin_core::config::source::read(source).unwrap()
+    }
+
+    fn stored(overlay: &Overlay) -> Option<crate::settings::Table> {
+        overlay.read().unwrap().map(|source| table(&source))
     }
 
     #[test]
     fn locked_keys_take_precedence_as_whole_values_and_only_unlocked_edits_are_saved() {
         let temp = TempDir::new();
-        let base_source = "hotkey = \"alt+space\"\n[theme]\ncorner_radius = 28\n";
+        let base_source = r#"{ "hotkey": "alt+space", "theme": { "corner_radius": 28 } }"#;
         let (paths, target, overlay) = linked_base(&temp, base_source);
         let link = paths.base.clone().unwrap();
         let (updates, receiver) = mpsc::channel();
@@ -614,12 +624,11 @@ mod tests {
         let saved = receive_revision(&receiver, service.save(&base, &edit).unwrap());
         assert_eq!(saved.result.unwrap(), edit);
         assert!(saved.save_problem.is_none());
-        assert_eq!(stored(&overlay), Some("file_limit = 123".parse().unwrap()));
+        assert_eq!(stored(&overlay), Some(table(r#"{ "file_limit": 123 }"#)));
         assert!(!temp.path().join("data/settings.toml").exists());
 
-        let shadowed: toml::Table = "file_limit = 123\nhotkey = \"ctrl+alt+k\"\n[theme]\npanel_width = 900\n"
-            .parse()
-            .unwrap();
+        let shadowed =
+            table(r#"{ "file_limit": 123, "hotkey": "ctrl+alt+k", "theme": { "panel_width": 900 } }"#);
         overlay.write(&shadowed).unwrap();
         let attempt = Config {
             hotkey: "ctrl+alt+k".into(),
@@ -632,7 +641,7 @@ mod tests {
             rejected
                 .save_problem
                 .unwrap()
-                .contains("'hotkey' is set in read-only config.toml")
+                .contains("'hotkey' is set in read-only config.jsonc")
         );
         assert_eq!(stored(&overlay), Some(shadowed));
 
@@ -655,23 +664,26 @@ mod tests {
     #[test]
     fn an_invalid_read_only_base_still_launches_with_what_both_layers_set() {
         let temp = TempDir::new();
-        let (paths, _, overlay) = linked_base(&temp, "hotkey = \"alt+space\"\nfuture_setting = true\n");
-        overlay.write(&"file_limit = 71".parse().unwrap()).unwrap();
+        let (paths, _, overlay) = linked_base(
+            &temp,
+            "{ \"hotkey\": \"alt+space\",\n  \"future_setting\": true }\n",
+        );
+        overlay.write(&table(r#"{ "file_limit": 71 }"#)).unwrap();
         let (config, locked, problem) = super::super::load(&paths);
-        assert!(problem.unwrap().starts_with("config.toml is invalid at line 2"));
+        assert!(problem.unwrap().starts_with("config.jsonc is invalid at line 2"));
         assert_eq!(locked, ["future_setting".into(), "hotkey".into()].into());
         assert_eq!(
             config,
-            Config::parse("hotkey = \"alt+space\"\nfile_limit = 71").unwrap()
+            Config::parse(r#"{ "hotkey": "alt+space", "file_limit": 71 }"#).unwrap()
         );
     }
 
     #[test]
     fn overlay_saves_merge_what_another_writer_stored_and_reject_conflicts() {
         let temp = TempDir::new();
-        let (paths, _, overlay) = linked_base(&temp, "position = \"top\"");
+        let (paths, _, overlay) = linked_base(&temp, r#"{ "position": "top" }"#);
         let (base, _, _) = super::super::load(&paths);
-        let elsewhere: toml::Table = "file_limit = 71".parse().unwrap();
+        let elsewhere = table(r#"{ "file_limit": 71 }"#);
         overlay.write(&elsewhere).unwrap();
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(paths, move |update| updates.send(update).unwrap());
@@ -702,7 +714,7 @@ mod tests {
     #[test]
     fn writable_base_saves_through_its_link_without_creating_an_overlay() {
         let temp = TempDir::new();
-        let (paths, target, overlay) = linked_base(&temp, "file_limit = 71");
+        let (paths, target, overlay) = linked_base(&temp, r#"{ "file_limit": 71 }"#);
         fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).unwrap();
         let (base, locked, _) = super::super::load(&paths);
         assert!(locked.is_empty());
@@ -725,12 +737,12 @@ mod tests {
     #[test]
     fn an_overlay_that_cant_be_read_refuses_saves_and_keeps_what_it_holds() {
         let temp = TempDir::new();
-        let (paths, _, overlay) = linked_base(&temp, "position = \"top\"");
-        overlay.write(&"file_limit = 71".parse().unwrap()).unwrap();
+        let (paths, _, overlay) = linked_base(&temp, r#"{ "position": "top" }"#);
+        overlay.write(&table(r#"{ "file_limit": 71 }"#)).unwrap();
         drop(paths);
         drop(overlay);
         let locked = Paths {
-            base: Some(temp.path().join("config.toml")),
+            base: Some(temp.path().join("config.jsonc")),
             overlay: Some(std::sync::Arc::new(Overlay::new(std::sync::Arc::new(
                 dupin_storage::Storage::new(
                     temp.path().join("data/storage"),
@@ -780,13 +792,11 @@ mod tests {
     #[test]
     fn reload_and_settings_save_keep_a_missing_script_binding() {
         let root = TempDir::new();
-        let config_path = root.path().join("config.toml");
-        let source = r#"
-file_limit = 37
-[bindings."alt+cmd+t"]
-target = "script"
-script = "missing.sh"
-"#;
+        let config_path = root.path().join("config.jsonc");
+        let source = r#"{
+  "file_limit": 37,
+  "bindings": { "alt+cmd+t": { "target": "script", "script": "missing.sh" } }
+}"#;
         fs::write(&config_path, source).unwrap();
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(base_only(config_path.clone()), move |update| {
@@ -813,8 +823,8 @@ script = "missing.sh"
     #[test]
     fn settings_saves_keep_the_rest_of_a_hand_written_file() {
         let root = TempDir::new();
-        let path = root.path().join("config.toml");
-        let source = "# Mine.\nfile_limit = 37   # few\n\n[bindings.\"alt+cmd+t\"]\ntarget = \"script\"\nscript = \"todo.sh\"\n\n[theme]\n# Wide.\npanel_width = 900\n";
+        let path = root.path().join("config.jsonc");
+        let source = "// Mine.\n{\n  \"file_limit\": 37, // few\n\n  \"bindings\": { \"alt+cmd+t\": { \"target\": \"script\", \"script\": \"todo.sh\" } },\n\n  \"theme\": {\n    // Wide.\n    \"panel_width\": 900\n  }\n}\n";
         fs::write(&path, source).unwrap();
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(base_only(path.clone()), move |update| {
@@ -830,7 +840,7 @@ script = "missing.sh"
         assert_eq!(saved.result.unwrap(), desired);
         assert_eq!(
             fs::read_to_string(path).unwrap(),
-            "# Mine.\nfile_limit = 58   # few\nshow_recent = true\n\n[theme]\n# Wide.\npanel_width = 900\n"
+            "// Mine.\n{\n  \"file_limit\": 58, // few\n\n  \"theme\": {\n    // Wide.\n    \"panel_width\": 900\n  },\n  \"show_recent\": true\n}\n"
         );
     }
 
@@ -902,7 +912,7 @@ script = "missing.sh"
     #[test]
     fn worker_persists_the_latest_queued_save_before_stopping() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         let (sender, receiver) = mpsc::channel();
         let base = Config::default();
         let first = Config {
@@ -926,7 +936,7 @@ script = "missing.sh"
     #[test]
     fn rapid_saves_preserve_changes_to_different_fields_and_tag_the_read() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(base_only(path.clone()), move |update| {
             updates.send(update).unwrap()
@@ -953,9 +963,9 @@ script = "missing.sh"
     #[test]
     fn external_edits_are_preserved_when_settings_change_other_fields() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         let base = Config::default();
-        fs::write(&path, toml::to_string(&base).unwrap()).unwrap();
+        fs::write(&path, serde_json::to_string_pretty(&base).unwrap()).unwrap();
 
         let desired = Config {
             position: dupin_core::Position::Top,
@@ -966,7 +976,7 @@ script = "missing.sh"
             dictionary_keywords: vec!["meaning".into()],
             ..base.clone()
         };
-        fs::write(&path, toml::to_string(&external).unwrap()).unwrap();
+        fs::write(&path, serde_json::to_string_pretty(&external).unwrap()).unwrap();
 
         let (sender, receiver) = mpsc::channel();
         sender.send(save_job(1, base, desired.clone())).unwrap();
@@ -996,9 +1006,9 @@ script = "missing.sh"
     #[test]
     fn conflicting_external_edit_leaves_the_file_unchanged() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         let base = Config::default();
-        let source = "dictionary_keywords = [\"meaning\"]\n";
+        let source = "{ \"dictionary_keywords\": [\"meaning\"] }\n";
         fs::write(&path, source).unwrap();
         let desired = Config {
             dictionary_keywords: vec!["lookup".into()],
@@ -1038,9 +1048,9 @@ script = "missing.sh"
     #[test]
     fn a_later_edit_can_replace_an_uncommitted_save_without_a_false_conflict() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         let base = Config::default();
-        fs::write(&path, toml::to_string(&base).unwrap()).unwrap();
+        fs::write(&path, serde_json::to_string_pretty(&base).unwrap()).unwrap();
         let (sender, receiver) = mpsc::channel();
         let (updates, received) = mpsc::channel();
         let mut worker = Worker::new(
@@ -1090,12 +1100,12 @@ script = "missing.sh"
     fn reverting_after_a_manual_repair_keeps_the_latest_edit() {
         for external_position in [dupin_core::Position::Center, dupin_core::Position::Top] {
             let temp = TempDir::new();
-            let path = temp.path().join("config.toml");
+            let path = temp.path().join("config.jsonc");
             let base = Config {
                 file_limit: 30,
                 ..Config::default()
             };
-            fs::write(&path, toml::to_string(&base).unwrap()).unwrap();
+            fs::write(&path, serde_json::to_string_pretty(&base).unwrap()).unwrap();
             let (sender, receiver) = mpsc::channel();
             let (updates, received) = mpsc::channel();
             let mut worker = Worker::new(
@@ -1123,7 +1133,7 @@ script = "missing.sh"
                 position: external_position,
                 ..first.clone()
             };
-            fs::write(&path, toml::to_string(&repaired).unwrap()).unwrap();
+            fs::write(&path, serde_json::to_string_pretty(&repaired).unwrap()).unwrap();
             worker.emit_snapshot(1);
             assert_eq!(received.try_recv().unwrap().result.unwrap(), repaired);
             worker.process_saves(vec![Save {
@@ -1174,13 +1184,13 @@ script = "missing.sh"
     #[test]
     fn save_problems_survive_file_events_until_a_successful_save() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         let base = Config::default();
         let disk = Config {
             file_limit: 30,
             ..base.clone()
         };
-        fs::write(&path, toml::to_string(&disk).unwrap()).unwrap();
+        fs::write(&path, serde_json::to_string_pretty(&disk).unwrap()).unwrap();
         let (sender, receiver) = mpsc::channel();
         let (updates, received) = mpsc::channel();
         let mut worker = Worker::new(
@@ -1203,7 +1213,11 @@ script = "missing.sh"
         let failed = received.try_recv().unwrap();
         assert!(failed.save_problem.is_some());
         assert_eq!(failed.result.unwrap(), disk);
-        fs::write(&path, format!("{}\n", toml::to_string(&disk).unwrap())).unwrap();
+        fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&disk).unwrap()),
+        )
+        .unwrap();
         worker.emit_snapshot(1);
         assert_eq!(received.try_recv().unwrap().save_problem, failed.save_problem);
         let desired = Config {
@@ -1223,8 +1237,8 @@ script = "missing.sh"
     #[test]
     fn invalid_file_is_not_overwritten_by_a_settings_save() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
-        let source = "dictionary_keywords = [\"private-value\"\n";
+        let path = temp.path().join("config.jsonc");
+        let source = "{ \"dictionary_keywords\": [\"private-value\" }\n";
         fs::write(&path, source).unwrap();
         let base = Config::default();
         let desired = Config {
@@ -1245,7 +1259,7 @@ script = "missing.sh"
 
     fn save_over(source: &str, change: impl FnOnce(&mut Config)) -> (Result<Option<String>, String>, String) {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
+        let path = temp.path().join("config.jsonc");
         fs::write(&path, source).unwrap();
         let paths = base_only(path.clone());
         let (base, _, _) = super::super::layers::load(&paths);
@@ -1262,25 +1276,24 @@ script = "missing.sh"
 
     #[test]
     fn settings_saves_keep_unknown_fields_at_any_depth() {
-        let source =
-            "future_key = 1\nfile_limit = 20\n\n[theme]\npanel_width = 700\nfuture_background = true\n";
+        let source = "{\n  \"future_key\": 1,\n  \"file_limit\": 20,\n  \"theme\": {\n    \"panel_width\": 700,\n    \"future_background\": true\n  }\n}\n";
         let (result, saved) = save_over(source, |config| config.file_limit = 50);
         result.unwrap();
-        assert_eq!(saved, source.replace("file_limit = 20", "file_limit = 50"));
+        assert_eq!(saved, source.replace("\"file_limit\": 20", "\"file_limit\": 50"));
 
         let (result, saved) = save_over(source, |config| config.theme.background_opacity = 100);
         result.unwrap();
-        assert!(saved.contains("future_background = true"));
-        assert!(saved.contains("background_opacity = 100"));
-        assert!(saved.contains("panel_width = 700"));
-        assert!(saved.starts_with("future_key = 1\n"));
+        assert!(saved.contains("\"future_background\": true"));
+        assert!(saved.contains("\"background_opacity\": 100"));
+        assert!(saved.contains("\"panel_width\": 700"));
+        assert!(saved.starts_with("{\n  \"future_key\": 1,\n"));
     }
 
     #[test]
     fn a_save_beside_unknown_fields_is_applied_and_they_stay_reported() {
         let root = TempDir::new();
-        let path = root.path().join("config.toml");
-        let source = "file_limit = 20\n\n[theme]\npanel_width = 700\nfuture_background = true\n";
+        let path = root.path().join("config.jsonc");
+        let source = "{\n  \"file_limit\": 20,\n  \"theme\": {\n    \"panel_width\": 700,\n    \"future_background\": true\n  }\n}\n";
         fs::write(&path, source).unwrap();
         let paths = base_only(path.clone());
         let (base, _, problem) = super::super::layers::load(&paths);
@@ -1288,7 +1301,7 @@ script = "missing.sh"
         assert!(
             problem
                 .as_deref()
-                .is_some_and(|problem| problem.contains("line 5, column 1")),
+                .is_some_and(|problem| problem.contains("line 5, column 5")),
             "{problem:?}"
         );
         let (updates, receiver) = mpsc::channel();
@@ -1303,13 +1316,13 @@ script = "missing.sh"
         assert!(
             fs::read_to_string(path)
                 .unwrap()
-                .contains("future_background = true")
+                .contains("\"future_background\": true")
         );
     }
 
     #[test]
     fn an_invalid_value_beside_an_unknown_field_still_refuses_saves() {
-        let source = "future_key = 1\nfile_limit = \"many\"\n";
+        let source = "{ \"future_key\": 1, \"file_limit\": \"many\" }\n";
         let (result, saved) = save_over(source, |config| config.position = dupin_core::Position::Top);
         assert!(result.unwrap_err().contains("invalid"));
         assert_eq!(saved, source);
@@ -1318,8 +1331,8 @@ script = "missing.sh"
     #[test]
     fn invalid_config_keeps_a_safe_location_and_recovers_on_a_later_change() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
-        let source = "hotkey = \"private-value\n";
+        let path = temp.path().join("config.jsonc");
+        let source = "{ \"hotkey\": \"private-value\n";
         fs::write(&path, source).unwrap();
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(base_only(path.clone()), move |update| {
@@ -1336,7 +1349,7 @@ script = "missing.sh"
             position: dupin_core::Position::Top,
             ..Config::default()
         };
-        fs::write(&path, toml::to_string(&expected).unwrap()).unwrap();
+        fs::write(&path, serde_json::to_string_pretty(&expected).unwrap()).unwrap();
         send_changed(&service);
         let recovered = receiver.recv().unwrap();
         assert_eq!(recovered.result.unwrap(), expected);
@@ -1346,8 +1359,8 @@ script = "missing.sh"
     #[test]
     fn deleting_the_file_restores_defaults() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
-        fs::write(&path, "file_limit = 50").unwrap();
+        let path = temp.path().join("config.jsonc");
+        fs::write(&path, r#"{ "file_limit": 50 }"#).unwrap();
         let (updates, receiver) = mpsc::channel();
         let service = Service::told(base_only(path.clone()), move |update| {
             updates.send(update).unwrap()
@@ -1373,7 +1386,7 @@ script = "missing.sh"
         fs::create_dir_all(generation_two.join("dupin")).unwrap();
         let config_dir = home.join(".config");
         symlink(&generation_one, &config_dir).unwrap();
-        let path = config_dir.join("dupin/config.toml");
+        let path = config_dir.join("dupin/config.jsonc");
 
         let first = roots([path.as_path()]);
         assert!(first.paths.contains(&canonical_root(&home)));
@@ -1402,16 +1415,16 @@ script = "missing.sh"
         let external_two = temp.path().join("external-two");
         fs::create_dir(&external_one).unwrap();
         fs::create_dir(&external_two).unwrap();
-        let file_target = external_one.join("config.toml");
+        let file_target = external_one.join("config.jsonc");
         fs::write(&file_target, "").unwrap();
-        let file_link = temp.path().join("linked.toml");
+        let file_link = temp.path().join("linked.jsonc");
         symlink(&file_target, &file_link).unwrap();
         let linked_roots = roots([file_link.as_path()]);
         assert!(linked_roots.paths.contains(&canonical_root(temp.path())));
         assert!(linked_roots.paths.contains(&canonical_root(&external_one)));
 
         fs::remove_file(&file_link).unwrap();
-        let next_target = external_two.join("config.toml");
+        let next_target = external_two.join("config.jsonc");
         fs::write(&next_target, "").unwrap();
         symlink(&next_target, &file_link).unwrap();
         let repointed_roots = roots([file_link.as_path()]);
@@ -1432,7 +1445,7 @@ script = "missing.sh"
         }
         symlink(&first, links.join("current")).unwrap();
         symlink(links.join("current"), home.join(".config")).unwrap();
-        let config = home.join(".config/dupin/config.toml");
+        let config = home.join(".config/dupin/config.jsonc");
         let initial = roots([config.as_path()]).paths;
         assert!(initial.contains(&canonical_root(&home)));
         assert!(initial.contains(&canonical_root(&links)));
@@ -1450,8 +1463,8 @@ script = "missing.sh"
         let temp = TempDir::new();
         let directory = temp.path().join("config");
         fs::create_dir(&directory).unwrap();
-        let path = directory.join("config.toml");
-        fs::write(&path, "file_limit = 37").unwrap();
+        let path = directory.join("config.jsonc");
+        fs::write(&path, r#"{ "file_limit": 37 }"#).unwrap();
         let (updates, receiver) = mpsc::channel();
         let source = Manual::default();
         let service = Service::watching(base_only(path.clone()), source.clone(), move |update| {
@@ -1463,10 +1476,10 @@ script = "missing.sh"
         source.changed(&directory);
         assert_eq!(receiver.recv().unwrap().result.unwrap(), Config::default());
         fs::create_dir(&directory).unwrap();
-        fs::write(&path, "file_limit = 58").unwrap();
+        fs::write(&path, r#"{ "file_limit": 58 }"#).unwrap();
         source.changed(&path);
         assert_eq!(receiver.recv().unwrap().result.unwrap().file_limit, 58);
-        fs::write(&path, "file_limit = 59").unwrap();
+        fs::write(&path, r#"{ "file_limit": 59 }"#).unwrap();
         source.changed(&path);
         assert_eq!(receiver.recv().unwrap().result.unwrap().file_limit, 59);
     }
@@ -1474,8 +1487,8 @@ script = "missing.sh"
     #[test]
     fn a_watched_change_reloads_and_the_watch_stops_with_the_service() {
         let temp = TempDir::new();
-        let path = temp.path().join("config.toml");
-        fs::write(&path, "position = \"center\"").unwrap();
+        let path = temp.path().join("config.jsonc");
+        fs::write(&path, r#"{ "position": "center" }"#).unwrap();
         let (updates, receiver) = mpsc::channel();
         let source = Manual::default();
         let service = Service::watching(base_only(path.clone()), source.clone(), move |update| {
@@ -1487,7 +1500,7 @@ script = "missing.sh"
         assert!(initial.watch_problem.is_none(), "{:?}", initial.watch_problem);
         assert_eq!(initial.result.unwrap().position, dupin_core::Position::Center);
 
-        fs::write(&path, "position = \"top\"").unwrap();
+        fs::write(&path, r#"{ "position": "top" }"#).unwrap();
         source.changed(&path);
         let changed = loop {
             let update = receiver.recv().expect("settings watcher did not reload");

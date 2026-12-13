@@ -19,9 +19,7 @@ unsafe extern "C" {
 }
 
 pub(crate) fn frame(pid: i32) -> Option<NSRect> {
-    let app = timed(accessibility::application(pid)?)?;
-    let window = accessibility::attribute(&app, "AXFocusedWindow").ok()?;
-    let window = timed(window)?;
+    let window = focused_window(pid)?;
     let attributes =
         CFArray::from_objects(&[&*CFString::from_str("AXPosition"), &*CFString::from_str("AXSize")]);
     let mut values = ptr::null_mut();
@@ -35,6 +33,23 @@ pub(crate) fn frame(pid: i32) -> Option<NSRect> {
     let position = values.get(0)?;
     let size = values.get(1)?;
     read_frame(&position, &size)
+}
+
+pub(crate) fn is_full_screen(pid: i32) -> Option<bool> {
+    if !accessibility::is_trusted() {
+        return None;
+    }
+    let window = focused_window(pid)?;
+    accessibility::attribute(&window, "AXFullScreen")
+        .ok()?
+        .downcast::<objc2_core_foundation::CFBoolean>()
+        .ok()
+        .map(|value| value.as_bool())
+}
+
+fn focused_window(pid: i32) -> Option<CFRetained<CFType>> {
+    let app = timed(accessibility::application(pid)?)?;
+    timed(accessibility::attribute(&app, "AXFocusedWindow").ok()?)
 }
 
 fn timed(element: CFRetained<CFType>) -> Option<CFRetained<CFType>> {

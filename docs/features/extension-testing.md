@@ -70,7 +70,7 @@ The workflow installs exactly what `bun.lock` pins, with `--frozen-lockfile` and
 <details>
 <summary><code>dupin.d.ts</code></summary>
 
-`dupin.d.ts` is a copy of [`sdk/dupin.d.ts`](../../sdk/dupin.d.ts) for the version of Dupin that made it; [`dupin ext types`](#updating-dupindts) brings it up to date. Its `apiVersion` matches the one the host's `dupin` module exports. Everything apiVersion 5 has is in the `dupin` module: `search`, `items(ctx)`, sections, details, accessories and answers, item actions, `views` with their lists, details and forms, `actions` with their effects on pages, `events`, the `filters` and kind actions a package [provides to `[advanced]`](./advanced.md#extensions), the capabilities and `DupinError`.
+`dupin.d.ts` is a copy of [`sdk/dupin.d.ts`](../../sdk/dupin.d.ts) for the version of Dupin that made it; [`dupin ext types`](#updating-dupindts) brings it up to date. Its `apiVersion` matches the one the host's `dupin` module exports. Everything apiVersion 5 has is in the `dupin` module: `search`, `items(ctx)`, sections, details, accessories and answers, item actions, `views` with their lists, details and forms, `actions` with their effects on pages, `events`, the `filters` and kind actions a package [provides to `advanced`](./advanced.md#extensions), the capabilities and `DupinError`.
 
 </details>
 
@@ -231,14 +231,14 @@ Symbolic links are refused, so a fixture can't make the runner read outside the 
 }
 ```
 
-| Key           | Value                                                                                                                                                                                   |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fixture`     | Required. The format version, `1`. A fixture of another version is reported, not guessed at.                                                                                            |
-| `description` | Optional text for people.                                                                                                                                                               |
-| `environment` | Optional. What the run would otherwise take from this Mac; see [Environment](#environment).                                                                                             |
-| `replies`     | Optional. What the host services answer; see [Replies](#replies). Left out, every host request fails as `unavailable`.                                                                  |
-| `preferences` | Optional. What every call sees in [`ctx.preferences`](./extension-manifest.md#preferences) over the declared defaults, such as a bundled port's config.toml settings. `{}` if left out. |
-| `steps`       | Required. 1–64 steps, the first a `query`. Each has exactly one of `query`, `select`, `activate`, `event`, `back`, `fill` and `submit`, and `expect`.                                   |
+| Key           | Value                                                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixture`     | Required. The format version, `1`. A fixture of another version is reported, not guessed at.                                                                                             |
+| `description` | Optional text for people.                                                                                                                                                                |
+| `environment` | Optional. What the run would otherwise take from this Mac; see [Environment](#environment).                                                                                              |
+| `replies`     | Optional. What the host services answer; see [Replies](#replies). Left out, every host request fails as `unavailable`.                                                                   |
+| `preferences` | Optional. What every call sees in [`ctx.preferences`](./extension-manifest.md#preferences) over the declared defaults, such as a bundled port's config.jsonc settings. `{}` if left out. |
+| `steps`       | Required. 1–64 steps, the first a `query`. Each has exactly one of `query`, `select`, `activate`, `event`, `back`, `fill` and `submit`, and `expect`.                                    |
 
 A fixture's `preferences.snippets`, each with a `source` of `config` or `stored`, are what the [`snippets`](./extension-permissions.md#snippets) service checks and changes; a change is handed back as the next calls' preferences, as Dupin hands it to the shipped package.
 

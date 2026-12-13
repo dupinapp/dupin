@@ -12,7 +12,7 @@ Press <kbd>⌘,</kbd> in the panel, or type `dupin settings` and press <kbd>↩<
 - **Search settings** sits at the top of the sidebar.
 - At the foot of the sidebar: **Show Welcome** and **Acknowledgements**.
 - At the foot of General, **Advanced** shows the rows you rarely change: System Command Automation, the anonymous usage ping, Relaunch and Configuration.
-- Rows a read-only `config.toml` sets are locked and marked **Managed by Nix** or **Set in config.toml**.
+- Rows a read-only `config.jsonc` sets are locked and marked **Managed by Nix** or **Set in config.jsonc**.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/general-dark.png" />
@@ -33,20 +33,20 @@ Press <kbd>⌘,</kbd> in the panel, or type `dupin settings` and press <kbd>↩<
 | **Search settings** / <kbd>⌘F</kbd>                            | Focuses **Search settings**. On Snapshots and Extensions, <kbd>⌘F</kbd> focuses that page's own search when it is available; <kbd>Tab</kbd> or click to reach the sidebar field.               |
 | <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>Return</kbd>, <kbd>Esc</kbd> | In settings search: select a result, jump to it, or clear the query.                                                                                                                           |
 | Settings → Keywords                                            | Lists every keyword, records the [shortcut](./keywords.md#shortcuts) that opens each command, and edits your [aliases](./keywords.md#aliases) and the Dictionary and snippet keywords          |
-| Settings → Snippets                                            | Lists every [snippet](./snippets.md#adding-and-editing), adds, edits and deletes the ones stored in Dupin, and shows `config.toml`'s read-only                                                 |
+| Settings → Snippets                                            | Lists every [snippet](./snippets.md#adding-and-editing), adds, edits and deletes the ones stored in Dupin, and shows `config.jsonc`'s read-only                                                |
 | **Rows**                                                       | Sets how many result rows the panel shows before its list scrolls, or **Auto**; **Use N** picks the count recommended for the display the panel opens on. See [Rows](../configuration.md#rows) |
 | General → **Up key / Down key**                                | Records a chord that works as <kbd>↑</kbd> or <kbd>↓</kbd> in the lists; see [Up and down keys](../configuration.md#up-and-down-keys)                                                          |
 | **Launch at login**                                            | Starts Dupin at login; see [Launch at login](#launch-at-login)                                                                                                                                 |
 | **Anonymous usage ping**                                       | Turns off the one anonymous ping a day an official release sends; **Details** opens [Telemetry](./telemetry.md)                                                                                |
 | **Relaunch**                                                   | Restarts Dupin, installing a staged update first                                                                                                                                               |
-| General → Advanced → Configuration → **Open file**             | Opens config.toml in its default editor                                                                                                                                                        |
+| General → Advanced → Configuration → **Open file**             | Opens config.jsonc in its default editor                                                                                                                                                       |
 | General → Advanced → Configuration → **Open folder**           | Shows the folder that holds it, with `extensions/` and `shaders/`, in Finder, creating it first if it doesn't exist                                                                            |
 | **Show Welcome**                                               | Brings back the [first-run](#first-run) welcome                                                                                                                                                |
 | **Acknowledgements**                                           | Opens the licences and copyright notices of the open-source code and data Dupin includes                                                                                                       |
 
 ## Notes
 
-- Settings saves to `config.toml` when it is writable. With a read-only file, other edits are saved in Dupin's [encrypted storage](./storage.md); see [Configuration](../configuration.md) for paths and precedence.
+- Settings saves to `config.jsonc` when it is writable. With a read-only file, other edits are saved in Dupin's [encrypted storage](./storage.md); see [Configuration](../configuration.md) for paths and precedence.
 - Search settings matches names and related terms across pages without changing their values. Personal snippet text and Sync passphrases are not searchable.
 - Searching for a macOS settings pane in the launcher does not open it until you choose it.
 
@@ -62,7 +62,7 @@ Dupin discovers panes that the installed macOS declares as settings extensions a
 <details>
 <summary>Locked rows</summary>
 
-Settings saves to `config.toml` when it is writable. With a read-only file, the keys it sets are locked: rows show **Managed by Nix** when the file links into the Nix store, and **Set in config.toml** otherwise. Other edits are saved in Dupin's [encrypted storage](./storage.md).
+Settings saves to `config.jsonc` when it is writable. With a read-only file, the keys it sets are locked: rows show **Managed by Nix** when the file links into the Nix store, and **Set in config.jsonc** otherwise. Other edits are saved in Dupin's [encrypted storage](./storage.md).
 
 </details>
 

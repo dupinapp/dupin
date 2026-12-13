@@ -164,7 +164,7 @@ const GENERAL_ADVANCED: &[(Page, &str, &str)] = &[
     (
         Page::General,
         "Configuration",
-        "config.toml open file folder 設定ファイル",
+        "config.jsonc open file folder 設定ファイル",
     ),
     (
         Page::General,

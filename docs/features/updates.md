@@ -17,7 +17,7 @@ Open **Settings → Updates** (<kbd>⌘,</kbd> in the panel). A build from Nix o
 | Key / action                         | What it does                                                                                                                          |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Install updates automatically**    | Sets [`auto_update`](#configuration); off stops the six-hourly checks                                                                 |
-| **Check for Updates**                | Checks at once, even with `auto_update = false`                                                                                       |
+| **Check for Updates**                | Checks at once, even with `"auto_update": false`                                                                                      |
 | **Restart to Update**                | Installs a downloaded update now                                                                                                      |
 | **Download**                         | In "Download only" mode, opens the newer build's download instead of installing it                                                    |
 | <kbd>⌘Q</kbd> in the panel           | Quits; a downloaded update installs for the next launch                                                                               |
@@ -34,8 +34,10 @@ Open **Settings → Updates** (<kbd>⌘,</kbd> in the panel). A build from Nix o
 
 ## Configuration
 
-```toml
-auto_update = true # whether a release build checks for and installs its channel's updates by itself
+```jsonc
+{
+	"auto_update": true, // whether a release build checks for and installs its channel's updates by itself
+}
 ```
 
 | Key           | Default | Meaning                                                                         |

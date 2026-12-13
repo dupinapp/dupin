@@ -6,7 +6,7 @@ use e2e/launcher.nu launcher-stage
 use e2e/bottom.nu bottom-stage
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
-use e2e/settings.nu settings-stage
+use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
 use e2e/system-commands.nu system-commands-stage
 use e2e/system-settings.nu system-pane
 use e2e/files.nu file-actions-stage
@@ -38,6 +38,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         audio-stage $out
         reminders-stage $out
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
+        settings-focus-loss-stage $out
     }
     let calendar = $out | path join calendar
     run-suite $app $calendar --record=$record --recording {|out, cli|
@@ -49,7 +50,12 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
         cp $file ($out | path join $name)
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, CLI picker, Snapshot controls, Script Commands, the Audio example and joining a calendar meeting passed'
+    let fullscreen = $out | path join fullscreen
+    run-suite $app $fullscreen --record=$record {|out, _cli|
+        launcher-stage $out
+        settings-fullscreen-stage $out
+    }
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
 }
 
 def main [] {

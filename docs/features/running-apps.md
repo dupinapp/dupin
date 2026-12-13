@@ -47,7 +47,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Running Apps has no setting in `config.toml`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.toml` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
+Running Apps has no setting in `config.jsonc`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.jsonc` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
 
 ```toml
 version = 1
@@ -58,10 +58,17 @@ enabled = true
 
 To leave an action off app rows, name it in `hide`; to move it, in `order`, as for any app action ([Hide and order](./advanced.md#hide-and-order)):
 
-```toml
-[advanced.kinds.app]
-hide = ["running-apps/quit_forcibly"]
-order = ["open", "running-apps/quit"]
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"app": {
+				"hide": ["running-apps/quit_forcibly"],
+				"order": ["open", "running-apps/quit"],
+			},
+		},
+	},
+}
 ```
 
 | Action          | Name                         |
@@ -70,10 +77,12 @@ order = ["open", "running-apps/quit"]
 | **Quit**        | `running-apps/quit`          |
 | **Force Quit…** | `running-apps/quit_forcibly` |
 
-```toml
-[bindings."ctrl+alt+q"]
-target = "dupin"
-command = "running-apps/com.apple.Safari"
+```jsonc
+{
+	"bindings": {
+		"ctrl+alt+q": { "target": "dupin", "command": "running-apps/com.apple.Safari" },
+	},
+}
 ```
 
 <details>

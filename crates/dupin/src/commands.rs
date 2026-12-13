@@ -73,7 +73,7 @@ impl Configure {
             .collect();
         if !rejected.is_empty() {
             self.notices.push(format!(
-                "Some keywords were not registered. Review {setting} in config.toml: {}",
+                "Some keywords were not registered. Review {setting} in config.jsonc: {}",
                 rejected.join("; "),
             ));
         }
@@ -485,7 +485,7 @@ mod tests {
     fn disabling_calculator_refreshes_default_search_without_it() {
         use dupin_core::{Delivery, Effect, History, Session};
 
-        let registry = configured(&Config::parse("file_limit = 20").unwrap())
+        let registry = configured(&Config::parse(r#"{ "file_limit": 20 }"#).unwrap())
             .unwrap()
             .registry;
         let mut session = Session::new(History::default(), registry).unwrap();
@@ -500,7 +500,7 @@ mod tests {
             })
             .unwrap();
 
-        let disabled = Config::parse("calculator = false").unwrap();
+        let disabled = Config::parse(r#"{ "calculator": false }"#).unwrap();
         let effects = session
             .set_commands(configured(&disabled).unwrap().registry)
             .unwrap();
@@ -546,7 +546,7 @@ mod tests {
 
         let base = configured(&Config::default()).unwrap();
         assert!(base.registry.keyword("cal").is_none());
-        let enabled = Config::parse("[calendar]\nenabled = true").unwrap();
+        let enabled = Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap();
         let mut session = Session::new(History::default(), configured(&enabled).unwrap().registry).unwrap();
         let calendar = id(CALENDAR);
         let ordinary = session.set_query("cal");
@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(configured.registry.keyword("gh"), None);
         assert_eq!(added.problems.len(), 5, "{:?}", added.problems);
         assert!(
-            added.problems[2].contains("a web search in config.toml"),
+            added.problems[2].contains("a web search in config.jsonc"),
             "{}",
             added.problems[2]
         );
@@ -777,7 +777,7 @@ mod tests {
             ..Config::default()
         };
         for (config, holder) in [
-            (by_alias, "a web search in config.toml"),
+            (by_alias, "a web search in config.jsonc"),
             (by_dictionary, "another command"),
         ] {
             let mut configured = configured(&config).unwrap();
@@ -812,7 +812,7 @@ mod tests {
         assert_eq!((command, *role), (&id(CALCULATOR), Role::MainSearch));
         assert_eq!(on.registry.keyword("calc"), None);
 
-        let mut off = configured(&Config::parse("calculator = false").unwrap()).unwrap();
+        let mut off = configured(&Config::parse(r#"{ "calculator": false }"#).unwrap()).unwrap();
         let added = add_extensions(&mut off, std::slice::from_ref(&calculator));
         assert!(
             added.registered.is_empty(),
@@ -862,7 +862,7 @@ mod tests {
         assert!(added.registered.is_empty() && added.problems.is_empty());
         assert!(off.registry.keyword("cal").is_none());
 
-        let mut on = configured(&Config::parse("[calendar]\nenabled = true").unwrap()).unwrap();
+        let mut on = configured(&Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap()).unwrap();
         let added = add_extensions(&mut on, &calendar);
         assert!(added.problems.is_empty(), "{:?}", added.problems);
         let routes: Vec<_> = added

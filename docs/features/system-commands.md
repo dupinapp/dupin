@@ -44,8 +44,10 @@ When no update is downloaded, **Update Dupin** checks for one now and says what 
 
 ## Configuration
 
-```toml
-system_automation = false # show Restart, Shut Down, Log Out and Empty Trash, which send Apple events
+```jsonc
+{
+	"system_automation": false, // show Restart, Shut Down, Log Out and Empty Trash, which send Apple events
+}
 ```
 
 | Key                 | Default | Meaning                                                                                                         |

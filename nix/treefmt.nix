@@ -29,6 +29,7 @@ let
         "VERSION"
         "*.png"
         "telemetry/src/v1/ping-schema.gen.ts"
+        "website/public/config.schema.json"
         "examples/extensions/*/dist/**"
       ];
 

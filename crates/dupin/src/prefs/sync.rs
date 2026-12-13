@@ -364,13 +364,13 @@ fn switches(s: &Prefs, k: &Kit) -> Vec<El> {
         ),
         row(
             "Snippets",
-            "The snippets you add in Dupin; config.toml's stay on each Mac",
+            "The snippets you add in Dupin; config.jsonc's stay on each Mac",
             sync.snippets,
             |sync, on| sync.snippets = on,
         ),
         row(
             "Settings",
-            "Settings every Mac shares, saved over a read-only config.toml",
+            "Settings every Mac shares, saved over a read-only config.jsonc",
             sync.settings,
             |sync, on| sync.settings = on,
         ),

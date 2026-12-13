@@ -44,7 +44,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Contacts has no setting in `config.toml`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.toml` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
+Contacts has no setting in `config.jsonc`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.jsonc` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
 
 ```toml
 version = 1
