@@ -3,15 +3,18 @@
 use dupin_win::apps::{App as WindowsApp, discover};
 use rune::tok::{self, type_};
 use rune::{
-    Align, App, AppSpec, Cx, DisplayTarget, El, Key, KeyEvent, OverlayPlacement, ScreenEdge, TextEdit, Tx,
-    WindowOptions, WindowSpec, col, row, text, text_input,
+    Align, App, AppSpec, Cx, DisplayTarget, El, ImageCache, Key, KeyEvent, OverlayPlacement, ScreenEdge,
+    TextEdit, Tx, Waker, WindowOptions, WindowSpec, col, el, row, text, text_input,
 };
+
+const ICON_SIZE: f32 = 24.0;
 
 struct Launcher {
     query: TextEdit,
     apps: Vec<WindowsApp>,
     selected: usize,
     window: rune::AppHandle<Launcher>,
+    icons: Option<ImageCache>,
 }
 
 impl Launcher {
@@ -27,6 +30,21 @@ impl Launcher {
             .map(|(index, _)| index)
             .take(8)
             .collect()
+    }
+
+    fn setup(&mut self, waker: Waker) {
+        self.icons = Some(ImageCache::new(waker));
+    }
+
+    fn icon(&self, app: &WindowsApp) -> El {
+        let slot = el().size(ICON_SIZE, ICON_SIZE);
+        match &self.icons {
+            Some(cache) => {
+                let image = cache.app_icon(&app.icon, ICON_SIZE);
+                slot.pixels(image.pixels())
+            }
+            None => slot,
+        }
     }
 
     fn open_selected(&mut self, tx: &mut Tx) {
@@ -85,6 +103,7 @@ fn view(state: &Launcher, _: &mut Cx<Launcher>) -> El {
                 .key(format!("app-{position}"))
                 .h(32.0)
                 .px(10.0)
+                .gap(10.0)
                 .center_y()
                 .radius(6.0)
                 .fill(if position == state.selected {
@@ -92,6 +111,7 @@ fn view(state: &Launcher, _: &mut Cx<Launcher>) -> El {
                 } else {
                     theme.card
                 })
+                .child(state.icon(app))
                 .child(text(&app.name).font(type_::BODY).color(theme.text)),
         );
     }
@@ -116,7 +136,8 @@ pub fn run() {
     rune::run_windows(move |_| {
         let mut query = TextEdit::new("");
         query.focused = true;
-        let spec = AppSpec::new("Dupin", (600.0, 80.0), || unreachable!(), view);
+        let mut spec = AppSpec::new("Dupin", (600.0, 80.0), || unreachable!(), view);
+        spec.setup = Some(Launcher::setup);
         let app = App::new(spec).windowless();
         let handle = app.handle();
         let app = app
@@ -125,6 +146,7 @@ pub fn run() {
                 apps,
                 selected: 0,
                 window: handle,
+                icons: None,
             })
             .global_shortcut("ctrl+alt+space", show_panel)
             .on_focus(|_, focused, tx| {

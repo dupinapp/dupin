@@ -1296,6 +1296,7 @@ name = "dupin-win"
 version = "0.0.0"
 dependencies = [
  "dupin-core",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

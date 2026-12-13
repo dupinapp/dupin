@@ -7,6 +7,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
+use crate::shortcut;
 use dupin_core::filter::SourceFilters;
 use dupin_core::kind::Kinds;
 use dupin_core::{Item, Provider, ProviderError, Request};
@@ -19,6 +20,7 @@ const MAX_DEPTH: usize = 12;
 pub struct App {
     pub name: String,
     pub shortcut: PathBuf,
+    pub icon: PathBuf,
 }
 
 pub struct AppsProvider {
@@ -84,7 +86,7 @@ impl AppsProvider {
             .into_iter()
             .map(|app| {
                 let item = Item {
-                    icon: Some(dupin_core::Icon::File(app.shortcut.clone())),
+                    icon: Some(dupin_core::Icon::File(app.icon.clone())),
                     ..self.kinds.app(app.shortcut.clone(), app.name, Vec::new())
                 };
                 (app.shortcut, item)
@@ -114,7 +116,7 @@ impl Provider for AppsProvider {
                     (
                         score.score,
                         Item {
-                            icon: Some(dupin_core::Icon::File(app.shortcut.clone())),
+                            icon: Some(dupin_core::Icon::File(app.icon.clone())),
                             ..self.kinds.app(app.shortcut, app.name, score.positions)
                         },
                     )
@@ -185,7 +187,23 @@ pub fn discover_from(roots: impl IntoIterator<Item = PathBuf>) -> io::Result<Vec
             .cmp(&right.name.to_lowercase())
             .then_with(|| left.shortcut.cmp(&right.shortcut))
     });
+    resolve_icons(&mut apps);
     Ok(apps)
+}
+
+fn resolve_icons(apps: &mut [App]) {
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let Some(_com) = shortcut::Com::start() else {
+                return;
+            };
+            for app in apps.iter_mut() {
+                if let Some(target) = shortcut::target(&app.shortcut) {
+                    app.icon = target;
+                }
+            }
+        });
+    });
 }
 
 impl App {
@@ -239,6 +257,7 @@ fn visit(directory: &Path, depth: usize, seen: &mut HashSet<String>, apps: &mut 
                 if let Some(name) = path.file_stem().and_then(OsStr::to_str) {
                     apps.push(App {
                         name: name.to_owned(),
+                        icon: path.clone(),
                         shortcut: path,
                     });
                 }
