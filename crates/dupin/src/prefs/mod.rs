@@ -782,22 +782,42 @@ mod tests {
     }
 
     #[test]
-    fn settings_names_a_double_press_dupin_couldnt_register() {
-        let binding = Binding::new(crate::hotkey::Fake::refusing(|trigger| {
-            matches!(trigger, Trigger::DoublePress(_)).then_some(ShortcutError::Unsupported)
-        }));
+    fn settings_shows_a_double_press_and_names_one_dupin_couldnt_register() {
+        use rune::accesskit::Role;
+
         let config = Config {
             hotkey: "double-ctrl".into(),
             ..Config::default()
         };
+        let current = Rc::new(RefCell::new(config.clone()));
+        let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+        let mut runtime = rune::Runtime::new(
+            state(current, settings, false),
+            view,
+            (SIZE.0, SIZE.1 + 240.0),
+            rune::Env::default(),
+        );
+        runtime.frame(0.0);
+        let tree = runtime.accessibility_tree();
+        let (_, recorder) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Button && node.label() == Some("Show Dupin"))
+            .expect("the hotkey recorder");
+        assert_eq!(recorder.value(), Some("⌃⌃"));
+
+        let binding = Binding::new(crate::hotkey::Fake::refusing(|trigger| {
+            matches!(trigger, Trigger::DoublePress(_)).then_some(ShortcutError::Unsupported)
+        }));
         binding.register_at_launch(&config, false);
-        let recorder = ShortcutState::new(crate::hotkey::parse_trigger(&config.hotkey).unwrap());
-        let problem = binding.launch_problem(LauncherShortcut::Panel, recorder.trigger());
+        let tapped = crate::hotkey::parse_trigger(&config.hotkey).unwrap();
         assert_eq!(
-            general::hotkey_detail(problem, recorder.trigger()),
+            general::hotkey_detail(
+                binding.launch_problem(LauncherShortcut::Panel, tapped.as_ref()),
+                tapped.as_ref()
+            ),
             "Dupin couldn't register ⌃⌃, so choose another"
         );
-        assert_eq!(recorder.keycaps().join(""), "⌃⌃");
     }
 
     #[test]

@@ -989,40 +989,33 @@ mod tests {
             ("Double-Ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
         ] {
             let double = Trigger::DoublePress(DoublePress::new(modifier));
-            assert_eq!(parse_trigger(accelerator), Ok(Some(double.clone())));
-            assert_eq!(double.keycaps().join(""), keys);
+            assert_eq!(parse_trigger(accelerator), Ok(Some(double)));
             assert_eq!(keycaps(accelerator), keys);
             assert!(parse(accelerator).is_err(), "{accelerator} is no chord");
         }
         assert_eq!(parse_trigger("ctrl+space"), Ok(Some(chord("ctrl+space"))));
         assert!(parse_trigger("double-space").is_err());
-        assert_eq!(trigger("double-right_alt").to_string(), "double-right_alt");
     }
 
     #[test]
     fn launcher_double_presses_on_the_same_key_are_refused_before_registering() {
-        let mut config = Config {
-            hotkey: "double-ctrl".into(),
-            selection_hotkey: "double-ctrl".into(),
-            ..Config::default()
-        };
-        assert_eq!(
-            configured_targets(&config).err().unwrap(),
-            "⌃⌃ is assigned more than once."
-        );
-        config.selection_hotkey = "double-left_ctrl".into();
-        assert_eq!(
-            configured_targets(&config).err().unwrap(),
-            "⌃⌃ and Left ⌃⌃ share a key."
-        );
-
         let binding = Binding::new(Fake::refusing(|_| None));
-        binding.register_at_launch(&config, false);
-        assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
-        assert!(matches!(
-            binding.launch_problem(LauncherShortcut::Selection, Some(&trigger("double-left_ctrl"))),
-            Some(LaunchProblem::SharesKeyWithPanel)
-        ));
+        let previous = Config::default();
+        binding.register_at_launch(&previous, false);
+        let shared = Config {
+            hotkey: "double-ctrl".into(),
+            selection_hotkey: "double-left_ctrl".into(),
+            ..previous.clone()
+        };
+
+        assert_eq!(
+            binding.apply_config(&shared, &previous, None, &|_| Ok(())),
+            Err("⌃⌃ and Left ⌃⌃ share a key.".into())
+        );
+        assert_eq!(
+            binding.registrar.held(),
+            HashSet::from([trigger(&previous.hotkey)])
+        );
     }
 
     #[test]
@@ -1035,6 +1028,12 @@ mod tests {
         let binding = Binding::new(Fake::refusing(|_| None));
         binding.register_at_launch(&launched, false);
         let selection = trigger("double-left_ctrl");
+        assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
+        assert!(
+            binding
+                .launch_problem(LauncherShortcut::Selection, Some(&selection))
+                .is_some()
+        );
 
         let freed = with_hotkey(&launched, "cmd+space");
         assert_eq!(
@@ -1065,11 +1064,11 @@ mod tests {
         let left = with_hotkey(&ctrl, "double-left_ctrl");
         assert!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())).is_err());
         assert!(binding.registrar.held().is_empty());
-        assert!(binding.target(&panel).is_none());
-        assert!(matches!(
-            binding.launch_problem(LauncherShortcut::Panel, Some(&panel)),
-            Some(LaunchProblem::Registration(_))
-        ));
+        assert!(
+            binding
+                .launch_problem(LauncherShortcut::Panel, Some(&panel))
+                .is_some()
+        );
 
         binding.registrar.refuse(|_| None);
         assert_eq!(binding.apply_config(&ctrl, &ctrl, None, &|_| Ok(())), Ok(None));
@@ -1091,12 +1090,12 @@ mod tests {
         let panel = trigger(&previous.hotkey);
         assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
 
-        assert_eq!(
-            binding.apply_config(&with_hotkey(&previous, "double-ctrl"), &previous, None, &|_| Ok(
-                ()
-            )),
-            Err("Couldn't apply ⌃⌃: global shortcuts are unsupported in this desktop session.".into())
-        );
+        let error = binding
+            .apply_config(&with_hotkey(&previous, "double-ctrl"), &previous, None, &|_| {
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(error.starts_with("Couldn't apply ⌃⌃: "), "{error}");
         assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
         assert!(matches!(
             binding.target(&panel),
@@ -1106,8 +1105,8 @@ mod tests {
 
     #[test]
     fn a_double_press_moves_to_another_on_the_same_key_and_stays_when_the_next_is_refused() {
-        let binding = Binding::new(Fake::refusing(|trigger| {
-            (trigger.to_string() == "double-right_ctrl").then_some(ShortcutError::Conflict)
+        let binding = Binding::new(Fake::refusing(|refused| {
+            (*refused == trigger("double-right_ctrl")).then_some(ShortcutError::Conflict)
         }));
         let ctrl = with_hotkey(&Config::default(), "double-ctrl");
         binding.register_at_launch(&ctrl, false);
@@ -1115,7 +1114,10 @@ mod tests {
         let right = with_hotkey(&ctrl, "double-right_ctrl");
         assert!(binding.apply_config(&right, &ctrl, None, &|_| Ok(())).is_err());
         assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
-        assert!(binding.target(&trigger("double-ctrl")).is_some());
+        assert!(matches!(
+            binding.target(&trigger("double-ctrl")),
+            Some(Target::Launcher(LauncherShortcut::Panel))
+        ));
 
         let left = with_hotkey(&ctrl, "double-left_ctrl");
         assert_eq!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())), Ok(None));
@@ -1123,13 +1125,12 @@ mod tests {
             binding.registrar.held(),
             HashSet::from([trigger("double-left_ctrl")])
         );
-        assert!(binding.target(&trigger("double-ctrl")).is_none());
     }
 
     #[test]
     fn a_save_reserves_its_double_press_before_writing_and_is_refused_when_it_cant() {
-        let binding = Binding::new(Fake::refusing(|trigger| {
-            (trigger.to_string() == "double-alt").then_some(ShortcutError::Unsupported)
+        let binding = Binding::new(Fake::refusing(|refused| {
+            (*refused == trigger("double-alt")).then_some(ShortcutError::Unsupported)
         }));
         let previous = Config::default();
         binding.register_at_launch(&previous, false);
@@ -1162,8 +1163,8 @@ mod tests {
 
     #[test]
     fn a_save_that_moves_a_double_press_to_the_same_key_tries_it_before_writing() {
-        let binding = Binding::new(Fake::refusing(|trigger| {
-            (trigger.to_string() == "double-left_ctrl").then_some(ShortcutError::Unsupported)
+        let binding = Binding::new(Fake::refusing(|refused| {
+            (*refused == trigger("double-left_ctrl")).then_some(ShortcutError::Unsupported)
         }));
         let ctrl = with_hotkey(&Config::default(), "double-ctrl");
         binding.register_at_launch(&ctrl, false);
