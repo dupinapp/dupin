@@ -40,11 +40,11 @@ pub use web::WebSearch;
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     #[schemars(
-        description = "The shortcut that shows and hides the panel: modifiers cmd, alt, ctrl and shift joined with + to a key, such as \"alt+space\". Empty disables it."
+        description = "The shortcut that shows and hides the panel: modifiers cmd, alt, ctrl and shift joined with + to a key, such as \"alt+space\", or a modifier tapped twice, such as \"double-ctrl\" or \"double-right_alt\". Empty disables it."
     )]
     pub hotkey: String,
     #[schemars(
-        description = "The shortcut that searches the text selected in the front app. Empty keeps selected-text search off."
+        description = "The shortcut that searches the text selected in the front app, written as hotkey is. Empty keeps selected-text search off."
     )]
     pub selection_hotkey: String,
     #[schemars(

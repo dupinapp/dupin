@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use dupin_core::Config;
 use dupin_core::config::{Address, HotkeyTarget};
 use dupin_mac::system_hotkey;
-use rune::{AppHandle, Shortcut, ShortcutError, ShortcutId};
+use rune::{AppHandle, DoublePress, Shortcut, ShortcutError, ShortcutId, ShortcutModifier};
 
 use crate::{scripts::catalog::Catalog, ui::Ui};
 
@@ -56,6 +56,7 @@ struct State {
     ids: HashMap<Shortcut, ShortcutId>,
     targets: HashMap<Shortcut, Target>,
     launch_failures: [Option<LaunchFailure>; 2],
+    double_presses: [Option<(DoublePress, ShortcutId)>; 2],
 }
 
 struct LaunchFailure {
@@ -112,6 +113,10 @@ impl Binding {
     }
 
     pub fn register_at_launch(&self, config: &Config, announce: bool) {
+        let double_presses = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            self.sync_double_presses(&mut state, config)
+        };
         let problems: Vec<_> = LauncherShortcut::ALL
             .into_iter()
             .filter_map(|kind| {
@@ -128,6 +133,7 @@ impl Binding {
                     keycaps(accelerator)
                 ))
             })
+            .chain(double_presses)
             .collect();
         if !problems.is_empty() {
             let message = format!(
@@ -289,6 +295,7 @@ impl Binding {
             },
         )?;
         if change == Change::Apply {
+            problems.extend(self.sync_double_presses(&mut state, config));
             targets.retain(|shortcut, _| state.ids.contains_key(shortcut));
             state.targets = targets;
             for (failure, keep) in state.launch_failures.iter_mut().zip(keep_unavailable) {
@@ -318,6 +325,38 @@ impl Binding {
         let register = |shortcut: &Shortcut| self.claim(shortcut);
         let unregister = |id| self.panel.unregister_shortcut(id);
         update_registrations(&mut state.ids, &state.targets, targets, register, unregister)
+    }
+
+    fn sync_double_presses(&self, state: &mut State, config: &Config) -> Vec<String> {
+        let mut problems = Vec::new();
+        for kind in LauncherShortcut::ALL {
+            let next = double_press(kind.accelerator(config));
+            let slot = &mut state.double_presses[kind as usize];
+            if slot.map(|(trigger, _)| trigger) == next {
+                continue;
+            }
+            if let Some((trigger, id)) = slot.take()
+                && let Err(error) = self.panel.unregister_shortcut(id)
+            {
+                crate::log::warn(&format!("Couldn't release the {trigger} hotkey: {error}."));
+            }
+            let Some(trigger) = next else { continue };
+            match self
+                .panel
+                .register_double_press(trigger, move |ui, tx| ui.activate_launcher(kind, tx))
+            {
+                Ok(id) => {
+                    *slot = Some((trigger, id));
+                    crate::trace::registered(&trigger.to_string());
+                }
+                Err(error) => problems.push(format!(
+                    "Couldn't register the {} hotkey ({}): {error}.",
+                    kind.name(),
+                    double_press_keycaps(trigger)
+                )),
+            }
+        }
+        problems
     }
 
     fn claim(&self, shortcut: &Shortcut) -> Result<ShortcutId, ShortcutError> {
@@ -672,11 +711,35 @@ fn sync_transaction<Id: Copy>(
 }
 
 pub fn parse(accelerator: &str) -> Result<Option<Shortcut>, ShortcutError> {
-    if accelerator.trim().is_empty() {
+    if accelerator.trim().is_empty() || double_press(accelerator).is_some() {
         Ok(None)
     } else {
         accelerator.parse().map(Some)
     }
+}
+
+pub fn double_press(accelerator: &str) -> Option<DoublePress> {
+    let modifier = accelerator.trim().strip_prefix("double-")?;
+    modifier.parse::<ShortcutModifier>().ok().map(DoublePress::new)
+}
+
+pub fn double_press_keycaps(trigger: DoublePress) -> String {
+    use ShortcutModifier::*;
+    let (side, key) = match trigger.modifier() {
+        Ctrl => ("", "⌃"),
+        LeftCtrl => ("Left ", "⌃"),
+        RightCtrl => ("Right ", "⌃"),
+        Alt => ("", "⌥"),
+        LeftAlt => ("Left ", "⌥"),
+        RightAlt => ("Right ", "⌥"),
+        Shift => ("", "⇧"),
+        LeftShift => ("Left ", "⇧"),
+        RightShift => ("Right ", "⇧"),
+        Super => ("", "⌘"),
+        LeftSuper => ("Left ", "⌘"),
+        RightSuper => ("Right ", "⌘"),
+    };
+    format!("{side}{key}{key}")
 }
 
 fn notify(message: &str) {
@@ -688,6 +751,9 @@ fn notify(message: &str) {
 }
 
 pub fn keycaps(accelerator: &str) -> String {
+    if let Some(trigger) = double_press(accelerator) {
+        return double_press_keycaps(trigger);
+    }
     let mut out = String::new();
     for part in accelerator.split('+').map(str::trim) {
         out.push_str(match part.to_ascii_lowercase().as_str() {
@@ -734,6 +800,28 @@ mod tests {
         );
         assert!(refresh_system_conflict(&mut failure, Some(&shortcut), |_| None));
         assert!(failure.is_none());
+    }
+
+    #[test]
+    fn a_modifier_tapped_twice_is_a_hotkey_but_not_a_chord() {
+        for (accelerator, modifier, keys) in [
+            ("double-ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
+            (" double-right_alt ", ShortcutModifier::RightAlt, "Right ⌥⌥"),
+            ("double-cmd", ShortcutModifier::Super, "⌘⌘"),
+            ("double-left-shift", ShortcutModifier::LeftShift, "Left ⇧⇧"),
+        ] {
+            assert_eq!(double_press(accelerator), Some(DoublePress::new(modifier)));
+            assert_eq!(parse(accelerator), Ok(None));
+            assert_eq!(keycaps(accelerator), keys);
+        }
+        for accelerator in ["ctrl+space", "double-space", "double-", "ctrl", ""] {
+            assert_eq!(double_press(accelerator), None);
+        }
+        assert!(parse("double-space").is_err());
+        assert_eq!(
+            DoublePress::new(ShortcutModifier::RightAlt).to_string(),
+            "double-right_alt"
+        );
     }
 
     fn app() -> HotkeyTarget {

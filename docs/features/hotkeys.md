@@ -47,6 +47,8 @@ Other keys: [Keys](../usage.md#keys).
 }
 ```
 
+`hotkey` and `selection_hotkey` also take a modifier tapped twice: `"double-ctrl"`, `"double-alt"`, `"double-shift"` or `"double-cmd"`, or one side only, such as `"double-right_alt"` or `"double-left_ctrl"`. The second tap has to come within 350 ms of the first, with no other key between them. Settings shows such a hotkey in its description and keeps it until you record a chord in its place.
+
 An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed by its chord, for each other shortcut:
 
 | `target`    | Keys                                      | Meaning                                                                                                                                                                               |

@@ -122,7 +122,13 @@ pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
             "Dupin couldn't register {}, so choose another",
             chord.keycaps().join("")
         ),
-        _ => "Shows the panel from any app".to_owned(),
+        _ => match crate::hotkey::double_press(&s.config.hotkey) {
+            Some(trigger) => format!(
+                "Shows the panel from any app when you tap {} (config.jsonc); record a shortcut to replace it",
+                crate::hotkey::double_press_keycaps(trigger)
+            ),
+            None => "Shows the panel from any app".to_owned(),
+        },
     };
     searchable_setting_with_lock(
         k,
