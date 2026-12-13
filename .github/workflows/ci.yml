@@ -111,6 +111,45 @@ jobs:
           nix run --inputs-from . nixpkgs#just -- size-report "$RUNNER_TEMP/size/size.json" --repo "$GITHUB_REPOSITORY" --commit "$HEAD"
           >> "$GITHUB_STEP_SUMMARY"
 
+  windows-artifact:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: 1.100.0
+      - name: Install just
+        run: cargo install just --locked --version 1.59.0
+      - name: Build the Windows launcher
+        run: just build-windows
+      - name: Package the launcher
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\dupin-windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\dupin.exe $out
+          @'
+          This is an early Windows launcher build from Dupin PR #625.
+
+          Run dupin.exe. Press Ctrl+Alt+Space to open the launcher, search Start Menu apps, and launch the selected app.
+
+          This build covers the Windows launcher path currently implemented in this PR. It is not full Dupin feature parity or a packaged installer.
+          '@ | Set-Content "$out\README.txt"
+          $hash = (Get-FileHash "$out\dupin.exe" -Algorithm SHA256).Hash
+          "$hash  dupin.exe" | Set-Content "$out\SHA256SUMS.txt"
+          Compress-Archive -Path "$out\*" -DestinationPath "$env:RUNNER_TEMP\dupin-windows-x86_64.zip" -Force
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dupin-windows-x86_64
+          path: ${{ runner.temp }}/dupin-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 30
+
   extension-host:
     needs: changes
     if: needs.changes.outputs.app == 'true'

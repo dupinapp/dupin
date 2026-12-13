@@ -182,6 +182,6 @@ When you know what you want, typing a few letters beats describing it to a model
 
 ## Where your data lives
 
-There is no account. Everything Dupin stores stays [encrypted](./features/storage.md) on your Mac. If you turn on [sync](./features/sync.md), it moves between your Macs through a folder you already keep in sync.
+There is no account. Everything Dupin stores stays [encrypted](./features/storage.md) on your computer. If you turn on [sync](./features/sync.md), it moves between your computers through a folder you already keep in sync.
 
-Dupin is for macOS on Apple silicon.
+Dupin targets macOS on Apple silicon and Windows. Native features depend on what each operating system provides.

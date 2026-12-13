@@ -6,6 +6,8 @@ extend-ignore-re = [
 ]
 
 [default.extend-words]
+FO = "FO"
+FOF = "FOF"
 centre = "centre"
 centred = "centred"
 colour = "colour"

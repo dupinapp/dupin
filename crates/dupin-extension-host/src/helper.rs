@@ -1,5 +1,7 @@
 use std::io;
+#[cfg(unix)]
 use std::os::fd::FromRawFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,10 +21,16 @@ unsafe extern "C" {
 }
 
 pub fn serve() -> ! {
-    // SAFETY: Dupin starts the helper with the socket as standard input, and nothing else in
-    // this process owns descriptor 0.
-    let socket = unsafe { UnixStream::from_raw_fd(0) };
-    let code = match run(socket) {
+    #[cfg(unix)]
+    let result = {
+        // SAFETY: Dupin starts the helper with the socket as standard input, and nothing else in
+        // this process owns descriptor 0.
+        let socket = unsafe { UnixStream::from_raw_fd(0) };
+        run(socket)
+    };
+    #[cfg(windows)]
+    let result = run(std::io::stdin(), std::io::stdout());
+    let code = match result {
         Ok(()) => 0,
         Err(_) => 1,
     };
@@ -39,8 +47,22 @@ fn load_time_zone_before_the_sandbox_denies_reading_it() {
     unsafe { tzset() };
 }
 
+#[cfg(unix)]
 fn run(socket: UnixStream) -> io::Result<()> {
-    let mut writer = socket.try_clone()?;
+    let writer = socket.try_clone()?;
+    run_transport(socket, writer)
+}
+
+#[cfg(windows)]
+fn run(reader: impl io::Read + Send + 'static, writer: impl io::Write + Send + 'static) -> io::Result<()> {
+    run_transport(reader, writer)
+}
+
+fn run_transport(
+    reader: impl io::Read + Send + 'static,
+    writer: impl io::Write + Send + 'static,
+) -> io::Result<()> {
+    let mut writer: Box<dyn io::Write + Send> = Box::new(writer);
     let cancelled = Arc::new(AtomicU64::new(0));
     let (messages, received) = mpsc::sync_channel(4);
     let (replies, answered) = mpsc::sync_channel(dupin_js_runtime::MAX_PENDING);
@@ -48,7 +70,7 @@ fn run(socket: UnixStream) -> io::Result<()> {
         let cancelled = cancelled.clone();
         std::thread::Builder::new()
             .name("extension-host-reader".into())
-            .spawn(move || read(socket, &cancelled, &messages, &replies))?
+            .spawn(move || read(reader, &cancelled, &messages, &replies))?
     };
     if let Err(reason) = confine() {
         wire::write(&mut writer, &FromHelper::Refused { reason }, &[])?;
@@ -172,6 +194,7 @@ fn run(socket: UnixStream) -> io::Result<()> {
     }
 }
 
+#[cfg(unix)]
 fn used() -> Duration {
     let mut time = libc::timespec {
         tv_sec: 0,
@@ -182,6 +205,38 @@ fn used() -> Duration {
         return Duration::MAX;
     }
     Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
+#[cfg(windows)]
+fn used() -> Duration {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    // SAFETY: FILETIME is a plain C output structure and every value is initialized by GetProcessTimes.
+    let (mut creation, mut exit, mut kernel, mut user) = unsafe {
+        (
+            std::mem::zeroed(),
+            std::mem::zeroed(),
+            std::mem::zeroed(),
+            std::mem::zeroed(),
+        )
+    };
+    // SAFETY: The current process pseudohandle is valid and all four FILETIME values are output storage.
+    if unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut creation,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    } == 0
+    {
+        return Duration::MAX;
+    }
+    let ticks = |time: windows_sys::Win32::Foundation::FILETIME| {
+        (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+    };
+    let nanos = ticks(kernel).saturating_add(ticks(user)).saturating_mul(100);
+    Duration::from_nanos(nanos)
 }
 
 #[derive(Default)]
@@ -218,7 +273,7 @@ impl Held {
 
 struct HelperBridge<'a> {
     id: u64,
-    writer: &'a mut UnixStream,
+    writer: &'a mut Box<dyn io::Write + Send>,
     replies: &'a mpsc::Receiver<(u64, u32, Vec<u8>)>,
     taken: &'a mut Vec<u32>,
 }
@@ -257,7 +312,7 @@ impl Bridge for HelperBridge<'_> {
 const TICK: Duration = Duration::from_millis(5);
 
 fn read(
-    socket: UnixStream,
+    socket: impl io::Read,
     cancelled: &AtomicU64,
     messages: &mpsc::SyncSender<(ToHelper, Vec<u8>)>,
     replies: &mpsc::SyncSender<(u64, u32, Vec<u8>)>,

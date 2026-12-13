@@ -30,8 +30,20 @@ impl Default for Git {
     }
 }
 
+#[cfg(unix)]
 const HARDENING: [&str; 7] = [
     "core.hooksPath=/dev/null",
+    "core.fsmonitor=false",
+    "fetch.recurseSubmodules=false",
+    "submodule.recurse=false",
+    "transfer.fsckObjects=true",
+    "protocol.ext.allow=never",
+    "protocol.version=2",
+];
+
+#[cfg(windows)]
+const HARDENING: [&str; 7] = [
+    "core.hooksPath=NUL",
     "core.fsmonitor=false",
     "fetch.recurseSubmodules=false",
     "submodule.recurse=false",
@@ -190,11 +202,7 @@ impl Git {
             std::thread::sleep(Duration::from_millis(10));
         };
         if stopped.is_err() {
-            if let Ok(group) = libc::pid_t::try_from(child.id()) {
-                // SAFETY: signals only the process group spawned above, led by `child`, which
-                // hasn't been reaped yet, so its id can't have been reused.
-                unsafe { libc::killpg(group, libc::SIGKILL) };
-            }
+            let _ = child.kill();
             let _ = child.wait();
         }
         if let Some(writer) = writer {
@@ -480,18 +488,42 @@ fn branch_or_tag(name: &str) -> Vec<String> {
 const GIT_HINT: &str = "Install from `github:owner/repo` or a folder, which need no Git, or install Git (for example with `xcode-select --install`).";
 
 fn find_program(program: &Path, path: Option<OsString>) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let executable = |candidate: &Path| {
+    #[cfg(unix)]
+    fn executable(candidate: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
         candidate
             .metadata()
             .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
-    };
+    }
+    #[cfg(windows)]
+    fn executable(candidate: &Path) -> bool {
+        candidate.is_file()
+            && matches!(
+                candidate
+                    .extension()
+                    .and_then(std::ffi::OsStr::to_str)
+                    .map(str::to_ascii_lowercase)
+                    .as_deref(),
+                Some("exe" | "com" | "bat" | "cmd")
+            )
+    }
     if program.components().count() > 1 {
         return executable(program).then(|| program.to_owned());
     }
-    std::env::split_paths(&path?)
-        .map(|dir| dir.join(program))
-        .find(|candidate| executable(candidate))
+    std::env::split_paths(&path?).find_map(|dir| {
+        let candidate = dir.join(program);
+        if executable(&candidate) {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        for extension in ["exe", "com", "cmd", "bat"] {
+            let candidate = dir.join(program).with_extension(extension);
+            if executable(&candidate) {
+                return Some(candidate);
+            }
+        }
+        None
+    })
 }
 
 fn needs_developer_tools(program: &Path, developer_dir: impl FnOnce() -> Option<PathBuf>) -> bool {
@@ -531,7 +563,7 @@ fn size_of(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

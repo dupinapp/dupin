@@ -516,7 +516,17 @@ fn copy_folder(folder: &Path, stage: &Stage) -> Result<(), Error> {
         ));
     }
     let mut files = Vec::new();
-    collect(folder, "", &mut files)?;
+    let modes = hash::mode_manifest(folder)
+        .map_err(|error| Error::io("io-error", "read package executable-mode metadata", error))?;
+    collect(folder, "", &mut files, modes.as_ref())?;
+    if modes.as_ref().is_some_and(|modes| {
+        modes.len() != files.len() || files.iter().any(|(path, _, _)| !modes.contains_key(path))
+    }) {
+        return Err(Error::new(
+            "invalid-source",
+            "package executable-mode metadata does not match its files",
+        ));
+    }
     let mut listing = Listing::new();
     for (path, size, _) in &files {
         listing.add(path, *size)?;
@@ -529,8 +539,12 @@ fn copy_folder(folder: &Path, stage: &Stage) -> Result<(), Error> {
     Ok(())
 }
 
-fn collect(dir: &Path, prefix: &str, files: &mut Vec<(String, u64, bool)>) -> Result<(), Error> {
-    use std::os::unix::fs::PermissionsExt;
+fn collect(
+    dir: &Path,
+    prefix: &str,
+    files: &mut Vec<(String, u64, bool)>,
+    modes: Option<&std::collections::BTreeMap<String, bool>>,
+) -> Result<(), Error> {
     let entries = std::fs::read_dir(dir)
         .map_err(|error| Error::io("io-error", format!("read {}", dir.display()), error))?;
     for entry in entries {
@@ -539,7 +553,9 @@ fn collect(dir: &Path, prefix: &str, files: &mut Vec<(String, u64, bool)>) -> Re
             .file_name()
             .into_string()
             .map_err(|_| Error::new("invalid-package-path", "a file name isn't UTF-8"))?;
-        if name == ".git" || (prefix.is_empty() && name == "node_modules") {
+        if name == ".git"
+            || (prefix.is_empty() && matches!(name.as_str(), "node_modules" | tree::MODE_MANIFEST))
+        {
             continue;
         }
         let path = if prefix.is_empty() {
@@ -553,9 +569,12 @@ fn collect(dir: &Path, prefix: &str, files: &mut Vec<(String, u64, bool)>) -> Re
             .map_err(|error| Error::io("io-error", format!("read {path}"), error))?;
         if metadata.is_dir() {
             tree::check_path(&path)?;
-            collect(&entry.path(), &path, files)?;
+            collect(&entry.path(), &path, files, modes)?;
         } else if metadata.is_file() {
-            files.push((path, metadata.len(), metadata.permissions().mode() & 0o111 != 0));
+            let is_executable = modes
+                .and_then(|modes| modes.get(&path).copied())
+                .unwrap_or_else(|| executable(&entry.path()));
+            files.push((path, metadata.len(), is_executable));
         } else {
             return Err(
                 Error::new("invalid-package-path", "is a symbolic link or a special file")
@@ -571,4 +590,21 @@ fn collect(dir: &Path, prefix: &str, files: &mut Vec<(String, u64, bool)>) -> Re
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(windows)]
+fn executable(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("exe" | "com" | "bat" | "cmd" | "ps1")
+    )
 }

@@ -498,7 +498,11 @@ fn read_headless_environment() -> Option<dupin_js_runtime::Environment> {
 
 fn helper_command() -> std::io::Result<dupin_spawn::Command> {
     let mut command = dupin_spawn::Command::new(std::env::current_exe()?);
+    #[cfg(unix)]
     command.env_clear().current_dir("/");
+    #[cfg(windows)]
+    command.env_clear();
+    #[cfg(unix)]
     match std::env::var_os("TZ") {
         Some(zone) => {
             command.env("TZ", zone);
