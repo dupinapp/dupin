@@ -112,24 +112,8 @@ fn shortcut_recorder(s: &Prefs, k: &Kit, kind: LauncherShortcut, key: &str, labe
 pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
     let kind = LauncherShortcut::Panel;
     let locked = s.locked("hotkey");
-    let shortcut = s.recorders[kind as usize].shortcut();
-    let detail = match (s.binding.launch_problem(kind, shortcut), shortcut) {
-        (Some(crate::hotkey::LaunchProblem::Occupied(owner)), Some(chord)) => format!(
-            "{owner} already uses {}, so choose another or free it there",
-            chord.keycaps().join("")
-        ),
-        (Some(_), Some(chord)) => format!(
-            "Dupin couldn't register {}, so choose another",
-            chord.keycaps().join("")
-        ),
-        _ => match crate::hotkey::double_press(&s.config.hotkey) {
-            Some(trigger) => format!(
-                "Shows the panel from any app when you tap {} (config.jsonc); record a shortcut to replace it",
-                crate::hotkey::double_press_keycaps(trigger)
-            ),
-            None => "Shows the panel from any app".to_owned(),
-        },
-    };
+    let trigger = s.recorders[kind as usize].trigger();
+    let detail = hotkey_detail(s.binding.launch_problem(kind, trigger), trigger);
     searchable_setting_with_lock(
         k,
         &icons::KEYBOARD,
@@ -138,6 +122,23 @@ pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
         shortcut_recorder(s, k, kind, "hotkey", "Show Dupin", locked),
         s.lock_note(locked),
     )
+}
+
+pub(super) fn hotkey_detail(
+    problem: Option<crate::hotkey::LaunchProblem>,
+    trigger: Option<&crate::hotkey::Trigger>,
+) -> String {
+    match (problem, trigger) {
+        (Some(crate::hotkey::LaunchProblem::Occupied(owner)), Some(trigger)) => format!(
+            "{owner} already uses {}, so choose another or free it there",
+            trigger.keycaps().join("")
+        ),
+        (Some(_), Some(trigger)) => format!(
+            "Dupin couldn't register {}, so choose another",
+            trigger.keycaps().join("")
+        ),
+        _ => "Shows the panel from any app".to_owned(),
+    }
 }
 
 fn selection_hotkey_setting(s: &Prefs, k: &Kit) -> El {

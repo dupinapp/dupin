@@ -63,7 +63,7 @@ impl Keywords {
         for (name, shortcut) in bound {
             let recorder = self.shortcuts.entry(name).or_default();
             if recorder.shortcut() != Some(&shortcut) {
-                *recorder = ShortcutState::new(Some(shortcut));
+                *recorder = ShortcutState::new(Some(crate::hotkey::Trigger::Chord(shortcut)));
             }
         }
         if previous.is_none_or(|previous| previous.dictionary_keywords != config.dictionary_keywords) {
