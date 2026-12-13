@@ -25,7 +25,7 @@ Dupin ignores the `$schema` key. Editors such as VS Code and Zed read it to comp
 | `position`     | `"center"` | `"center"` puts the field at the middle of the display; `"top"` near its top; `"bottom"` near its bottom, with results above it. Settings → General → Position  |
 | `rows`         | `"auto"`   | `"auto"` fills the room the display leaves; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
 | `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                       |
-| `up_key`       | `""`       | A chord that works as <kbd>↑</kbd> in the lists, written as `hotkey` is. See [Up and down keys](#up-and-down-keys). Settings → General → Up key                 |
+| `up_key`       | `""`       | A chord that works as <kbd>↑</kbd> in the lists, written as a `hotkey` chord is. See [Up and down keys](#up-and-down-keys). Settings → General → Up key         |
 | `down_key`     | `""`       | A chord that works as <kbd>↓</kbd> in the lists. Settings → General → Down key                                                                                  |
 
 A new `position` set while the panel is shown takes effect the next time it opens.

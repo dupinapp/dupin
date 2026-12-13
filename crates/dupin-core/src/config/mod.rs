@@ -108,11 +108,11 @@ pub struct Config {
     )]
     pub input_source: InputSource,
     #[schemars(
-        description = "A chord that works as ↑ in the lists, written as hotkey is, such as \"ctrl+p\". Needs ctrl or alt unless it is a function key; empty for none."
+        description = "A chord that works as ↑ in the lists, written as a hotkey chord is, such as \"ctrl+p\". Needs ctrl or alt unless it is a function key; empty for none."
     )]
     pub up_key: String,
     #[schemars(
-        description = "A chord that works as ↓ in the lists, written as hotkey is, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none."
+        description = "A chord that works as ↓ in the lists, written as a hotkey chord is, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none."
     )]
     pub down_key: String,
     #[schemars(
