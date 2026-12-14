@@ -214,6 +214,34 @@ export def press [out: path, name: string, ...chords: string]: nothing -> record
     system-events-reply $out $name {chords: $chords} $result
 }
 
+const MODIFIER_TAPS = {
+    left_ctrl: {code: 59, flags: 262145}
+    right_ctrl: {code: 62, flags: 270336}
+}
+
+export def tap-twice [out: path, name: string, modifier: string]: nothing -> record {
+    let tap = $MODIFIER_TAPS | get --optional $modifier
+    if $tap == null {
+        error make {msg: $'Unknown modifier `($modifier)`'}
+    }
+    let script = "ObjC.import('CoreGraphics')
+function run(argv) {
+    const [code, flags] = argv.map(Number)
+    for (let tap = 0; tap < 2; tap++) {
+        for (const down of [true, false]) {
+            const event = $.CGEventCreateKeyboardEvent($(), code, down)
+            $.CGEventSetType(event, 12)
+            $.CGEventSetFlags(event, down ? flags : 0)
+            $.CGEventPost(0, event)
+            delay(0.05)
+        }
+        delay(0.1)
+    }
+}"
+    let result = ^osascript -l JavaScript -e $script ($tap.code | into string) ($tap.flags | into string) | complete
+    system-events-reply $out $name {tapped_twice: $modifier} $result
+}
+
 export def click-menu-item [
     out: path
     name: string

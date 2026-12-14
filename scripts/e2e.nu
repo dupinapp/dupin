@@ -3,6 +3,7 @@
 
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
+use e2e/double-tap.nu double-tap-stage
 use e2e/bottom.nu bottom-stage
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
@@ -24,6 +25,7 @@ use e2e/sectioned-list.nu [sectioned-list-stage]
 def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
+        double-tap-stage $out
         bottom-stage $out
         snapshot-stage $out
         calculator-stage $out
@@ -55,7 +57,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         launcher-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
+    print 'e2e: Double-tap hotkeys, Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
 }
 
 def main [] {
