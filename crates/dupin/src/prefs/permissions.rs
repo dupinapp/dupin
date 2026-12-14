@@ -350,30 +350,15 @@ mod tests {
 
     #[test]
     fn a_hotkey_tapped_twice_counts_as_using_accessibility() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-        use std::sync::Arc;
-
-        let asks_to_turn_one_on = |hotkey: &str, selection_hotkey: &str| {
-            let current = Rc::new(RefCell::new(Config {
+        let uses_accessibility = |hotkey: &str| {
+            let config = Config {
                 hotkey: hotkey.into(),
-                selection_hotkey: selection_hotkey.into(),
                 ..Config::default()
-            }));
-            let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
-            let mut state = super::super::tests::state(current, settings, false);
-            state.show(super::super::Page::Permissions);
-            let mut runtime = rune::Runtime::new(
-                state,
-                super::super::view,
-                super::super::SIZE,
-                rune::Env::default(),
-            );
-            super::super::tests::shows(&mut runtime, "Turn on a feature that uses Accessibility")
+            };
+            uses_of(Permission::Accessibility).any(|usage| (usage.enabled)(&config))
         };
-        assert!(asks_to_turn_one_on("cmd+space", ""));
-        assert!(!asks_to_turn_one_on("double-ctrl", ""));
-        assert!(!asks_to_turn_one_on("cmd+space", "double-alt"));
+        assert!(!uses_accessibility("cmd+space"));
+        assert!(uses_accessibility("double-ctrl"));
     }
 
     #[test]

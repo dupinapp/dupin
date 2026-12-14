@@ -23,19 +23,6 @@ pub trait Registrar {
     fn notice(&self, message: String);
 }
 
-pub trait Hotkeys {
-    fn launch_problem(&self, kind: LauncherShortcut, current: Option<&Trigger>) -> Option<LaunchProblem>;
-    fn refresh_launch_conflict(&self, kind: LauncherShortcut) -> bool;
-    fn replace(&self, kind: LauncherShortcut, next: Option<&Shortcut>) -> Result<(), ShortcutError>;
-    fn recorder_conflict(
-        &self,
-        kind: LauncherShortcut,
-        shortcut: &Shortcut,
-        config: &Config,
-    ) -> Option<String>;
-    fn used_elsewhere(&self, shortcut: &Shortcut) -> Option<String>;
-}
-
 impl Registrar for AppHandle<Ui> {
     type Id = ShortcutId;
 
@@ -458,14 +445,14 @@ impl<R: Registrar> Binding<R> {
     }
 }
 
-impl<R: Registrar> Hotkeys for Binding<R> {
-    fn launch_problem(&self, kind: LauncherShortcut, current: Option<&Trigger>) -> Option<LaunchProblem> {
+impl<R: Registrar> Binding<R> {
+    pub fn launch_problem(&self, kind: LauncherShortcut, current: Option<&Trigger>) -> Option<LaunchProblem> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let failure = state.launch_failures[kind as usize].as_ref()?;
         (failure.trigger.as_ref() == current).then(|| failure.problem.clone())
     }
 
-    fn refresh_launch_conflict(&self, kind: LauncherShortcut) -> bool {
+    pub fn refresh_launch_conflict(&self, kind: LauncherShortcut) -> bool {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let installed = state.targets.iter().find_map(|(trigger, target)| {
             matches!(target, Target::Launcher(found) if *found == kind).then(|| trigger.clone())
@@ -477,7 +464,7 @@ impl<R: Registrar> Hotkeys for Binding<R> {
         )
     }
 
-    fn replace(&self, kind: LauncherShortcut, next: Option<&Shortcut>) -> Result<(), ShortcutError> {
+    pub fn replace(&self, kind: LauncherShortcut, next: Option<&Shortcut>) -> Result<(), ShortcutError> {
         let next = next.cloned().map(Trigger::Chord);
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let targets = replacement_targets(&state, kind, next.as_ref(), |shortcut| {
@@ -492,7 +479,7 @@ impl<R: Registrar> Hotkeys for Binding<R> {
         Ok(())
     }
 
-    fn recorder_conflict(
+    pub fn recorder_conflict(
         &self,
         kind: LauncherShortcut,
         shortcut: &Shortcut,
@@ -529,7 +516,7 @@ impl<R: Registrar> Hotkeys for Binding<R> {
             .map(|owner| format!("{} is used by {owner}.", shortcut.keycaps().join("")))
     }
 
-    fn used_elsewhere(&self, shortcut: &Shortcut) -> Option<String> {
+    pub fn used_elsewhere(&self, shortcut: &Shortcut) -> Option<String> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.ids.contains_key(&Trigger::Chord(shortcut.clone())) {
             return None;
@@ -893,7 +880,7 @@ type Refusal = Box<dyn Fn(&Trigger) -> Option<ShortcutError> + Send + Sync>;
 
 #[cfg(test)]
 #[derive(Clone)]
-pub(crate) struct Fake {
+struct Fake {
     refusal: std::sync::Arc<Mutex<Refusal>>,
     held: std::sync::Arc<Mutex<HashMap<u32, Trigger>>>,
     next: std::sync::Arc<std::sync::atomic::AtomicU32>,
@@ -902,9 +889,7 @@ pub(crate) struct Fake {
 
 #[cfg(test)]
 impl Fake {
-    pub(crate) fn refusing(
-        refusal: impl Fn(&Trigger) -> Option<ShortcutError> + Send + Sync + 'static,
-    ) -> Self {
+    fn refusing(refusal: impl Fn(&Trigger) -> Option<ShortcutError> + Send + Sync + 'static) -> Self {
         Fake {
             refusal: std::sync::Arc::new(Mutex::new(Box::new(refusal))),
             held: Default::default(),
@@ -913,11 +898,11 @@ impl Fake {
         }
     }
 
-    pub(crate) fn refuse(&self, refusal: impl Fn(&Trigger) -> Option<ShortcutError> + Send + Sync + 'static) {
+    fn refuse(&self, refusal: impl Fn(&Trigger) -> Option<ShortcutError> + Send + Sync + 'static) {
         *self.refusal.lock().unwrap() = Box::new(refusal);
     }
 
-    pub(crate) fn held(&self) -> std::collections::HashSet<Trigger> {
+    fn held(&self) -> std::collections::HashSet<Trigger> {
         self.held.lock().unwrap().values().cloned().collect()
     }
 

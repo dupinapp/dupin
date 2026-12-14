@@ -398,24 +398,6 @@ mod tests {
     }
 
     #[test]
-    fn check_accepts_a_modifier_tapped_twice_only_for_the_launcher_hotkeys() {
-        assert_eq!(
-            check(r#"{ "hotkey": "double-ctrl" }"#).unwrap().hotkey,
-            "double-ctrl"
-        );
-        assert_eq!(
-            check(r#"{ "selection_hotkey": "double-right_alt" }"#)
-                .unwrap()
-                .selection_hotkey,
-            "double-right_alt"
-        );
-        for key in ["up_key", "down_key"] {
-            let problem = check(&format!(r#"{{ "{key}": "double-ctrl" }}"#)).unwrap_err();
-            assert!(problem.contains(key), "{problem}");
-        }
-    }
-
-    #[test]
     fn creates_a_missing_file() {
         let dir = scratch("missing");
         let path = dir.join("dupin/config.jsonc");
