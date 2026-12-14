@@ -26,7 +26,7 @@ use rune_kit::Kit;
 use self::controls::{DESCRIPTION, ROW_PX};
 use self::general::LoginPreference;
 use self::shortcut::ShortcutState;
-use crate::hotkey::{Binding, LauncherShortcut, Trigger};
+use crate::hotkey::{Hotkeys, LauncherShortcut, Trigger};
 use crate::icons;
 use crate::list_keys::ListKey;
 use crate::ui::Ui;
@@ -115,7 +115,7 @@ pub struct Prefs {
     list_key_recorders: [ShortcutState; 2],
     list_key_problems: [Option<String>; 2],
     shortcut_problems: [Option<String>; 2],
-    binding: Arc<Binding>,
+    binding: Arc<dyn Hotkeys>,
     panel: AppHandle<Ui>,
     updater: Updater,
     locked_keys: crate::settings::LockedKeys,
@@ -148,7 +148,7 @@ pub struct Prefs {
 impl Prefs {
     pub fn new(
         (current, locked_keys): (Rc<RefCell<Config>>, crate::settings::LockedKeys),
-        binding: Arc<Binding>,
+        binding: Arc<dyn Hotkeys>,
         (panel, me, running): (
             AppHandle<Ui>,
             AppHandle<Prefs>,
@@ -746,6 +746,7 @@ fn footer_link(k: &Kit, key: &str, label: &str) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hotkey::{Binding, Fake};
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -753,6 +754,16 @@ mod tests {
         current: Rc<RefCell<Config>>,
         settings: Arc<crate::settings::Service>,
         welcome: bool,
+    ) -> Prefs {
+        let hotkeys = Arc::new(Binding::new(Fake::refusing(|_| None)));
+        with_hotkeys(current, settings, welcome, hotkeys)
+    }
+
+    fn with_hotkeys(
+        current: Rc<RefCell<Config>>,
+        settings: Arc<crate::settings::Service>,
+        welcome: bool,
+        hotkeys: Arc<dyn Hotkeys>,
     ) -> Prefs {
         let panel = rune::App::new(rune::AppSpec::new(
             "test panel",
@@ -768,11 +779,10 @@ mod tests {
             view,
         ))
         .handle();
-        let binding = Arc::new(Binding::new(panel.clone()));
         let updater = Updater::start(false, panel.clone(), prefs.clone());
         Prefs::new(
             (current, Default::default()),
-            binding,
+            hotkeys,
             (panel, prefs, Default::default()),
             updater,
             settings,
@@ -781,43 +791,115 @@ mod tests {
         )
     }
 
-    #[test]
-    fn settings_shows_a_double_press_and_names_one_dupin_couldnt_register() {
-        use rune::accesskit::Role;
-
+    fn launched_with_ctrl_tapped_twice(fake: &Fake) -> (Rc<RefCell<Config>>, rune::Runtime<Prefs>) {
         let config = Config {
             hotkey: "double-ctrl".into(),
             ..Config::default()
         };
-        let current = Rc::new(RefCell::new(config.clone()));
+        let binding = Arc::new(Binding::new(fake.clone()));
+        binding.register_at_launch(&config, false);
+        let current = Rc::new(RefCell::new(config));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
         let mut runtime = rune::Runtime::new(
-            state(current, settings, false),
+            with_hotkeys(current.clone(), settings, false, binding),
             view,
             (SIZE.0, SIZE.1 + 240.0),
             rune::Env::default(),
         );
         runtime.frame(0.0);
-        let tree = runtime.accessibility_tree();
-        let (_, recorder) = tree
+        (current, runtime)
+    }
+
+    fn panel_hotkey_shown(runtime: &mut rune::Runtime<Prefs>) -> String {
+        runtime.frame(0.0);
+        runtime
+            .accessibility_tree()
             .nodes
             .iter()
-            .find(|(_, node)| node.role() == Role::Button && node.label() == Some("Show Dupin"))
-            .expect("the hotkey recorder");
-        assert_eq!(recorder.value(), Some("⌃⌃"));
+            .find(|(_, node)| {
+                node.role() == rune::accesskit::Role::Button && node.label() == Some("Show Dupin")
+            })
+            .and_then(|(_, node)| node.value().map(str::to_owned))
+            .expect("the hotkey recorder")
+    }
 
-        let binding = Binding::new(crate::hotkey::Fake::refusing(|trigger| {
+    pub(super) fn shows(runtime: &mut rune::Runtime<Prefs>, words: &str) -> bool {
+        runtime.frame(0.0);
+        runtime.accessibility_tree().nodes.iter().any(|(_, node)| {
+            [node.label(), node.value()]
+                .into_iter()
+                .flatten()
+                .any(|text| text.contains(words))
+        })
+    }
+
+    fn press_ctrl_alt_k(runtime: &mut rune::Runtime<Prefs>) {
+        for pressed in [true, false] {
+            runtime.physical_input(rune::PhysicalInput::Key {
+                key: rune::PhysicalKeyCode::KeyK,
+                mods: rune::Mods {
+                    ctrl: true,
+                    alt: true,
+                    ..rune::Mods::default()
+                },
+                pressed,
+                repeat: false,
+                text: None,
+                consumed_mods: Default::default(),
+            });
+        }
+        runtime.frame(0.0);
+    }
+
+    fn saved_hotkey(current: &Rc<RefCell<Config>>) -> Option<Trigger> {
+        crate::hotkey::parse_trigger(&current.borrow().hotkey).unwrap()
+    }
+
+    #[test]
+    fn settings_shows_a_double_press_and_names_one_dupin_couldnt_register() {
+        let (_, mut runtime) = launched_with_ctrl_tapped_twice(&Fake::refusing(|_| None));
+        assert_eq!(panel_hotkey_shown(&mut runtime), "⌃⌃");
+        assert!(shows(&mut runtime, "Shows the panel from any app"));
+
+        let (_, mut runtime) = launched_with_ctrl_tapped_twice(&Fake::refusing(|trigger| {
             matches!(trigger, Trigger::DoublePress(_)).then_some(ShortcutError::Unsupported)
         }));
-        binding.register_at_launch(&config, false);
-        let tapped = crate::hotkey::parse_trigger(&config.hotkey).unwrap();
-        assert_eq!(
-            general::hotkey_detail(
-                binding.launch_problem(LauncherShortcut::Panel, tapped.as_ref()),
-                tapped.as_ref()
-            ),
+        assert_eq!(panel_hotkey_shown(&mut runtime), "⌃⌃");
+        assert!(shows(
+            &mut runtime,
             "Dupin couldn't register ⌃⌃, so choose another"
-        );
+        ));
+    }
+
+    #[test]
+    fn clearing_a_double_press_in_settings_unregisters_and_saves_it() {
+        let fake = Fake::refusing(|_| None);
+        let (current, mut runtime) = launched_with_ctrl_tapped_twice(&fake);
+        assert!(runtime.accessibility_action("hotkey-clear", rune::accesskit::Action::Click, None));
+        runtime.frame(0.0);
+        assert!(fake.held().is_empty());
+        assert_eq!(saved_hotkey(&current), None);
+        assert_eq!(panel_hotkey_shown(&mut runtime), "Not set");
+    }
+
+    #[test]
+    fn a_chord_recorded_over_a_double_press_replaces_it_only_once_registered() {
+        let fake =
+            Fake::refusing(|trigger| matches!(trigger, Trigger::Chord(_)).then_some(ShortcutError::Conflict));
+        let (current, mut runtime) = launched_with_ctrl_tapped_twice(&fake);
+        let tapped = saved_hotkey(&current).unwrap();
+        assert!(runtime.accessibility_action("hotkey", rune::accesskit::Action::Click, None));
+        runtime.frame(0.0);
+        press_ctrl_alt_k(&mut runtime);
+        assert_eq!(fake.held(), std::collections::HashSet::from([tapped.clone()]));
+        assert_eq!(saved_hotkey(&current), Some(tapped));
+
+        fake.refuse(|_| None);
+        press_ctrl_alt_k(&mut runtime);
+        let chord = Trigger::Chord("ctrl+alt+k".parse().unwrap());
+        assert_eq!(fake.held(), std::collections::HashSet::from([chord.clone()]));
+        assert_eq!(saved_hotkey(&current), Some(chord));
+        assert_eq!(panel_hotkey_shown(&mut runtime), "⌃⌥K");
     }
 
     #[test]

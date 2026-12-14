@@ -11,12 +11,13 @@ use super::Ui;
 
 impl Ui {
     pub fn activate_hotkey(&mut self, trigger: &crate::hotkey::Trigger, tx: &mut Tx) {
-        use crate::hotkey::Target;
+        use crate::hotkey::{LauncherShortcut, Target};
         use dupin_core::config::HotkeyTarget;
         crate::trace::hotkey(&trigger.to_string());
 
         match self.configuration.hotkey.target(trigger) {
-            Some(Target::Launcher(kind)) => self.activate_launcher(kind, tx),
+            Some(Target::Launcher(LauncherShortcut::Panel)) => self.toggle(tx),
+            Some(Target::Launcher(LauncherShortcut::Selection)) => self.read_selection(tx),
             Some(Target::Configured(HotkeyTarget::App {
                 bundle_id,
                 hide_if_frontmost,
@@ -39,13 +40,6 @@ impl Ui {
                 self.reach_bound(trigger, command, query.as_deref().unwrap_or_default(), tx);
             }
             None => (),
-        }
-    }
-
-    pub fn activate_launcher(&mut self, kind: crate::hotkey::LauncherShortcut, tx: &mut Tx) {
-        match kind {
-            crate::hotkey::LauncherShortcut::Panel => self.toggle(tx),
-            crate::hotkey::LauncherShortcut::Selection => self.read_selection(tx),
         }
     }
 

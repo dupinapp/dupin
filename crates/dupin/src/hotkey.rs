@@ -23,6 +23,19 @@ pub trait Registrar {
     fn notice(&self, message: String);
 }
 
+pub trait Hotkeys {
+    fn launch_problem(&self, kind: LauncherShortcut, current: Option<&Trigger>) -> Option<LaunchProblem>;
+    fn refresh_launch_conflict(&self, kind: LauncherShortcut) -> bool;
+    fn replace(&self, kind: LauncherShortcut, next: Option<&Shortcut>) -> Result<(), ShortcutError>;
+    fn recorder_conflict(
+        &self,
+        kind: LauncherShortcut,
+        shortcut: &Shortcut,
+        config: &Config,
+    ) -> Option<String>;
+    fn used_elsewhere(&self, shortcut: &Shortcut) -> Option<String>;
+}
+
 impl Registrar for AppHandle<Ui> {
     type Id = ShortcutId;
 
@@ -212,24 +225,6 @@ impl<R: Registrar> Binding<R> {
         }
     }
 
-    pub fn launch_problem(&self, kind: LauncherShortcut, current: Option<&Trigger>) -> Option<LaunchProblem> {
-        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let failure = state.launch_failures[kind as usize].as_ref()?;
-        (failure.trigger.as_ref() == current).then(|| failure.problem.clone())
-    }
-
-    pub fn refresh_launch_conflict(&self, kind: LauncherShortcut) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let installed = state.targets.iter().find_map(|(trigger, target)| {
-            matches!(target, Target::Launcher(found) if *found == kind).then(|| trigger.clone())
-        });
-        refresh_system_conflict(
-            &mut state.launch_failures[kind as usize],
-            installed.as_ref(),
-            system_hotkey::owner,
-        )
-    }
-
     pub fn register_at_launch(&self, config: &Config, announce: bool) {
         let problems: Vec<_> = LauncherShortcut::ALL
             .into_iter()
@@ -302,21 +297,6 @@ impl<R: Registrar> Binding<R> {
             trigger: Some(trigger),
             problem,
         })
-    }
-
-    pub fn replace(&self, kind: LauncherShortcut, next: Option<&Shortcut>) -> Result<(), ShortcutError> {
-        let next = next.cloned().map(Trigger::Chord);
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let targets = replacement_targets(&state, kind, next.as_ref(), |shortcut| {
-            system_hotkey::owner(shortcut).is_some()
-        })?;
-        if let Err((_, error)) = self.update_registrations(&mut state, &targets) {
-            state.forget_lost(&error);
-            return Err(error);
-        }
-        state.targets = targets;
-        state.launch_failures[kind as usize] = None;
-        Ok(())
     }
 
     pub fn apply_config(
@@ -466,7 +446,53 @@ impl<R: Registrar> Binding<R> {
             .and_then(|shortcut| self.registrar.owner(shortcut))
     }
 
-    pub fn recorder_conflict(
+    fn why(&self, trigger: &Trigger, error: &ShortcutError) -> String {
+        match (error, self.owner(trigger), trigger) {
+            (ShortcutError::Conflict, Some(owner), _) => format!("{owner} already uses it"),
+            (ShortcutError::Conflict, None, Trigger::DoublePress(_)) => {
+                "another of Dupin's shortcuts already uses that key".to_owned()
+            }
+            (ShortcutError::Conflict, None, Trigger::Chord(_)) => "another app already uses it".to_owned(),
+            (e, _, _) => e.to_string(),
+        }
+    }
+}
+
+impl<R: Registrar> Hotkeys for Binding<R> {
+    fn launch_problem(&self, kind: LauncherShortcut, current: Option<&Trigger>) -> Option<LaunchProblem> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let failure = state.launch_failures[kind as usize].as_ref()?;
+        (failure.trigger.as_ref() == current).then(|| failure.problem.clone())
+    }
+
+    fn refresh_launch_conflict(&self, kind: LauncherShortcut) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let installed = state.targets.iter().find_map(|(trigger, target)| {
+            matches!(target, Target::Launcher(found) if *found == kind).then(|| trigger.clone())
+        });
+        refresh_system_conflict(
+            &mut state.launch_failures[kind as usize],
+            installed.as_ref(),
+            system_hotkey::owner,
+        )
+    }
+
+    fn replace(&self, kind: LauncherShortcut, next: Option<&Shortcut>) -> Result<(), ShortcutError> {
+        let next = next.cloned().map(Trigger::Chord);
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let targets = replacement_targets(&state, kind, next.as_ref(), |shortcut| {
+            system_hotkey::owner(shortcut).is_some()
+        })?;
+        if let Err((_, error)) = self.update_registrations(&mut state, &targets) {
+            state.forget_lost(&error);
+            return Err(error);
+        }
+        state.targets = targets;
+        state.launch_failures[kind as usize] = None;
+        Ok(())
+    }
+
+    fn recorder_conflict(
         &self,
         kind: LauncherShortcut,
         shortcut: &Shortcut,
@@ -503,7 +529,7 @@ impl<R: Registrar> Binding<R> {
             .map(|owner| format!("{} is used by {owner}.", shortcut.keycaps().join("")))
     }
 
-    pub fn used_elsewhere(&self, shortcut: &Shortcut) -> Option<String> {
+    fn used_elsewhere(&self, shortcut: &Shortcut) -> Option<String> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.ids.contains_key(&Trigger::Chord(shortcut.clone())) {
             return None;
@@ -512,17 +538,6 @@ impl<R: Registrar> Binding<R> {
         self.registrar
             .owner(shortcut)
             .map(|owner| format!("{} is used by {owner}.", shortcut.keycaps().join("")))
-    }
-
-    fn why(&self, trigger: &Trigger, error: &ShortcutError) -> String {
-        match (error, self.owner(trigger), trigger) {
-            (ShortcutError::Conflict, Some(owner), _) => format!("{owner} already uses it"),
-            (ShortcutError::Conflict, None, Trigger::DoublePress(_)) => {
-                "another of Dupin's shortcuts already uses that key".to_owned()
-            }
-            (ShortcutError::Conflict, None, Trigger::Chord(_)) => "another app already uses it".to_owned(),
-            (e, _, _) => e.to_string(),
-        }
     }
 }
 
@@ -874,28 +889,40 @@ pub fn keycaps(accelerator: &str) -> String {
 }
 
 #[cfg(test)]
+type Refusal = Box<dyn Fn(&Trigger) -> Option<ShortcutError> + Send + Sync>;
+
+#[cfg(test)]
+#[derive(Clone)]
 pub(crate) struct Fake {
-    refusal: Mutex<fn(&Trigger) -> Option<ShortcutError>>,
-    held: Mutex<HashMap<u32, Trigger>>,
-    next: std::sync::atomic::AtomicU32,
+    refusal: std::sync::Arc<Mutex<Refusal>>,
+    held: std::sync::Arc<Mutex<HashMap<u32, Trigger>>>,
+    next: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    notices: std::sync::Arc<Mutex<Vec<String>>>,
 }
 
 #[cfg(test)]
 impl Fake {
-    pub(crate) fn refusing(refusal: fn(&Trigger) -> Option<ShortcutError>) -> Self {
+    pub(crate) fn refusing(
+        refusal: impl Fn(&Trigger) -> Option<ShortcutError> + Send + Sync + 'static,
+    ) -> Self {
         Fake {
-            refusal: Mutex::new(refusal),
-            held: Mutex::default(),
+            refusal: std::sync::Arc::new(Mutex::new(Box::new(refusal))),
+            held: Default::default(),
             next: Default::default(),
+            notices: Default::default(),
         }
     }
 
-    fn refuse(&self, refusal: fn(&Trigger) -> Option<ShortcutError>) {
-        *self.refusal.lock().unwrap() = refusal;
+    pub(crate) fn refuse(&self, refusal: impl Fn(&Trigger) -> Option<ShortcutError> + Send + Sync + 'static) {
+        *self.refusal.lock().unwrap() = Box::new(refusal);
     }
 
-    fn held(&self) -> std::collections::HashSet<Trigger> {
+    pub(crate) fn held(&self) -> std::collections::HashSet<Trigger> {
         self.held.lock().unwrap().values().cloned().collect()
+    }
+
+    fn notices(&self) -> Vec<String> {
+        self.notices.lock().unwrap().clone()
     }
 }
 
@@ -929,7 +956,9 @@ impl Registrar for Fake {
         None
     }
 
-    fn notice(&self, _: String) {}
+    fn notice(&self, message: String) {
+        self.notices.lock().unwrap().push(message);
+    }
 }
 
 #[cfg(test)]
@@ -991,10 +1020,17 @@ mod tests {
             let double = Trigger::DoublePress(DoublePress::new(modifier));
             assert_eq!(parse_trigger(accelerator), Ok(Some(double)));
             assert_eq!(keycaps(accelerator), keys);
-            assert!(parse(accelerator).is_err(), "{accelerator} is no chord");
         }
         assert_eq!(parse_trigger("ctrl+space"), Ok(Some(chord("ctrl+space"))));
         assert!(parse_trigger("double-space").is_err());
+
+        let binding = Binding::new(Fake::refusing(|_| None));
+        let mut bound = Config::default();
+        bound.bindings.insert("double-ctrl".into(), app());
+        assert_eq!(
+            binding.apply_config(&bound, &Config::default(), None, &|_| Ok(())),
+            Err("A shortcut in bindings is invalid.".into())
+        );
     }
 
     #[test]
@@ -1026,9 +1062,17 @@ mod tests {
             ..Config::default()
         };
         let binding = Binding::new(Fake::refusing(|_| None));
-        binding.register_at_launch(&launched, false);
+        binding.register_at_launch(&launched, true);
         let selection = trigger("double-left_ctrl");
         assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
+        let notices = binding.registrar.notices();
+        assert_eq!(notices.len(), 1);
+        assert!(
+            notices[0].starts_with(
+                "Couldn't register the selection hotkey (Left ⌃⌃): the panel hotkey uses the same modifier."
+            ),
+            "{notices:?}"
+        );
         assert!(
             binding
                 .launch_problem(LauncherShortcut::Selection, Some(&selection))
@@ -1044,6 +1088,10 @@ mod tests {
             binding.registrar.held(),
             HashSet::from([chord("cmd+space"), selection.clone()])
         );
+        assert!(matches!(
+            binding.target(&selection),
+            Some(Target::Launcher(LauncherShortcut::Selection))
+        ));
         assert!(
             binding
                 .launch_problem(LauncherShortcut::Selection, Some(&selection))
@@ -1052,16 +1100,20 @@ mod tests {
     }
 
     #[test]
-    fn a_double_press_lost_while_moving_to_the_same_key_is_reported_and_comes_back() {
+    fn a_double_press_lost_in_a_failed_move_is_reported_releases_the_rest_and_comes_back() {
         let binding = Binding::new(Fake::refusing(|_| None));
         let ctrl = with_hotkey(&Config::default(), "double-ctrl");
         binding.register_at_launch(&ctrl, false);
-        binding.registrar.refuse(|trigger| {
-            matches!(trigger, Trigger::DoublePress(_)).then(|| ShortcutError::Backend("no monitor".into()))
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        binding.registrar.refuse(move |_| {
+            (attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 2)
+                .then(|| ShortcutError::Backend("no monitor".into()))
         });
         let panel = trigger("double-ctrl");
 
-        let left = with_hotkey(&ctrl, "double-left_ctrl");
+        let mut left = with_hotkey(&ctrl, "double-left_ctrl");
+        left.bindings.insert("ctrl+alt+c".into(), app());
+        left.bindings.insert("ctrl+alt+d".into(), app());
         assert!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())).is_err());
         assert!(binding.registrar.held().is_empty());
         assert!(

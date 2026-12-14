@@ -113,22 +113,7 @@ pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
     let kind = LauncherShortcut::Panel;
     let locked = s.locked("hotkey");
     let trigger = s.recorders[kind as usize].trigger();
-    let detail = hotkey_detail(s.binding.launch_problem(kind, trigger), trigger);
-    searchable_setting_with_lock(
-        k,
-        &icons::KEYBOARD,
-        "Hotkey",
-        Some(&detail),
-        shortcut_recorder(s, k, kind, "hotkey", "Show Dupin", locked),
-        s.lock_note(locked),
-    )
-}
-
-pub(super) fn hotkey_detail(
-    problem: Option<crate::hotkey::LaunchProblem>,
-    trigger: Option<&crate::hotkey::Trigger>,
-) -> String {
-    match (problem, trigger) {
+    let detail = match (s.binding.launch_problem(kind, trigger), trigger) {
         (Some(crate::hotkey::LaunchProblem::Occupied(owner)), Some(trigger)) => format!(
             "{owner} already uses {}, so choose another or free it there",
             trigger.keycaps().join("")
@@ -138,7 +123,15 @@ pub(super) fn hotkey_detail(
             trigger.keycaps().join("")
         ),
         _ => "Shows the panel from any app".to_owned(),
-    }
+    };
+    searchable_setting_with_lock(
+        k,
+        &icons::KEYBOARD,
+        "Hotkey",
+        Some(&detail),
+        shortcut_recorder(s, k, kind, "hotkey", "Show Dupin", locked),
+        s.lock_note(locked),
+    )
 }
 
 fn selection_hotkey_setting(s: &Prefs, k: &Kit) -> El {

@@ -349,6 +349,34 @@ mod tests {
     }
 
     #[test]
+    fn a_hotkey_tapped_twice_counts_as_using_accessibility() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use std::sync::Arc;
+
+        let asks_to_turn_one_on = |hotkey: &str, selection_hotkey: &str| {
+            let current = Rc::new(RefCell::new(Config {
+                hotkey: hotkey.into(),
+                selection_hotkey: selection_hotkey.into(),
+                ..Config::default()
+            }));
+            let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
+            let mut state = super::super::tests::state(current, settings, false);
+            state.show(super::super::Page::Permissions);
+            let mut runtime = rune::Runtime::new(
+                state,
+                super::super::view,
+                super::super::SIZE,
+                rune::Env::default(),
+            );
+            super::super::tests::shows(&mut runtime, "Turn on a feature that uses Accessibility")
+        };
+        assert!(asks_to_turn_one_on("cmd+space", ""));
+        assert!(!asks_to_turn_one_on("double-ctrl", ""));
+        assert!(!asks_to_turn_one_on("cmd+space", "double-alt"));
+    }
+
+    #[test]
     fn features_read_as_a_list() {
         assert_eq!(used_by(&[]), None);
         assert_eq!(
