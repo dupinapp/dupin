@@ -21,14 +21,10 @@ pub(super) const FEATURE: Feature = Feature {
             capability: Capability::Permission(Permission::Accessibility),
             label: "double-tap hotkeys",
             enabled: |config| {
-                [&config.hotkey, &config.selection_hotkey]
-                    .into_iter()
-                    .any(|accelerator| {
-                        matches!(
-                            crate::hotkey::parse_trigger(accelerator),
-                            Ok(Some(crate::hotkey::Trigger::DoublePress(_)))
-                        )
-                    })
+                matches!(
+                    crate::hotkey::parse_trigger(&config.hotkey),
+                    Ok(Some(crate::hotkey::Trigger::DoublePress(_)))
+                )
             },
             request_on_enable: false,
         },
