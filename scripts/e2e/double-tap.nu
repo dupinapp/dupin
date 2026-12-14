@@ -22,13 +22,13 @@ export def double-tap-stage [out: path] {
     }
 
     hide-panel $out $log double-tap-hide
-    set-hotkey $log $config double-ctrl
+    set-hotkey $log $config ctrl+ctrl
     tap-twice $out double-ctrl-tap left_ctrl | ignore
     poll $out double-ctrl-field $focused find --app $DUPIN --role textfield --first | ignore
     evidence $out double-ctrl-summoned
 
     hide-panel $out $log double-ctrl-hide
-    set-hotkey $log $config double-right_ctrl
+    set-hotkey $log $config right_ctrl+right_ctrl
     tap-twice $out double-right-ctrl-tap right_ctrl | ignore
     poll $out double-right-ctrl-field $focused find --app $DUPIN --role textfield --first | ignore
     evidence $out double-right-ctrl-summoned
@@ -75,14 +75,14 @@ export def double-tap-stage [out: path] {
         $log
         $config
         $accepted
-        {hotkey: double-ctrl, selection_hotkey: double-left_ctrl}
+        {hotkey: 'ctrl+ctrl', selection_hotkey: 'left_ctrl+left_ctrl'}
         '⌃⌃ and Left ⌃⌃ share a key.'
     )
     (reject-config
         $log
         $config
         $accepted
-        {bindings: {double-ctrl: {target: app, bundle_id: com.apple.calculator}}}
+        {bindings: {'ctrl+ctrl': {target: app, bundle_id: com.apple.calculator}}}
         'A shortcut in bindings is invalid.'
     )
     summon $out double-tap-kept-summon | ignore
@@ -99,9 +99,9 @@ export def double-tap-launch-stage [out: path] {
     wait-condition 'the migrated config.jsonc' { $config | path exists }
     set-hotkey $log $config alt+space
 
-    let fired = log-count $log 'dupin-trace: hotkey fired double-left_ctrl '
+    let fired = log-count $log 'dupin-trace: hotkey fired left_ctrl+left_ctrl '
     tap-twice $out selection-double-tap left_ctrl | ignore
-    wait-for-log --after $fired $log 'dupin-trace: hotkey fired double-left_ctrl '
+    wait-for-log --after $fired $log 'dupin-trace: hotkey fired left_ctrl+left_ctrl '
     poll $out selection-double-tap-field {|r| is-focused-match $r } find --app $DUPIN --role textfield --first | ignore
     evidence $out selection-double-tap
 }

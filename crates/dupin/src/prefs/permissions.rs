@@ -358,7 +358,7 @@ mod tests {
             uses_of(Permission::Accessibility).any(|usage| (usage.enabled)(&config))
         };
         assert!(!uses_accessibility("cmd+space"));
-        assert!(uses_accessibility("double-ctrl"));
+        assert!(uses_accessibility("ctrl+ctrl"));
     }
 
     #[test]

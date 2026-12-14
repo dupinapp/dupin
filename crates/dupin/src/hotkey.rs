@@ -98,7 +98,7 @@ impl fmt::Display for Trigger {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Chord(shortcut) => write!(f, "{shortcut}"),
-            Self::DoublePress(double) => write!(f, "{double}"),
+            Self::DoublePress(double) => write!(f, "{0}+{0}", double.modifier()),
         }
     }
 }
@@ -835,14 +835,19 @@ pub fn parse(accelerator: &str) -> Result<Option<Shortcut>, ShortcutError> {
 }
 
 pub fn parse_trigger(accelerator: &str) -> Result<Option<Trigger>, ShortcutError> {
-    let accelerator = accelerator.trim();
-    let tapped = accelerator
-        .get(.."double-".len())
-        .filter(|prefix| prefix.eq_ignore_ascii_case("double-"))
-        .and_then(|_| accelerator["double-".len()..].parse::<ShortcutModifier>().ok());
-    match tapped {
+    match tapped_twice(accelerator) {
         Some(modifier) => Ok(Some(Trigger::DoublePress(DoublePress::new(modifier)))),
         None => parse(accelerator).map(|chord| chord.map(Trigger::Chord)),
+    }
+}
+
+fn tapped_twice(accelerator: &str) -> Option<ShortcutModifier> {
+    let (first, second) = accelerator.split_once('+')?;
+    let (first, second) = (first.trim(), second.trim());
+    if first.eq_ignore_ascii_case(second) {
+        first.parse().ok()
+    } else {
+        None
     }
 }
 
@@ -988,33 +993,36 @@ mod tests {
     #[test]
     fn a_modifier_tapped_twice_is_a_launcher_trigger_but_not_a_chord() {
         for (accelerator, modifier, keys) in [
-            ("double-ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
-            (" double-right_alt ", ShortcutModifier::RightAlt, "Right ⌥⌥"),
-            ("double-cmd", ShortcutModifier::Super, "⌘⌘"),
-            ("double-left-shift", ShortcutModifier::LeftShift, "Left ⇧⇧"),
-            ("Double-Ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
+            ("ctrl+ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
+            (" right_alt+right_alt ", ShortcutModifier::RightAlt, "Right ⌥⌥"),
+            ("cmd + cmd", ShortcutModifier::Super, "⌘⌘"),
+            ("left_shift+Left_Shift", ShortcutModifier::LeftShift, "Left ⇧⇧"),
+            ("CTRL+Ctrl", ShortcutModifier::Ctrl, "⌃⌃"),
         ] {
             let double = Trigger::DoublePress(DoublePress::new(modifier));
+            assert_eq!(parse_trigger(&double.to_string()), Ok(Some(double.clone())));
             assert_eq!(parse_trigger(accelerator), Ok(Some(double)));
             assert_eq!(keycaps(accelerator), keys);
         }
         assert_eq!(parse_trigger("ctrl+space"), Ok(Some(chord("ctrl+space"))));
-        assert!(parse_trigger("double-space").is_err());
+        for refused in ["ctrl+right_ctrl", "space+space", "ctrl+ctrl+ctrl", "double-ctrl"] {
+            assert!(parse_trigger(refused).is_err(), "{refused}");
+        }
     }
 
     #[test]
     fn a_double_press_lost_in_a_failed_move_is_reported_releases_the_rest_and_comes_back() {
         let binding = Binding::new(Fake::refusing(|_| None));
-        let ctrl = with_hotkey(&Config::default(), "double-ctrl");
+        let ctrl = with_hotkey(&Config::default(), "ctrl+ctrl");
         binding.register_at_launch(&ctrl, false);
         let attempts = std::sync::atomic::AtomicUsize::new(0);
         binding.registrar.refuse(move |_| {
             (attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 2)
                 .then(|| ShortcutError::Backend("no monitor".into()))
         });
-        let panel = trigger("double-ctrl");
+        let panel = trigger("ctrl+ctrl");
 
-        let mut left = with_hotkey(&ctrl, "double-left_ctrl");
+        let mut left = with_hotkey(&ctrl, "left_ctrl+left_ctrl");
         left.bindings.insert("ctrl+alt+c".into(), app());
         left.bindings.insert("ctrl+alt+d".into(), app());
         assert!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())).is_err());
@@ -1046,9 +1054,7 @@ mod tests {
         assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
 
         let error = binding
-            .apply_config(&with_hotkey(&previous, "double-ctrl"), &previous, None, &|_| {
-                Ok(())
-            })
+            .apply_config(&with_hotkey(&previous, "ctrl+ctrl"), &previous, None, &|_| Ok(()))
             .unwrap_err();
         assert!(error.starts_with("Couldn't apply ⌃⌃: "), "{error}");
         assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
@@ -1061,31 +1067,31 @@ mod tests {
     #[test]
     fn a_double_press_moves_to_another_on_the_same_key_and_stays_when_the_next_is_refused() {
         let binding = Binding::new(Fake::refusing(|refused| {
-            (*refused == trigger("double-right_ctrl")).then_some(ShortcutError::Conflict)
+            (*refused == trigger("right_ctrl+right_ctrl")).then_some(ShortcutError::Conflict)
         }));
-        let ctrl = with_hotkey(&Config::default(), "double-ctrl");
+        let ctrl = with_hotkey(&Config::default(), "ctrl+ctrl");
         binding.register_at_launch(&ctrl, false);
 
-        let right = with_hotkey(&ctrl, "double-right_ctrl");
+        let right = with_hotkey(&ctrl, "right_ctrl+right_ctrl");
         assert!(binding.apply_config(&right, &ctrl, None, &|_| Ok(())).is_err());
-        assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
+        assert_eq!(binding.registrar.held(), HashSet::from([trigger("ctrl+ctrl")]));
         assert!(matches!(
-            binding.target(&trigger("double-ctrl")),
+            binding.target(&trigger("ctrl+ctrl")),
             Some(Target::Launcher(LauncherShortcut::Panel))
         ));
 
-        let left = with_hotkey(&ctrl, "double-left_ctrl");
+        let left = with_hotkey(&ctrl, "left_ctrl+left_ctrl");
         assert_eq!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())), Ok(None));
         assert_eq!(
             binding.registrar.held(),
-            HashSet::from([trigger("double-left_ctrl")])
+            HashSet::from([trigger("left_ctrl+left_ctrl")])
         );
     }
 
     #[test]
     fn a_save_reserves_its_double_press_before_writing_and_is_refused_when_it_cant() {
         let binding = Binding::new(Fake::refusing(|refused| {
-            (*refused == trigger("double-alt")).then_some(ShortcutError::Unsupported)
+            (*refused == trigger("alt+alt")).then_some(ShortcutError::Unsupported)
         }));
         let previous = Config::default();
         binding.register_at_launch(&previous, false);
@@ -1093,24 +1099,17 @@ mod tests {
 
         assert!(
             binding
-                .reserve_for_save(
-                    &with_hotkey(&previous, "double-alt"),
-                    &previous,
-                    None,
-                    &|_| Ok(())
-                )
+                .reserve_for_save(&with_hotkey(&previous, "alt+alt"), &previous, None, &|_| Ok(()))
                 .is_err()
         );
         assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));
 
         binding
-            .reserve_for_save(&with_hotkey(&previous, "double-ctrl"), &previous, None, &|_| {
-                Ok(())
-            })
+            .reserve_for_save(&with_hotkey(&previous, "ctrl+ctrl"), &previous, None, &|_| Ok(()))
             .unwrap();
         assert_eq!(
             binding.registrar.held(),
-            HashSet::from([panel.clone(), trigger("double-ctrl")])
+            HashSet::from([panel.clone(), trigger("ctrl+ctrl")])
         );
         binding.discard_reservations();
         assert_eq!(binding.registrar.held(), HashSet::from([panel]));
@@ -1119,12 +1118,12 @@ mod tests {
     #[test]
     fn a_save_that_moves_a_double_press_to_the_same_key_tries_it_before_writing() {
         let binding = Binding::new(Fake::refusing(|refused| {
-            (*refused == trigger("double-left_ctrl")).then_some(ShortcutError::Unsupported)
+            (*refused == trigger("left_ctrl+left_ctrl")).then_some(ShortcutError::Unsupported)
         }));
-        let ctrl = with_hotkey(&Config::default(), "double-ctrl");
+        let ctrl = with_hotkey(&Config::default(), "ctrl+ctrl");
         binding.register_at_launch(&ctrl, false);
-        let (panel, moved) = (trigger("double-ctrl"), trigger("double-left_ctrl"));
-        let left = with_hotkey(&ctrl, "double-left_ctrl");
+        let (panel, moved) = (trigger("ctrl+ctrl"), trigger("left_ctrl+left_ctrl"));
+        let left = with_hotkey(&ctrl, "left_ctrl+left_ctrl");
 
         assert!(binding.reserve_for_save(&left, &ctrl, None, &|_| Ok(())).is_err());
         assert_eq!(binding.registrar.held(), HashSet::from([panel.clone()]));

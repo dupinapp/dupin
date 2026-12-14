@@ -40,7 +40,7 @@ pub use web::WebSearch;
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     #[schemars(
-        description = "The shortcut that shows and hides the panel: modifiers cmd, alt, ctrl and shift joined with + to a key, such as \"alt+space\", or a modifier tapped twice, such as \"double-ctrl\" or \"double-right_alt\". Empty disables it."
+        description = "The shortcut that shows and hides the panel: modifiers cmd, alt, ctrl and shift joined with + to a key, such as \"alt+space\", or a modifier tapped twice, written as the same modifier joined with + to itself, such as \"ctrl+ctrl\" or \"right_alt+right_alt\". Empty disables it."
     )]
     pub hotkey: String,
     #[schemars(
@@ -108,11 +108,11 @@ pub struct Config {
     )]
     pub input_source: InputSource,
     #[schemars(
-        description = "A chord that works as ↑ in the lists, written as a hotkey chord is, such as \"ctrl+p\". Needs ctrl or alt unless it is a function key; empty for none."
+        description = "A chord that works as ↑ in the lists, written as a hotkey chord is, not a modifier tapped twice, such as \"ctrl+p\". Needs ctrl or alt unless it is a function key; empty for none."
     )]
     pub up_key: String,
     #[schemars(
-        description = "A chord that works as ↓ in the lists, written as a hotkey chord is, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none."
+        description = "A chord that works as ↓ in the lists, written as a hotkey chord is, not a modifier tapped twice, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none."
     )]
     pub down_key: String,
     #[schemars(

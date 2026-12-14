@@ -58,8 +58,8 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         $app
         $shared_key
         --record=$record
-        --hotkey double-ctrl
-        --selection-hotkey double-left_ctrl
+        --hotkey ctrl+ctrl
+        --selection-hotkey left_ctrl+left_ctrl
         {|out, _cli| double-tap-launch-stage $out }
     )
     publish $shared_key $out double-tap-launch
