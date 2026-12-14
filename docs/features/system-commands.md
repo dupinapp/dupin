@@ -1,6 +1,6 @@
 # System commands
 
-Sleep, lock or restart the Mac and more from the panel.
+Sleep, lock or restart your Mac and more from the panel.
 
 ## Open it
 
@@ -8,8 +8,8 @@ Type a command's name, such as `sleep` or `lock`, in the main search.
 
 ## What you see
 
-- One row per matching command, with an SF Symbol drawn in the colour of its text in light and dark appearances: a moon for Sleep, a padlock for Lock Screen, a display for Sleep Displays, a half-filled circle for Toggle Dark Mode, a circular arrow for Restart, a power symbol for Shut Down, an arrow leaving a door for Log Out and a bin for Empty Trash.
-- The **Dupin Settings** and **Snapshots** rows show a gear and a viewfinder; **Restart Dupin** a circular arrow and **Update Dupin** a downward arrow in a circle.
+- One row per matching command, with an SF Symbol drawn in the colour of its text in both light and dark appearances: a moon for Sleep, a padlock for Lock Screen, a display for Sleep Displays, a half-filled circle for Toggle Dark Mode, a circular arrow for Restart, a power symbol for Shut Down, an arrow leaving a door for Log Out and a bin for Empty Trash.
+- The **Dupin Settings** and **Snapshots** rows show a gear and a viewfinder; **Restart Dupin** shows a circular arrow and **Update Dupin** shows a downward arrow in a circle.
 
 ## What you can do
 
@@ -26,19 +26,19 @@ Type a command's name, such as `sleep` or `lock`, in the main search.
 
 ## Notes
 
-- Restart, Shut Down, Log Out and Empty Trash are off by default; they show only with **System Command Automation** on.
+- Restart, Shut Down, Log Out and Empty Trash are off by default; they appear only when **System Command Automation** is enabled.
 - They send Apple events to loginwindow or Finder. macOS can ask for Automation access once you confirm a command. If you deny access, review Dupin under **System Settings → Privacy & Security → Automation**.
 - Failures appear in the launcher.
-- Commands rank with apps, and Dupin remembers which one you chose for what you typed, as it does for [apps](./apps.md#notes).
-- A [hotkey](./hotkeys.md#rows) runs a command without showing the panel; record one in Settings → Keywords, or bind `system/sleep` and the like. Restart, Shut Down, Log Out and Empty Trash still ask first: their shortcut shows their row, and <kbd>↩</kbd> opens the confirmation.
+- Commands rank alongside apps, and Dupin learns your choices for each query just as it does for [apps](./apps.md#notes).
+- A [hotkey](./hotkeys.md#rows) runs a command without showing the panel; record one in Settings → Keywords, or bind commands like `system/sleep`. Restart, Shut Down, Log Out and Empty Trash still require confirmation: their shortcut highlights the row, and pressing <kbd>↩</kbd> opens the confirmation.
 - **Restart Dupin** and **Update Dupin** don't need System Command Automation. **Update Dupin** appears only in release builds that update themselves, and not when `DUPIN_DISABLE_UPDATES=1` is set or in Nix and cargo builds. See [Updates](./updates.md).
 
 <details>
 <summary>Dupin's own commands</summary>
 
-**Restart Dupin** installs a downloaded update first, and cancels running scripts.
+**Restart Dupin** installs any downloaded update first and cancels running scripts.
 
-When no update is downloaded, **Update Dupin** checks for one now and says what it found in the launcher: that it is up to date, that an update is downloading or ready, that this copy can't replace itself and where to download the update, or why the check failed.
+When no update is downloaded, **Update Dupin** checks for one and reports the result in the launcher: whether Dupin is up to date, whether an update is downloading or ready, if this copy can't replace itself (along with a download link), or why the check failed.
 
 </details>
 

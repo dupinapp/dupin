@@ -1,6 +1,6 @@
 # Calculator
 
-Dupin works out calculations and unit or currency conversions as you type.
+Dupin evaluates calculations and converts units or currencies as you type.
 
 ## Open it
 
@@ -14,8 +14,8 @@ Type a calculation in app search.
 
 ## What you see
 
-- The answer, above apps.
-- For currencies, the rates' observation date, marked as cached when they have not been refreshed in the past 12 hours.
+- The answer, shown above app results.
+- For currencies, the exchange rates' observation date, marked as cached if they have not been refreshed in the past 12 hours.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/calculator/arithmetic-dark.png" />
@@ -34,17 +34,17 @@ Type a calculation in app search.
 
 ## What you can do
 
-| Key / action | What it does                                                        |
-| ------------ | ------------------------------------------------------------------- |
-| <kbd>↩</kbd> | Copy the displayed number, without units or the approximation label |
-| **Send to…** | Hand the copyable number on ([Send to](./send-to.md))               |
+| Key / action | What it does                                                          |
+| ------------ | --------------------------------------------------------------------- |
+| <kbd>↩</kbd> | Copy the displayed number, without units or the approximation label   |
+| **Send to…** | Pass the copyable number to another feature ([Send to](./send-to.md)) |
 
 Other keys: [Keys](../usage.md#keys).
 
 ## Notes
 
 - Currency conversion is off by default. When on, Dupin downloads exchange rates in the background; the request contains no search text.
-- Only input with a digit in it reaches the calculator, so names and words never do.
+- Only input containing a digit reaches the calculator, so names and words never do.
 
 ## Configuration
 
@@ -63,17 +63,17 @@ Other keys: [Keys](../usage.md#keys).
 <details>
 <summary>Exchange rates</summary>
 
-Dupin itself checks the European Central Bank's public reference feed in the background at most once every 12 hours, and hands the rates to the calculator; the extension never reaches the network. The request contains no search text.
+Dupin checks the European Central Bank's public reference feed in the background at most once every 12 hours and passes the rates to the calculator; the extension never accesses the network. The request contains no search text.
 
-The calculator uses the last good rates offline and shows their observation date. It labels rates as cached if they have not been refreshed in the past 12 hours. Rates are stored in `~/Library/Caches/Dupin/calculator`, or in `$XDG_CACHE_HOME/dupin/calculator` when that variable is set.
+Offline, the calculator uses the last valid rates and shows their observation date. It labels rates as cached if they have not been refreshed in the past 12 hours. Rates are stored in `~/Library/Caches/Dupin/calculator`, or in `$XDG_CACHE_HOME/dupin/calculator` when that variable is set.
 
 </details>
 
 <details>
 <summary>How it works</summary>
 
-Calculator is a [bundled extension](./extensions.md#bundled-extensions), `calculator`, that works each calculation out with Dupin's calculator. Dupin hands it what you type in the main search only when it has a digit in it, so names and words never reach it.
+Calculator is a [bundled extension](./extensions.md#bundled-extensions) (`calculator`) that evaluates each expression using Dupin's built-in calculator. Dupin only sends it what you type in the main search when the input contains a digit, so names and words never reach it.
 
-Settings → Extensions lists it as a built-in command, with its `query` and `calculator` grants; revoking either stops it answering. `dupin ext eject calculator` copies it to your extensions folder to change it. A changed copy sees nothing you type until you turn it on and allow it `query` in Settings → Extensions.
+Settings → Extensions lists it as a built-in command with its `query` and `calculator` grants; revoking either stops it from responding. Run `dupin ext eject calculator` to copy it to your extensions folder for customization. A modified copy sees nothing you type until you enable it and grant it `query` in Settings → Extensions.
 
 </details>

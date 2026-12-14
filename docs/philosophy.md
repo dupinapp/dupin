@@ -10,16 +10,16 @@ It owes its shape to LaunchBar, Quicksilver, Alfred, Spotlight and Raycast, and 
 
 <DesignChoices>
 
-- **A doorway, not a replacement.** The launcher gets you to your desktop; the desktop is where work happens.
-- **The panel is transient.** It appears, you act, it vanishes. Windows keep what you want to keep.
-- **Same keys everywhere.** What you learn once works in every search and every extension.
-- **Extensions agents can write.** What falls outside a launcher's job is an extension that you or an agent can write, not part of the core.
+- **A doorway, not a replacement.** The launcher gets you to your desktop; the desktop is where the work happens.
+- **The panel is transient.** It appears, you act, and it vanishes. Windows hold the work you want to keep.
+- **Same keys everywhere.** Learn the shortcuts once, and they work across every search and every extension.
+- **Extensions agents can write.** Anything outside a launcher's job belongs in an extension that you or an agent can write, not in the core.
 
 </DesignChoices>
 
 ## Back to basics
 
-<span class="japanese-quote" lang="ja">温故知新</span>: revisit the old to understand the new. Press the hotkey, type a few letters and press <kbd>↩</kbd>; a short [keyword](./features/keywords.md) followed by <kbd>Space</kbd> reaches everything else, and <kbd>?</kbd> lists them all. That is the whole interface, and it stays that way.
+<span class="japanese-quote" lang="ja">温故知新</span>: revisit the old to understand the new. Press the hotkey, type a few letters and press <kbd>↩</kbd>. A short [keyword](./features/keywords.md) followed by <kbd>Space</kbd> reaches everything else, and <kbd>?</kbd> lists them all. That is the whole interface, and it stays that way.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/philosophy/basics-dark.webp" />
@@ -29,15 +29,15 @@ It owes its shape to LaunchBar, Quicksilver, Alfred, Spotlight and Raycast, and 
 <details>
 <summary>Alfred's muscle memory and how Dupin learns from your choices</summary>
 
-Dupin preserves Alfred's muscle memory by default: pressing <kbd>Space</kbd> on an empty query enters file search, and typing `in` followed by <kbd>Space</kbd> searches inside files ([Files](./features/files.md), [Using Dupin](./usage.md#keys)). You switch search modes right from the query, without learning or assigning extra shortcuts, and it's one of the things the author values most about Alfred. Typing a path that starts with `~/` or `/` opens [Folder browsing](./features/folder-browsing.md) at the deepest folder it names, just as Alfred does: a path you already know takes you straight there, even to folders Spotlight doesn't index.
+Dupin preserves Alfred's muscle memory by default: pressing <kbd>Space</kbd> on an empty query enters file search, and typing `in` followed by <kbd>Space</kbd> searches inside files ([Files](./features/files.md), [Using Dupin](./usage.md#keys)). Switching search modes right from the query, without learning or assigning extra shortcuts, is one of the things the author values most about Alfred. Typing a path that starts with `~/` or `/` opens [Folder browsing](./features/folder-browsing.md) at the deepest folder it names, just as Alfred does: a path you already know takes you straight there, even into folders Spotlight doesn't index.
 
-It learns from what you choose, just as LaunchBar and Alfred do. Dupin remembers which result you opened for a given query, so the same query puts that result first among equally good matches, and a shorter prefix of a previous query boosts it as well. Past choices count less as they age, so old habits give way to new ones. Alongside that, it tracks frecency (how often you open an item, weighted towards recent use) using the same age buckets as Firefox's address bar. Both live in [`history.rs`](../crates/dupin-core/src/history.rs), and neither will ever rank a scattered match above a match at the start of a word. The same few letters take you to what you want every time, and you get faster the more you use it ([Apps](./features/apps.md) documents the ranking).
+It also learns from what you choose, just like LaunchBar and Alfred. Dupin remembers which result you opened for a given query, so repeating that query puts your previous choice first among equally good matches, and shorter prefixes of that query get a boost too. Past choices decay as they age, so old habits naturally give way to new ones. Alongside query history, Dupin tracks frecency (how often you open an item, weighted towards recent use) using the same age buckets as Firefox's address bar. Both live in [`history.rs`](../crates/dupin-core/src/history.rs), and neither will ever rank a scattered match above a match at the start of a word. The same few letters take you to what you want every time, and you get faster the more you use it ([Apps](./features/apps.md) documents the ranking).
 
 </details>
 
 ## A doorway, not a replacement
 
-A launcher at its best disappears: you summon it, type a few letters, press <kbd>↩</kbd>, and it's gone. Nothing goes into the core that makes you spend time operating the launcher itself.
+At its best, a launcher disappears. You summon it, type a few letters, press <kbd>↩</kbd>, and it's gone. Nothing goes into the core that asks you to spend time managing the launcher itself.
 
 <div class="doc-pair">
 
@@ -56,9 +56,9 @@ Hotkey, a few letters, ↩, gone.
 
 ## The panel is transient
 
-The panel starts the work, and a window keeps it. A [snapshot](./features/snapshots.md) saved with <kbd>⇧⌘S</kbd> waits in Dupin's window, on the Snapshots page beside its settings, ready to read later. A script's output streams to the [Script Output window](./features/scripts.md#output-and-cancellation).
+The panel starts the work; a window keeps it. A [snapshot](./features/snapshots.md) saved with <kbd>⇧⌘S</kbd> waits in Dupin's window, on the Snapshots page beside its settings, ready to revisit later. A script's output streams to the [Script Output window](./features/scripts.md#output-and-cancellation).
 
-There are two kinds of speed. One is how fast you start something, which is the launcher's job. The other is how efficiently you see a task through: stepping away, coming back, and juggling several things at once. That's what desktop windows are for. They hold your work in place, show multiple things side by side, let you pause and return, and keep contexts separate. A panel that appears and vanishes can't do that, so Dupin doesn't try: it gets you started, then hands off the rest. The panel is built for quick, one-shot tasks: look something up, act, done.
+There are two kinds of speed. One is how fast you start something, which is the launcher's job. The other is how smoothly you see a task through: stepping away, coming back, and juggling several things at once. That's what desktop windows are for. They hold your work in place, let you view things side by side, pause and resume, and keep contexts separate. A transient panel can't do that, so Dupin doesn't try. It gets you started, then steps out of the way. The panel is built for quick, one-shot tasks: look something up, act, done.
 
 <div class="doc-pair">
 
@@ -87,9 +87,9 @@ In every search and every extension, <kbd>↩</kbd> opens, <kbd>⌘↩</kbd> run
 <details>
 <summary>Objects, actions and kinds</summary>
 
-Dupin renders every extension's views itself, so an extension can't invent its own controls, and what you learn once works in every extension.
+Dupin renders every extension's views itself, so extensions can't invent bespoke controls. What you learn once works in every extension.
 
-Quicksilver's object-and-action model lives on in Dupin's kinds: every row is text, a URL, a file or an app, and its kind determines its actions. For a file, <kbd>⌘K</kbd> opens [actions](./features/file-actions.md) such as Open with…, Move to… and Send to…; with [`advanced`](./features/advanced.md#kind-actions), you can add your own actions to every row of a kind, backed by a script, a URL or an extension. [`aliases`](./features/keywords.md#aliases) lets you define your own shorthand for a command, an app, a web search or a file.
+Quicksilver's object-and-action model lives on in Dupin's kinds: every row is text, a URL, a file or an app, and its kind determines its actions. For a file, <kbd>⌘K</kbd> opens [actions](./features/file-actions.md) such as Open with…, Move to… and Send to…. With [`advanced`](./features/advanced.md#kind-actions), you can add your own actions, backed by a script, a URL or an extension, to every row of a kind. [`aliases`](./features/keywords.md#aliases) lets you define your own shorthand for a command, an app, a web search or a file.
 
 </details>
 
@@ -105,7 +105,7 @@ This is where Dupin draws the line on a launcher's job. Any of these can be buil
 
 ## Fast, by rule
 
-Dupin competes on the distance from intent to result rather than breadth of features, and CI measures both sides of it: how many keystrokes it takes for what you want to rank first ([Search quality](./development.md#search-quality)), and how long each keystroke takes to show results ([Keypress latency](./development.md#keypress-latency)).
+Dupin competes on the distance from intent to result rather than breadth of features, and CI measures both halves of it: how few keystrokes it takes for what you want to rank first ([Search quality](./development.md#search-quality)), and how long each keystroke takes to show results ([Keypress latency](./development.md#keypress-latency)).
 
 <div class="doc-pair">
 
@@ -127,7 +127,7 @@ Under 3 ms from keystroke to the first frame showing results in the main search 
 
 Dupin runs in the background with no Dock icon, so the panel appears the moment you press the hotkey.
 
-On every change to the app, CI measures how long a keystroke takes to reach the first frame showing its results. In recent runs, the main search stays under 3 ms at the 95th percentile, and every measured search is under 3.5 ms. A pull request's numbers are compared against `main`, and any regression is reported on the PR; because shared runner noise is larger than many real changes, that comparison doesn't block merging. What does block a merge is a bundled extension falling behind the native feature it replaced, or exceeding its budget when there is no native counterpart.
+On every change to the app, CI measures how long a keystroke takes to reach the first frame showing its results. In recent runs, the main search stays under 3 ms at the 95th percentile, and every measured search stays under 3.5 ms. Pull requests are compared against `main`, and any regression is reported on the PR. Because shared runner noise is larger than many real changes, that comparison doesn't block merging. What does block a merge is a bundled extension falling behind the native feature it replaced, or exceeding its latency budget when there is no native counterpart.
 
 </details>
 
@@ -143,45 +143,45 @@ An [extension](./features/extensions.md) is a TypeScript or JavaScript package: 
 <details>
 <summary>Why text-first</summary>
 
-In the author's experience, Alfred's workflows are hard to write by hand: you build them in the [Workflow Editor](https://www.alfredapp.com/help/workflows/) by placing objects on a canvas and connecting them. They are stored as plist files and can be generated programmatically, but that isn't how they're meant to be built, and the output is hard to read or review as text ([Workflow Configuration](https://www.alfredapp.com/help/workflows/workflow-configuration/)). That's why Dupin's extensions are text-first.
+In the author's experience, Alfred's workflows are hard to author by hand: you build them visually in the [Workflow Editor](https://www.alfredapp.com/help/workflows/) by placing objects on a canvas and wiring them together. Although they're stored as plist files and can be generated programmatically, they aren't meant to be written that way, and the output is difficult to read or review as text ([Workflow Configuration](https://www.alfredapp.com/help/workflows/workflow-configuration/)). That's why Dupin's extensions are text-first.
 
-An extension's manifest lives in `package.json`, and `dupin ext test` and `dupin ext render` check it against fixtures. The calculator, calendar, clipboard history, dictionary and the other [bundled extensions](./features/extensions.md#bundled-extensions) are built the same way, and you can eject any of them to change it. Dupin bundles only what you expect a launcher to have out of the box; the rest, such as Processes, Repositories and Window Management, are [example extensions](./features/extensions.md#example-extensions) you can install from the repository.
+An extension's manifest lives in `package.json`, and `dupin ext test` and `dupin ext render` verify it against fixtures. The calculator, calendar, clipboard history, dictionary and other [bundled extensions](./features/extensions.md#bundled-extensions) are built the same way, and you can eject any of them to customize it. Dupin bundles only what you expect a launcher to have out of the box; the rest, such as Processes, Repositories and Window Management, are [example extensions](./features/extensions.md#example-extensions) you can install from the repository.
 
 </details>
 
 <details>
 <summary>Sandboxed, with no store</summary>
 
-Dupin renders an extension's views; the extension runs in QuickJS-ng inside a sandboxed helper process and can't access anything on its own. Each extension declares the capabilities it needs, such as a specific website or a folder you choose; you approve each one individually and can revoke it at any time ([Asking for more](./features/extension-permissions.md#asking-for-more)).
+Dupin renders an extension's views; the extension itself runs in QuickJS-ng inside a sandboxed helper process with no ambient access to your system. Each extension declares the capabilities it needs, such as a specific website or a folder you choose. You approve each one individually and can revoke it at any time ([Asking for more](./features/extension-permissions.md#asking-for-more)).
 
-There is no store. Packages are installed from Git and pinned by commit ([Installing and updating](./features/extensions.md#installing-and-updating)). To find what others have built, `dupin ext search` lists GitHub repositories with the [`dupin-extension` topic](https://github.com/topics/dupin-extension). They're marked as unreviewed because the capability broker protects you, not a review process ([Finding packages](./features/extension-distribution.md#finding-packages)).
+There is no store. Packages are installed from Git and pinned by commit ([Installing and updating](./features/extensions.md#installing-and-updating)). To discover what others have built, `dupin ext search` lists GitHub repositories tagged with the [`dupin-extension` topic](https://github.com/topics/dupin-extension). They are marked as unreviewed because the capability broker, not a review process, is what protects you ([Finding packages](./features/extension-distribution.md#finding-packages)).
 
 </details>
 
 ## In the age of AI agents
 
-AI moves from use time to build time. An agent builds the tool once; from then on, you invoke it with a single keyword, getting the same speed and the same result every time, without spending tokens or waiting on a model.
+AI shifts from use time to build time. An agent writes the tool once; from then on, you invoke it with a single keyword, getting the same speed and the same deterministic result every time, without spending tokens or waiting on a model.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="images/running-apps/list-dark.png" />
 <img alt="Typing quit and Space lists running apps: Safari (tagged Active), Notes, Music (tagged Hidden), Preview and Finder, each with its bundle ID." src="images/running-apps/list-light.png" width="680" />
 </picture>
 
-[Running Apps](./features/running-apps.md), rendered here from its test fixture, is one such tool: plain TypeScript that lists running apps and lets you hide or quit any of them, with no model behind it.
+[Running Apps](./features/running-apps.md), rendered here from its test fixture, is one such tool: plain TypeScript that lists running apps and lets you hide or quit any of them, with no model in the loop.
 
 **A launcher for the age of AI isn't a launcher with AI built in; it's a launcher for people that AI can extend.**
 
 <details>
 <summary>Two paths: one for people, one for agents</summary>
 
-An agent writes an extension in plain TypeScript and checks it with `dupin ext test` and `dupin ext render`, or through the MCP `ext_*` tools with `dupin mcp --workspace` ([Testing and rendering](./features/extension-testing.md#testing-and-rendering), [MCP](./features/mcp.md)). The result works offline unless the extension itself requires network access. That gives you the flexibility of AI when building tools, and the speed and predictability of a fixed tool when using them. Extensions run in a sandbox with only the permissions you grant, so code written by an agent is safe to run every day ([Extension permissions](./features/extension-permissions.md)).
+An agent writes an extension in plain TypeScript and verifies it with `dupin ext test` and `dupin ext render`, or through the MCP `ext_*` tools using `dupin mcp --workspace` ([Testing and rendering](./features/extension-testing.md#testing-and-rendering), [MCP](./features/mcp.md)). The resulting extension works offline unless it needs network access. You get the flexibility of AI when building tools, and the speed and predictability of a fixed tool when using them. Because extensions run in a sandbox with only the permissions you grant, agent-written code is safe to run every day ([Extension permissions](./features/extension-permissions.md)).
 
-When you know what you want, typing a few letters beats describing it to a model and waiting; agents shine when the goal is fuzzy or involves many steps. Dupin keeps the direct path as fast as possible for people and gives agents their own interfaces, `dupin … --json` ([CLI](./features/cli.md)) and MCP, instead of forcing both into one. The bridge goes both ways, and the final choice stays yours: picking from ranked candidates in an instant is the fastest way to decide, so with MCP's `pick` an agent presents its options in the panel, and you respond with a few letters and <kbd>↩</kbd>.
+When you know what you want, typing a few letters beats describing it to a model and waiting; agents shine when the goal is fuzzy or spans many steps. Dupin keeps the direct path as fast as possible for people and gives agents dedicated interfaces, `dupin … --json` ([CLI](./features/cli.md)) and MCP, instead of forcing both into one. The bridge goes both ways, and the final decision stays yours: picking from ranked candidates in an instant is the fastest way to choose, so with MCP's `pick` an agent can present its options in the panel and let you respond with a few letters and <kbd>↩</kbd>.
 
 </details>
 
 ## Where your data lives
 
-There is no account. Everything Dupin stores stays [encrypted](./features/storage.md) on your Mac. If you turn on [sync](./features/sync.md), it moves between your Macs through a folder you already keep in sync.
+There is no account. Everything Dupin stores stays [encrypted](./features/storage.md) on your Mac. If you turn on [sync](./features/sync.md), it travels between your Macs through a folder you already keep in sync.
 
-Dupin is for macOS on Apple silicon.
+Dupin is built for macOS on Apple silicon.

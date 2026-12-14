@@ -1,6 +1,6 @@
 # Extension API
 
-An extension's module exports what Dupin calls: `search` answers each query, `items` hands Dupin a catalogue it matches itself, and `actions`, `views` and `events` handle what you choose, the pages the package opens and what Dupin watches for it. [`sdk/dupin.d.ts`](../../sdk/dupin.d.ts) declares all of it.
+An extension's module exports the hooks Dupin calls: `search` answers each query, `items` hands Dupin a catalogue that Dupin matches itself, and `actions`, `views` and `events` handle chosen actions, pages the package opens and events Dupin watches on its behalf. [`sdk/dupin.d.ts`](../../sdk/dupin.d.ts) declares the full API.
 
 ```js
 export function search(query) {
@@ -25,7 +25,7 @@ The manifest is on [Extension manifest](./extension-manifest.md) and the host se
 <details>
 <summary>search or items</summary>
 
-The module exports `search`, `items` or both; each may be a function or an `async` function. Use `search` for what has to be computed from the query, such as a calculation or a lookup, and `items` for a list such as bookmarks or clipboard history, which Dupin matches as you type with the same matcher and usage ranking as apps, without running the package. A package with both lists what `search` computes for the query first, then the catalogue's matches.
+The module exports `search`, `items` or both; each may be a regular or `async` function. Use `search` for results that must be computed from the query, such as a calculation or a lookup, and `items` for a list such as bookmarks or clipboard history, which Dupin matches as you type using the same matcher and usage ranking as apps without running the package. A package with both lists what `search` computes for the query first, followed by the catalogue's matches.
 
 </details>
 
@@ -55,30 +55,30 @@ Enter runs the first action: **Open URL** when the item has a `url`, then **Copy
 <details>
 <summary>Every item field</summary>
 
-| Item field    | Limit                       | Meaning                                                                                                                                                                                                                      |
-| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`       | One line, 512 bytes         | Required.                                                                                                                                                                                                                    |
-| `subtitle`    | 2,048 bytes                 |                                                                                                                                                                                                                              |
-| `id`          | 128 bytes                   | Unique among the items. Optional for `search`, where Dupin numbers items without one; required for `items`.                                                                                                                  |
-| `url`         | 2,048 bytes                 | An `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar) or [contacts](./extension-permissions.md#contacts) reads gave: **Open URL** opens it. |
-| `text`        | 16 KiB                      | **Copy** copies it.                                                                                                                                                                                                          |
-| `icon`        |                             | An image in the package or `sf:` and an SF Symbol's name, such as `sf:star.fill`.                                                                                                                                            |
-| `image`       |                             | A stored image, by its handle, in place of `icon`; see [Images](#images).                                                                                                                                                    |
-| `section`     | One line, 128 bytes         | The heading the item is listed under.                                                                                                                                                                                        |
-| `detail`      |                             | `{ image, markdown, metadata }`, shown while the row is selected; see [Details](#details).                                                                                                                                   |
-| `actions`     | Eight in all                | More actions, after the ones `url` and `text` add; see [Actions](#actions).                                                                                                                                                  |
-| `accessories` | Three                       | At the row's end; see [Accessories](#accessories).                                                                                                                                                                           |
-| `answer`      | One or two lines, 512 bytes | From `search` or a [view](#views-and-forms) only: shown beside the `title` as two values, as a calculation is.                                                                                                               |
+| Item field    | Limit                       | Meaning                                                                                                                                                                                                                               |
+| ------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`       | One line, 512 bytes         | Required.                                                                                                                                                                                                                             |
+| `subtitle`    | 2,048 bytes                 |                                                                                                                                                                                                                                       |
+| `id`          | 128 bytes                   | Unique among the items. Optional for `search`, where Dupin numbers items without one; required for `items`.                                                                                                                           |
+| `url`         | 2,048 bytes                 | An `http`, `https` or `dict://` URL, or, from `search` or a view, a link returned by the same call's [calendar](./extension-permissions.md#calendar) or [contacts](./extension-permissions.md#contacts) reads. **Open URL** opens it. |
+| `text`        | 16 KiB                      | **Copy** copies it.                                                                                                                                                                                                                   |
+| `icon`        |                             | An image in the package or `sf:` and an SF Symbol's name, such as `sf:star.fill`.                                                                                                                                                     |
+| `image`       |                             | A stored image, by its handle, in place of `icon`; see [Images](#images).                                                                                                                                                             |
+| `section`     | One line, 128 bytes         | The heading the item is listed under.                                                                                                                                                                                                 |
+| `detail`      |                             | `{ image, markdown, metadata }`, shown while the row is selected; see [Details](#details).                                                                                                                                            |
+| `actions`     | Eight in all                | More actions, after the ones `url` and `text` add; see [Actions](#actions).                                                                                                                                                           |
+| `accessories` | Three                       | At the row's end; see [Accessories](#accessories).                                                                                                                                                                                    |
+| `answer`      | One or two lines, 512 bytes | From `search` or a [view](#views-and-forms) only: shown beside the `title` as two values, as a calculation is.                                                                                                                        |
 
 </details>
 
 <details>
 <summary>Item rules</summary>
 
-- `icon` is an image in the package, relative to `package.json`, such as `assets/repo.png`: a `.png`, `.jpg`, `.jpeg`, `.svg`, `.pdf` or `.icns` file. An `sf:` symbol is drawn in the colour of the row's text; a name macOS has no symbol for draws nothing.
-- Items of a list's `sections` get their section's title as `section`.
-- An item without any action shows but does nothing; a [`push`](#views-and-forms) action opens a view of the package's own.
-- Every value is checked. An unknown field, a value of the wrong type, an empty `text` or a URL with another scheme fails the whole answer with a row that says which item and field.
+- `icon` is an image in the package relative to `package.json`, such as `assets/repo.png`: a `.png`, `.jpg`, `.jpeg`, `.svg`, `.pdf` or `.icns` file. An `sf:` symbol is drawn in the colour of the row's text; a name macOS has no symbol for draws nothing.
+- Items of a list's `sections` receive their section's title as `section`.
+- An item without any action is displayed but does nothing; a [`push`](#views-and-forms) action opens one of the package's own views.
+- Every value is validated. An unknown field, a value of the wrong type, an empty `text` or a URL with another scheme fails the whole answer with a row naming the item and field.
 
 </details>
 
@@ -96,7 +96,7 @@ Up to three accessories sit at a row's end, each an object with one key:
 <details>
 <summary>Freshness and state</summary>
 
-Dupin writes a freshness each time it draws the row, by its own clock, so a row from a catalogue Dupin holds says how old it is now rather than when `items` answered; a time ahead of the clock reads as `0 s ago`. `dupin ext render` and `dupin ext test` use the fixture's clock. The words and colours are Dupin's, the same for every package in light and dark, so a package says what state a row is in rather than how to draw it.
+Dupin computes a freshness label each time it draws the row using its own clock, so a row from a cached catalogue shows how old it is now rather than when `items` returned; a timestamp ahead of the clock reads as `0 s ago`. `dupin ext render` and `dupin ext test` use the fixture's clock. The wording and colours belong to Dupin and stay consistent across packages in light and dark mode, so a package reports a row's state rather than styling it directly.
 
 ```js
 export async function items() {
@@ -117,7 +117,7 @@ export async function items() {
 
 ## `items(ctx)`
 
-`items` returns the whole catalogue, which Dupin keeps and matches as you type, ranked with usage as apps are. Every item needs an `id` that stays with it as the list changes.
+`items` returns the whole catalogue, which Dupin caches and matches as you type, ranked by usage just like apps. Every item needs a stable `id` that stays with it as the list changes.
 
 ```js
 export function items() {
@@ -145,11 +145,11 @@ export function items() {
 <details>
 <summary>How the catalogue is listed and ranked</summary>
 
-`items` returns an array of items, or a list with `items` or `sections` as for `search`. It runs on first use, under its keyword in a host of its own, so a slow first read never holds up the main search's packages, and again only after its `ttl` or when one of its actions or event handlers invalidates it. Once only its `ttl` has passed, Dupin keeps matching the rows it holds while it asks again in the background, in a host of its own so a slow program never holds up other packages' searches, and takes the answer unless something invalidated the catalogue meanwhile, so typing never waits for it. While the panel lists the catalogue, Dupin asks again each time the `ttl` passes, without a keystroke, and searches the current query again with what came back; once the panel hides or moves on, it waits for the next search that lists it. A catalogue with a short `ttl`, such as running processes every 2 seconds, keeps itself current while you look at it and costs nothing once you don't.
+`items` returns an array of items, or a list with `items` or `sections` just like `search`. It runs on first use, under its keyword, in a dedicated host, so a slow initial read never blocks main-search packages, and runs again only after its `ttl` expires or when an action or event handler invalidates it. When only its `ttl` has passed, Dupin keeps matching the cached rows while refreshing it in the background in a dedicated host, so a slow program never blocks other packages' searches. It adopts the new result unless something invalidated the catalogue in the meantime, so typing never waits for it. While the panel displays the catalogue, Dupin refreshes it each time `ttl` passes without needing a keystroke and re-runs the current query against the new items; once the panel hides or moves on, Dupin waits for the next search that displays it. A catalogue with a short `ttl`, such as running processes every 2 seconds, stays current while you look at it and costs nothing once you don't.
 
-Typing the keyword and Space (such as `bm`) lists the catalogue in its own order, under its sections. Typing more ranks every item by how well its title or keywords match, as apps are ranked, and puts the items you pick most often for that query first; the headings then give way to one ranked list.
+Typing the keyword and Space (such as `bm`) lists the catalogue in its original order, grouped under its sections. Typing more ranks every item by how well its title or keywords match, just as apps are ranked, and puts the items you pick most often for that query first; headings then give way to a single ranked list.
 
-Every catalogue item needs an `id` that stays with it as the list changes: Dupin applies updates by it and remembers which items you pick by it, so a position would hand one item's history to whatever takes its place.
+Every catalogue item needs an `id` that stays with it as the list changes: Dupin applies updates and remembers which items you pick by `id`, so using a list index would transfer one item's history to whatever takes its place.
 
 </details>
 
@@ -158,15 +158,15 @@ Every catalogue item needs an `id` that stays with it as the list changes: Dupin
 
 | List field | Value                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ttl`      | Seconds, 1 to 86,400. Dupin asks again in the background once they pass, as above. Without it, the catalogue stays until it is invalidated. |
+| `ttl`      | Seconds, 1 to 86,400. Dupin refreshes in the background once they pass, as above. Without it, the catalogue stays cached until invalidated. |
 | `cursor`   | Up to 256 bytes of the package's choosing, handed back as `ctx.cursor` the next time Dupin asks.                                            |
-| `more`     | `true` when this is only the first part: Dupin asks again at once with `ctx.reason` `"more"` and the cursor, and keeps the parts together.  |
+| `more`     | `true` when this is only the first part: Dupin asks again immediately with `ctx.reason` `"more"` and the cursor, and combines the parts.    |
 
 `ctx` is frozen:
 
 | `ctx` field   | Value                                                                                                                                                       |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cursor`      | The last answer's, or `null` when Dupin holds nothing.                                                                                                      |
+| `cursor`      | The last answer's cursor, or `null` when Dupin holds nothing.                                                                                               |
 | `reason`      | `"load"` when Dupin holds no catalogue, `"more"`, `"expired"` after `ttl`, or `"invalidated"` after an action or event handler called `items.invalidate()`. |
 | `preferences` | The package's [preferences](./extension-manifest.md#preferences).                                                                                           |
 
@@ -175,36 +175,36 @@ Every catalogue item needs an `id` that stays with it as the list changes: Dupin
 <details>
 <summary>Catalogue item fields</summary>
 
-| Item field  | Value                                                                                                                                         |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keywords`  | Up to 16 words of up to 64 bytes that find the item as well; a match ranks just below the same match on the title, as an app's alias does.    |
-| `aliases`   | Other names, such as a short code, under the same limits, that rank as the title does.                                                        |
-| `matchText` | Up to 64 KiB of text that [matching words](#matching-words) finds the item by; it never shows.                                                |
-| `time`      | Milliseconds since the epoch, as `Date.now()` gives them. The subtitle starts with how long ago that was, written each time: `5 min ago · …`. |
-| `file`      | An absolute path: the item shows that file's Finder icon and shows as **Unavailable** while the file is gone.                                 |
-| `webSearch` | Makes the item a [web search](#web-searches).                                                                                                 |
+| Item field  | Value                                                                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keywords`  | Up to 16 words of up to 64 bytes that also match the item; a match ranks just below the same match on the title, like an app's alias.        |
+| `aliases`   | Other names, such as a short code, under the same limits, ranked equally with the title.                                                     |
+| `matchText` | Up to 64 KiB of text that [matching words](#matching-words) searches; it is never displayed.                                                 |
+| `time`      | Milliseconds since the epoch, as `Date.now()` returns them. The subtitle starts with a relative timestamp computed on draw: `5 min ago · …`. |
+| `file`      | An absolute path: the item displays that file's Finder icon and shows as **Unavailable** while the file is missing.                          |
+| `webSearch` | Makes the item a [web search](#web-searches).                                                                                                |
 
-An item with `file` shows that file's Finder icon unless it has an `icon` or an `image`, and while the file is gone it shows as **Unavailable**, without its icon or image or its `needsFile` actions. The item only shows the file: Dupin adds none of the actions it offers on a file it found itself, such as Open, Move to Trash or sharing it from Send to…, since the extension, not Dupin, chose the path.
+An item with `file` shows that file's Finder icon unless it has an `icon` or `image`. While the file is missing, it shows as **Unavailable**, without its icon, image or `needsFile` actions. The item only represents the file visually: Dupin adds none of the actions it offers for files it found itself, such as Open, Move to Trash or sharing via Send to…, since the extension, not Dupin, chose the path.
 
 </details>
 
 <details>
 <summary>Parts, sizes and timing</summary>
 
-One answer carries at most 500 items and 1 MiB of text, so a larger catalogue comes in parts with `more`. Dupin takes as many parts as a full catalogue needs when each ends at its items or its text, 29, and drops the catalogue when more keep coming. Every part, the first included, must arrive within the 2 seconds Dupin gives the search that asked, so parts make room for more items, not more time.
+A single response carries at most 500 items and 1 MiB of text, so larger catalogues arrive in parts using `more`. Dupin accepts as many parts as a full catalogue needs when each ends at its items or its text, 29, and drops the catalogue if more keep coming. Every part, including the first, must arrive within the 2 seconds Dupin gives the requesting search, so pagination adds capacity for more items, not more time.
 
-Dupin holds each catalogue in memory, at most 10,000 items and 8 MiB of text, and 24 MiB across all extensions; past that, the least recently used catalogue is dropped and asked for again when next used. Reloading the package, including any edit to its files, starts an empty catalogue. Nothing is written to disk: a catalogue costs one call to rebuild after Dupin starts, and keeping it would leave what a package lists, such as clipboard history, on disk beyond the package's say. A list that must outlast a restart lives in the package's [`storage`](./extension-permissions.md#storage), which `items` reads.
+Dupin keeps each catalogue in memory, up to 10,000 items and 8 MiB of text per catalogue, and 24 MiB across all extensions; past that limit, the least recently used catalogue is dropped and requested again on next use. Reloading the package, including any edit to its files, clears the catalogue. Nothing is written to disk: a catalogue takes one call to rebuild after Dupin starts, and persisting it would leave listed data, such as clipboard history, on disk outside the package's control. A list that must survive a restart belongs in the package's [`storage`](./extension-permissions.md#storage), which `items` reads.
 
-A change of preferences drops the catalogue, so the next use lists it with them.
+Changing preferences drops the catalogue so the next use rebuilds it with the new values.
 
 </details>
 
 <details>
 <summary>What items may use</summary>
 
-`items` reaches host services as `search` does. It runs while you type, never because you chose an action, so it may use what you allowed that needs no action of yours (files, GET and HEAD, the dictionary, calendars, contacts, `storage`, whose writes and deletes need none either, and programs whose profile is declared `background`), and anything that needs an action you chose, such as reading the clipboard, fails with `needs-activation`. A request that needs consent shows its question under the keyword.
+`items` accesses host services the same way `search` does. Because it runs while you type rather than from an action you chose, it may only use allowed capabilities that require no user activation (files, GET and HEAD, the dictionary, calendars, contacts, `storage`, whose writes and deletes need no activation either, and programs whose profile is declared `background`). Anything requiring an action you chose, such as reading the clipboard, fails with `needs-activation`. A request that needs consent shows its prompt under the keyword.
 
-A catalogue belongs to the access it was read under: revoking a scope or turning the extension off drops it, allowing a scope drops it too, and either way the next use asks for it from the start with `reason` `"load"`.
+A catalogue is tied to the permissions under which it was loaded: revoking a scope or turning the extension off drops it, allowing a scope drops it too, and the next use reloads it from scratch with `reason` `"load"`.
 
 </details>
 
@@ -236,12 +236,12 @@ export function items() {
 
 ### Updates
 
-An answer of `{ type: "update", … }` changes the catalogue Dupin holds by `id` (`prepend`, `append`, `replace`, `remove`) instead of sending everything again.
+An answer of `{ type: "update", … }` updates the cached catalogue by `id` (`prepend`, `append`, `replace`, `remove`) instead of resending everything.
 
 <details>
 <summary>Update fields, example and edge cases</summary>
 
-A long and busy list such as clipboard history never sends everything again:
+A long, frequently changing list such as clipboard history never needs to resend everything:
 
 ```js
 export function items(ctx) {
@@ -255,44 +255,44 @@ export function items(ctx) {
 }
 ```
 
-| Update field | Does                                                               |
-| ------------ | ------------------------------------------------------------------ |
-| `prepend`    | Adds items Dupin doesn't hold before the others, in its own order. |
-| `append`     | Adds them after the others.                                        |
-| `replace`    | Swaps the items with those IDs in place.                           |
-| `remove`     | Lists IDs to drop.                                                 |
+| Update field | Does                                                             |
+| ------------ | ---------------------------------------------------------------- |
+| `prepend`    | Adds new items before the existing ones, preserving their order. |
+| `append`     | Adds new items after the existing ones.                          |
+| `replace`    | Replaces the items with those IDs in place.                      |
+| `remove`     | Lists IDs to drop.                                               |
 
-An ID Dupin doesn't hold is ignored in `remove`, and an ID removed may come back in the same update, so removing and prepending it moves it to the top. An update that adds an ID Dupin already holds, or replaces one it doesn't, is refused whole: Dupin shows the failure, drops the catalogue and asks again from the start, with `reason` `"load"` and no cursor. So does any failure of `items`.
+An ID not in the catalogue is ignored in `remove`, and a removed ID may be re-added in the same update, so removing and prepending an item moves it to the top. An update that adds an ID already in the catalogue, or replaces one that isn't, is rejected as a whole: Dupin shows the failure, drops the catalogue and reloads it from scratch with `reason` `"load"` and no cursor. Any other `items` failure behaves the same way.
 
 </details>
 
 ### Matching words
 
-With `"match": "words"` in the manifest, typing keeps the items that hold every word typed, in the catalogue's own order.
+With `"match": "words"` in the manifest, typing keeps items that contain every typed word, in the catalogue's original order.
 
 <details>
 <summary>Details</summary>
 
-Matching ignores case and looks anywhere in an item's title, keywords or `matchText`, with the words highlighted in the title. Picks never reorder such a catalogue, and its items are left out of usage ranking.
+Matching is case-insensitive and searches anywhere in an item's title, keywords or `matchText`, highlighting matched words in the title. Picks never reorder a word-matched catalogue, and its items are excluded from usage ranking.
 
 </details>
 
 ### The main search
 
-With `"defaultSearch": true` in the manifest, the catalogue also answers the main search, ranked among apps, with up to eight rows. The package never sees what you type there.
+With `"defaultSearch": true` in the manifest, the catalogue also participates in the main search, ranked alongside apps with up to eight rows. The package never sees what you type there.
 
 <details>
 <summary>How it is matched and loaded</summary>
 
-Rows are ranked by the same matcher and usage as apps, among them; between equal matches, apps come first, then extensions in the order of their folders. A catalogue matched by [words](#matching-words) keeps its own order, so its rows come after the apps instead. Dupin matches the catalogue it holds, so `search` is never called for it.
+Rows are ranked alongside apps using the same matcher and usage ranking; on ties, apps come first, followed by extensions in folder order. A catalogue matched by [words](#matching-words) preserves its original order, so its rows appear after apps instead. Dupin matches the cached catalogue directly, so `search` is never called for main-search queries.
 
-Loading the catalogue from the main search reaches host services as it does under the keyword, but the main search never asks for consent: a catalogue that fails to load, for want of consent or otherwise, stays out of it and shows its failure, and any question, under its own keyword. The main search doesn't ask a failed catalogue again until its access changes, something invalidates it or its keyword loads it, so it costs no call per keystroke.
+Loading the catalogue from the main search reaches host services just as it does under the keyword, except the main search never prompts for consent: a catalogue that fails to load, for lack of consent or any other reason, stays out of the main search and shows its failure, and any prompt, under its keyword. The main search does not retry a failed catalogue until its permissions change, something invalidates it or its keyword loads it, so it costs no call per keystroke.
 
 </details>
 
 ### Web searches
 
-A catalogue item with `webSearch` is a [web search](./web-searches.md): Dupin fills and opens its URL itself, so typing one calls into no package.
+A catalogue item with `webSearch` defines a [web search](./web-searches.md): Dupin fills and opens its URL directly, so typing one never calls into a package.
 
 ```js
 webSearch: { alias: 'docs', url: 'https://doc.rust-lang.org/std/?search={query}', title: 'Search Rust documentation for {query}' }
@@ -319,18 +319,18 @@ export function items() {
 }
 ```
 
-| `webSearch` | Value                                                                                                                                    |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `alias`     | Required. Up to 32 ASCII letters, digits, `_` or `-`, matched case-sensitively. A keyword, and an earlier item's alias, take precedence. |
-| `url`       | Required. An `http` or `https` URL with one `{query}`, or exactly `maps://?q={query}`, which opens Apple Maps.                           |
-| `title`     | Required. The row's title once a query is typed: one line with one `{query}`, which the query replaces as typed.                         |
-| `fallback`  | Optional, 0 to 1,000. The item is offered, lowest first, with the query when nothing else matches the main search.                       |
+| `webSearch` | Value                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `alias`     | Required. Up to 32 ASCII letters, digits, `_` or `-`, matched case-sensitively. Keywords and earlier items' aliases take precedence. |
+| `url`       | Required. An `http` or `https` URL with one `{query}`, or exactly `maps://?q={query}`, which opens Apple Maps.                       |
+| `title`     | Required. The row's title once a query is typed: one line with one `{query}`, which the query replaces as typed.                     |
+| `fallback`  | Optional, 0 to 1,000. Offered, lowest first, with the query when nothing else matches the main search.                               |
 
-The item takes no `url`, `text` or `actions`. The package's own keyword lists every web search, filled with what you type.
+The item takes no `url`, `text` or `actions`. The package's keyword lists every web search, filled with what you type.
 
-- `url` is at most 4,096 bytes, with a host, no credentials and its one `{query}` in its path, query or fragment, which Dupin percent-encodes as UTF-8.
-- Only the bundled [Web Search](./web-searches.md) package's web searches, or an unchanged copy's, reach the main search and Send to: any other package's stay under its keyword, and Dupin logs that once.
-- In the main search, typing `docs` shows the item first, with its own `title`, and Tab completes it to `docs` and a space; `docs rust` shows `Search Rust documentation for rust`, and Enter opens the URL in the browser.
+- `url` is at most 4,096 bytes, with a host, no credentials and its single `{query}` in its path, query or fragment, which Dupin percent-encodes as UTF-8.
+- Only the bundled [Web Search](./web-searches.md) package's web searches (or an unchanged copy's) reach the main search and Send to; any other package's web searches stay under its keyword, and Dupin logs that once.
+- In the main search, typing `docs` shows the item first with its `title`, and Tab completes it to `docs` and a space; `docs rust` shows `Search Rust documentation for rust`, and Enter opens the URL in the browser.
 - A Maps search needs a query.
 - Each such web search is also offered by Send to for text.
 - Web searches never count towards usage ranking.
@@ -344,31 +344,31 @@ An item's `detail` is shown in place of its row while it is selected, as Diction
 <details>
 <summary>Detail fields</summary>
 
-| Detail field | Limit      | Value                                                                                                                                                      |
-| ------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `image`      |            | A stored image, by its handle, shown large above the metadata; see [Images](#images).                                                                      |
-| `markdown`   | 32 KiB     | Headings, paragraphs, bold, italic, lists, inline and fenced code and `http` or `https` links, which Dupin opens when you press them. Raw HTML stays text. |
-| `metadata`   | 12 entries | `{ label, text }`, each one line, `label` up to 64 bytes and `text` up to 512, shown above the Markdown.                                                   |
+| Detail field | Limit      | Value                                                                                                                                                         |
+| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`      |            | A stored image, by its handle, shown large above the metadata; see [Images](#images).                                                                         |
+| `markdown`   | 32 KiB     | Headings, paragraphs, bold, italic, lists, inline and fenced code and `http` or `https` links, which Dupin opens when you activate them. Raw HTML stays text. |
+| `metadata`   | 12 entries | `{ label, text }`, each one line, `label` up to 64 bytes and `text` up to 512, shown above the Markdown.                                                      |
 
 </details>
 
 ## Images
 
-An item's `image`, and its detail's, names a picture the package keeps by a handle, never by its bytes: a stored blob's `handle`, or `{ path, handle }` for a file a [clipboard watch](#events) delivered.
+An item's `image` (and its detail's `image`) references a picture by handle rather than raw bytes: either a stored blob's `handle`, or `{ path, handle }` for a file delivered by a [clipboard watch](#events).
 
 <details>
 <summary>How images are read and drawn</summary>
 
-A catalogue of thousands of images costs a few dozen bytes a row. The handle is either:
+A catalogue of thousands of images costs only a few dozen bytes per row. The handle is either:
 
-- a stored blob's `handle`, as [`storage`](./extension-permissions.md#storage) returns it in a record's `blobs`, such as a clipboard image stored by its token;
-- `{ path, handle }`, a file a clipboard watch delivered, with the `handle` it came with.
+- a stored blob's `handle`, as [`storage`](./extension-permissions.md#storage) returns it in a record's `blobs` (for example, a clipboard image stored by its token);
+- `{ path, handle }`, a file delivered by a clipboard watch along with the `handle` it came with.
 
-In a row the image takes the icon's square, keeping its shape; in a detail it is shown up to 200 points high, as wide as the card.
+In a row, the image fills the icon square while preserving its aspect ratio; in a detail, it is shown up to 200 points high and as wide as the card.
 
-Dupin reads the image from the package's own storage namespace when it draws the row, never from another package's: a handle that isn't the package's own, or a file handle that doesn't match its path, draws nothing. Reading needs the `storage` grant, but a refusal asks nothing and shows no question; the row is drawn without its image.
+Dupin reads the image from the package's storage namespace when drawing the row, never from another package's: a handle belonging to another package, or a file handle that doesn't match its path, draws nothing. Reading requires the `storage` grant, but a refusal prompts for nothing; the row is simply drawn without its image.
 
-Dupin decodes PNG, TIFF, HEIC, HEIF, JPEG, GIF and WebP with macOS's ImageIO, and renders SVG with a local renderer. GIF images show their first frame. SVG rendering does not load external files or embedded images. System fonts are loaded once, on demand, for SVGs containing text; shape-only SVGs skip the font scan. Other formats, or images that don't decode, are left out like a refused one, and a detail then keeps no space for it. Raster images are limited to 64 MiB and 64 megapixels; SVG files are limited to 1 MiB and 20,000 `<` delimiters, then rendered directly at display size. The byte and delimiter limits bound parser work; unusually complex paths can still take longer to render. Dupin scales raster images down on a worker thread. It does so only for the rows on screen and a screenful either side, and for the selected row's detail, and keeps a screenful of thumbnails and the last three previews in memory, so scrolling a long history reads only what comes into view.
+Dupin decodes PNG, TIFF, HEIC, HEIF, JPEG, GIF and WebP with macOS's ImageIO, and renders SVG with a local renderer. GIF images show their first frame. SVG rendering does not load external files or embedded images. System fonts are loaded once, on demand, for SVGs containing text; shape-only SVGs skip the font scan. Other formats, or images that fail to decode, are omitted just like refused ones, and a detail reserves no space for them. Raster images are limited to 64 MiB and 64 megapixels; SVG files are limited to 1 MiB and 20,000 `<` delimiters, then rendered directly at display size. The byte and delimiter limits bound parser work; unusually complex paths can still take longer to render. Dupin scales raster images down on a worker thread. It does so only for visible rows plus a screenful on either side, and for the selected row's detail, keeping a screenful of thumbnails and the last three previews in memory so scrolling a long history reads only what comes into view.
 
 </details>
 
@@ -399,21 +399,21 @@ export const actions = {
 
 Each action has a one-line `title` of up to 512 bytes and exactly one of:
 
-| Action   | Does                                                                                                                                                                                                                                                                                                                 |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                                                                                                                                                                                   |
-| `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                                                                            |
-| `open`   | Opens the `http`, `https` or `dict://` URL, or from `search` or a view a link the same call's [calendar](./extension-permissions.md#calendar), [reminders](./extension-permissions.md#reminders) or [contacts](./extension-permissions.md#contacts) reads gave, such as a calendar event's `link` or `meeting.join`. |
-| `reveal` | Shows the file at the absolute path selected in Finder; it opens nothing.                                                                                                                                                                                                                                            |
-| `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                                                                      |
-| `push`   | `{ view, state }`: opens `views[view](ctx)` on a [page](#views-and-forms) of its own, titled with the action's title, holding `state`.                                                                                                                                                                               |
+| Action   | Does                                                                                                                                                                                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy`   | Copies the text, 1 byte to 16 KiB.                                                                                                                                                                                                                                                                                           |
+| `paste`  | Pastes the text, 1 byte to 16 KiB, into the app in front of Dupin once the panel closes; needs [`clipboard:paste`](./extension-permissions.md#clipboard).                                                                                                                                                                    |
+| `open`   | Opens an `http`, `https` or `dict://` URL, or, from `search` or a view, a link returned by the same call's [calendar](./extension-permissions.md#calendar), [reminders](./extension-permissions.md#reminders) or [contacts](./extension-permissions.md#contacts) reads, such as a calendar event's `link` or `meeting.join`. |
+| `reveal` | Reveals the file at the absolute path in Finder without opening it.                                                                                                                                                                                                                                                          |
+| `run`    | Calls `actions[run](data, ctx)` in the package.                                                                                                                                                                                                                                                                              |
+| `push`   | `{ view, state }`: opens `views[view](ctx)` on a new [page](#views-and-forms) titled with the action's title and holding `state`.                                                                                                                                                                                            |
 
 | Option      | On              | Does                                                                                    |
 | ----------- | --------------- | --------------------------------------------------------------------------------------- |
-| `data`      | `run`           | Up to 4 KiB of JSON, nested 16 levels deep, handed to the function.                     |
+| `data`      | `run`           | Up to 4 KiB of JSON, nested 16 levels deep, passed to the function.                     |
 | `alternate` | any             | `true` makes ⌘Enter choose it, for one action of an item.                               |
 | `confirm`   | `run`           | A question Dupin asks first, with the action's title as the button and Cancel selected. |
-| `needsFile` | `run`           | In a catalogue, `true` leaves it out while the item's `file` is gone.                   |
+| `needsFile` | `run`           | In a catalogue, `true` omits the action while the item's `file` is missing.             |
 | `template`  | `copy`, `paste` | Only for a bundled extension that replaces a built-in; see [Templates](#templates).     |
 
 </details>
@@ -467,19 +467,19 @@ export const actions = {
 <summary>How actions run</summary>
 
 - `run` names one of the package's functions, up to 64 letters, digits, `_` or `$`. Only the extension whose row offered an action runs it, and only own properties of `actions` are handlers, so `toString` names nothing.
-- A `run` action runs in a fresh engine like a query, but for up to 30 seconds and in a host of its own, so a slow action never holds up typing. Only an action you chose may write, send, run a program or touch the clipboard; see [Extension capabilities](./extension-permissions.md#asking-for-more).
-- `{ type: "paste" }` works only for a package allowed `clipboard:paste`, and with macOS Accessibility access.
-- Calling `items.invalidate()` from `dupin` in an action, or in an [event handler](#events), asks `items` again, with its cursor and `reason` `"invalidated"`; called from `search` or `items`, it throws.
-- A handler that throws, or names an export the package doesn't have, shows its failure as a notice.
-- Only a package that [declares](./extension-permissions.md#clipboard) `"clipboard": ["paste"]`, and that you allow to, may use a `paste` action; otherwise Dupin copies the text and says why.
-- A row whose first action pastes, and whose actions make none `alternate`, copies with ⌘Enter, through its first `copy` action.
-- The [actions you add to the `text` and `url` kinds](./advanced.md#kind-actions) in config.jsonc follow an item's own, on the first text it copies as written and the first URL it opens. They don't count towards the eight, the package never sees them, and an item's `file` takes none.
+- A `run` action runs in a fresh engine like a query, but for up to 30 seconds and in a dedicated host, so a slow action never blocks typing. Only an action you chose may write, send, run a program or touch the clipboard; see [Extension capabilities](./extension-permissions.md#asking-for-more).
+- `{ type: "paste" }` works only for a package allowed `clipboard:paste`, and requires macOS Accessibility access.
+- Calling `items.invalidate()` from `dupin` inside an action or [event handler](#events) reloads `items` with its cursor and `reason` `"invalidated"`; calling it from `search` or `items` throws.
+- A handler that throws, or names an export the package doesn't have, reports its failure as a notice.
+- Only a package that [declares](./extension-permissions.md#clipboard) `"clipboard": ["paste"]` and has your permission may use a `paste` action; otherwise Dupin copies the text and explains why.
+- A row whose first action pastes, and whose actions make none `alternate`, copies on ⌘Enter via its first `copy` action.
+- Any [actions you add to the `text` and `url` kinds](./advanced.md#kind-actions) in config.jsonc follow an item's own actions, on the first text it copies as written and the first URL it opens. They don't count towards the eight-action limit, the package never sees them, and an item's `file` takes none.
 
 </details>
 
 ### Templates
 
-A `copy` or `paste` action with `template: true`, from a [bundled extension](./extensions.md#bundled-extensions) that replaces a built-in, has Dupin fill `{date}`, `{time}`, `{datetime}` and `{clipboard}` when you choose it, as [snippets](./snippets.md#configuration) do.
+A `copy` or `paste` action with `template: true` from a [bundled extension](./extensions.md#bundled-extensions) that replaces a built-in instructs Dupin to fill `{date}`, `{time}`, `{datetime}` and `{clipboard}` when you choose it, just as [snippets](./snippets.md#configuration) do.
 
 <details>
 <summary>Placeholders, and why only bundled packages</summary>
@@ -499,7 +499,7 @@ Dupin reads the clipboard only for `{clipboard}`, and the package never sees it 
 
 ## Views and forms
 
-A `push` action opens a page of the package's own above the list: the module's `views` export names each page's function, which returns a list, a detail or a form. At most eight pages are open at once.
+A `push` action opens a custom page above the list: the module's `views` export maps each view name to a function that returns a list, a detail or a form. At most eight pages can be open at once.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/extensions/form-dark.png" />
@@ -527,7 +527,7 @@ export const views = {
 | Key                                               | What it does                                              |
 | ------------------------------------------------- | --------------------------------------------------------- |
 | <kbd>↩</kbd>                                      | Runs the selected row's first action, or a detail page's. |
-| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field | Closes the page and selects again the row it opened from. |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field | Closes the page and reselects the row it opened from.     |
 | <kbd>Tab</kbd> / <kbd>⇧Tab</kbd>                  | Moves to the next or previous form field.                 |
 | <kbd>⌘↩</kbd>                                     | Submits a form.                                           |
 
@@ -542,52 +542,52 @@ On a page:
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | <kbd>↩</kbd>                                                         | Runs the selected row's first action, or a detail page's first action. |
 | <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists the row's actions.                                               |
-| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes the page and selects again the row it opened from.              |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes the page and reselects the row it opened from.                  |
 
 In a form:
 
-| Key                                               | What it does                                                                       |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| <kbd>Tab</kbd> / <kbd>⇧Tab</kbd>                  | Moves to the next or previous field, wrapping round.                               |
-| <kbd>↓</kbd> / <kbd>↑</kbd>                       | The same, except in a multi-line field.                                            |
-| <kbd>Space</kbd>                                  | Toggles a checkbox, or moves a select to its next option.                          |
-| <kbd>→</kbd> / <kbd>←</kbd>                       | Moves a select to its next or previous option, wrapping round; toggles a checkbox. |
-| <kbd>↩</kbd> in a multi-line field                | Starts a line.                                                                     |
-| <kbd>⌘↩</kbd>, or <kbd>↩</kbd> in any other field | Submits.                                                                           |
-| <kbd>Esc</kbd>                                    | Cancels and drops the drafts.                                                      |
+| Key                                               | What it does                                                                        |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| <kbd>Tab</kbd> / <kbd>⇧Tab</kbd>                  | Moves to the next or previous field, wrapping around.                               |
+| <kbd>↓</kbd> / <kbd>↑</kbd>                       | The same, except in a multi-line field.                                             |
+| <kbd>Space</kbd>                                  | Toggles a checkbox, or moves a select to its next option.                           |
+| <kbd>→</kbd> / <kbd>←</kbd>                       | Moves a select to its next or previous option, wrapping around; toggles a checkbox. |
+| <kbd>↩</kbd> in a multi-line field                | Starts a new line.                                                                  |
+| <kbd>⌘↩</kbd>, or <kbd>↩</kbd> in any other field | Submits.                                                                            |
+| <kbd>Esc</kbd>                                    | Cancels and discards drafts.                                                        |
 
 </details>
 
 <details>
 <summary>Pages and views</summary>
 
-A `push` action, or a `push` effect, opens the page. The page's title, after the keyword's chip, is the action's title. Dupin holds each page's `state`, the JSON its push carried, and hands it back.
+A `push` action or a `push` effect opens the page. The page's title, shown after the keyword chip, comes from the action's title. Dupin stores each page's `state` (the JSON carried by the push) and passes it back on subsequent calls.
 
 A view receives a frozen `ctx` holding `query` (what is typed on the page), `state` and `preferences`, and returns one of:
 
-| View                                                            | Shows                                                                                                                                 |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| An array of items, or `{ type: "list", … }`                     | A list, as `search` returns one, up to 50 items, which may push further pages. `emptyText`, one line of 256 bytes, shows while empty. |
-| `{ type: "detail", title, markdown, metadata, image, actions }` | The [detail](#details) filling the page under its `title` (one line, 512 bytes), with up to eight `actions`; Enter runs the first.    |
-| `{ type: "form", title, fields, submit, submitTitle }`          | A form of 1 to 16 `fields`. `submit` is a key of the module's `actions`; `submitTitle` names its key, `Submit` without it.            |
+| View                                                            | Shows                                                                                                                                     |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| An array of items, or `{ type: "list", … }`                     | A list, as `search` returns, up to 50 items, which may push further pages. `emptyText` (one line, 256 bytes) shows while empty.           |
+| `{ type: "detail", title, markdown, metadata, image, actions }` | The [detail](#details) filling the page under its `title` (one line, 512 bytes), with up to eight `actions`; Enter runs the first.        |
+| `{ type: "form", title, fields, submit, submitTitle }`          | A form of 1 to 16 `fields`. `submit` names a key of the module's `actions`; `submitTitle` labels the submit button (`Submit` by default). |
 
-A view runs as `search` does, in the package's resident host, for at most 2 seconds and again whenever the page's query or state changes, so it may only read, and write its own `storage`, and it can't call `items.invalidate()`. Each call starts from fresh module state, so a page keeps what it needs in its `state`, never in a module variable.
+A view runs just like `search`, in the package's resident host, for at most 2 seconds and reruns whenever the page's query or state changes. It may only read, and write its own `storage`, and cannot call `items.invalidate()`. Each call starts from fresh module state, so a page must keep persistent data in its `state` rather than in a module variable.
 
 </details>
 
 <details>
 <summary>Form fields and how forms behave</summary>
 
-| Field                                                         | Holds                                                                                                                   |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `{ type: "text", id, title, required, default, placeholder }` | One line of up to 1 KiB.                                                                                                |
-| `{ type: "textarea", … }`                                     | The same, as several lines of up to 16 KiB in all.                                                                      |
-| `{ type: "checkbox", id, title, default }`                    | `true` or `false`, `false` without a `default`.                                                                         |
-| `{ type: "select", id, title, options, default }`             | The `value` of one of 1 to 32 `options`, each `{ value, title }` of up to 128 bytes; the first one without a `default`. |
+| Field                                                         | Holds                                                                                                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `{ type: "text", id, title, required, default, placeholder }` | One line of up to 1 KiB.                                                                                            |
+| `{ type: "textarea", … }`                                     | The same, as several lines of up to 16 KiB in all.                                                                  |
+| `{ type: "checkbox", id, title, default }`                    | `true` or `false` (`false` when no `default` is set).                                                               |
+| `{ type: "select", id, title, options, default }`             | The `value` of one of 1 to 32 `options`, each `{ value, title }` of up to 128 bytes (defaults to the first option). |
 
-Each field sits beside its `title`, and the query field shows the form's `title` instead. A field's `id` is 1 to 64 letters, digits, `_` or `-`, different for each field, and its `title` and `placeholder` one line of up to 128 bytes.
+Each field sits beside its `title`, and the query field displays the form's `title` instead. A field's `id` is 1 to 64 letters, digits, `_` or `-`, unique within the form, and its `title` and `placeholder` are one line of up to 128 bytes.
 
-Dupin keeps what is typed into a form while its page is open, including while a page above it is, and keeps it when the view answers again with the same fields. Before anything reaches the package, Dupin checks that each required field holds more than spaces and that each field fits, and shows what is wrong under the field. Then it calls `actions[submit](values, ctx)`, as choosing a `run` action would, with each field's value by its `id`, and keeps the form until the action answers; a second submit waits for it.
+Dupin preserves what is typed into a form while its page is open, including while another page is pushed above it, and keeps it when the view returns the same fields again. Before calling the package, Dupin verifies that each required field contains non-whitespace characters and fits within its size limit, displaying any error under the field. It then calls `actions[submit](values, ctx)`, just like a `run` action, with each field's value keyed by its `id`, and keeps the form open until the action responds; a second submit waits for the first to finish.
 
 </details>
 
@@ -656,7 +656,7 @@ export const actions = {
 
 ### Effects on pages
 
-An action, or a form's submit, may return `push`, `pop`, `refresh`, `replaceState` or `fieldErrors` instead of a toast, to change the page it was chosen on, or `enter` to hand what was chosen to another command.
+An action or form submission may return `push`, `pop`, `refresh`, `replaceState` or `fieldErrors` instead of a toast to modify the page it was triggered on, or `enter` to hand off to another command.
 
 <details>
 <summary>Effects and edge cases</summary>
@@ -672,7 +672,7 @@ An action, or a form's submit, may return `push`, `pop`, `refresh`, `replaceStat
 
 `toast` is optional, one line of up to 512 bytes shown once Dupin has done the rest, and `state` is at most 16 KiB of JSON nested 16 levels deep.
 
-`enter` names a command as an [alias](./keywords.md#aliases) or a shortcut does: a built-in's name, such as `calendar` or `dictionary`, or an extension's package name, such as `port`, so it reaches the command whatever keyword you gave it. It enters the command as typing its keyword and the query does, so the command searches the query as if you had typed it and you see it in the field. Any package may enter its own command; only a package that ships with Dupin may name another, since that command's package receives the text, and any other package could pass on what it read to one allowed to send it elsewhere. A command that isn't on, or that the package may not name, fails as a notice that says so.
+`enter` names a command the same way an [alias](./keywords.md#aliases) or shortcut does, either a built-in's name (such as `calendar` or `dictionary`) or an extension's package name (such as `port`), so it reaches the command regardless of what keyword you assigned it. Entering a command works just like typing its keyword and query: the command searches the query as if you had typed it, and you see it in the input field. Any package may enter its own command, but only a package bundled with Dupin may name another, since that command's package receives the text and a third-party package could otherwise pass on what it read to one allowed to send it elsewhere. A command that isn't enabled, or that the package may not name, fails with a notice explaining why.
 
 ```js
 export const actions = {
@@ -682,7 +682,7 @@ export const actions = {
 };
 ```
 
-Each effect lands only while the page the action was chosen on is still the one on screen, so an action that ends after you moved on, or a second action of the same page after the first moved it, changes nothing; a toast still shows. An effect of any other shape, a ninth page, or `fieldErrors` anywhere but a submit, fails as a notice and changes nothing.
+Each effect applies only if the page the action was triggered on is still on screen, so an action that finishes after you navigated away, or a second action on the same page after the first changed it, does nothing, though a toast still appears. An effect with any other shape, a ninth page, or `fieldErrors` returned outside a form submission fails with a notice and changes nothing.
 
 </details>
 
@@ -701,25 +701,25 @@ export const events = {
 <details>
 <summary>What a handler receives</summary>
 
-`change` is frozen and shaped as `clipboard.read()` returns a copy, plus `source`, the name of the app it came from when Dupin knows it. The handler's second argument is a frozen `ctx` holding `preferences`. A handler that calls `items.invalidate()` has Dupin ask `items` again, with its cursor and `reason` `"invalidated"`, and, while the panel lists that catalogue under the keyword or in the main search, search the current query again so the change shows at once.
+`change` is frozen and shaped like the copy returned by `clipboard.read()`, plus `source`, the name of the app it came from when Dupin knows it. The handler's second argument is a frozen `ctx` holding `preferences`. When a handler calls `items.invalidate()`, Dupin reloads `items` with its cursor and `reason` `"invalidated"`, and if the panel is currently displaying that catalogue under its keyword or in the main search, re-runs the current query so the update appears immediately.
 
-- Text is cut to 64 KiB, with `truncated: true` when it was.
-- An image's PNG stays with Dupin: `change` carries its `width`, `height`, `size` and a `blob` token that `storage.put(data, { blobs: [change.blob] })` stores while the change is the package's latest, up to 32 MiB, without the bytes crossing to the extension.
-- Each copied file carries its `folder`, `size` and `kind` (its uniform type), and, while the package may use its `storage`, a `handle` that lets `clipboard.write` put it back. Only Dupin can make a handle: it is a keyed hash in the package's storage namespace that no record ID, whatever key the package stores it under, can equal.
+- Text is truncated to 64 KiB, with `truncated: true` when truncated.
+- An image's PNG stays with Dupin: `change` carries its `width`, `height`, `size` and a `blob` token that `storage.put(data, { blobs: [change.blob] })` can store while the change is the package's latest (up to 32 MiB) without the bytes crossing into the extension.
+- Each copied file carries its `folder`, `size` and `kind` (its uniform type), plus, while the package has `storage` access, a `handle` that lets `clipboard.write` put it back. Only Dupin can produce a handle: it is a keyed hash in the package's storage namespace that no record ID can match regardless of the key it is stored under.
 
 </details>
 
 <details>
 <summary>How deliveries run</summary>
 
-One delivery runs at a time for each package; copies that land meanwhile are coalesced to the newest, so a slow handler never builds a queue. A handler runs in the background: it may read and use `storage`, but anything that needs an action you chose fails with `needs-activation`. Revoking the scope, turning the extension off or macOS withdrawing access stops the deliveries at once.
+One delivery runs at a time per package; copies that arrive in the meantime are coalesced to the newest one, so a slow handler never builds up a queue. A handler runs in the background: it may read and use `storage`, but anything requiring an action you chose fails with `needs-activation`. Revoking the scope, turning the extension off or macOS withdrawing access stops deliveries immediately.
 
 </details>
 
 <details>
 <summary>Example: a clipboard history</summary>
 
-A history is one catalogue kept this way: each copy is stored under a `key` naming its content, so copying it again replaces it and lists it as the newest, the cursor is the newest record's ID, and `items` prepends only the records listed before it, or sends everything again when it is gone or the catalogue expired. [`extensions/clipboard-history`](../../extensions/clipboard-history/main.ts) is the whole of Dupin's own:
+A history is a catalogue maintained this way: each copy is stored under a `key` representing its content, so copying it again replaces it and moves it to the top, the cursor is the newest record's ID, and `items` prepends only the records listed before that cursor, or resends everything if the cursor is gone or the catalogue expired. [`extensions/clipboard-history`](../../extensions/clipboard-history/main.ts) is Dupin's complete implementation:
 
 ```js
 import { items as catalogue, storage } from 'dupin';
@@ -751,12 +751,12 @@ export const events = {
 
 ## What the module can reach
 
-The module is plain modern JavaScript ([QuickJS-ng](https://quickjs-ng.github.io/quickjs/es_features/)) without `Intl`, files, network, processes, timers or a console of its own. Everything else comes from the host module `dupin`, one object per [capability](./extension-permissions.md).
+The module is plain modern JavaScript ([QuickJS-ng](https://quickjs-ng.github.io/quickjs/es_features/)) without `Intl`, files, network, processes, timers or a console of its own. Everything else comes from the host module `dupin`, with one object per [capability](./extension-permissions.md).
 
 <details>
 <summary>The dupin module and the engine</summary>
 
-The engine has modules, `async`/`await`, regular expressions, `Date` and `JSON`, but no `Intl`, and no files, network, processes, clipboard, timers or console of its own; [imports](./extension-manifest.md#modules-and-typescript) reach only its own folder and the host module `dupin`.
+The engine supports modules, `async`/`await`, regular expressions, `Date` and `JSON`, but has no `Intl`, files, network, processes, clipboard, timers or console of its own; [imports](./extension-manifest.md#modules-and-typescript) resolve only within the package folder and the host module `dupin`.
 
 | `dupin` export                                                                                                                                | What it is                                                                           |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -765,13 +765,13 @@ The engine has modules, `async`/`await`, regular expressions, `Date` and `JSON`,
 | `items`                                                                                                                                       | Its `invalidate()` is called from an action or event handler.                        |
 | `http`, `files`, `exec`, `storage`, `clipboard`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts`, `windows`, `context`, `apps` | One object per capability, whose functions return promises.                          |
 
-Each capability works only for what the package declares and you allow, from `search`, `items`, actions and events alike. Each query, `items` call, view, action and event runs in a fresh engine, so module-level variables never carry from one call to the next; `cursor` is how `items` knows where it left off, and `storage` keeps what else must last. The engine runs in a separate, sandboxed process; see [Security model](./extension-permissions.md#security-model).
+Each capability works only for what the package declares and you allow, across `search`, `items`, actions and events alike. Every query, `items` call, view, action and event runs in a fresh engine, so module-level variables never persist between calls; `cursor` tracks where `items` left off, and `storage` holds anything else that must persist. The engine runs in a separate, sandboxed process; see [Security model](./extension-permissions.md#security-model).
 
 </details>
 
 ## Limits
 
-A query, `items` load or compile gets 2 seconds and a `run` action 30; an answer carries at most 50 items (500 for `items`). A failure becomes a "_Name_ failed" row and never affects Dupin or other extensions.
+A query, `items` load or compile gets 2 seconds and a `run` action gets 30; an answer carries at most 50 items (500 for `items`). A failure becomes a "_Name_ failed" row and never affects Dupin or other extensions.
 
 <details>
 <summary>Every limit</summary>
@@ -794,15 +794,15 @@ A query, `items` load or compile gets 2 seconds and a `run` action 30; an answer
 <details>
 <summary>Failures</summary>
 
-Typing again cancels the running query. A thrown error, a rejected or never-settling promise, an exhausted limit or an invalid answer becomes a "_Name_ failed" row with the file, line or field at fault, and <kbd>↩</kbd> on it opens Settings → Extensions; it never affects Dupin or other extensions. While the extension's keyword shows a question for it, such as **Turn on _Name_?**, the question shows instead. When Dupin loads or reloads the folder, the extension host compiles every module, so a syntax error, TypeScript that needs a build or a broken import is reported in Settings, with its file and line, before the first query.
+Typing again cancels the running query. A thrown error, a rejected or never-settling promise, an exceeded limit or an invalid answer becomes a "_Name_ failed" row naming the file, line or field at fault, and <kbd>↩</kbd> on it opens Settings → Extensions; it never affects Dupin or other extensions. While the extension's keyword shows a prompt such as **Turn on _Name_?**, the prompt is shown instead. When Dupin loads or reloads the folder, the extension host compiles every module, so syntax errors, TypeScript that needs a build, or broken imports are reported in Settings with their file and line before the first query.
 
 </details>
 
 <details>
 <summary>Cost</summary>
 
-The JavaScript engine ([QuickJS-ng](https://quickjs-ng.github.io/quickjs/) through [`rquickjs`](https://github.com/DelSkayn/rquickjs)) is compiled into Dupin at `-O3`, which adds about 1 MiB to the signed app; the extension host is the same executable, so it adds no file. The extension host compiles a package to bytecode when Dupin loads the folder, so a query starts a fresh engine from bytecode and pays only for execution. On a Blacksmith M4 runner, a 400-candidate search returning 50 rows took 1.4 ms at the median and 1.8 ms at p95 over 2,000 queries to a running host, bytecode included. Compiling that package, which starts a host for the compile, took 11.7 ms at the median and 12.0 ms at p95; a first query from kept bytecode took 10.3 ms and 12.0 ms. Most of a start is the cost of starting Dupin's executable. The host's footprint after the warm queries was about 6.2 MiB. `cargo test --release -p dupin --test extension_host -- --ignored --nocapture` repeats the measurement.
+The JavaScript engine ([QuickJS-ng](https://quickjs-ng.github.io/quickjs/) via [`rquickjs`](https://github.com/DelSkayn/rquickjs)) is compiled into Dupin at `-O3`, adding about 1 MiB to the signed app; the extension host is the same executable, so it adds no extra file. The extension host compiles a package to bytecode when Dupin loads the folder, so a query starts a fresh engine from bytecode and pays only for execution. On a Blacksmith M4 runner, a 400-candidate search returning 50 rows took 1.4 ms at the median and 1.8 ms at p95 over 2,000 queries to a running host, bytecode included. Compiling that package (which starts a host for the compile) took 11.7 ms at the median and 12.0 ms at p95; a first query from cached bytecode took 10.3 ms and 12.0 ms. Most of a cold start is the cost of launching Dupin's executable. The host's footprint after the warm queries was about 6.2 MiB. `cargo test --release -p dupin --test extension_host -- --ignored --nocapture` repeats the measurement.
 
-A catalogue costs nothing per keystroke but matching. With the 5,000-item fixture in `scripts/latency/catalogue.extensions`, one run of `./scripts/latency.nu run --only catalogue` on a Blacksmith M4 runner put keypress to results at 2.0–2.5 ms at the median and 3.1 ms at p95 under its keyword, of which matching the rows took 1.0–1.3 ms at p95, and 3.5 ms at p95 for the main search with the catalogue in it.
+A catalogue costs nothing per keystroke except matching. With the 5,000-item fixture in `scripts/latency/catalogue.extensions`, one run of `./scripts/latency.nu run --only catalogue` on a Blacksmith M4 runner measured keypress-to-results latency at 2.0–2.5 ms median and 3.1 ms p95 under its keyword (of which row matching took 1.0–1.3 ms at p95), and 3.5 ms p95 for the main search with the catalogue included.
 
 </details>
