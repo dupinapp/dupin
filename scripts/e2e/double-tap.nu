@@ -10,6 +10,7 @@ use driver.nu [
     wait-for-log
     log-count
 ]
+use launcher.nu close-startup-welcome
 use ../e2e-state.nu is-focused-match
 
 export def double-tap-stage [out: path] {
@@ -67,6 +68,55 @@ export def double-tap-stage [out: path] {
     press $out double-tap-close-settings cmd+w | ignore
     summon $out double-tap-chord-summon | ignore
     poll $out double-tap-chord-field $focused find --app $DUPIN --role textfield --first | ignore
+
+    let accepted = open --raw $config
+    hide-panel $out $log double-tap-reject-hide
+    (reject-config
+        $log
+        $config
+        $accepted
+        {hotkey: double-ctrl, selection_hotkey: double-left_ctrl}
+        '⌃⌃ and Left ⌃⌃ share a key.'
+    )
+    (reject-config
+        $log
+        $config
+        $accepted
+        {bindings: {double-ctrl: {target: app, bundle_id: com.apple.calculator}}}
+        'A shortcut in bindings is invalid.'
+    )
+    summon $out double-tap-kept-summon | ignore
+    poll $out double-tap-kept-field $focused find --app $DUPIN --role textfield --first | ignore
+    evidence $out double-tap-rejected-kept
+    $accepted | save --force $config
+}
+
+export def double-tap-launch-stage [out: path] {
+    let log = $out | path join dupin.log
+    let config = $out | path join config dupin config.jsonc
+    close-startup-welcome $out
+    wait-for-log $log "Couldn't register the selection hotkey (Left ⌃⌃): the panel hotkey uses the same modifier."
+    wait-condition 'the migrated config.jsonc' { $config | path exists }
+    set-hotkey $log $config alt+space
+
+    let fired = log-count $log 'dupin-trace: hotkey fired double-left_ctrl '
+    tap-twice $out selection-double-tap left_ctrl | ignore
+    wait-for-log --after $fired $log 'dupin-trace: hotkey fired double-left_ctrl '
+    poll $out selection-double-tap-field {|r| is-focused-match $r } find --app $DUPIN --role textfield --first | ignore
+    evidence $out selection-double-tap
+}
+
+def reject-config [
+    log: path
+    config: path
+    accepted: string
+    change: record
+    problem: string
+] {
+    let line = $'dupin: ($problem)'
+    let rejected = log-count $log $line
+    $accepted | from json | merge $change | to json --indent 2 | save --force $config
+    wait-for-log --after $rejected $log $line
 }
 
 def hide-panel [out: path, log: path, name: string] {

@@ -884,7 +884,6 @@ struct Fake {
     refusal: std::sync::Arc<Mutex<Refusal>>,
     held: std::sync::Arc<Mutex<HashMap<u32, Trigger>>>,
     next: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    notices: std::sync::Arc<Mutex<Vec<String>>>,
 }
 
 #[cfg(test)]
@@ -894,7 +893,6 @@ impl Fake {
             refusal: std::sync::Arc::new(Mutex::new(Box::new(refusal))),
             held: Default::default(),
             next: Default::default(),
-            notices: Default::default(),
         }
     }
 
@@ -904,10 +902,6 @@ impl Fake {
 
     fn held(&self) -> std::collections::HashSet<Trigger> {
         self.held.lock().unwrap().values().cloned().collect()
-    }
-
-    fn notices(&self) -> Vec<String> {
-        self.notices.lock().unwrap().clone()
     }
 }
 
@@ -941,9 +935,7 @@ impl Registrar for Fake {
         None
     }
 
-    fn notice(&self, message: String) {
-        self.notices.lock().unwrap().push(message);
-    }
+    fn notice(&self, _message: String) {}
 }
 
 #[cfg(test)]
@@ -1008,80 +1000,6 @@ mod tests {
         }
         assert_eq!(parse_trigger("ctrl+space"), Ok(Some(chord("ctrl+space"))));
         assert!(parse_trigger("double-space").is_err());
-
-        let binding = Binding::new(Fake::refusing(|_| None));
-        let mut bound = Config::default();
-        bound.bindings.insert("double-ctrl".into(), app());
-        assert_eq!(
-            binding.apply_config(&bound, &Config::default(), None, &|_| Ok(())),
-            Err("A shortcut in bindings is invalid.".into())
-        );
-    }
-
-    #[test]
-    fn launcher_double_presses_on_the_same_key_are_refused_before_registering() {
-        let binding = Binding::new(Fake::refusing(|_| None));
-        let previous = Config::default();
-        binding.register_at_launch(&previous, false);
-        let shared = Config {
-            hotkey: "double-ctrl".into(),
-            selection_hotkey: "double-left_ctrl".into(),
-            ..previous.clone()
-        };
-
-        assert_eq!(
-            binding.apply_config(&shared, &previous, None, &|_| Ok(())),
-            Err("⌃⌃ and Left ⌃⌃ share a key.".into())
-        );
-        assert_eq!(
-            binding.registrar.held(),
-            HashSet::from([trigger(&previous.hotkey)])
-        );
-    }
-
-    #[test]
-    fn a_launcher_that_shared_a_key_at_launch_registers_once_the_panel_lets_go_of_it() {
-        let launched = Config {
-            hotkey: "double-ctrl".into(),
-            selection_hotkey: "double-left_ctrl".into(),
-            ..Config::default()
-        };
-        let binding = Binding::new(Fake::refusing(|_| None));
-        binding.register_at_launch(&launched, true);
-        let selection = trigger("double-left_ctrl");
-        assert_eq!(binding.registrar.held(), HashSet::from([trigger("double-ctrl")]));
-        let notices = binding.registrar.notices();
-        assert_eq!(notices.len(), 1);
-        assert!(
-            notices[0].starts_with(
-                "Couldn't register the selection hotkey (Left ⌃⌃): the panel hotkey uses the same modifier."
-            ),
-            "{notices:?}"
-        );
-        assert!(
-            binding
-                .launch_problem(LauncherShortcut::Selection, Some(&selection))
-                .is_some()
-        );
-
-        let freed = with_hotkey(&launched, "cmd+space");
-        assert_eq!(
-            binding.apply_config(&freed, &launched, None, &|_| Ok(())),
-            Ok(None)
-        );
-        assert_eq!(
-            binding.registrar.held(),
-            HashSet::from([chord("cmd+space"), selection.clone()])
-        );
-        assert!(matches!(
-            binding.target(&selection),
-            Some(Target::Launcher(LauncherShortcut::Selection))
-        ));
-        assert!(
-            binding
-                .launch_problem(LauncherShortcut::Selection, Some(&selection))
-                .is_none()
-        );
     }
 
     #[test]
