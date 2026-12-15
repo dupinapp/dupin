@@ -21,19 +21,19 @@ pub enum Command {
 }
 
 pub(crate) type Launcher<'a> = &'a dyn Fn(crate::control::Command) -> Result<Value, String>;
+pub(crate) type BundledPackages = Vec<(PathBuf, String, Option<String>)>;
 
-pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
+pub(crate) fn installer() -> Result<(Installer, BundledPackages), Error> {
     let bundled = crate::extensions::bundled::directory()
         .map(|directory| crate::extensions::bundled::packages(&directory))
         .unwrap_or_default();
     let data = crate::store::data_dir()
-        .ok_or_else(|| Diagnostic::new("no-directory", "neither XDG_DATA_HOME nor HOME is set"))?;
-    let storage = crate::extensions::access::shared_storage();
+        .ok_or_else(|| Error::new("no-directory", "neither XDG_DATA_HOME nor HOME is set"))?;
     let installer = Installer {
         extensions: crate::extensions::directory()
-            .ok_or_else(|| Diagnostic::new("no-directory", "neither XDG_CONFIG_HOME nor HOME is set"))?,
+            .ok_or_else(|| Error::new("no-directory", "neither XDG_CONFIG_HOME nor HOME is set"))?,
         lock: Box::new(crate::extensions::installed::Command {
-            storage: storage.clone(),
+            storage: crate::extensions::access::shared_storage(),
             launcher: Box::new(crate::control::exchange),
         }),
         guard: guard_path(&data),
@@ -41,6 +41,12 @@ pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
         github: GitHub::default(),
         bundled: bundled.iter().map(|(_, name, _)| name.clone()).collect(),
     };
+    Ok((installer, bundled))
+}
+
+pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
+    let (installer, bundled) = installer().map_err(diagnostic)?;
+    let storage = crate::extensions::access::shared_storage();
     let storage = storage.as_ref();
     let launcher: Launcher<'_> = &crate::control::exchange;
     let taken = routed_keywords(bundled);
@@ -245,7 +251,9 @@ fn delete_data(storage: Option<&Arc<Storage>>, name: &str, launcher: Launcher<'_
     }
 }
 
-fn routed_keywords(bundled: Vec<(PathBuf, String, Option<String>)>) -> impl Fn(&str) -> Option<String> {
+pub(crate) fn routed_keywords(
+    bundled: Vec<(PathBuf, String, Option<String>)>,
+) -> impl Fn(&str) -> Option<String> {
     let (config, ..) = crate::settings::load(&crate::settings::Paths::discover());
     let commands = crate::commands::configured(&config).ok();
     move |keyword| {

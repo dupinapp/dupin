@@ -1,0 +1,9 @@
+{
+	"name": "e2e-settings-updates",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Settings Updates",
+		"keyword": "updates-e2e",
+		"main": "main.js"
+	}
+}
