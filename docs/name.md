@@ -4,21 +4,21 @@
 
 > **<span class="japanese-quote" lang="ja">温故知新</span>** (_onko chishin_): revisit the old to understand the new. From the [_Analects_](https://en.wiktionary.org/wiki/%E6%B8%A9%E6%95%85%E7%9F%A5%E6%96%B0), II.11.
 
-Dupin continues Alfred's line, but takes its name from where the line began. Mac search tools and launchers have a line of names that runs Sherlock → Watson → Alfred: a detective, his companion, a butler. [C. Auguste Dupin](https://en.wikipedia.org/wiki/C._Auguste_Dupin), [Edgar Allan Poe](https://en.wikipedia.org/wiki/Edgar_Allan_Poe)'s detective, came before [Sherlock Holmes](https://en.wikipedia.org/wiki/Sherlock_Holmes), and Holmes's author owed the detective story to Poe.
+Dupin continues Alfred's lineage, while taking its name from where that lineage began. Mac search tools and launchers share a line of names that runs Sherlock → Watson → Alfred: a detective, his companion, and a butler. [C. Auguste Dupin](https://en.wikipedia.org/wiki/C._Auguste_Dupin), [Edgar Allan Poe](https://en.wikipedia.org/wiki/Edgar_Allan_Poe)'s detective, came before [Sherlock Holmes](https://en.wikipedia.org/wiki/Sherlock_Holmes)—and Conan Doyle himself owed the detective story to Poe.
 
-The name is French, pronounced /dy.pɛ̃/ ([Wiktionary](https://en.wiktionary.org/wiki/Dupin)). Why Dupin exists, and what it keeps from the launchers below, is in [Philosophy](./philosophy.md).
+The name is French, pronounced /dy.pɛ̃/ ([Wiktionary](https://en.wiktionary.org/wiki/Dupin)). For why Dupin exists and what it inherits from the launchers below, see [Philosophy](./philosophy.md).
 
 ## The detective at the source
 
-Poe wrote three stories about C. Auguste Dupin, an amateur who solves crimes in Paris by reasoning, told by an unnamed friend who shares his rooms:
+Poe wrote three stories about C. Auguste Dupin, an amateur who solves crimes in Paris through pure reasoning, narrated by an unnamed friend who shares his rooms:
 
 - "[The Murders in the Rue Morgue](https://en.wikipedia.org/wiki/The_Murders_in_the_Rue_Morgue)", in _Graham's Magazine_, April 1841.
 - "[The Mystery of Marie Rogêt](https://en.wikipedia.org/wiki/The_Mystery_of_Marie_Rog%C3%AAt)", in three parts in _Snowden's Ladies' Companion_, November and December 1842 and February 1843.
 - "[The Purloined Letter](https://en.wikipedia.org/wiki/The_Purloined_Letter)", in _The Gift_ for 1845, published in 1844.
 
-Dupin is generally acknowledged as the first detective in fiction; E. T. A. Hoffmann's _Das Fräulein von Scuderi_ (1819) is sometimes cited as earlier.
+Dupin is widely regarded as the first detective in fiction, though E. T. A. Hoffmann's _Das Fräulein von Scuderi_ (1819) is sometimes cited as earlier.
 
-[Arthur Conan Doyle](https://en.wikipedia.org/wiki/Arthur_Conan_Doyle) acknowledged the debt. In [_A Study in Scarlet_](https://en.wikipedia.org/wiki/A_Study_in_Scarlet) (1887), the first Holmes story, Watson tells Holmes he reminds him of Poe's Dupin, and Holmes answers that Dupin "was a very inferior fellow". Doyle didn't share his detective's opinion. Presiding at the Poe centenary dinner in London on 1 March 1909, he asked: "Where was the detective story until Poe breathed the breath of life into it?"
+[Arthur Conan Doyle](https://en.wikipedia.org/wiki/Arthur_Conan_Doyle) openly acknowledged the debt. In [_A Study in Scarlet_](https://en.wikipedia.org/wiki/A_Study_in_Scarlet) (1887), the first Holmes story, Watson tells Holmes he reminds him of Poe's Dupin, and Holmes replies that Dupin "was a very inferior fellow". Doyle did not share his detective's opinion. Presiding at the Poe centenary dinner in London on 1 March 1909, he asked: "Where was the detective story until Poe breathed the breath of life into it?"
 
 ## The names, from Dupin to Alfred
 
@@ -33,39 +33,39 @@ Dupin is generally acknowledged as the first detective in fiction; E. T. A. Hoff
 
 ### What is documented about the names
 
-What the makers say about their names is less than the line suggests. Here is what is documented, apart from Dupin's author's reading of it:
+What the original creators actually said about their names is sparser than the lineage above might suggest. Here is what is documented, separate from Dupin's author's reading of the line:
 
-- **Holmes from Dupin: documented.** Conan Doyle named Poe's Dupin as where the detective story began, and had Holmes and Watson discuss him in the first Holmes story.
-- **Sherlock from Holmes: in the name only.** Apple's own words, as quoted, say only that Find File "has been expanded and renamed Sherlock"; no statement by Apple on the choice of name has been found. The reference is in the name itself and in the icon, a detective's hat with a magnifying glass.
-- **Watson to Sherlock: documented.** Karelia's FAQ says Watson was "envisioned as Sherlock's 'companion' application", and its product page punned on Holmes ("Making the Web Elementary!"). Dan Wood's reason for the name itself isn't recorded.
-- **Alfred as a butler: the common reading, not documented.** Running with Crayons hasn't explained the name; its early site called the logo a butler's hat, and the press read the name as a butler's. Peter Maurer, whose launcher is called [Butler](https://manytricks.com/butler/), saw Alfred as a tribute to it, while noting the makers couldn't have known that he had privately called Butler "Alfred", after an uncle. Butler itself was renamed from Another Launcher because the new name better represented what it did, its release notes say.
-- **Sherlock → Watson → Alfred → Dupin: Dupin's author's reading.** Read in order, the names run from a detective to his companion to a butler. Dupin goes back past all of them to the detective the line starts from, and carries Alfred's way of working forward.
+- **Holmes from Dupin: documented.** Conan Doyle credited Poe's Dupin as the origin of the detective story and had Holmes and Watson discuss him in the very first Holmes story.
+- **Sherlock from Holmes: in the name only.** Apple's own statements, as quoted, say only that Find File "has been expanded and renamed Sherlock"; no official explanation of the name has been found. The reference lives in the name itself and the icon—a detective's hat with a magnifying glass.
+- **Watson to Sherlock: documented.** Karelia's FAQ states that Watson was "envisioned as Sherlock's 'companion' application", and its product page punned on Holmes ("Making the Web Elementary!"). Dan Wood's reason for choosing the name isn't recorded.
+- **Alfred as a butler: the common reading, not documented.** Running with Crayons hasn't explained the name; its early site described the logo as a butler's hat, and the press read the name as a butler's. Peter Maurer, creator of [Butler](https://manytricks.com/butler/), saw Alfred as a tribute to it—while noting the makers couldn't have known he had privately called Butler "Alfred", after an uncle. According to its release notes, Butler itself was renamed from Another Launcher because the new name better captured what it did.
+- **Sherlock → Watson → Alfred → Dupin: Dupin's author's reading.** Read in order, the names move from a detective to his companion to a butler. Dupin reaches back past all of them to the detective who started the line, while carrying Alfred's way of working forward.
 
 ### Sherlock
 
-Apple's search tool for the Mac bore Holmes's name. [Sherlock](<https://en.wikipedia.org/wiki/Sherlock_(software)>) shipped with Mac OS 8.5 in 1998, an extension of the Finder's own search that looked for files and searched the web from one window. Sherlock 2 came with [Mac OS 9](https://en.wikipedia.org/wiki/Mac_OS_9) in 1999 and introduced channels.
+Apple's search tool for the Mac bore Holmes's name. [Sherlock](<https://en.wikipedia.org/wiki/Sherlock_(software)>) shipped with Mac OS 8.5 in 1998 as an extension of the Finder's search, finding both local files and web results from one window. Sherlock 2 arrived with [Mac OS 9](https://en.wikipedia.org/wiki/Mac_OS_9) in 1999 and introduced channels.
 
-Sherlock 3 came with [Mac OS X 10.2 Jaguar](https://en.wikipedia.org/wiki/Mac_OS_X_Jaguar), released on 24 August 2002, and turned the channels into small applications built on web services: Pictures, Stocks, Movies, Yellow Pages, eBay, Flights, Dictionary, Translation and AppleCare among them.
+Sherlock 3 arrived with [Mac OS X 10.2 Jaguar](https://en.wikipedia.org/wiki/Mac_OS_X_Jaguar), released on 24 August 2002, turning channels into small web-service applications: Pictures, Stocks, Movies, Yellow Pages, eBay, Flights, Dictionary, Translation, and AppleCare among them.
 
-Mac OS X 10.4 Tiger (April 2005) moved searching for files to Spotlight. Sherlock still shipped with Tiger, though most of Apple's own channels had stopped working, and Mac OS X 10.5 Leopard (2007) left it out.
+Mac OS X 10.4 Tiger (April 2005) moved file search to Spotlight. Sherlock still shipped with Tiger—though most of Apple's own channels had stopped working—and Mac OS X 10.5 Leopard (2007) dropped it altogether.
 
 ### Watson, and "Sherlocked"
 
-[Karelia Software](https://www.karelia.com/)'s [Watson](https://en.wikipedia.org/wiki/Karelia_Watson), written by Dan Wood and released in November 2001, took Sherlock 2's channels further in a Mac OS X app: each of its tools fetched one kind of information from a web service and showed it in its own native view. It won the 2002 Apple Design Award for the most innovative Mac OS X product.
+[Karelia Software](https://www.karelia.com/)'s [Watson](https://en.wikipedia.org/wiki/Karelia_Watson), written by Dan Wood and released in November 2001, took Sherlock 2's channels further in a native Mac OS X app: each tool fetched one kind of information from a web service and presented it in a dedicated view. It won the 2002 Apple Design Award for Most Innovative Mac OS X Product.
 
-Months later Sherlock 3 did much the same. Ars Technica's Jaguar review called it "a dead-ringer for Watson", though the two had no formal relationship; Apple's view was that Sherlock 3 was the natural next step from Sherlock 2. In 2004 Watson's technology went to Sun Microsystems (Karelia says Sun bought it; Wikipedia says Sun licensed it), and Karelia stopped developing the Mac app and made it free.
+Months later, Sherlock 3 did much the same. Ars Technica's Jaguar review called it "a dead-ringer for Watson", though the two had no formal relationship; Apple maintained that Sherlock 3 was simply the natural next step from Sherlock 2. In 2004, Watson's technology went to Sun Microsystems (Karelia says Sun bought it; Wikipedia says Sun licensed it), and Karelia ended development of the Mac app and made it free.
 
-The episode gave Mac developers a word. When Apple builds into its own software what a third-party app already does, the app has been _Sherlocked_.
+The episode gave Mac developers a lasting word. When Apple builds into its own software what a third-party app already does, that app has been _Sherlocked_.
 
 ## The launchers, from LaunchBar to Raycast
 
-Sherlock and Watson searched; launchers find the thing you want on your own Mac and act on it from the keyboard.
+Sherlock and Watson searched; launchers find what you want on your Mac and act on it from the keyboard.
 
 | Year | Launcher                                                                                     |
 | ---- | -------------------------------------------------------------------------------------------- |
 | 1996 | [LaunchBar](#launchbar)'s first public version, on NeXTSTEP; LaunchBar 3 on Mac OS X in 2001 |
-| 2003 | [Quicksilver](#quicksilver); its source opened in 2007                                       |
-| 2004 | [Butler](#butler-and-quick-search-box), by then                                              |
+| 2003 | [Quicksilver](#quicksilver); open-sourced in 2007                                            |
+| 2004 | [Butler](#butler-and-quick-search-box), available by then                                    |
 | 2005 | [Spotlight](#spotlight), in Mac OS X 10.4 Tiger                                              |
 | 2009 | Google's [Quick Search Box](#butler-and-quick-search-box) for the Mac                        |
 | 2010 | [Alfred](#alfred)'s public beta; 1.0 in November 2011                                        |
@@ -73,31 +73,31 @@ Sherlock and Watson searched; launchers find the thing you want on your own Mac 
 
 ### LaunchBar
 
-[LaunchBar](https://www.obdev.at/products/launchbar/index.html), by Objective Development, began on NeXTSTEP: the idea dates from 1995 and the first public version from 1996. Its hotkey dates from the start: Norbert Heger says his colleague Johannes Tiefenbrunner "invented" the Command-Space hotkey in 1995, the chord that opens [Spotlight](#spotlight) today and Dupin by default. It came to Mac OS X in 2001 as LaunchBar 3. You type a short abbreviation, and LaunchBar learns which item you mean by it: the abbreviation you used to pick something becomes a stronger match for it next time.
+[LaunchBar](https://www.obdev.at/products/launchbar/index.html), by Objective Development, began on NeXTSTEP: the idea dates to 1995 and the first public release to 1996. Its hotkey dates from the very beginning: Norbert Heger recalls that his colleague Johannes Tiefenbrunner "invented" the Command-Space shortcut in 1995—the same shortcut that opens [Spotlight](#spotlight) today and Dupin by default. LaunchBar came to Mac OS X in 2001 as LaunchBar 3. You type a short abbreviation, and LaunchBar learns which item you mean: the abbreviation you used to select something becomes a stronger match for it next time.
 
 ### Quicksilver
 
-[Quicksilver](https://qsapp.com/), written by Nicholas Jitkoff at Blacktree from 2003, made a grammar of it. Its window has three panes: an object, an action and an optional second object, like the subject, verb and object of a sentence. You pick a file, then an action such as sending it by email, then whom to send it to. Triggers bind such a command to a hotkey, and plug-ins add objects and actions. Jitkoff opened its source in 2007, under the Apache License 2.0, and a [community](https://github.com/quicksilver/Quicksilver) has maintained it since.
+[Quicksilver](https://qsapp.com/), created by Nicholas Jitkoff at Blacktree starting in 2003, turned launching into a grammar. Its window has three panes—an object, an action, and an optional second object—mirroring the subject, verb, and object of a sentence. You pick a file, choose an action such as sending it by email, and pick the recipient. Triggers bind commands to hotkeys, and plug-ins add new objects and actions. Jitkoff open-sourced Quicksilver in 2007 under the Apache License 2.0, and a [community](https://github.com/quicksilver/Quicksilver) has maintained it ever since.
 
 ### Butler and Quick Search Box
 
-Peter Maurer's [Butler](https://manytricks.com/butler/), first called Another Launcher, was a launcher of the same era, by 2004; it is still sold by Many Tricks. Jitkoff moved to Google, where he and Dave MacLachlan released [Quick Search Box](https://en.wikipedia.org/wiki/Google_Quick_Search_Box) for the Mac in January 2009, an open-source launcher in Quicksilver's manner. Its last build is from 2010, and it was left unfinished.
+Peter Maurer's [Butler](https://manytricks.com/butler/), originally called Another Launcher, emerged in the same era (by 2004) and is still sold by Many Tricks. Jitkoff later moved to Google, where he and Dave MacLachlan released [Quick Search Box](https://en.wikipedia.org/wiki/Google_Quick_Search_Box) for the Mac in January 2009—an open-source launcher in the spirit of Quicksilver. Its final build came out in 2010, leaving the project unfinished.
 
 ### Alfred
 
-[Alfred](https://www.alfredapp.com/), by Andrew and Vero Pepperrell's Running with Crayons, opened its public beta in February 2010 and reached 1.0 on 29 November 2011, a launcher with a butler's name and a bowler hat for its icon. Short keywords summon everything from it: `in` searches inside files, `define` a word, a web search's keyword the web. It learns from what you pick: it ranks what you use often higher, and latches the exact query you typed to the result you chose, so that query shows it first. The paid Powerpack adds clipboard history, snippets and, since Alfred 2 in March 2013, workflows, which shared workflows in the [Alfred Gallery](https://alfred.app/) extend. Alfred 3 followed in May 2016, Alfred 4 in May 2019, Alfred 5 in July 2022 and Alfred 6 in November 2026.
+[Alfred](https://www.alfredapp.com/), built by Andrew and Vero Pepperrell's Running with Crayons, entered public beta in February 2010 and reached 1.0 on 29 November 2011—a launcher with a butler's name and a bowler hat for an icon. Short keywords summon everything: `in` searches inside files, `define` looks up a word, and web search keywords query the web. Alfred learns from what you pick, ranking frequently used items higher and latching exact queries to the results you choose so they appear first next time. The paid Powerpack adds clipboard history, snippets, and—since Alfred 2 in March 2013—workflows, which can be shared and installed through the [Alfred Gallery](https://alfred.app/). Alfred 3 followed in May 2016, Alfred 4 in May 2019, Alfred 5 in July 2022, and Alfred 6 in November 2026.
 
 ### Spotlight
 
-[Spotlight](<https://en.wikipedia.org/wiki/Spotlight_(Apple)>) came with Mac OS X 10.4 Tiger in 2005 as file search in the menu bar, and grew into a launcher: Command-Space opens it today. OS X 10.10 Yosemite (2014) moved it to a window in the middle of the screen with results from Wikipedia, Maps and the web. macOS 26 Tahoe (2025) gave it actions from apps, quick keys and clipboard history, features that third-party launchers had offered for years.
+[Spotlight](<https://en.wikipedia.org/wiki/Spotlight_(Apple)>) debuted in Mac OS X 10.4 Tiger in 2005 as a menu-bar file search and gradually grew into a launcher opened with Command-Space. OS X 10.10 Yosemite (2014) moved it to a centred window with results from Wikipedia, Maps, and the web. macOS 26 Tahoe (2025) added app actions, quick keys, and clipboard history—features third-party launchers had offered for years.
 
 ### Raycast
 
-[Raycast](https://www.raycast.com/), founded in 2020 by Thomas Paul Mann and Petr Nikolaev, opened a public beta that October. Its [extensions](https://developers.raycast.com/) are programs written in TypeScript with React that run on Node and draw their own views; since November 2021 they have been published through the Raycast Store, whose extensions live in [one public GitHub repository](https://github.com/raycast/extensions).
+[Raycast](https://www.raycast.com/), founded in 2020 by Thomas Paul Mann and Petr Nikolaev, opened its public beta that October. Its [extensions](https://developers.raycast.com/) are written in TypeScript with React, run on Node, and render their own views. Since November 2021, they have been distributed through the Raycast Store, backed by [one public GitHub repository](https://github.com/raycast/extensions).
 
 ## The logo
 
-Holmes is drawn with one period object, a deerstalker or a magnifying glass, and Alfred's icon is a bowler hat. Dupin's object is the pair of green spectacles he puts on in "The Purloined Letter" to call on the Minister and look over his room without being seen to. Dupin's mark is those spectacles, abstracted: two green lenses joined by a bridge, on a dark tile ([`assets/logo`](../assets/logo)).
+Holmes is drawn with one period object, a deerstalker or a magnifying glass, and Alfred's icon is a bowler hat. Dupin's object is the pair of green spectacles he puts on in "The Purloined Letter" to visit the Minister and scan his room without giving himself away. Dupin's mark abstracts those spectacles into two green lenses joined by a bridge on a dark tile ([`assets/logo`](../assets/logo)).
 
 ## Sources
 

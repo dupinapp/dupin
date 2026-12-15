@@ -1,10 +1,10 @@
 # Keywords
 
-A keyword typed at the start of the main search, then Space, enters a command's own search.
+Typing a keyword at the start of the main search, followed by Space, enters that command's search.
 
 ## Open it
 
-Type a keyword and <kbd>Space</kbd>, or `?` alone to list them all.
+Type a keyword followed by <kbd>Space</kbd>, or type `?` alone to list all keywords.
 
 | Keyword                                | Enters                                                         |
 | -------------------------------------- | -------------------------------------------------------------- |
@@ -15,17 +15,17 @@ Type a keyword and <kbd>Space</kbd>, or `?` alone to list them all.
 | `snip`                                 | [Snippets](./snippets.md)                                      |
 | `emoji`                                | [Emoji & Symbols](./emoji.md)                                  |
 | `snap`                                 | [Snapshots](./snapshots.md)                                    |
-| `help`                                 | Dupin's own links                                              |
+| `help`                                 | Dupin's links                                                  |
 | An extension's keyword                 | That [extension](./extensions.md)                              |
-| `g`, `gh` and other web search aliases | A [web search](./web-searches.md), with the query that follows |
+| `g`, `gh` and other web search aliases | A [web search](./web-searches.md) using the query that follows |
 | <kbd>Space</kbd> on an empty query     | [Files](./files.md)                                            |
 
 ## What you see
 
-- While what you type is a keyword, or the start of one, the command it reaches as a row, with the keyword and `␣` (Space) as a tag at its end, such as **Calendar** `cal ␣`.
+- As you type a keyword (or the start of one), the matching command appears as a row with the keyword and `␣` (Space) tagged at the end, such as **Calendar** `cal ␣`.
 - A command with a [shortcut](#shortcuts) shows it as a tag after its keywords, such as **Clipboard** `clip ␣` `⇧⌘V`.
-- The rows a keyword or a typed alias reaches directly, such as a web search's, show it as a tag too.
-- With `?`, every command, web search and the files search with their keywords and aliases, each with the command's icon, which its chip shows too once it is entered.
+- Rows reached directly by a keyword or typed alias, such as web searches, also display it as a tag.
+- Typing `?` lists every command, web search and the files search along with their keywords, aliases and icons (the same icon appears in the chip once entered).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/keywords/typing-dark.png" />
@@ -44,31 +44,31 @@ Type a keyword and <kbd>Space</kbd>, or `?` alone to list them all.
 
 ## What you can do
 
-| Key / action                                  | What it does                                                                                                               |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Keyword, then <kbd>Space</kbd>                | Enter the command                                                                                                          |
-| <kbd>↩</kbd> or <kbd>⇥</kbd> on a keyword row | Enter the command exactly as typing the keyword and Space does; for a web search, leave the alias and a space in the query |
-| `?`, then choose a row                        | Enter that command                                                                                                         |
+| Key / action                                  | What it does                                                                                                             |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Keyword, then <kbd>Space</kbd>                | Enter the command                                                                                                        |
+| <kbd>↩</kbd> or <kbd>⇥</kbd> on a keyword row | Enter the command, just like typing the keyword and Space; for a web search, insert the alias and a space into the query |
+| `?`, then choose a row                        | Enter that command                                                                                                       |
 
 Other keys: [Keys](../usage.md#keys).
 
 ## Notes
 
-- Keywords are case-sensitive when typed with Space; the rows match them in any case, and <kbd>↩</kbd> or <kbd>⇥</kbd> types them as configured.
-- An empty query shows what it always did.
-- Snippets, with no snippet at all, is neither suggested nor listed, though `snip` still enters it to add the first one ([Snippets](./snippets.md#adding-and-editing)).
+- Keywords are case-sensitive when typed with Space. Keyword rows match case-insensitively, and pressing <kbd>↩</kbd> or <kbd>⇥</kbd> inserts them as configured.
+- An empty query shows the usual default view.
+- When you have no snippets, Snippets is neither suggested nor listed, though `snip` still opens it so you can add your first one ([Snippets](./snippets.md#adding-and-editing)).
 
 <details>
 <summary>Ranking of keyword rows</summary>
 
-The row never pushes the best match down for a short query:
+Keyword rows never push the best match down for short queries:
 
 - An exact keyword of three or more characters, such as `cal` or `define`, leads the results.
-- A shorter exact keyword, such as `d` or `in`, leads only when no other command's keyword starts with it; `g`, which `gh` also starts, does not.
-- The start of a keyword, such as `ca` or `e`, follows the first result, with up to three commands, exact and shortest keywords first.
-- A web search's own alias already shows its search first, so it adds no second row.
+- A shorter exact keyword, such as `d` or `in`, leads only when no other command's keyword starts with it (`g` does not, since `gh` also starts with `g`).
+- A partial keyword, such as `ca` or `e`, appears after the first result, showing up to three commands (exact and shortest keywords first).
+- A web search's alias already puts that search first, so no duplicate row is added.
 
-A row's icon is a bundled extension's or a package's own [`dupin.icon`](./extension-manifest.md#icons).
+A row's icon comes from a bundled extension or a package's [`dupin.icon`](./extension-manifest.md#icons).
 
 </details>
 
@@ -76,7 +76,7 @@ A row's icon is a bundled extension's or a package's own [`dupin.icon`](./extens
 
 ### Aliases
 
-`aliases` in config.jsonc maps a shorthand you type in the main search to what it reaches:
+`aliases` in `config.jsonc` maps a shorthand you type in the main search to its target:
 
 ```jsonc
 {
@@ -91,27 +91,27 @@ A row's icon is a bundled extension's or a package's own [`dupin.icon`](./extens
 }
 ```
 
-| Target            | Reaches                                                                                                                                                                             |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A command's name  | `files`, `contents`, `calendar`, `clipboard`, `dictionary`, `snippets`, `snapshots`, or an extension's package name. The alias, then Space, enters the command as its keyword does. |
-| `app:<bundle id>` | An installed app, such as `app:com.apple.Safari`. Typing the alias shows the app as the first result; ↩ opens it.                                                                   |
-| `web:<keyword>`   | A [web search](./web-searches.md) by its keyword. The alias takes a query as that keyword does, and is listed beside it.                                                            |
-| `file:<path>`     | A file or folder by an absolute or `~/` path. Typing the alias shows it as the first result; ↩ opens it.                                                                            |
+| Target            | Reaches                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A command's name  | `files`, `contents`, `calendar`, `clipboard`, `dictionary`, `snippets`, `snapshots` or an extension's package name. Typing the alias followed by Space enters the command, just like its keyword. |
+| `app:<bundle id>` | An installed app, such as `app:com.apple.Safari`. Typing the alias shows the app as the first result; ↩ opens it.                                                                                 |
+| `web:<keyword>`   | A [web search](./web-searches.md) by its keyword. The alias accepts a query just like that keyword and is listed beside it.                                                                       |
+| `file:<path>`     | A file or folder by an absolute or `~/` path. Typing the alias shows it as the first result; ↩ opens it.                                                                                          |
 
-`dictionary_keywords` and `snippet_keywords` keep working as before, beside any alias for the same command. With Home Manager, set aliases in `programs.dupin.settings.aliases`.
+`dictionary_keywords` and `snippet_keywords` continue to work alongside any alias for the same command. With Home Manager, set aliases in `programs.dupin.settings.aliases`.
 
 <details>
 <summary>Alias rules</summary>
 
-An alias is 1 to 32 ASCII letters, digits, underscores or hyphens, and config.jsonc takes up to 64. A malformed alias or target makes config.jsonc invalid, naming the entry and what is wrong, and a reload keeps the previous configuration.
+An alias must be 1 to 32 ASCII letters, digits, underscores or hyphens, and `config.jsonc` accepts up to 64 aliases. A malformed alias or target makes `config.jsonc` invalid (reporting the entry and what is wrong), and a reload keeps the previous configuration.
 
-An alias that is well formed but reaches nothing is left out with a notice, and Settings → Keywords says why beside it: its keyword is taken, its command's feature is off, its extension isn't installed or on, no web search answers to its keyword, or its app or file isn't there.
+A well-formed alias that resolves to nothing is skipped with a notice, and Settings → Keywords explains why beside it: its keyword is already taken, its command's feature is off, its extension isn't installed or on, no web search answers to its keyword, or its app or file doesn't exist.
 
 </details>
 
 ### Shortcuts
 
-A global shortcut can reach whatever a keyword reaches from any app: a command or a web search shows the panel already in it, and pressing it again hides the panel; an app or file opens. Record one in [Settings → Keywords](#settings), or write a `"target": "dupin"` binding that names it as an alias's target does, as [Hotkeys](./hotkeys.md#configuration) describes:
+A global shortcut can reach anything a keyword reaches from any app. For a command or web search, it opens the panel directly in it (pressing it again hides the panel); for an app or file, it opens it directly. Record a shortcut in [Settings → Keywords](#settings), or add a `"target": "dupin"` binding using the same target syntax as an alias (see [Hotkeys](./hotkeys.md#configuration)):
 
 ```jsonc
 {
@@ -122,46 +122,46 @@ A global shortcut can reach whatever a keyword reaches from any app: a command o
 }
 ```
 
-The same `command` also names one row, such as `system/sleep` or `running-apps/com.apple.Safari`, which the shortcut runs without showing the panel ([Hotkeys › Rows](./hotkeys.md#rows)).
+The same `command` key can also target a single row, such as `system/sleep` or `running-apps/com.apple.Safari`, which the shortcut runs without showing the panel ([Hotkeys › Rows](./hotkeys.md#rows)).
 
 ### Who gets a keyword
 
-Every keyword reaches one command, web search, app or file. Dupin registers them in this order, and a keyword already taken is skipped with a notice that names the setting to fix:
+Every keyword maps to a single command, web search, app or file. Dupin registers them in the following order, skipping any keyword that is already taken and showing a notice that names the setting to fix:
 
-1. Built-in commands: `in`, and `cal` and `clip` while Calendar search and clipboard history are on.
-2. `dictionary_keywords` and `snippet_keywords` in config.jsonc.
+1. Built-in commands: `in`, as well as `cal` and `clip` while Calendar search and clipboard history are on.
+2. `dictionary_keywords` and `snippet_keywords` in `config.jsonc`.
 3. `snap` for snapshots.
 4. Web search aliases, from `web_searches` or the defaults `g`, `gh`, `maps` and `yt`.
 5. [Aliases](#aliases) in `aliases`.
 6. Extension keywords, bundled extensions first, then the extensions folder in order.
 
-So an alias never takes a keyword a built-in, `dictionary_keywords`, `snippet_keywords` or a web search already has, and an extension's keyword never takes an alias. `dupin ext install` refuses a package whose keyword one of these already holds.
+As a result, an alias never overrides a keyword already claimed by a built-in command, `dictionary_keywords`, `snippet_keywords` or a web search, and an extension's keyword never overrides an alias. `dupin ext install` rejects packages whose keyword is already taken.
 
 ## Settings
 
-Settings → Keywords lists every command, web search, app and file a keyword reaches with its keywords, the aliases among them drawn quieter, each extension with its keyword, and the system commands.
+Settings → Keywords lists every command, web search, app and file that a keyword reaches, with its keywords (aliases among them drawn more subtly), each extension with its keyword, and the system commands.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/keywords-dark.png" />
 <img alt="Settings → Keywords, listing each command and web search with its keywords and each command's shortcut recorder, Clipboard's set to ⇧⌘V, the aliases section and the Dictionary and snippet keyword fields." src="../images/settings/keywords-light.png" width="760" />
 </picture>
 
-| Key / action                                         | What it does                                                           |
-| ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| Click a row's shortcut, or **Record**, press a chord | Save it to `bindings`                                                  |
-| <kbd>⌫</kbd> while recording, or **×** beside it     | Remove the shortcut                                                    |
-| <kbd>Esc</kbd> while recording                       | Cancel                                                                 |
-| **Remove** beside an alias                           | Delete the alias                                                       |
-| The fields below the aliases                         | Add an alias                                                           |
-| The last card                                        | Edit `dictionary_keywords` and `snippet_keywords`, separated by spaces |
+| Key / action                                             | What it does                                                           |
+| -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Click a row's shortcut or **Record**, then press a chord | Save it to `bindings`                                                  |
+| <kbd>⌫</kbd> while recording, or **×** beside it         | Remove the shortcut                                                    |
+| <kbd>Esc</kbd> while recording                           | Cancel                                                                 |
+| **Remove** beside an alias                               | Delete the alias                                                       |
+| The fields below the aliases                             | Add an alias                                                           |
+| The last card                                            | Edit `dictionary_keywords` and `snippet_keywords`, separated by spaces |
 
 <details>
 <summary>Locked and refused shortcuts</summary>
 
 - Each command, web search and aliased app or file has a shortcut recorder below its keywords, and each system command has one in the card below them.
-- A chord the panel, the selection hotkey, another binding or macOS already uses is refused with what holds it.
-- When `bindings` is set in a read-only config.jsonc, such as one Home Manager writes, the recorders are locked and say so; otherwise a read-only config.jsonc's other keys stay locked and the shortcut is saved with Dupin's own settings, as [Configuration](../configuration.md) describes.
-- Each alias shows what it reaches and, if it is left out, why.
-- A key set in a read-only config.jsonc, such as one Home Manager writes, is shown locked.
+- A chord already used by the panel, the selection hotkey, another binding or macOS is refused with a message naming what holds it.
+- When `bindings` is set in a read-only `config.jsonc` (such as one Home Manager writes), the recorders are locked and say so. Otherwise, other keys in a read-only `config.jsonc` stay locked while shortcuts are saved with Dupin's own settings, as described in [Configuration](../configuration.md).
+- Each alias shows its target and, if it is left out, the reason why.
+- Any key set in a read-only `config.jsonc`, such as one Home Manager writes, is shown as locked.
 
 </details>

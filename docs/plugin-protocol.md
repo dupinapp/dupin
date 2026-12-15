@@ -38,10 +38,10 @@ A text subtitle may be empty. An action descriptor has an ID, a title and an
 which asks the host to query the same guest for that view; or `run` with an
 `action` name of up to 64 bytes and optional JSON `data` bounded like `context`,
 which asks the host to call the JavaScript guest's `actions[action]` when the
-user chooses it. There is no other effect, so actions cannot carry executable
-code, native UI objects or arbitrary OS operations; a `run` reaches only the
-guest's own handler, and the host, not the guest, marks that call as one the user
-chose. The calculator fixture emits no actions.
+user chooses it. There are no other effects, so actions cannot carry executable
+code, native UI objects or arbitrary OS operations. A `run` action invokes only
+the guest's own handler, and the host, not the guest, marks that call as
+user-initiated. The calculator fixture emits no actions.
 
 The host checks request/response correlation and result count after decoding.
 Item IDs must be unique within a response; action IDs must be unique within an

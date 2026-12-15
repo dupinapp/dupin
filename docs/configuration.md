@@ -1,6 +1,6 @@
 # Configuration
 
-Dupin reads `~/.config/dupin/config.jsonc` (`$XDG_CONFIG_HOME/dupin/config.jsonc` when `XDG_CONFIG_HOME` is set). The file is JSON that also allows `//` and `/* */` comments and trailing commas. Every key is optional. Settings (⌘, in the panel) and `dupin config set` write changes back to it, and Dupin reloads the file while it runs. Settings → General → Advanced → Configuration opens the file or its folder.
+Dupin reads `~/.config/dupin/config.jsonc` (or `$XDG_CONFIG_HOME/dupin/config.jsonc` when `XDG_CONFIG_HOME` is set). The file is JSON that also allows `//` and `/* */` comments and trailing commas. Every key is optional. Settings (⌘, in the panel) and `dupin config set` write changes back to this file, and Dupin reloads it automatically while running. Use Settings → General → Advanced → Configuration to open the file or its folder.
 
 > [!IMPORTANT]
 > Dupin no longer reads `config.toml`. See [Moving from config.toml](#moving-from-configtoml).
@@ -17,30 +17,30 @@ Dupin reads `~/.config/dupin/config.jsonc` (`$XDG_CONFIG_HOME/dupin/config.jsonc
 }
 ```
 
-Dupin ignores the `$schema` key. Editors such as VS Code and Zed read it to complete keys, show what each one does on hover and mark values Dupin won't accept. The schema is published at <https://dupin.app/config.schema.json>. When Settings creates the file, it writes `$schema` first.
+Dupin ignores the `$schema` key. Editors such as VS Code and Zed read it to complete keys, show what each one does on hover, and mark values Dupin won't accept. The schema is published at <https://dupin.app/config.schema.json>. When Settings creates the file, it writes `$schema` first.
 
-| Key            | Default    | Values                                                                                                                                                                               |
-| -------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `display`      | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                                        |
-| `position`     | `"center"` | `"center"` puts the field at the middle of the display; `"top"` near its top; `"bottom"` near its bottom, with results above it. Settings → General → Position                       |
-| `rows`         | `"auto"`   | `"auto"` fills the room the display leaves; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows                      |
-| `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                                            |
-| `up_key`       | `""`       | A chord that works as <kbd>↑</kbd> in the lists, written as a `hotkey` chord is, not a modifier tapped twice. See [Up and down keys](#up-and-down-keys). Settings → General → Up key |
-| `down_key`     | `""`       | A chord that works as <kbd>↓</kbd> in the lists. Settings → General → Down key                                                                                                       |
+| Key            | Default    | Values                                                                                                                                                                 |
+| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display`      | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                          |
+| `position`     | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position       |
+| `rows`         | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
+| `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                              |
+| `up_key`       | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written in the same format as `hotkey`. See [Up and down keys](#up-and-down-keys). Settings → General → Up key          |
+| `down_key`     | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                           |
 
-A new `position` set while the panel is shown takes effect the next time it opens.
+Changing `position` while the panel is open takes effect the next time you open it.
 
-With `"position": "bottom"` the panel is laid out as fzf and Telescope lay theirs out: the field sits as far above the bottom of the display as `"top"` puts it below the top, and the results run upwards from it, the best match next to the field. The panel's bottom edge stays put as the results change. <kbd>↑</kbd> moves to the row above, the next match, and <kbd>↓</kbd> back towards the field; the ⌘K actions and pickers follow the same order. Hints and notices sit next to the field, and footers, such as the folder picker's <kbd>↩</kbd> Choose folder line, at the top. Forms and cards keep reading top to bottom above the field. The panel grows and shrinks from its bottom edge, so the field never slides.
+With `"position": "bottom"`, the panel uses a bottom-up layout like fzf and Telescope: the input field sits as far above the bottom of the display as `"top"` puts it below the top, and results grow upwards from it with the best match closest to the field. The panel's bottom edge stays anchored as results change. <kbd>↑</kbd> moves up to the next match and <kbd>↓</kbd> moves back towards the field; ⌘K actions and pickers follow the same order. Hints and notices sit next to the field, while footers, such as the folder picker's <kbd>↩</kbd> Choose folder line, appear at the top. Forms and cards still read top to bottom above the field. Because the panel grows and shrinks from its bottom edge, the input field never shifts.
 
 ### Up and down keys
 
-For a keyboard without arrow keys, `up_key` and `down_key` add a chord that works as <kbd>↑</kbd> and <kbd>↓</kbd> do in the results, the ⌘K actions and pickers, so they follow `"position": "bottom"` as the arrows do. The arrows keep working. Settings records the key's position, as it does for `hotkey`, so <kbd>⌃N</kbd> stays on the same key on every layout.
+For keyboards without arrow keys, `up_key` and `down_key` let you bind shortcuts that act like <kbd>↑</kbd> and <kbd>↓</kbd> in result lists, ⌘K actions, and pickers, following `"position": "bottom"` just as the arrow keys do. The arrow keys keep working. Settings records the physical key position, just as it does for `hotkey`, so <kbd>⌃N</kbd> stays on the same key across keyboard layouts.
 
-A list key needs <kbd>⌃</kbd> or <kbd>⌥</kbd>, unless it is a function key, and can't be one the panel or its search field already uses: the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, <kbd>↩</kbd>, <kbd>⎋</kbd>, <kbd>⇥</kbd>, <kbd>Space</kbd>, <kbd>⌫</kbd> and <kbd>⌦</kbd> with any modifier, any <kbd>⌘</kbd> chord, <kbd>⌃K</kbd>, which shows a result's actions, or <kbd>⌃A</kbd>, <kbd>⌃E</kbd>, <kbd>⌃B</kbd>, <kbd>⌃F</kbd>, <kbd>⌃D</kbd> and <kbd>⌃H</kbd>, which edit the field. Nor can it be a chord a hotkey, a binding or the other list key has. Settings refuses such a chord and says who has it; in `config.jsonc` it makes the file invalid. <kbd>⌃P</kbd> and <kbd>⌃N</kbd> suit most keyboards.
+A list key must include <kbd>⌃</kbd> or <kbd>⌥</kbd> (unless it is a function key) and cannot be one the panel or its search field already uses: the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>↩</kbd>, <kbd>⎋</kbd>, <kbd>⇥</kbd>, <kbd>Space</kbd>, <kbd>⌫</kbd>, and <kbd>⌦</kbd> with any modifier; any <kbd>⌘</kbd> shortcut; <kbd>⌃K</kbd> (which shows a result's actions); or <kbd>⌃A</kbd>, <kbd>⌃E</kbd>, <kbd>⌃B</kbd>, <kbd>⌃F</kbd>, <kbd>⌃D</kbd>, and <kbd>⌃H</kbd> (which edit the field). It also cannot be a shortcut that a hotkey, a binding, or the other list key already uses. Settings rejects such a shortcut and tells you what uses it; in `config.jsonc`, it makes the file invalid. <kbd>⌃P</kbd> and <kbd>⌃N</kbd> work well on most keyboards.
 
-Forms and script argument prompts keep the chord for themselves.
+Forms and script argument prompts keep these shortcuts for themselves.
 
-Each feature's keys are on its own page; see [Feature configuration](#feature-configuration).
+Each feature's configuration keys are documented on its own page; see [Feature configuration](#feature-configuration).
 
 > [!TIP]
 > If the file has an error, Dupin keeps working with the settings it can read (at launch) or the previous configuration (on reload), and shows the error in Settings and the next time the panel opens.
@@ -48,30 +48,30 @@ Each feature's keys are on its own page; see [Feature configuration](#feature-co
 <details>
 <summary>Errors and reloads</summary>
 
-A key Dupin doesn't know, at any depth, such as one from a newer Dupin, is reported as an error and otherwise ignored: the rest of the file applies at launch and on reload, and Settings saves changes while keeping that key and the rest of the file. At launch, any other parse error makes Dupin report the problem and use the defaults for what it can't read: each top-level key or object that is invalid falls back on its own, and the rest of the file still applies. The file stays invalid until it's fixed, and Settings saves nothing to it meanwhile. During a reload, such an error or an unavailable new hotkey keeps the previous configuration. The error appears in Settings and the next time the panel is shown; a reload never opens the panel itself. Fixing the file clears the error.
+Any unrecognized key at any depth, such as one from a newer version of Dupin, is reported as an error and otherwise ignored. The rest of the file still applies at launch and on reload, and Settings keeps that key and the rest of the file when saving changes. At launch, any other parse error causes Dupin to report the problem and fall back to the defaults for what it can't read: each invalid top-level key or object falls back on its own, and the rest of the file still applies. The file stays invalid until it's fixed, and Settings will not save to it in the meantime. On reload, such an error or an unavailable new hotkey keeps the previous configuration active. Errors appear in Settings and the next time the panel is shown (a reload never opens the panel on its own), and clear as soon as you fix the file.
 
-Dupin reloads changes while it runs, including atomic replacements and symlink retargets.
+Dupin reloads changes automatically while running, including atomic replacements and symlink retargets.
 
 </details>
 
 <details>
 <summary>How Settings saves</summary>
 
-Settings and `dupin config set` write changes to a writable `config.jsonc` in place: a save changes only the keys whose value changed, adds a key to the object that holds it (or a new one at the end), and removes a cleared binding or alias with its own lines. A key Dupin doesn't know stays where it is. A save leaves every key whose value it doesn't change as you wrote it, including a setting written at its default value, so an object whose settings return to their defaults keeps those keys and any key Dupin doesn't know, and goes only when nothing would remain in it. Only removing the entry that holds a key Dupin doesn't know, such as a web search, removes that key too. An array of objects, such as kind actions, has no names to tell its entries apart, so a save leaves it untouched while it doesn't change and writes it anew when it does. If a changed array holds a key Dupin doesn't know in any of its entries, the save fails with an error naming the array and the key and writes nothing; make that change in `config.jsonc` instead. A save that would lose such a key any other way fails and writes nothing. Your comments, key order, blank lines and layout stay as you wrote them, except inside an array written anew. For a symlink, Dupin writes to the target and keeps the link.
+Settings and `dupin config set` edit a writable `config.jsonc` in place: saving updates only the keys whose values changed, adds a new key to the object that holds it (or appends a new object at the end), and removes cleared bindings or aliases along with their lines. Unrecognized keys stay where they are. Keys whose values a save doesn't change stay exactly as you wrote them, including settings written at their default values, so an object whose settings return to their defaults keeps those keys and any unrecognized key, and is removed only when nothing would remain inside it. The only case where an unrecognized key is removed is when you remove the entry that holds it (such as a web search). Arrays of objects, such as kind actions, have no names to tell their entries apart, so a save leaves them untouched unless they change, and rewrites the whole array when they do. If any entry in a changed array holds an unrecognized key, the save fails with an error naming the array and the key and writes nothing; make that change in `config.jsonc` directly instead. Any save that would lose such a key in some other way also fails without writing. Your comments, key order, blank lines, and layout stay as you wrote them, except inside a rewritten array. If `config.jsonc` is a symlink, Dupin writes to its target and keeps the link intact.
 
-Saves merge the edited keys into the latest configuration, preserving unrelated external edits. If the same key changed differently on disk, or the file has a parse error other than an unknown field, Dupin reports the problem and leaves both files untouched. An editor that writes between the final source check and the atomic replacement can still have its edit overwritten.
+Saves merge your edits into the latest configuration on disk, so unrelated external edits are preserved. If the same key was changed differently on disk, or if the file has a parse error other than an unknown field, Dupin reports the problem and leaves both files untouched. An external editor that writes between the final source check and the atomic replacement can still have its edit overwritten.
 
 </details>
 
 <details>
 <summary>Read-only config.jsonc</summary>
 
-When `config.jsonc` is read-only, Dupin saves edits in its [encrypted storage](./features/storage.md), one record per top-level key: keys every Mac shares in the `settings` namespace and the rest, such as hotkeys and display choices, in `settings-local`, under `~/Library/Application Support/Dupin/storage` (or `$XDG_DATA_HOME/dupin/storage` when set).
+When `config.jsonc` is read-only, Dupin saves edits in its [encrypted storage](./features/storage.md) with one record per top-level key: keys shared across Macs go in the `settings` namespace, and the rest (such as hotkeys and display choices) go in `settings-local`, under `~/Library/Application Support/Dupin/storage` (or `$XDG_DATA_HOME/dupin/storage` when set).
 
-- Explicit keys in `config.jsonc` are locked and take precedence. For each remaining top-level key, Dupin uses the saved value if there is one, then the default.
-- An object such as `theme` is one top-level key.
-- If the saved settings can't be read, for example because the storage key in the Keychain is unavailable, Dupin uses the defaults, says why in Settings and saves nothing until they can be read again; `config.jsonc` itself stays plain JSONC.
-- If the base later defines a key in the overlay, Dupin removes the shadowed entry on the next successful save and shows a notice.
+- Explicit keys in `config.jsonc` are locked and take precedence. For every other top-level key, Dupin uses the saved value if one exists, and otherwise falls back to the default.
+- An object such as `theme` counts as a single top-level key.
+- If the saved settings cannot be read (for example, because the storage key in the Keychain is unavailable), Dupin uses the defaults, explains why in Settings, and saves nothing until they can be read again. `config.jsonc` itself always stays plain JSONC.
+- If the base later defines a key that already exists in the overlay, Dupin removes the shadowed overlay entry on the next successful save and shows a notice.
 - A writable base uses only `config.jsonc`.
 
 </details>
@@ -79,9 +79,9 @@ When `config.jsonc` is read-only, Dupin saves edits in its [encrypted storage](.
 <details>
 <summary>Display and permissions</summary>
 
-Focused window (`"display": "active"`) uses any existing Accessibility grant. If access or the focused window is unavailable, the panel opens on the main display with a notice. When access is missing, choose **Set Up Accessibility** in the notice to request access or open Accessibility Settings.
+Focused window (`"display": "active"`) uses any existing Accessibility grant. If Accessibility access or the focused window is unavailable, the panel opens on the main display with a notice. When access is missing, choose **Set Up Accessibility** in the notice to request access or open Accessibility Settings.
 
-Enabling Calendar search or Paste snippets, setting a Selection hotkey for the first time, or turning on an extension such as Contacts in Settings, requests the required macOS access when needed. Startup, opening Settings and edits to `config.jsonc` only read access status. You can request access before using a feature in Settings → Permissions. See [Permissions](./features/permissions.md).
+Enabling Calendar search or Paste snippets, setting a Selection hotkey for the first time, or turning on an extension such as Contacts in Settings requests the required macOS access when needed. Launching Dupin, opening Settings, and editing `config.jsonc` only check existing access status. You can also request access ahead of time in Settings → Permissions. See [Permissions](./features/permissions.md).
 
 </details>
 
@@ -99,17 +99,17 @@ Comments don't carry over; add them back as `//` comments. If you convert it you
 
 ## Rows
 
-With `"rows": "auto"` the result list fills the room the display leaves on its side of the field, so a taller display shows more rows before the list scrolls: at least as many as fit in 416 points (eight rows at the default `row_height`), at most as many as fit in 832. A smaller `row_height` fits more rows into the same room.
+With `"rows": "auto"`, the result list fills the space the display leaves on its side of the input field, so taller displays show more rows before scrolling: at least enough rows to fill 416 points (eight rows at the default `row_height`), and at most enough to fill 832 points. A smaller `row_height` fits more rows into the same space.
 
-A count, such as `"rows": 10`, shows that many rows on every display that has room for them. On a display that doesn't, the panel shows as many as fit there, never fewer than three (except at the top and bottom, below), so the list doesn't run off the screen; the count comes back on a taller display. Each display is measured when the panel opens on it.
+A numeric count, such as `"rows": 10`, shows that many rows on any display tall enough to fit them. On shorter displays, the panel shows as many rows as fit, never fewer than three (except at the top and bottom, below), so the list never runs off the screen, and your configured count comes back on taller displays. Each display is measured when the panel opens on it.
 
-With `"position": "top"` or `"bottom"` the field stays where the panel opened, so the panel never grows past the visible area on the list's side of it. On a display too short for the fewest rows above, 416 points with `"auto"` or three with a count, the list shows only the whole rows that fit there, at least one. When notices leave the list less room still, it scrolls in what is left, and a form or card that doesn't fit is cut away from the field. A centred panel keeps its rows, and may move to stay on the display.
+With `"position": "top"` or `"bottom"`, the input field stays anchored where the panel opened, so the panel never grows beyond the visible area on the list's side. On a display too short for the minimum above (416 points for `"auto"`, or three rows for a count), the list shows only the whole rows that fit, with a minimum of one. If notices leave even less space, the list scrolls in the remaining area, and forms or cards that don't fit are clipped away from the field. A centred panel keeps its row count and may move to stay on the display.
 
-Settings → General → Rows recommends a count for the display the panel opens on: three quarters of the room on the list's side of the field, in whole rows of the current `row_height`, from 3 to 16. The rest of the display stays in view around the panel. The recommendation follows `position` and `row_height`, and changes when the panel next opens on another display. **Use N** sets `rows` to it, N being the recommendation. Pick **Auto** from the menu to go back.
+Settings → General → Rows recommends a row count for the display the panel opens on: three quarters of the space on the list's side of the field, in whole rows at the current `row_height`, clamped between 3 and 16. This keeps the rest of the display visible around the panel. The recommendation follows `position` and `row_height`, and changes when the panel next opens on another display. **Use N** sets `rows` to N, the recommended count. Choose **Auto** from the menu to return to automatic sizing.
 
 ## Input source
 
-Like Alfred's "Force Keyboard", Dupin switches the keyboard input source while the panel shows and switches back when it hides, so a Japanese or other input method doesn't hold the query in composition.
+Like Alfred's "Force Keyboard", Dupin switches the keyboard input source while the panel is open and restores it when the panel closes, so a Japanese or other input method doesn't hold the query in composition.
 
 | Value         | Effect                                                                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -149,7 +149,7 @@ With `settings` set, `config.jsonc` links into the Nix store. To change a locked
 
 ### Binary cache
 
-CI pushes the app built from this flake's own lock to [ryoppippi.cachix.org](https://ryoppippi.cachix.org), so Nix downloads it instead of compiling Dupin. `nix profile install` offers the cache from the flake; to trust it once for every flake, add it to your Nix configuration, for example in nix-darwin:
+CI pushes the app built from this flake's own lock to [ryoppippi.cachix.org](https://ryoppippi.cachix.org), so Nix can download it instead of compiling Dupin from source. `nix profile install` offers the cache from the flake; to trust it once for every flake, add it to your Nix configuration (for example, in nix-darwin):
 
 ```nix
 nix.settings = {
@@ -160,11 +160,11 @@ nix.settings = {
 };
 ```
 
-The module installs this flake's `packages.<system>.dupin` by default. The cache holds only that build, so it misses when you set `inputs.dupin.inputs.nixpkgs.follows`, which builds Dupin against your nixpkgs.
+The module installs this flake's `packages.<system>.dupin` by default. Because the cache only holds that build, setting `inputs.dupin.inputs.nixpkgs.follows` misses the cache and builds Dupin against your nixpkgs instead.
 
 ## Feature configuration
 
-- [Advanced composition](./features/advanced.md): `advanced`, recomposing sources, filters and kinds
+- [Advanced composition](./features/advanced.md): `advanced`, recomposing sources, filters, and kinds
 - [Appearance](./features/appearance.md)
 - [Calculator](./features/calculator.md#configuration)
 - [Calendar](./features/calendar.md#configuration)

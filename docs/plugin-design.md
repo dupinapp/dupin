@@ -8,8 +8,8 @@
 [Script commands](./features/scripts.md) are a separate trusted native path. They are not sandboxed extensions and give guest plugins no grants or access to process execution.
 
 Dupin provides an input field, input routing, result selection, host-rendered views,
-actions and plugin execution. App search, file search, dictionary, calculator,
-currency and calendar are feature plugins. First-party distribution does not give
+actions, and plugin execution. App search, file search, dictionary, calculator,
+currency, and calendar are feature plugins. First-party distribution does not give
 a plugin an implicit permission grant.
 
 The everyday experience stays as simple as Alfred: summon, type, choose. Rich
@@ -24,16 +24,16 @@ This proposal started with Wasm as the first runtime candidate. The decision wen
 
 The launcher uses an internal host-owned command registry for bundled providers.
 Qualified command IDs identify the feature plugin and its command; query routing,
-recall, result limits and query presentation use those registrations. The host
-also owns the default command, the empty-query Space route and keyword ownership.
+recall, result limits, and query presentation use those registrations. The host
+also owns the default command, the empty-query Space route, and keyword ownership.
 Conflicting configured aliases are reported without replacing another command's
 trigger. This replaces the fixed search-mode table; it is not an external plugin
 installation API or a capability grant.
 
 A versioned manifest identifies the plugin and its version, entry module, commands,
-default-query providers, keyword triggers, state schema version and capabilities.
+default-query providers, keyword triggers, state schema version, and capabilities.
 User aliases are configuration layered over manifest defaults. The host owns
-registration, reports clashes and uses explicit user aliases to resolve them.
+registration, reports clashes, and uses explicit user aliases to resolve them.
 Plugins cannot silently claim triggers or replace reserved host commands.
 
 The host assigns plugin identity to every invocation; guests cannot nominate
@@ -48,7 +48,7 @@ Rust ABI or arbitrary dynamic-library loading.
 Transitional bundled plugins also receive broker handles rather than direct OS
 services. This is a trusted-code boundary, not a sandbox against malicious native
 code. Migration ends only when the shell has no feature-specific modes, result
-kinds or payload fields and feature code has no direct OS access outside the
+kinds, or payload fields and feature code has no direct OS access outside the
 broker. Upgrade migration explicitly records the enabled state and per-plugin
 grants for previously available app/file/dictionary operations. Settings shows
 these migrated grants and lets the user revoke them; global OS consent alone
@@ -60,7 +60,7 @@ an explicit grant.
 ## Requests and results
 
 Each invocation carries a request ID, generation, command/provider ID, query,
-result limit and optional versioned state. Replacing a query cancels its older
+result limit, and optional versioned state. Replacing a query cancels its older
 generation. The host discards late responses and late capability completions.
 
 Plugins publish keyed result/view updates and a terminal completion or error.
@@ -81,15 +81,15 @@ Guest code does not own the wall clock: host budgets and fuel enforce execution
 limits, with an explicit host import if an evaluator also needs cooperative checks.
 
 The [experimental query protocol](plugin-protocol.md) defines the bounded items,
-views and actions that [user extensions](./features/extensions.md) answer in, and
+views, and actions that [user extensions](./features/extensions.md) answer in, and
 the [capability broker](capability-broker.md) grants and checks their host access.
 
 ## Views, actions and saved state
 
-The launcher renders the shared Text, Detail and Pair data model per item. A
-`push` action opens a guest-described list, detail or form on a page of its own;
+The launcher renders the shared Text, Detail, and Pair data model per item. A
+`push` action opens a guest-described list, detail, or form on its own page;
 the session keeps the stack and each page's state, and Esc or Backspace returns.
-A form's drafts, focus order and required-field checks belong to the host, which
+A form's drafts, focus order, and required-field checks belong to the host, which
 hands the guest its values only on submit. Plugins supply content and stable action IDs, not native UI objects or
 arbitrary code inside the view. Text selection and keyboard focus belong to the
 host renderer.
@@ -103,19 +103,19 @@ are separate capabilities.
 
 State is bounded, versioned serialisable data held by the host. A snapshot stores
 captured display data that remains readable without the plugin, plus an optional
-resume token identifying the plugin, state version and query. Restoring a snapshot
+resume token identifying the plugin, state version, and query. Restoring a snapshot
 does not restore an old grant or silently execute an action. Disabling a plugin
 offers deletion of its snapshots. Retained snapshots stay readable historical
 content, but actions/resume remain inert until their required grants are restored.
 
 ## Capabilities and consent
 
-Keep four states distinct: manifest declaration, plugin enabled state, user grant
+Keep four states distinct: manifest declaration, plugin enabled state, user grant,
 and macOS consent. The broker checks them for every host operation.
 
 Permission-dependent plugins are enabled explicitly in Settings or through the
 upgrade migration described above. Enabling alone,
-launching Dupin and opening Settings do not request OS access. An enabled plugin's
+launching Dupin, and opening Settings do not request OS access. An enabled plugin's
 first relevant invocation can request consent through host UI. Settings shows the
 declared capabilities and records per-plugin grants. The first invocation prompts
 macOS only when consent for Dupin has not already been decided. Existing macOS
@@ -124,9 +124,9 @@ produces an actionable status, without repeated automatic prompts.
 
 Capability scopes cover application catalogues, file queries/access, dictionary
 lookups, calendar queries, clipboard operations, external URLs/apps, namespaced
-storage and constrained network requests. Actual API names and response schemas
+storage, and constrained network requests. Actual API names and response schemas
 must be driven by the first implementations. Native API access stays in the host;
-feature-specific parsing, ranking, caching policy and presentation stay in plugins.
+feature-specific parsing, ranking, caching policy, and presentation stay in plugins.
 
 Network grants constrain destinations and redirects and cap response bytes.
 Resolved loopback and private-network addresses are denied unless explicitly
@@ -145,12 +145,12 @@ grant access to Dupin globally; each plugin still needs its own grant.
    plugin storage and refreshed through constrained HTTP. Show the observation
    date separately from fetch time. Cached rates remain usable offline.
 3. Calendar: explicit enablement, permission on first invocation, bounded EventKit
-   query through the broker, plugin-owned search/display and an external-open
+   query through the broker, plugin-owned search/display, and an external-open
    action. Tests use synthetic events and never request real permissions.
-4. Migrate app, file and dictionary providers through the same registration,
-   lifecycle, view and action contracts, retaining their existing input interactions.
+4. Migrate app, file, and dictionary providers through the same registration,
+   lifecycle, view, and action contracts, retaining their existing input interactions.
 
-The extension platform design settles the runtime, package format and performance budgets.
+The extension platform design settles the runtime, package format, and performance budgets.
 
 ## Concurrent native command queries
 
@@ -163,13 +163,13 @@ Each registered provider has one long-lived worker and one replaceable queued jo
 Native cancellation is cooperative: expiry invalidates the request and results,
 but cannot kill blocked native code. A replacement waits on that provider's worker
 without delaying other providers. Dropping a worker cancels its request, clears
-the mailbox and closes the waiting loop; a running native call must return before
+the mailbox, and closes the waiting loop; a running native call must return before
 its thread can exit.
 
 The host binds command identity in each delivery callback. Session keeps separate
-pending, completed, failed and expired state for each origin and generation.
+pending, completed, failed, and expired state for each origin and generation.
 History ranks within provider groups using the original item IDs. Host row keys
-combine generation, command and local item ID, so equal local action and item IDs
+combine generation, command, and local item ID, so equal local action and item IDs
 cannot cross commands. Late batches and stale menu callbacks are rejected.
 
 Command policy supplies a native deadline (30 seconds by default) and a result
@@ -179,4 +179,4 @@ timer, storing only the current generation's deadlines. Superseded and completed
 deadlines are inert. Failures use bounded host messages, separate from valid rows;
 fresh queries and dismissal clear them. These trusted native contracts provide
 neither guest isolation nor capability grants. Resource accounting, suspension,
-Settings controls and runtime enforcement remain future work.
+Settings controls, and runtime enforcement remain future work.

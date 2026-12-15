@@ -1,6 +1,6 @@
 # Extension capabilities
 
-An extension reaches nothing on its own. It declares the host services it wants under `capabilities` in the `dupin` key of its `package.json`, and you allow each scope in the panel or in Settings → Extensions.
+An extension has no access to host services by default. It declares the services it wants under `capabilities` in the `dupin` key of its `package.json`, and you allow each scope in the panel or in Settings → Extensions.
 
 ```json
 "capabilities": {
@@ -55,7 +55,7 @@ An extension reaches nothing on its own. It declares the host services it wants 
 }
 ```
 
-Watching the clipboard runs in the background; `windows:read` covers the displays and the focused window; `storage` reads, writes and deletes all work while you type. Reading and watching the clipboard need macOS to let Dupin paste from other apps; pasting needs Accessibility.
+Watching the clipboard runs in the background; `windows:read` covers the displays and the focused window; `storage` reads, writes and deletes all work while you type. Reading and watching the clipboard require macOS permission for Dupin to paste from other apps; pasting requires Accessibility.
 
 </details>
 
@@ -63,9 +63,9 @@ Watching the clipboard runs in the background; `windows:read` covers the display
 
 Dupin checks every request against the declaration, the version you allowed and your choices.
 
-- A declaration is the most an extension can get; each item in it is a scope you allow on its own.
-- An extension that declares capabilities starts off, and each scope asks once: **Allow _Name_ to …?**, with **Allow** and **Deny**.
-- An update that widens a scope asks again.
+- A declaration is the most an extension can get; each item in it is a scope you allow individually.
+- An extension that declares capabilities starts off, and each scope prompts once: **Allow _Name_ to …?**, with **Allow** and **Deny**.
+- An update that widens a scope prompts again.
 
 [Permissions](./permissions.md#extensions) and [Capability broker](../capability-broker.md) have the full rules.
 
@@ -73,11 +73,11 @@ Dupin checks every request against the declaration, the version you allowed and 
 <summary>The rules in full</summary>
 
 - **A declaration is the most an extension can get.** Anything malformed, unknown or out of range rejects the package with a diagnostic naming the field, such as `dupin.capabilities.http[0].origin`.
-- **Each item is a scope you allow on its own**: one origin, one named folder, one profile. Its name, such as `http:https://api.github.com`, `files:notes`, `exec:git-status`, `script:open-in-zed`, `storage`, `clipboard:read`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts:read`, `windows:arrange`, `context:document`, `rows:file` or `query`, is what errors, Settings and grant files call it.
-- **It starts off.** An extension that declares capabilities starts off. Its first request while off fails with `disabled`, and the panel offers **Turn on _Name_?** in place of the failure; <kbd>↩</kbd> turns it on. Turning it on grants nothing.
-- **Each scope asks once.** A request for a scope you haven't decided on fails with `needs-consent`, and the panel shows **Allow _Name_ to …?** above the extension's rows, in place of the failure, with **Allow** on <kbd>↩</kbd> and **Deny** in <kbd>⌘K</kbd>, until you answer. A request that needs macOS access offers **Request Access** on <kbd>↩</kbd> instead, and for a files or exec scope you pick a path for, <kbd>↩</kbd> opens Settings. **Answering in the panel** below lists every key.
-- **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or running out of time, asks nothing, stores nothing and runs nothing, and a question it asked that the extension never saw is withdrawn.
-- **Choices belong to a version.** A change to `package.json` or any module is another revision: one that declares a scope no wider keeps your choice, one that widens it asks again, and one that drops it forgets it.
+- **Each item is a scope you allow individually**: one origin, one named folder or one profile. Its name, such as `http:https://api.github.com`, `files:notes`, `exec:git-status`, `script:open-in-zed`, `storage`, `clipboard:read`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts:read`, `windows:arrange`, `context:document`, `rows:file` or `query`, is what errors, Settings and grant files call it.
+- **It starts off.** An extension that declares capabilities starts off. Its first request while off fails with `disabled`, and the panel offers **Turn on _Name_?** in place of the failure; <kbd>↩</kbd> turns it on. Turning it on grants no scopes.
+- **Each scope prompts once.** A request for a scope you haven't decided on fails with `needs-consent`, and the panel shows **Allow _Name_ to …?** above the extension's rows in place of the failure, with **Allow** on <kbd>↩</kbd> and **Deny** in <kbd>⌘K</kbd>, until you answer. A request that needs macOS access offers **Request Access** on <kbd>↩</kbd> instead, and for a files or exec scope whose path you pick, <kbd>↩</kbd> opens Settings. **Answering in the panel** below lists every key.
+- **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or timing out, prompts for nothing, stores nothing and runs nothing, and any prompt the extension never saw is withdrawn.
+- **Choices belong to a version.** A change to `package.json` or any module is a new revision: one that declares no wider scope keeps your choice, one that widens it prompts again, and one that drops it forgets it.
 
 </details>
 
@@ -100,29 +100,29 @@ Dupin checks every request against the declaration, the version you allowed and 
 <details>
 <summary>Allowing, denying and revoking</summary>
 
-Settings → Extensions marks an extension with a request waiting as **Waiting**. Select it to see the same requests as the panel, and every scope it declares with whether it is allowed, with **Allow**, **Revoke** and **Request Access**. A files or exec scope whose file, folder or program the extension doesn't name is allowed from Settings, where you pick it. **Allow** or **Turn On** in the panel runs the search again, so the extension's rows or its next question show without typing; it never runs an action again. Allowing in Settings runs nothing; use the extension again. **Deny** revokes the scope until you allow it in Settings.
+Settings → Extensions marks an extension with a pending request as **Waiting**. Select it to see the same requests as in the panel, along with every declared scope, its current state and the **Allow**, **Revoke** and **Request Access** controls. A files or exec scope that doesn't name its file, folder or program is allowed from Settings, where you pick the path. Choosing **Allow** or **Turn On** in the panel re-runs the search so the extension's rows or next prompt appear without retyping; it never re-runs an action. Allowing in Settings runs nothing; use the extension again. **Deny** revokes the scope until you allow it in Settings.
 
-Revoking a scope or turning an extension off takes effect at once: a request in flight finishes, but its result is dropped, the query's rows are dropped with it, and allowing again doesn't bring them back.
+Revoking a scope or turning an extension off takes effect immediately: any in-flight request finishes, but its result and the query's rows are dropped, and re-allowing the scope doesn't bring them back.
 
 </details>
 
 <details>
 <summary>What needs an action you chose</summary>
 
-While you type, an extension may use what you allowed to read: GET and HEAD, files, the dictionary, the calculator, calendars, reminders, contacts, the displays and the focused window, the app and file you were using, its own `storage`, writes included, and a program whose profile you allowed to run in the background. Any other HTTP method, any other program or script, reading, writing or pasting from the clipboard, moving a window, completing a reminder and changing your snippets need an action you chose. Dupin, not the extension, says which: a query, an event or an action of yours.
+While you type, an extension may use allowed read capabilities: GET and HEAD, files, the dictionary, the calculator, calendars, reminders, contacts, the displays and focused window, the app and file you were using, its `storage` (including writes) and any program whose profile you allowed to run in the background. Any other HTTP method, any other program or script, reading, writing or pasting from the clipboard, moving a window, completing a reminder and changing your snippets all require an action you chose. Dupin, not the extension, determines whether a call comes from a query, an event or a user-chosen action.
 
 </details>
 
 <details>
 <summary>macOS access</summary>
 
-Calendars, reminders, contacts, reading or watching the clipboard, pasting, windows and Bluetooth devices also need macOS access. Dupin never asks macOS on its own: not at startup, on opening Settings, on reload or while an extension runs. Turning on a bundled extension that ships off is turning on its feature and asks for what its grants need; turning on any other extension never asks. A request that needs it fails with `needs-consent` and `permission` set, and **Request Access** in the panel or Settings asks macOS once.
+Calendars, reminders, contacts, reading or watching the clipboard, pasting, windows and Bluetooth devices also need macOS access. Dupin never asks macOS on its own: not at startup, on opening Settings, on reload or while an extension runs. Turning on a bundled extension that ships off enables its feature and asks for the macOS access its grants need; turning on any other extension never asks. A request that needs macOS access fails with `needs-consent` and `permission` set, and **Request Access** in the panel or Settings asks macOS once.
 
 </details>
 
 ## Errors
 
-A request that fails rejects with a `DupinError` whose `code` the extension can branch on, such as `needs-consent`, `needs-activation` or `out-of-scope`.
+A failed request rejects with a `DupinError` whose `code` the extension can branch on, such as `needs-consent`, `needs-activation` or `out-of-scope`.
 
 ```js
 if (error instanceof DupinError && error.code === 'needs-consent')
@@ -132,7 +132,7 @@ if (error instanceof DupinError && error.code === 'needs-consent')
 <details>
 <summary>Every code, and an example</summary>
 
-`scope`, `description` and `permission` say what consent is missing.
+`scope`, `description` and `permission` identify what consent is missing.
 
 ```js
 import { clipboard, DupinError } from 'dupin';
@@ -161,11 +161,11 @@ export const actions = {
 | `os-denied`        | macOS denied or restricts the access; it changes in System Settings → Privacy & Security.                                              |
 | `undeclared`       | The package doesn't declare the scope, such as an origin it didn't list.                                                               |
 | `out-of-scope`     | The request goes beyond the declaration: another method, a files access, a wider calendar window, or a window frame off every display. |
-| `quota-exceeded`   | A storage write would pass the declared quota.                                                                                         |
+| `quota-exceeded`   | A storage write would exceed the declared quota.                                                                                       |
 | `invalid`          | An argument is malformed or out of range.                                                                                              |
-| `too-many-calls`   | More than 16 requests wait at once, or one call made more than 256.                                                                    |
-| `too-large`        | A request or its result is larger than Dupin passes (2 MiB out, 4 MiB back).                                                           |
-| `unavailable`      | No service answers here, as in `dupin ext run`, or this build has none for the capability yet.                                         |
+| `too-many-calls`   | More than 16 requests are in flight at once, or a single call made more than 256.                                                      |
+| `too-large`        | A request or its result exceeds Dupin's limits (2 MiB out, 4 MiB back).                                                                |
+| `unavailable`      | No service answers here (such as in `dupin ext run`), or this build doesn't support the capability yet.                                |
 | a service's code   | Such as `not-found`, `timeout`, `blocked-address` or `failed`, with the service's message.                                             |
 
 A request counts against its call's deadline: 2 seconds while you type, 30 seconds for an action.
@@ -209,27 +209,27 @@ export async function search(query) {
 | Request body    | 1 MiB                   |
 | Response        | 2 MiB, then `truncated` |
 
-Dupin sends no cookies or credentials of its own, connects only to the permit's origin, follows a redirect only within it, and refuses private and reserved addresses.
+Dupin sends no cookies or credentials of its own, connects only to the permitted origin, follows redirects only within that origin, and refuses private and reserved addresses.
 
 </details>
 
 ## Files
 
-`"files": { "notes": { "kind": "directory", "access": ["read", "list"] } }` declares named scopes; you pick the file or folder each one is when you allow it in Settings, unless the scope names it with `path`.
+`"files": { "notes": { "kind": "directory", "access": ["read", "list"] } }` declares named scopes; you pick the file or folder for each when you allow it in Settings, unless the scope specifies it with `path`.
 
 | Function                      | Returns                                             |
 | ----------------------------- | --------------------------------------------------- |
 | `files.list(scope, path?)`    | Entries with `name`, `kind`, `size` and a `handle`  |
 | `files.readText(scope, path)` | The text of a file                                  |
 | `files.read(scope, path)`     | The text, its `size` and whether it was `truncated` |
-| `files.root(scope)`           | The absolute path of the file or folder it is       |
+| `files.root(scope)`           | The absolute path of the bound file or folder       |
 
 <details>
 <summary>Names, paths and an example</summary>
 
-A files scope's name is lowercase letters, digits, `-` and `_`. Paths are relative to the scope with `/`, and the [files capability](../extension-capabilities.md#files) describes how they are checked.
+A files scope's name uses lowercase letters, digits, `-` and `_`. Paths are relative to the scope using `/`; the [files capability](../extension-capabilities.md#files) describes how they are validated.
 
-`"path": "~/src"` names the folder or file, absolute or under your home folder, so allowing the scope binds it there without a pick, and consent shows it: **Allow _Name_ to list the folder ~/src?** While you haven't decided on such a scope and the folder doesn't exist on this Mac, a request fails with `not-found` and asks nothing, so an extension can name several likely folders and ask only about yours. `files.root(scope)` needs the scope's grant and returns where it is bound, so the extension can name what it lists to Dupin's actions, such as Reveal, and to its own programs.
+`"path": "~/src"` names a folder or file (absolute or under your home folder) so allowing the scope binds it there without a picker, and consent displays it: **Allow _Name_ to list the folder ~/src?** While a scope with `path` is undecided and the folder doesn't exist on this Mac, a request fails with `not-found` without prompting, allowing an extension to declare several candidate folders and ask only about those you have. `files.root(scope)` requires the scope's grant and returns where it is bound, so the extension can pass paths to Dupin actions like Reveal or to its programs.
 
 ```js
 import { files } from 'dupin';
@@ -246,21 +246,21 @@ export async function search(query) {
 
 ## Exec
 
-`"exec"` declares named profiles, each an argument template, or `@script:<name>` for one of your [script commands](./scripts.md). `exec.run(profile, inputs)` runs one, only in an action unless the profile declares `background`; you pick the program when you allow it, unless the profile names it with `program`.
+`"exec"` declares named profiles, each an argument template, or `@script:<name>` for one of your [script commands](./scripts.md). `exec.run(profile, inputs)` runs one, only in an action unless the profile declares `background`; you pick the program when you allow it unless the profile specifies it with `program`.
 
 <details>
 <summary>Profiles, results and an example</summary>
 
-Each profile's `{input}` placeholders take one line of text. A script needs no pick. `output: true` asks to receive stdout and stderr, and `sshAgent: true` hands the program your `SSH_AUTH_SOCK`, so `ssh` can use your agent's keys; the extension never sees the socket or the keys. `exec.run` returns `code`, `signal`, `timedOut` and, with output allowed, `stdout`, `stderr` and `truncated`. A command times out before the call that ran it would, so a slow one ends with `timedOut` and the call carries on.
+Each profile's `{input}` placeholders take one line of text. A script requires no picker. `output: true` asks to receive stdout and stderr, and `sshAgent: true` passes your `SSH_AUTH_SOCK` to the program so `ssh` can use your agent's keys (the extension never sees the socket or keys). `exec.run` returns `code`, `signal`, `timedOut` and, when output is allowed, `stdout`, `stderr` and `truncated`. A command times out before the call that launched it does, so a slow command ends with `timedOut` and the call can continue.
 
-| Profile field | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `args`        | Required. The argument template.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `output`      | Asks to receive stdout and stderr.                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `program`     | The program's absolute path, such as `/usr/bin/git`. Allowing the profile binds it to that program without a pick, and consent names it. Leave it out for a program that each Mac installs somewhere else, such as one from Homebrew or Nix, so you pick it when you allow the profile: an app has no `PATH` of yours to find it on, and the profile runs with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. The bundled [Repositories](./repo.md) asks for ghq this way. |
-| `background`  | The profile may run while you type, in `items` and in event handlers, not only in an action you chose. Consent says so: **…, even while you type and without an action you chose**. Declaring it later is a wider scope, which asks again.                                                                                                                                                                                                                        |
-| `outputBytes` | With `output`, the most of each stream it receives: 1 byte to 1 MiB, 64 KiB without it. Declaring more later asks again.                                                                                                                                                                                                                                                                                                                                          |
-| `sshAgent`    | Hands the program your `SSH_AUTH_SOCK`, so `ssh` can use your agent's keys; the extension never sees the socket or the keys.                                                                                                                                                                                                                                                                                                                                      |
+| Profile field | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `args`        | Required. The argument template.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `output`      | Requests access to stdout and stderr.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `program`     | The program's absolute path, such as `/usr/bin/git`. Allowing the profile binds it to that program without a picker, and consent names it. Leave it out for programs installed in different locations on each Mac (such as via Homebrew or Nix) so you pick it when allowing the profile: an app does not inherit your shell `PATH`, and profiles run with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. The bundled [Repositories](./repo.md) asks for `ghq` this way. |
+| `background`  | Lets the profile run while you type, in `items` and in event handlers, not only in an action you chose. Consent says so: **…, even while you type and without an action you chose**. Declaring it later widens the scope and prompts again.                                                                                                                                                                                                                     |
+| `outputBytes` | With `output`, the maximum bytes received from each stream: 1 byte to 1 MiB (64 KiB by default). Declaring more later prompts again.                                                                                                                                                                                                                                                                                                                            |
+| `sshAgent`    | Passes your `SSH_AUTH_SOCK` to the program so `ssh` can use your agent's keys; the extension never sees the socket or keys.                                                                                                                                                                                                                                                                                                                                     |
 
 ```js
 import { exec } from 'dupin';
@@ -276,13 +276,13 @@ export const actions = {
 };
 ```
 
-Programs and scripts run with your own access, without a shell, as the [exec capability](../extension-capabilities.md#exec) describes; consent shows the program and every argument, each in quotes, in full. Declare `background` only for a profile that reads, such as `git status`, since it runs without you choosing it. An argument may not hold control or invisible formatting characters, which could hide or reorder what consent shows.
+Programs and scripts run with your user permissions and without a shell, as the [exec capability](../extension-capabilities.md#exec) describes; consent shows the program and every argument in full, each in quotes. Declare `background` only for read-only profiles such as `git status`, since they run without you triggering them. An argument may not contain control or invisible formatting characters, which could hide or reorder what consent displays.
 
 </details>
 
 ## Storage
 
-`"storage": { "quotaBytes": 1048576, "retentionDays": 30 }` gives the package an encrypted store of its own: records of JSON, each with the blobs (byte strings, such as an image) it carries.
+`"storage": { "quotaBytes": 1048576, "retentionDays": 30 }` gives the package an encrypted store of JSON records, each optionally carrying binary blobs (such as an image).
 
 ```js
 const record = await storage.put({ title: 'Cover' }, { blobs: [thumbnail] });
@@ -297,16 +297,16 @@ With `"sync": true` the package also asks for `storage:sync`, which copies what 
 <details>
 <summary>Syncing it</summary>
 
-A package that declares `"storage": { "quotaBytes": …, "sync": true }` asks for `storage:sync` too, shown as "copy what it stores, encrypted, to your sync folder and your other Macs". Granted on a Mac while [sync](./sync.md) is on, its namespace is sealed under the vault key and syncs, the later write of a key winning, under a name taken from the package's Git source and name, so the same package on two Macs shares its records.
+A package that declares `"storage": { "quotaBytes": …, "sync": true }` also requests `storage:sync`, shown as "copy what it stores, encrypted, to your sync folder and your other Macs". When granted on a Mac with [sync](./sync.md) enabled, its namespace is sealed under the vault key and syncs (last write per key wins) under a name derived from the package's Git source and name, so the same package on two Macs shares its records.
 
-It is granted on each Mac separately; a package copied from a folder, declared with Nix or bundled has no name another Mac shares and never syncs its storage. Revoking it, or turning sync off, keeps what the package stored here and stops syncing at once; its files leave the folder once the other Macs that sync it have taken them over.
+It is granted separately on each Mac; packages copied from a folder, declared with Nix or bundled have no shared name across Macs and never sync their storage. Revoking it, or turning sync off, keeps what the package stored locally and stops syncing immediately; its files leave the sync folder once the other syncing Macs have taken them over.
 
 </details>
 
 <details>
 <summary>Functions and declaration</summary>
 
-It works while you type, in actions and in event handlers, once you allow it.
+It works while you type, in actions and in event handlers once you allow it.
 
 | Function                    | Does                                                                                                                                            |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -338,27 +338,27 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 <summary>Records and blobs</summary>
 
 - Blobs are typed arrays, `ArrayBuffer`s or the `blob` token of the latest [clipboard change](./extension-api.md#events).
-- A `key` is up to 256 bytes. The record stored under it is replaced, keeps its ID and lists as the newest.
+- A `key` is up to 256 bytes. The record stored under it is replaced, keeps its ID and is listed as the newest.
 - A `list` page also ends before 2 MiB of JSON.
-- Record IDs and blob handles are opaque strings. IDs are random, so they don't sort by when the record was stored; `list` gives that order.
+- Record IDs and blob handles are opaque strings. IDs are random, so they don't sort by when the record was stored; `list` provides that order.
 - The same blob stored twice is kept once and counts once.
-- Writes, reads and deletes all need the grant; none needs an action you chose.
+- Writes, reads and deletes all require the grant; none requires an action you chose.
 
 </details>
 
 <details>
 <summary>Limits</summary>
 
-A record's JSON and the blobs the extension sends are at most 1 MiB together, with at most 16 blobs; a larger one fails with `too-large`. A clipboard image stored by its token may add up to 32 MiB, but `readBlob` hands the extension at most 4 MiB. The package keeps up to 10,000 records and `quotaBytes` in all. A `put` that doesn't fit fails with `quota-exceeded` and deletes nothing; Dupin checks the room and writes in one step, so writes made at the same time can't pass the quota together. An update that lowers the quota or the retention deletes the oldest records that no longer fit.
+A record's JSON and the blobs the extension sends are at most 1 MiB combined, with at most 16 blobs; a larger write fails with `too-large`. A clipboard image stored by its token may add up to 32 MiB, though `readBlob` returns at most 4 MiB. The package keeps up to 10,000 records and `quotaBytes` in total. A `put` that doesn't fit fails with `quota-exceeded` without deleting anything; Dupin checks available space and writes atomically, so concurrent writes can't exceed the quota together. An update that lowers the quota or retention deletes the oldest records that no longer fit.
 
 </details>
 
 <details>
 <summary>Where it lives and when it is deleted</summary>
 
-Each package has a [`dupin-storage`](./storage.md) namespace of its own, named by a hash of its package ID and where it was installed from, so no package reads another's data, a native feature's, or that of a bundled package it copies. Everything is sealed with the data key in your Keychain.
+Each package has its own [`dupin-storage`](./storage.md) namespace, named by a hash of its package ID and installation source, so no package can read another's data, a native feature's data or that of a bundled package it copies. Everything is sealed with the data key in your Keychain.
 
-Revoking `storage` in Settings or the panel stops every request at once and keeps what the package stored, so allowing it again finds it; Settings → Extensions offers **Delete Data** beside the scope. `dupin ext remove` deletes the package's data with it, asking the running Dupin to if it has the data open. The namespace follows the package name, so `dupin ext install` of a name that isn't installed also deletes what an earlier package of that name left behind, and doesn't install while that data can't be deleted.
+Revoking `storage` in Settings or the panel stops every request immediately while keeping what the package stored, so allowing it again restores access; Settings → Extensions offers **Delete Data** beside the scope. `dupin ext remove` deletes the package's data too, asking the running Dupin to do so if it has the data open. Because the namespace follows the package name, running `dupin ext install` for a name that isn't currently installed also deletes any data left behind by an earlier package of that name, and refuses to install if that data can't be deleted.
 
 </details>
 
@@ -369,7 +369,7 @@ Revoking `storage` in Settings or the panel stops every request at once and keep
 <details>
 <summary>What a lookup returns</summary>
 
-`dictionary.lookup(term)` takes a term of at most 200 characters and returns up to 8 entries, each as the dictionary wrote it (`text`), laid out as the bundled Dictionary shows it (`markdown`, ready for an item's `detail`), and as structure:
+`dictionary.lookup(term)` takes a term of at most 200 characters and returns up to 8 entries, each as raw dictionary text (`text`), formatted like the bundled Dictionary (`markdown`, ready for an item's `detail`), and as structured data:
 
 ```json
 {
@@ -402,13 +402,13 @@ Revoking `storage` in Settings or the panel stops every request at once and keep
 }
 ```
 
-Text the layout doesn't recognize stays in a sense's `definition` or a group's `note`, and the Markdown as paragraphs, so nothing is lost. An entry keeps up to 16 KiB of `text`, 32 KiB of `markdown`, 32 groups, 64 senses each with 16 examples and one level of sub-senses, and 16 sections, each structured text cut to 4 KiB; `truncated` says whether anything was cut. macOS doesn't say which dictionary an entry came from, so `dictionary` is `null`.
+Text the parser doesn't recognize stays in a sense's `definition` or a group's `note` (and in `markdown` as paragraphs), so nothing is lost. An entry keeps up to 16 KiB of `text`, 32 KiB of `markdown`, 32 groups, 64 senses each with 16 examples and one level of sub-senses, and 16 sections, with each structured text field truncated to 4 KiB; `truncated` indicates whether anything was cut. macOS doesn't report which dictionary an entry came from, so `dictionary` is `null`.
 
 </details>
 
 ## Calculator
 
-`"calculator": ["evaluate"]` lets an extension work things out while you type with the calculator the bundled [Calculator](./calculator.md) uses. It needs no macOS permission and reaches nothing outside Dupin.
+`"calculator": ["evaluate"]` lets an extension evaluate expressions while you type using the same engine as the bundled [Calculator](./calculator.md). It needs no macOS permission and accesses nothing outside Dupin.
 
 ```js
 const answer = await calculator.evaluate('5 km to mi'); // { result: 'approx. 3.1068559612 mi', … }
@@ -423,9 +423,9 @@ const answer = await calculator.evaluate('5 km to mi');
 //   parts: [{ kind: 'ident', text: 'approx. ' }, { kind: 'number', text: '3.1068559612' }, { kind: 'ident', text: ' mi' }] }
 ```
 
-`calculator.evaluate(expression)` takes up to 512 bytes on one line and answers within 50 ms, or `null` for anything it doesn't answer. `parts` is the answer in order: numbers, `ident`s (units and currencies, with the space beside them) and anything else.
+`calculator.evaluate(expression)` takes up to 512 bytes on one line and responds within 50 ms, returning `null` for anything it can't evaluate. `parts` breaks the answer into ordered pieces: numbers, `ident`s (units and currencies, with their adjacent space) and everything else.
 
-An empty expression, a longer one or one with a line break or another control character fails with `invalid` before anything is worked out. It answers `null` for brackets that don't balance or nest more than 17 deep, characters other than letters, digits, spaces, `+ - − * × / ÷ ∕ ^ % ! . , _ °`, brackets and `$ € £ ¥ ₺`, an error, or an answer longer than 256 bytes.
+An empty expression, a longer one or one containing a line break or another control character fails with `invalid` before evaluation. It returns `null` for unbalanced brackets or brackets nested more than 17 levels deep, characters other than letters, digits, spaces, `+ - − * × / ÷ ∕ ^ % ! . , _ °`, brackets and `$ € £ ¥ ₺`, an evaluation error or an answer longer than 256 bytes.
 
 </details>
 
@@ -446,7 +446,7 @@ With either of the last two, `result` was worked out with a placeholder rate and
 
 ## Snippets
 
-`"snippets": ["write"]` lets `snippets.save` and `snippets.delete` change the [snippets](./snippets.md) you store in Dupin, only from an action you chose or a form you submitted. It can't read them or touch `config.jsonc`'s.
+`"snippets": ["write"]` lets `snippets.save` and `snippets.delete` modify the [snippets](./snippets.md) you store in Dupin, only from an action you chose or a form you submitted. It can't read snippets or touch those in `config.jsonc`.
 
 <details>
 <summary>Functions, checks and consent</summary>
@@ -468,9 +468,9 @@ export const actions = {
 | `snippets.save({ keyword, name, text }, { replaces })` | Stores a snippet in place of the stored one keyed `replaces`, or as a new one without it; resolves to what is wrong by field, `{}` once stored. |
 | `snippets.delete(keyword)`                             | Deletes a stored snippet and resolves to whether there was one.                                                                                 |
 
-The package Dupin ships for Snippets is handed the snippets as its preferences, and no other package is. The shipped package holds the scope from the start; any other package, an edited copy of it included, asks, as the consent line **add, change and delete the snippets you store in Dupin** says.
+The shipped Snippets package receives the snippets as its preferences; no other package does. The shipped package holds the scope from the start, while any other package, including an edited copy, asks for consent, shown as **add, change and delete the snippets you store in Dupin**.
 
-Dupin checks a snippet exactly as [Snippets](./snippets.md#configuration) describes: a keyword no other snippet has, in storage or `config.jsonc`, a name or none, the text, and Dupin's limits. A `replaces` that names no stored snippet is refused on `keyword`, so a package can't edit a `config.jsonc` snippet as a stored one. Before any check, a keyword, name or `replaces` over 1 KiB, text over 128 KiB, or a field of the wrong type fails with `invalid`.
+Dupin validates a snippet exactly as [Snippets](./snippets.md#configuration) describes: a keyword not used by any other snippet (in storage or `config.jsonc`), an optional name, the text, and Dupin's limits. Passing a `replaces` value that matches no stored snippet is rejected on `keyword`, preventing a package from editing a `config.jsonc` snippet as if it were stored. Before validation, a keyword, name or `replaces` over 1 KiB, text over 128 KiB, or a field of the wrong type fails with `invalid`.
 
 </details>
 
@@ -501,13 +501,13 @@ export async function search() {
 }
 ```
 
-| `calendar.events` option | Value                                                                                                                                                 |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `from`, `to`             | A `Date`, an ISO 8601 string or JavaScript milliseconds; `to` is exclusive. Wider than the declared days is `out-of-scope`, not quietly narrowed.     |
-| `query`                  | Up to 200 characters: only events whose title or location holds every word of it, in any order and case.                                              |
-| `limit`                  | Up to 500 events, 100 by default.                                                                                                                     |
-| `order`                  | Earliest start first, the limit keeping the earliest; `order: 'latest'` for latest first, keeping the latest, as a read of past events wants.         |
-| `joinable`               | `true` for only the timed events with a `meeting`, the one whose start is nearest `from` first, picked before the limit applies, in place of `order`. |
+| `calendar.events` option | Value                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from`, `to`             | A `Date`, an ISO 8601 string or JavaScript milliseconds; `to` is exclusive. A range wider than the declared days fails with `out-of-scope` rather than being quietly narrowed. |
+| `query`                  | Up to 200 characters: returns only events whose title or location contains every word in any order, case-insensitively.                                                        |
+| `limit`                  | Up to 500 events (100 by default).                                                                                                                                             |
+| `order`                  | Earliest start first, with `limit` keeping the earliest; `order: 'latest'` returns latest first, keeping the latest (useful for past events).                                  |
+| `joinable`               | `true` returns only timed events with a `meeting`, ordered closest to `from` first before `limit` applies, replacing `order`.                                                  |
 
 With `query`, a search sends the extension only what matches.
 
@@ -538,19 +538,19 @@ With `query`, a search sends the extension only what matches.
 }
 ```
 
-- `id` names one occurrence of a recurring event.
+- `id` identifies one occurrence of a recurring event.
 - `color` is the calendar's colour in sRGB.
-- A title comes as one line of up to 512 bytes, so it fits a row's `title` as it is; locations and names are cut to 1 KiB.
-- `url` is the event's own link, if its calendar holds one.
-- `link` shows the occurrence in Calendar: give it as a row's `url` or an [`open` action](./extension-api.md#actions) of the `search` or view that read it. A link no read in that call returned, or one in an `items()` catalogue, fails the answer with `invalid-url`.
-- `meeting` is the event's video call, or `null`: a Google Meet, Zoom, Microsoft Teams, FaceTime or Webex meeting that Dupin found in the event's URL, location or notes. Neither the notes nor the link, which may carry a passcode, reach an extension, and Dupin takes such links out of the event's `title`, `url` and `location` before a query matches them: `provider` says whose call it is, and `join` is a [held link](../capability-broker.md#held-links), which an `open` action of the `search` that read it may offer and Dupin opens when the user chooses it. Reading meetings is part of `calendar`; it asks nothing more. Only links to those providers' own sites (`meet.google.com`, `zoom.us` and `zoomgov.com`, `teams.microsoft.com`, `teams.microsoft.us` and `teams.live.com`, `facetime.apple.com` and `webex.com`) are taken out; a link to any other service, or a passcode written out beside a link, stays as the calendar holds it.
-- The guest has no `Intl`, so `labels` has the event's dates as this Mac's locale and time zone write them: `day` the weekday and date it starts, `time` only its time, or `All day`, when it falls within one day and `null` otherwise, and `dates` its dates and times, each with the year when it isn't this year.
+- `title` is one line of up to 512 bytes, so it fits a row's `title` as-is; locations and names are truncated to 1 KiB.
+- `url` is the event's link, if its calendar has one.
+- `link` opens the occurrence in Calendar: pass it as a row's `url` or an [`open` action](./extension-api.md#actions) from the `search` or view that read it. A link not returned by a read in that call, or used in an `items()` catalogue, fails with `invalid-url`.
+- `meeting` is the event's video call, or `null`: a Google Meet, Zoom, Microsoft Teams, FaceTime or Webex meeting that Dupin found in the event's URL, location or notes. Neither the notes nor the raw link (which may carry a passcode) reach the extension, and Dupin strips those links from `title`, `url` and `location` before `query` matching: `provider` names the service, and `join` is a [held link](../capability-broker.md#held-links) that an `open` action from the reading `search` can offer for Dupin to open when chosen. Reading meetings is part of `calendar` and requires no extra scope. Only links to those providers' own domains (`meet.google.com`, `zoom.us` and `zoomgov.com`, `teams.microsoft.com`, `teams.microsoft.us` and `teams.live.com`, `facetime.apple.com`, and `webex.com`) are stripped; links to other services, or passcodes written beside a link, remain as stored in the calendar.
+- Because the guest has no `Intl`, `labels` formats the event's dates using this Mac's locale and time zone: `day` is the weekday and start date, `time` is only its time (or `All day`) when the event falls within one day and `null` otherwise, and `dates` is the full dates and times, including the year when it isn't the current year.
 
 </details>
 
 ## Reminders
 
-`"reminders": { "access": ["read", "complete"], "completedDays": 7 }` lets `reminders.list({ query, completedDays, limit })` read the reminders you haven't completed, and those you completed today and in the `completedDays` − 1 days before it, and `reminders.complete(id)` mark one completed from an action you chose. Without `completedDays`, a read sees no completed reminders. Both need macOS Reminders access, which only **Request Access** asks for. The [Reminders example](../../examples/extensions/reminders) is written this way.
+`"reminders": { "access": ["read", "complete"], "completedDays": 7 }` lets `reminders.list({ query, completedDays, limit })` read incomplete reminders plus those completed today and in the preceding `completedDays` − 1 days, and lets `reminders.complete(id)` mark one completed from an action you chose. Without `completedDays`, reads omit completed reminders. Both need macOS Reminders access, which only **Request Access** asks for. The [Reminders example](../../examples/extensions/reminders) is written this way.
 
 ```js
 const open = await reminders.list(); // not yet completed, soonest due first
@@ -560,13 +560,13 @@ const found = await reminders.complete(open[0].id); // true, or false when no re
 <details>
 <summary>Options, order and what needs an action</summary>
 
-| `reminders.list` option | Value                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `query`                 | Up to 200 characters: only reminders whose title or list holds every word of it, in any order and case.                              |
-| `completedDays`         | Also those completed today and the days before it, up to the declared `completedDays`; more is `out-of-scope`, not quietly narrowed. |
-| `limit`                 | At most 500 reminders, which is also the default.                                                                                    |
+| `reminders.list` option | Value                                                                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`                 | Up to 200 characters: returns only reminders whose title or list contains every word in any order, case-insensitively.                                                  |
+| `completedDays`         | Includes reminders completed today and in prior days, up to the declared `completedDays`; asking for more fails with `out-of-scope` rather than being quietly narrowed. |
+| `limit`                 | At most 500 reminders (also the default).                                                                                                                               |
 
-Reminders not yet completed come first, the soonest due first, those due at the same time by priority and those with no due date after them; then the completed ones, the latest completed first. Listing may run while you type. `reminders.complete(id)` needs an action you chose; it resolves to `true`, also for one already completed, or `false` when no reminder has that ID, and hands back nothing else of it, so completing never reads more than `read` allows. It never changes a calendar event, whatever ID it is given.
+Incomplete reminders come first, ordered soonest due first, then by priority for ties, then those without a due date; then come completed reminders, most recently completed first. Listing may run while you type. `reminders.complete(id)` requires an action you chose; it resolves to `true` (including if already completed) or `false` when no reminder matches that ID, returning no other details so completing never leaks more than `read` allows. It never modifies a calendar event, regardless of the ID passed.
 
 </details>
 
@@ -591,18 +591,18 @@ Dates are ISO 8601 in UTC:
 }
 ```
 
-- `id` is this Mac's ID for the reminder, for `reminders.complete`. A full sync of its account can change it, so read it again rather than keep it.
-- `due` is `null` without a due date. A reminder due on a day, at no time, has `allDay` set, `at` the start of that day and no `time` label.
+- `id` is this Mac's ID for the reminder, used with `reminders.complete`. A full account sync can change it, so read it again rather than caching it.
+- `due` is `null` when there is no due date. A reminder due on a day without a time has `allDay: true`, `at` set to the start of that day and no `time` label.
 - `priority` is `high`, `medium`, `low` or `null`, as Reminders shows it. Reminders' flags aren't available to Dupin.
-- `color` is the list's colour in sRGB. A title comes as one line of up to 512 bytes; list names are cut to 1 KiB.
-- `link` shows the reminder in Reminders: give it as an [`open` action](./extension-api.md#actions) of the `search` or view whose own read returned it. As for a calendar event's link, one no read in that call returned, or one in an `items()` catalogue, fails the answer with `invalid-url`.
-- The guest has no `Intl`, so `labels` has the due date as this Mac's locale and time zone write it: `day` the weekday and date, `time` only the time or `null`, and `date` the date and any time, each with the year when it isn't this year.
+- `color` is the list's colour in sRGB. `title` is one line of up to 512 bytes; list names are truncated to 1 KiB.
+- `link` opens the reminder in Reminders: pass it as an [`open` action](./extension-api.md#actions) from the `search` or view that read it. As with calendar event links, a link not returned by a read in that call, or used in an `items()` catalogue, fails with `invalid-url`.
+- Because the guest has no `Intl`, `labels` formats the due date using this Mac's locale and time zone: `day` is the weekday and date, `time` is the time or `null`, and `date` is the date and any time, including the year when it isn't the current year.
 
 </details>
 
 ## Contacts
 
-`"contacts": ["read"]` lets an extension read your contacts' names, organisations, email addresses and phone numbers with `contacts.list({ after, offset, limit })` and `contacts.get(id)`. It never writes to Contacts. It also needs macOS Contacts access, which only **Request Access**, or turning on the bundled [Contacts](./contacts.md), asks for; until macOS has been asked, a read fails with `needs-consent`.
+`"contacts": ["read"]` lets an extension read your contacts' names, organisations, email addresses and phone numbers with `contacts.list({ after, offset, limit })` and `contacts.get(id)`. It never writes to Contacts. It also needs macOS Contacts access, which only **Request Access**, or turning on the bundled [Contacts](./contacts.md), asks for; until macOS has been asked, reads fail with `needs-consent`.
 
 ```js
 const { contacts: people, next } = await contacts.list({ limit: 200 });
@@ -612,12 +612,12 @@ const person = await contacts.get(people[0].id); // the same contact, or null
 <details>
 <summary>Functions, a contact and its links</summary>
 
-| Function                                  | Returns                                                                                                                                                                                                                       |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contacts.list({ after, offset, limit })` | `{ contacts, next }`: up to `limit` contacts (200 by default, 500 at most) in the order Contacts lists them, from the first or where the last page's `next` says, and `next` (`{ after, offset }`), or `null` after the last. |
-| `contacts.get(id)`                        | The contact with `id`, or `null` when no contact has it. An `id` that isn't 1–128 bytes of letters, digits, `-`, `_`, `.` and `:` fails with `invalid`.                                                                       |
+| Function                                  | Returns                                                                                                                                                                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contacts.list({ after, offset, limit })` | `{ contacts, next }`: up to `limit` contacts (200 by default, 500 at most) in the order Contacts lists them, starting from the beginning or from the previous page's `next`, plus `next` (`{ after, offset }`) or `null` at end. |
+| `contacts.get(id)`                        | The contact with `id`, or `null` when none matches. An `id` that isn't 1–128 bytes of letters, digits, `-`, `_`, `.` and `:` fails with `invalid`.                                                                               |
 
-Contacts are the unified cards Contacts shows, in your sort order. A card with no name, organisation, address or number, or whose identifier can't go in a link, is left out, and a page stops early once it holds 256 KiB of text, so it may hold fewer than `limit`; `next` is always where the next page starts. A page starts just after the contact `next.after` names, wherever it is by then, so contacts that sync in or out while a list is read move nothing; if that contact is gone, it starts where it was. A read stops, and fails, once its call's time is up.
+Contacts are the unified cards Contacts displays, in your sort order. A card with no name, organisation, email address or phone number, or whose identifier can't go in a link, is omitted, and a page stops early once it reaches 256 KiB of text, so it may hold fewer than `limit`; `next` always points to where the next page starts. Each page begins right after the contact named by `next.after`, wherever it currently sits, so contacts syncing in or out mid-pagination don't shift results; if that contact is gone, pagination resumes at its previous offset. A read stops and fails if its call times out.
 
 ```json
 {
@@ -637,14 +637,14 @@ Contacts are the unified cards Contacts shows, in your sort order. A card with n
 }
 ```
 
-- `id` is the contact's own, up to 128 bytes, and stays the same while the card does.
-- `name` is one line of up to 512 bytes: the full name as Contacts writes it, or for a card without one its organisation, first address or first number. `organization` is one line of up to 256 bytes, `null` when it is the name.
-- Each contact has up to 16 `emails` and 16 `phones`. A `label`, such as `home` or `mobile`, is one line of up to 64 bytes as this Mac's language writes it, or `null`.
-- `url` on an address is `mailto:` and the address, encoded so nothing can add a subject, a body or another recipient. An address that isn't one plain address, with an `@`, a dot in its domain, no spaces or `,;:<>()[]\"`, and up to 254 bytes, is left out.
-- `url` on a number is `tel:` and the digits it dials, with a leading `+` kept, separators dropped and anything from an extension or pause (`x`, `ext`, `,`, `;`, `#`, `*`) on cut off; `facetime` is `facetime:` and the same digits. A number with letters in it or fewer than 3 digits is left out.
-- `link` shows the contact in Contacts.
-- Give `link`, `url` or `facetime` as a row's `url` or an [`open` action](./extension-api.md#actions) of the `search` or view whose own read returned it. A link no read in that call returned fails the answer with `invalid-url`, and so does one in an `items()` catalogue, which Dupin keeps beyond the call that made it: open them from a view instead, as the bundled [Contacts](./contacts.md) does.
-- If you turn Dupin's Contacts access off in System Settings, a read fails with `os-denied`.
+- `id` is the contact's identifier, up to 128 bytes, and stays the same while the card does.
+- `name` is one line of up to 512 bytes: the full name as Contacts formats it, or, for a card without one, its organisation, first email address or first phone number. `organization` is one line of up to 256 bytes, or `null` when it is used as `name`.
+- Each contact has up to 16 `emails` and 16 `phones`. A `label`, such as `home` or `mobile`, is one line of up to 64 bytes localized to this Mac's language, or `null`.
+- `url` on an email address is `mailto:` followed by the encoded address, preventing injection of a subject, body or extra recipient. Addresses that aren't plain single addresses (with an `@`, a dot in the domain, no spaces or `,;:<>()[]\"`, and up to 254 bytes) are omitted.
+- `url` on a phone number is `tel:` followed by the dialable digits, keeping a leading `+`, dropping separators and trimming everything from an extension or pause (`x`, `ext`, `,`, `;`, `#`, `*`) onward; `facetime` is `facetime:` with the same digits. Numbers containing letters or fewer than 3 digits are omitted.
+- `link` opens the contact in Contacts.
+- Pass `link`, `url` or `facetime` as a row's `url` or an [`open` action](./extension-api.md#actions) from the `search` or view that read it. A link not returned by a read in that call fails with `invalid-url`, as does one in an `items()` catalogue (which Dupin caches beyond the call that created it): open contact links from a view instead, as the bundled [Contacts](./contacts.md) extension does.
+- If you turn off Dupin's Contacts access in System Settings, reads fail with `os-denied`.
 
 </details>
 
@@ -676,15 +676,15 @@ export const actions: Actions = {
 | `read`    | `windows.focused()`                         | `{ frame, app: { name, bundleId } }`, or `null` when that app has no window or Dupin itself was in front; the displays are read either way.                  |
 | `arrange` | `windows.setFrame({ x, y, width, height })` | Moves and resizes that window when you choose an action and resolves to the frame it took, which the app may constrain.                                      |
 
-Frames are in points, in one space for every display: the origin is the primary display's top-left corner and `y` grows downwards. The extension computes where a window goes; Dupin only reads and moves it.
+Frames are in points, in a single coordinate space across all displays: the origin is the primary display's top-left corner and `y` grows downwards. The extension computes where a window goes; Dupin only reads and moves it.
 
-A frame that lies off every display is `out-of-scope`, and one that isn't finite, starts more than 1,000,000 points from the origin or is not from above 0 to 100,000 points wide and tall is `invalid`.
+A frame that lies completely off every display fails with `out-of-scope`, and one that isn't finite, starts more than 1,000,000 points from the origin, or isn't above 0 and up to 100,000 points wide and tall fails with `invalid`.
 
 </details>
 
 ## Context
 
-`"context": ["frontmost", "document"]` lets an extension read where you were when the panel opened: `context.frontmost()` is the app that was in front, and `context.document()` the file its focused window showed. Each is a scope of its own, so a package can know you were in your editor without seeing which file you had open.
+`"context": ["frontmost", "document"]` lets an extension inspect what you were using when the panel opened: `context.frontmost()` returns the app that was in front, and `context.document()` returns the file its focused window showed. Each is a separate scope, so a package can know you were in your editor without seeing which file you had open.
 
 ```js
 const app = await context.frontmost(); // { name: "Zed", bundleId: "dev.zed.Zed", pid: 501 } or null
@@ -701,7 +701,7 @@ const document = await context.document(); // { path: "/Users/me/dupin/README.md
 
 Dupin notes the app as the panel opens, and reads the document the first time a package asks after that, once, so every answer holds until the panel opens again and typing never waits on the other app. Neither needs an action you chose, and neither asks macOS for anything:
 
-- The document is what the app itself reports through Accessibility, as editors such as TextEdit, Xcode and Preview do. It is `null` for an app that reports none, such as a terminal or a browser, for anything that isn't a local file, and while Dupin isn't allowed Accessibility; Dupin uses that access only if another feature, such as Window Management or Selected text, already has it, and never asks for it for this.
+- The document is what the app reports through Accessibility, as editors such as TextEdit, Xcode and Preview do. It is `null` for apps that report none (such as a terminal or browser), for anything that isn't a local file, and whenever Dupin doesn't have Accessibility access; Dupin uses that access only if another feature, such as Window Management or Selected text, already has it, and never prompts for it here.
 - Text you had selected reaches a package as the query when you open Dupin with the [Selection hotkey](./selected-text.md), so there is no capability for it.
 
 A package can put first what belongs to where you were, such as the project holding the open file:
@@ -719,7 +719,7 @@ export async function search() {
 
 ## Apps
 
-`"apps": ["read", "control"]` lets an extension list the apps that run now and hide, quit or force quit one. Only apps with a place in the Dock are listed, never background apps or Dupin itself, and a request reaches only an app the list holds.
+`"apps": ["read", "control"]` lets an extension list running apps and hide, quit or force quit one. Only apps that appear in the Dock are listed, never background apps or Dupin itself, and control requests apply only to listed apps.
 
 ```js
 const running = await apps.running(); // [{ name: "Safari", bundleId: "com.apple.Safari", pid: 321, path: "/Applications/Safari.app", active: true, hidden: false }, …]
@@ -734,7 +734,7 @@ const outcome = await apps.quit({ path: '/Applications/Safari.app' }); // { app,
 | `read`    | `apps.running()`                                          | `{ name, bundleId, pid, path, active, hidden }` for each app; `bundleId` and `path` may be `null`.                |
 | `control` | `apps.hide(app)`, `apps.quit(app)`, `apps.forceQuit(app)` | `{ app, done }`, or `null` when no listed app matches. `app` is `{ pid }` or `{ path }`, as an app row's path is. |
 
-Listing may run while you type. Hiding and quitting need an action you chose. `quit` asks the app as the Dock's Quit does, and `forceQuit` stops it as the Force Quit window does; Dupin then waits up to 2 seconds for it to end, and `done` is `false` when it hasn't, as for an app asking whether to save. None needs Automation or any other macOS access. A path may be a link to the bundle, as `/Applications/Safari.app` is.
+Listing may run while you type. Hiding and quitting require an action you chose. `quit` asks the app to quit just like the Dock's Quit menu item, and `forceQuit` terminates it like the Force Quit window; Dupin waits up to 2 seconds for it to exit, and `done` is `false` if it hasn't (for example, when an app prompts to save). None of these requires Automation or any other macOS permission. A path may be a link to the bundle, as `/Applications/Safari.app` is.
 
 </details>
 
@@ -756,9 +756,9 @@ const device = await audio.setDefault({ direction: 'output', id: outputs[1].id }
 | `control` | `audio.setDefault({ direction, id })`                              | The device as it is after the change. `direction` is `output` or `input`.                      |
 | `control` | `audio.setVolume({ id, volume })`, `audio.setMuted({ id, muted })` | The output as it is after the change, since macOS may round a volume. `volume` is from 0 to 1. |
 
-`id` is the device's CoreAudio UID, which stays the same across launches and reconnections. A Bluetooth device's UID contains its hardware address, so `audio:read` hands that address to the extension too, without the Bluetooth access `bluetooth:read` needs. `transport` is `built-in`, `bluetooth`, `usb`, `airplay`, `hdmi`, `displayport`, `thunderbolt`, `firewire`, `pci`, `virtual`, `aggregate`, `continuity` (an iPhone through Continuity) or `other`. `volume` and `muted` are `null` for an input, and for an output without that control, as a display over HDMI often is. `volume` is the one the menu bar's slider sets, which keeps the balance between channels.
+`id` is the device's CoreAudio UID, which stays the same across launches and reconnections. A Bluetooth device's UID contains its hardware address, so `audio:read` exposes that address to the extension too, without the Bluetooth access `bluetooth:read` needs. `transport` is `built-in`, `bluetooth`, `usb`, `airplay`, `hdmi`, `displayport`, `thunderbolt`, `firewire`, `pci`, `virtual`, `aggregate`, `continuity` (an iPhone via Continuity) or `other`. `volume` and `muted` are `null` for inputs and for outputs without volume control (such as many HDMI displays). `volume` matches the menu bar slider, preserving channel balance.
 
-Listing may run while you type. Choosing a device and changing a volume or mute need an action you chose. A device the list doesn't hold for that direction fails with `not-found`, as one unplugged since does, a volume outside 0 to 1 with `invalid`, and an output without that control with `unsupported`. Neither scope needs macOS access.
+Listing may run while you type. Choosing a device and changing volume or mute require an action you chose. A device not in the list for that direction (including one that was unplugged) fails with `not-found`, a volume outside 0 to 1 fails with `invalid`, and an output without that control fails with `unsupported`. Neither scope needs macOS access.
 
 ## Bluetooth
 
@@ -772,12 +772,12 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 <details>
 <summary>What each returns, and what needs an action</summary>
 
-| Access    | Function                                                    | Returns                                                                                                                                                                                                                                                 |
-| --------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`    | `bluetooth.devices()`                                       | `{ name, address, connected, kind }` for each device. `name` is the address when the device has none; `kind` is `computer`, `phone`, `headphones`, `speaker`, `audio`, `keyboard`, `mouse`, `trackpad`, `gamepad`, `wearable`, `peripheral` or `other`. |
-| `connect` | `bluetooth.connect(device)`, `bluetooth.disconnect(device)` | `{ device, done }`, with `device` as it is after the attempt, or `null` when no paired device has the address. `device` is `{ address }`, or a device `devices()` listed.                                                                               |
+| Access    | Function                                                    | Returns                                                                                                                                                                                                                                                |
+| --------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `read`    | `bluetooth.devices()`                                       | `{ name, address, connected, kind }` for each device. `name` falls back to the address when unnamed; `kind` is `computer`, `phone`, `headphones`, `speaker`, `audio`, `keyboard`, `mouse`, `trackpad`, `gamepad`, `wearable`, `peripheral` or `other`. |
+| `connect` | `bluetooth.connect(device)`, `bluetooth.disconnect(device)` | `{ device, done }`, with `device` reflecting the state after the attempt, or `null` when no paired device matches the address. `device` is `{ address }` or a device returned by `devices()`.                                                          |
 
-Listing may run while you type. Connecting and disconnecting need an action you chose, and `done` is `false` when the device didn't end as asked, as for one that is out of range or switched off, or an iPhone, iPad, Mac or Apple Watch whose Low Energy link macOS keeps open itself. Each waits, up to a few seconds after macOS returns, for the device to show as connected or disconnected, since macOS can report the change late. An address is six hex octets in either case, with `:` or `-` between them, and comes back upper case with `:`. Both need macOS Bluetooth access, which Dupin asks for only when you choose Request Access.
+Listing may run while you type. Connecting and disconnecting require an action you chose, and `done` is `false` when the device didn't reach the requested state, for example if it is out of range or powered off, or is an iPhone, iPad, Mac or Apple Watch whose Low Energy link macOS keeps open itself. Each call waits up to a few seconds after macOS returns for the device to report as connected or disconnected, since macOS can report the change late. Addresses accept six hex octets in either case separated by `:` or `-`, and are returned upper case with `:`. Both scopes need macOS Bluetooth access, which Dupin prompts for only when you choose **Request Access**.
 
 </details>
 
@@ -804,10 +804,10 @@ Listing may run while you type. Connecting and disconnecting need an action you 
 
 Reading and watching need macOS to let Dupin paste from other apps without asking (**Always Allow**); pasting needs Accessibility access; writing needs no macOS permission.
 
-- `clipboard.write(copy)` takes `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob's handle, or `{ type: "files", files: [{ path, handle }] }`, files a watch handed the package with those handles that are still there; it fails with `out-of-scope` for any other file.
+- `clipboard.write(copy)` takes `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob handle, or `{ type: "files", files: [{ path, handle }] }` for files previously delivered by a watch whose handles are still valid; any other file fails with `out-of-scope`.
 - For an image, `clipboard.write` checks the format signature (or the SVG root) and the 32 MiB size limit. This is format detection only: it does not decode or prove that the bytes form a valid image. Dupin decodes images when it displays thumbnails; invalid image data may still be copied successfully and then fail to display elsewhere.
-- For a paste, Dupin presses ⌘V, which needs macOS Accessibility access; until both are allowed, choosing it copies the text, shows why, and leaves the request in the panel and Settings. The extension's code never pastes: the action is data, and `clipboard:paste` only lets Dupin carry it out.
-- Dupin's own clipboard monitor delivers watched changes, so the extension never polls, and reads each copy once however many watches there are; at most 16 run at once. Keeping a history is up to the extension, in its own `storage`.
+- For a paste, Dupin presses ⌘V, which requires macOS Accessibility access; until both are allowed, choosing it copies the text, explains why and leaves the request in the panel and Settings. The extension's code never pastes directly: the action is declarative data, and `clipboard:paste` only authorizes Dupin to carry it out.
+- Dupin's clipboard monitor delivers watched changes, so the extension never polls, and reads each copy once regardless of how many watches are active (up to 16 at once). Keeping a history is up to the extension, using its `storage`.
 
 </details>
 
@@ -821,13 +821,13 @@ A copy is read in the one form clipboard history keeps, in this order of prefere
 3. `{ "type": "text", "text" }`
 4. an image converted to PNG and scaled to 4096 pixels on its longest side: `{ "type": "image", "mediaType": "image/png", "width", "height", "data": "<base64>" }`, up to 2 MiB for a read and `clipboard.max_image_bytes` for a watch.
 
-Files are described, never read, and Finder's names for them are never read as text. Like clipboard history, reads and watches skip copies that password managers mark concealed, transient or auto-generated, copies from the [excluded apps](./clipboard.md#configuration) clipboard history ignores, followed from the next copy when they change, and text longer than its `max_entry_bytes`; Dupin checks those markers and apps before it reads the contents. Which app made a copy is only known if Dupin's clipboard monitor saw it land, by the app frontmost then, so while any app is excluded, a read returns `null` for a copy made before the clipboard service started or within the half second before the read.
+Files are described, never read, and Finder's names for them are never read as text. Like clipboard history, reads and watches skip copies that password managers mark concealed, transient or auto-generated, copies from the [excluded apps](./clipboard.md#configuration) that clipboard history ignores (taking effect on the next copy when changed), and text longer than `max_entry_bytes`; Dupin checks those markers and apps before reading the contents. Which app made a copy is known only if Dupin's clipboard monitor saw it land (from the frontmost app at the time), so whenever any app is excluded, a read returns `null` for a copy made before the clipboard service started or within half a second before the read.
 
 </details>
 
 ## Rows and query
 
-`rows` and `query` are what the package's [filters and kind actions](./advanced.md#extensions) may see of rows Dupin found (`rows:app`, `rows:file` and so on, with the fields declared) and of what you type. `query` is also what the bundled Calculator sees of the main search.
+`rows` and `query` control what the package's [filters and kind actions](./advanced.md#extensions) may see of rows Dupin found (`rows:app`, `rows:file`, and so on, limited to the declared fields) and of what you type. `query` is also what the bundled Calculator sees of the main search.
 
 ## Security model
 
@@ -836,24 +836,24 @@ Extension code runs in a sandboxed helper process that can't open files, use the
 <details>
 <summary>How the extension host is confined</summary>
 
-Dupin never parses, compiles or runs extension code itself; erasing TypeScript's types is part of the host's compile. The extension host is Dupin's own executable run with `--extension-host`. The bundled extensions share one host, started on the first query, and every other extension gets a host of its own, so no third-party extension's code runs where another extension's queries do; each package is compiled in a host started for that compile alone.
+Dupin never parses, compiles or runs extension code in the main process; erasing TypeScript's types is part of the host's compile step. The extension host is Dupin's own executable run with `--extension-host`. Bundled extensions share one host started on the first query, while every other extension gets a dedicated host so no third-party code runs where another extension's queries do; each package is compiled in a host started for that compile alone.
 
-Before it touches any extension code, the host confines itself with a deny-by-default macOS sandbox: it cannot open or list files, use the network, connect to other processes or system services, or start programs. Its resource limits allow no new files, child processes or core dumps. Dupin reads each package's files within the [limits](./extension-api.md#limits) and sends their text over a private socket; that host compiles them under the same deadline, limits and watchdog as a query, counted from when it is ready, returns bytecode or a diagnostic and exits. A compile never waits for another extension's query, and a host one package has subverted never compiles another. Dupin keeps the bytecode as opaque bytes, reuses it while the files' content is unchanged and sends it back with every query, so the host never reads the extensions folder and a package can never supply bytecode of its own. Dupin checks every answer again before showing it. The host keeps the time zone it starts with, so `Date` reports local time.
+Before touching any extension code, the host confines itself with a deny-by-default macOS sandbox: it cannot open or list files, use the network, connect to other processes or system services, or start programs. Its resource limits disallow new files, child processes or core dumps. Dupin reads each package's files within the [limits](./extension-api.md#limits) and sends their text over a private socket; the compile host compiles them under the same deadline, limits and watchdog as a query (counted from when it is ready), returns bytecode or a diagnostic and exits. A compile never waits on another extension's query, and a host subverted by one package never compiles another. Dupin keeps the bytecode as opaque bytes, reuses it while the files remain unchanged, and sends it back with every query, so the host never reads the extensions folder and a package can never supply custom bytecode. Dupin validates every answer again before showing it. The host keeps the time zone it starts with, so `Date` reports local time.
 
-The sandbox contains an extension that breaks out of the engine through a flaw in QuickJS-ng. A host answers each query's requests with the permissions of the extension the query is for, which is why an extension from the extensions folder never shares one: such an extension can reach only its own permissions. A host that sends anything Dupin didn't ask for is stopped.
+The sandbox contains any extension that escapes the engine through a flaw in QuickJS-ng. A host answers each query's requests using the permissions of the extension the query belongs to, which is why extensions from the extensions folder never share a host: each can reach only its own permissions. A host that sends anything Dupin didn't ask for is terminated.
 
 </details>
 
 <details>
 <summary>Watchdog</summary>
 
-The engine stops a query that runs past its deadline or is cancelled, but a few built-in operations, such as `indexOf` on very long strings, can't be interrupted, and the engine's heap limit doesn't bound the whole process. Dupin therefore watches the host from outside. It stops a host when a compile or query runs 150 ms past its deadline, ignores a cancellation for 150 ms or grows past its memory allowance, and checks every second that a host waiting for a query neither works nor grows, since only code nobody sent it could. When the host dies, the query becomes a "_Name_ failed" row. The next query starts a new host. Each host runs one query at a time; the others wait in a bounded queue, and a query that typing replaces leaves it. The host exits when Dupin quits and after two minutes without queries, and bytecode Dupin kept is sent to the next host, so a restart doesn't recompile anything.
+The engine stops a query that runs past its deadline or is cancelled, but a few built-in operations, such as `indexOf` on very long strings, can't be interrupted, and the engine's heap limit doesn't bound the whole process. Dupin therefore monitors the host from outside. It terminates a host when a compile or query runs 150 ms past its deadline, ignores a cancellation for 150 ms or exceeds its memory allowance, and checks every second that an idle host neither uses CPU nor grows in memory (since only code nobody sent it could). When a host dies, the query becomes a "_Name_ failed" row, and the next query starts a fresh host. Each host runs one query at a time; others wait in a bounded queue, and a query superseded by typing is dropped. The host exits when Dupin quits or after two minutes without queries, and cached bytecode is sent to the next host so restarting doesn't recompile anything.
 
 </details>
 
 <details>
 <summary>Other platforms</summary>
 
-The sandbox exists on macOS only. On other platforms the host refuses to compile or run extensions, and Settings lists each JavaScript extension as failing with `sandbox-unavailable`; Linux needs its own confinement first. The host refuses for the same reason when Dupin itself already runs inside another sandbox.
+The sandbox exists on macOS only. On other platforms, the host refuses to compile or run extensions, and Settings lists each JavaScript extension as failing with `sandbox-unavailable`; Linux needs its own confinement first. The host refuses for the same reason when Dupin itself is already running inside another sandbox.
 
 </details>

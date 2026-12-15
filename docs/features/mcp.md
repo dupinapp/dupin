@@ -14,7 +14,7 @@ Add `dupin mcp` to your agent's MCP servers (see [Configuration](#configuration)
 
 ## What you see
 
-- Nothing of its own: Dupin has no chat or model features, and is a tool the agent calls.
+- Nothing of its own: Dupin has no chat or model features; it is a tool the agent calls.
 - The panel, when the agent opens it or asks you to pick a value.
 
 ## What you can do
@@ -30,7 +30,7 @@ Add `dupin mcp` to your agent's MCP servers (see [Configuration](#configuration)
 | `open_snapshot`                                  | Shows the Snapshots page in Settings, optionally with one selected.    |
 | `ext_check`, `ext_run`, `ext_test`, `ext_render` | Work on an extension package; see [Extension tools](#extension-tools). |
 
-Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
+Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys).
 
 <details>
 <summary>Each tool in full</summary>
@@ -46,21 +46,21 @@ Other keys work as everywhere in the panel; see [Keys](../usage.md#keys).
 | `read_snapshot`     | Takes an `id` and returns that snapshot's saved content: what the Snapshots page shows of it.                                 |
 | `open_snapshot`     | Shows the Snapshots page in Settings, with the snapshot `id` selected if given, as `dupin snapshots open [--id]` does.        |
 
-`read_config` reports the base's `path`, `exists`, `readOnly`, JSONC `source` and the `schema` URL at the top level. The `overlay`, what Settings saved over a read-only base, has `exists`, its `source` as JSON, read from encrypted storage or from the running launcher that holds it, and `active`, which is true when the base is read-only. `lockedKeys` is empty for a writable base and null if the read-only base has invalid JSONC syntax.
+`read_config` reports the base's `path`, `exists`, `readOnly`, JSONC `source` and the `schema` URL at the top level. The `overlay`, what Settings saved over a read-only base, has `exists`, its `source` as JSON (read from encrypted storage or from the running launcher that holds it) and `active` (true when the base is read-only). `lockedKeys` is empty for a writable base and `null` if the read-only base has invalid JSONC syntax.
 
 `validate_config` answers `{"valid": true, "config": {...}}` with the resulting values, or `{"valid": false, "problem": "line 2, column 1: ..."}`. A key Dupin doesn't know is a problem too, reported only when nothing else is wrong, since Dupin ignores it when loading.
 
 `pick` answers `{"value": ...}` with the chosen value unchanged.
 
-`list_snapshots` answers `entries` (each with `id`, `saved_at`, `mode`, `title` and `query`), `truncated` and any storage `problem`. `read_snapshot` answers the same metadata plus `views`: the result rows and text the Snapshots page shows, each a `text` (`title`, `subtitle`), `detail` (`title`, `body`) or `pair` (`source`, `result`). A snapshot too large for one reply keeps its first views that fit; `truncated` is then true and `omitted_views` counts the rest. Its resume state is never returned. `open_snapshot` answers `{"shown": true}`; an unknown `id` is "NotFound: snapshot".
+`list_snapshots` answers `entries` (each with `id`, `saved_at`, `mode`, `title` and `query`), `truncated` and any storage `problem`. `read_snapshot` answers the same metadata plus `views`: the result rows and text the Snapshots page shows, each a `text` (`title`, `subtitle`), `detail` (`title`, `body`) or `pair` (`source`, `result`). A snapshot too large for one reply keeps the first views that fit; `truncated` is then `true` and `omitted_views` counts the rest. Its resume state is never returned. `open_snapshot` answers `{"shown": true}`; an unknown `id` returns "NotFound: snapshot".
 
-Reading a snapshot returns what you saved, which can include what you typed and the results shown, to the agent you connected. The tools only read: they don't save, delete or resume a snapshot, and never run its saved actions.
+Reading a snapshot exposes what you saved, including what you typed and the results shown, to the agent you connected. The tools are read-only: they don't save, delete or resume snapshots, and never run saved actions.
 
 </details>
 
 ## Notes
 
-- `get_active_config`, `open_panel`, `pick` and the snapshot tools need the resident launcher running.
+- `get_active_config`, `open_panel`, `pick` and the snapshot tools require the resident launcher to be running.
 - No tool writes configuration, runs a script or opens a file ([#34](https://github.com/dupinapp/dupin/issues/34)).
 
 <details>
@@ -68,7 +68,7 @@ Reading a snapshot returns what you saved, which can include what you typed and 
 
 - The server starts no window. The agent runs elsewhere.
 - To try it by hand, run `dupin mcp` and write JSON-RPC to its stdin.
-- Writing configuration, running a script or opening a file have effects outside Dupin, and will ask for confirmation in the panel before they run.
+- Writing configuration, running a script or opening a file has effects outside Dupin, and will ask for confirmation in the panel before running.
 - `open_panel` activates nothing, and <kbd>↩</kbd> does nothing for half a second after the panel appears.
 - Each agent session starts its own `dupin mcp` process.
 
@@ -99,13 +99,13 @@ With the Nix package or the home-manager module, `dupin` is on `PATH`, so `"comm
 claude mcp add --scope user dupin -- dupin mcp
 ```
 
-The server is a thin client of the same local control socket as the [`dupin` commands](./cli.md). It starts no window and holds no state of its own, and each agent session starts its own `dupin mcp` process.
+The server is a thin client over the same local control socket as the [`dupin` commands](./cli.md). It starts no window and holds no state of its own, and each agent session launches its own `dupin mcp` process.
 
 </details>
 
 ## Extension tools
 
-Started with `--workspace DIR`, the server also offers `ext_check`, `ext_run`, `ext_test` and `ext_render` for packages inside that folder, so an agent can write a package and check it without the launcher. `ext_render` draws the panel to a PNG; the snapshot tools above read results you saved. See [Testing and rendering](./extension-testing.md#testing-and-rendering).
+Started with `--workspace DIR`, the server also offers `ext_check`, `ext_run`, `ext_test` and `ext_render` for packages inside that folder, allowing an agent to write and test a package without the launcher. `ext_render` draws the panel to a PNG; the snapshot tools above read results you saved. See [Testing and rendering](./extension-testing.md#testing-and-rendering).
 
 <details>
 <summary>The tools, their arguments and an example</summary>
@@ -135,7 +135,7 @@ Started with `--workspace DIR`, the server also offers `ext_check`, `ext_run`, `
 <details>
 <summary>Security details</summary>
 
-A `package` path that leads outside the workspace, by `..`, an absolute path or a symbolic link, is refused. The tools take prebuilt packages: no build, package manager or script runs, and nothing is written to the workspace. Guest code runs only in the sandboxed extension host. Host requests are answered from the fixture or not at all: the grants you made in Dupin don't apply, and nothing asks macOS for access. A failure is a tool error whose text is the diagnostic as JSON, with its `code`, `file`, `field`, position and `hint`.
+A `package` path that leads outside the workspace, via `..`, an absolute path or a symbolic link, is refused. The tools expect prebuilt packages: no build, package manager or script runs, and nothing is written to the workspace. Guest code runs only in the sandboxed extension host. Host requests are answered from the fixture or not at all: grants you made in Dupin don't apply, and nothing prompts macOS for access. A failure returns a tool error whose text is the diagnostic as JSON, including its `code`, `file`, `field`, position and `hint`.
 
 </details>
 
@@ -166,7 +166,7 @@ A tool that fails returns a result with `isError: true` and the reason as text, 
 <details>
 <summary>Concurrency and cancelling</summary>
 
-Tool calls run concurrently, so a `pick` waiting on the user does not hold up other requests. Cancelling a call (`notifications/cancelled`) closes its picker and the call gets no response. When the client closes stdin, any picker still waiting closes too.
+Tool calls run concurrently, so a `pick` waiting on the user does not block other requests. Cancelling a call (`notifications/cancelled`) closes its picker and sends no response. When the client closes stdin, any pending picker closes too.
 
 </details>
 

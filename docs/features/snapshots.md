@@ -10,9 +10,9 @@ Snapshots save a finished calculation, search or extension view so you can read 
 
 ## What you see
 
-- In the launcher, saved snapshots by title, with when each was saved, its mode and its query, newest first.
-- On the Snapshots page in Settings, a search field and the saved snapshots on the left, each with its title, its kind (calculation, search or extension view) and how long ago it was saved. The selected snapshot fills the right: its saved content, including the visible result list, and what you can do with it. The page's title shows how many of the 100 a Mac keeps are saved.
-- With nothing saved, the page says so and how to save one.
+- In the launcher, saved snapshots are listed newest first by title, along with when each was saved, its mode and its query.
+- On the Snapshots page in Settings, the left side shows a search field and your saved snapshots, each with its title, kind (calculation, search or extension view) and how long ago it was saved. The right side displays the selected snapshot's saved content, including its visible result list, and available actions. The page title shows how many snapshots are saved out of the 100-snapshot limit.
+- When no snapshots are saved, the page notes this and explains how to save one.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/snapshots/settings-dark.png" />
@@ -41,16 +41,16 @@ In the `snap` list:
 
 On the Snapshots page:
 
-| Key / action                             | What it does                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Type in the search field                 | Filter by title, query and saved content                                                   |
-| Click a title, <kbd>↑</kbd> <kbd>↓</kbd> | Read it                                                                                    |
-| <kbd>⌘F</kbd>                            | Focus the search field                                                                     |
-| **Open in Panel**, <kbd>⌘R</kbd>         | Run the original mode and query again in the launcher, when its command is still available |
-| **Copy**                                 | Copy the saved content as plain text, one paragraph per result                             |
-| **Delete…**                              | Open a confirmation before removing the selected snapshot                                  |
-| <kbd>Esc</kbd>                           | Cancel a pending delete, else clear the search                                             |
-| <kbd>⌘W</kbd>                            | Close Settings                                                                             |
+| Key / action                                      | What it does                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Type in the search field                          | Filter by title, query and saved content                                                   |
+| Click a title, or press <kbd>↑</kbd> <kbd>↓</kbd> | View the snapshot                                                                          |
+| <kbd>⌘F</kbd>                                     | Focus the search field                                                                     |
+| **Open in Panel**, <kbd>⌘R</kbd>                  | Run the original mode and query again in the launcher, when its command is still available |
+| **Copy**                                          | Copy the saved content as plain text, one paragraph per result                             |
+| **Delete…**                                       | Open a confirmation before removing the selected snapshot                                  |
+| <kbd>Esc</kbd>                                    | Cancel a pending delete, or clear the search                                               |
+| <kbd>⌘W</kbd>                                     | Close Settings                                                                             |
 
 Other keys: [Keys](../usage.md#keys).
 
@@ -61,11 +61,11 @@ Other keys: [Keys](../usage.md#keys).
 - Storage accepts up to 100 entries, 512 KiB per entry and 8 MiB in total; a save that exceeds a limit reports an error and removes nothing.
 - Viewing a snapshot never runs its saved actions. Editing the search field never deletes saved content.
 - <kbd>⌘,</kbd> opens Settings on the last settings page you used, not on Snapshots; <kbd>⇧⌘O</kbd> opens Snapshots.
-- Settings opens at 960 × 640 points the first time, smaller if the screen is, and then where you left it, at the size you left it. A window left on a display that has since gone, or larger than the screen it opens on, is moved and shrunk to fit.
+- Settings opens at 960 × 640 points the first time (or smaller if the screen requires it), and remembers its position and size thereafter. If a window was left on a disconnected display or is larger than the current screen, it is moved and resized to fit.
 
 ## Configuration
 
-Snapshots have no settings of their own. `snap` is their keyword; an [alias](./keywords.md#aliases) can name the `snapshots` command, and a [binding](./hotkeys.md) to it opens the `snap` list.
+Snapshots have no dedicated settings. `snap` is the built-in keyword; you can also create an [alias](./keywords.md#aliases) for the `snapshots` command, or add a [binding](./hotkeys.md) to open the `snap` list directly.
 
 <details>
 <summary>Command line</summary>
@@ -78,22 +78,22 @@ dupin snapshots close          # close Settings if it shows the Snapshots page
 
 The list returns the ID, saved time, mode, title and query, and flags storage problems or truncation. These commands leave the saved snapshots and usage-ranking history intact. Opening dismisses the launcher and may retain the completed query for in-memory recall. An active picker blocks opening.
 
-The [MCP server](./mcp.md) offers read-only `list_snapshots`, `read_snapshot` and `open_snapshot` tools over the same control socket, so an agent you connected can read what you saved.
+The [MCP server](./mcp.md) exposes read-only `list_snapshots`, `read_snapshot` and `open_snapshot` tools over the same control socket, allowing a connected agent to read your saved snapshots.
 
 </details>
 
 <details>
 <summary>How the list and resuming work</summary>
 
-The `snap` list uses the metadata the Snapshots page reads, and reads the saved snapshots only when the keyword is entered before the page has; the main search never reads them. See [Keywords](./keywords.md) for `snap` and the other keywords.
+The `snap` list shares metadata with the Snapshots page and loads saved snapshots only if you enter the keyword before opening the page; the main search never reads them. See [Keywords](./keywords.md) for `snap` and other keywords.
 
-A snapshot's kind follows what it saved: a calculation is one the calculator answered, an extension view one an extension's command answered, and anything else a search. Removed extensions leave their saved content readable. Extension-specific JSON state is reserved in the format; current commands resume through their query.
+A snapshot's kind reflects what it captured: a calculation comes from the calculator, an extension view comes from an extension command, and anything else is a search. Snapshots from removed extensions remain readable. Extension-specific JSON state is reserved in the format; current commands resume using their saved query.
 
 </details>
 
 <details>
 <summary>Storage details</summary>
 
-Snapshots live in the `snapshots` namespace, one sealed record per snapshot. If the storage key can't be read, or the snapshots were sealed with another key, they stay on disk untouched, saving is refused, and the Snapshots page and every other Settings page say why; nothing is ever written in the clear instead. A record that was tampered with is dropped.
+Snapshots are stored in the `snapshots` namespace, with one sealed record per snapshot. If the storage key can't be read or the snapshots were sealed with a different key, they remain untouched on disk, new saves are refused, and every Settings page explains why; nothing is ever written in plaintext instead. Any tampered record is dropped.
 
 </details>
