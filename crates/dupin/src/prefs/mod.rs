@@ -26,7 +26,7 @@ use rune_kit::Kit;
 use self::controls::{DESCRIPTION, ROW_PX};
 use self::general::LoginPreference;
 use self::shortcut::ShortcutState;
-use crate::hotkey::{Binding, LauncherShortcut};
+use crate::hotkey::{Binding, LauncherShortcut, Trigger};
 use crate::icons;
 use crate::list_keys::ListKey;
 use crate::ui::Ui;
@@ -161,14 +161,18 @@ impl Prefs {
     ) -> Prefs {
         let config = current.borrow().clone();
         let recorders = LauncherShortcut::ALL.map(|kind| {
-            let mut recorder =
-                ShortcutState::new(crate::hotkey::parse(kind.accelerator(&config)).ok().flatten());
-            if binding.launch_problem(kind, recorder.shortcut()).is_some() {
+            let mut recorder = ShortcutState::new(
+                crate::hotkey::parse_trigger(kind.accelerator(&config))
+                    .ok()
+                    .flatten(),
+            );
+            if binding.launch_problem(kind, recorder.trigger()).is_some() {
                 recorder.mark_unregistered();
             }
             recorder
         });
-        let list_key_recorders = ListKey::ALL.map(|key| ShortcutState::new(key.shortcut(&config)));
+        let list_key_recorders =
+            ListKey::ALL.map(|key| ShortcutState::new(key.shortcut(&config).map(Trigger::Chord)));
         let active_radius = config.theme.corner_radius;
         let mut app_names = clipboard_apps::AppNames::default();
         app_names.reflect(&config);
@@ -324,16 +328,18 @@ impl Prefs {
     fn adopt(&mut self, config: Config) {
         for kind in LauncherShortcut::ALL {
             let i = kind as usize;
-            let shortcut = crate::hotkey::parse(kind.accelerator(&config)).ok().flatten();
-            if self.recorders[i].shortcut() != shortcut.as_ref() {
-                self.recorders[i] = ShortcutState::new(shortcut);
+            let trigger = crate::hotkey::parse_trigger(kind.accelerator(&config))
+                .ok()
+                .flatten();
+            if self.recorders[i].trigger() != trigger.as_ref() {
+                self.recorders[i] = ShortcutState::new(trigger);
                 self.shortcut_problems[i] = None;
             }
         }
         for key in ListKey::ALL {
             let shortcut = key.shortcut(&config);
             if self.list_key_recorders[key as usize].shortcut() != shortcut.as_ref() {
-                self.list_key_recorders[key as usize] = ShortcutState::new(shortcut);
+                self.list_key_recorders[key as usize] = ShortcutState::new(shortcut.map(Trigger::Chord));
                 self.list_key_problems[key as usize] = None;
             }
         }
@@ -349,7 +355,7 @@ impl Prefs {
     pub fn reflect_launch_hotkey(&mut self) {
         for kind in LauncherShortcut::ALL {
             let recorder = &mut self.recorders[kind as usize];
-            if self.binding.launch_problem(kind, recorder.shortcut()).is_some() {
+            if self.binding.launch_problem(kind, recorder.trigger()).is_some() {
                 recorder.mark_unregistered();
             }
         }
@@ -1866,15 +1872,15 @@ mod tests {
         };
         assert_eq!(*current.borrow(), expected);
         assert_eq!(
-            state.recorders[LauncherShortcut::Panel as usize].shortcut(),
-            crate::hotkey::parse(&expected.hotkey).unwrap().as_ref()
+            state.recorders[LauncherShortcut::Panel as usize].trigger(),
+            crate::hotkey::parse_trigger(&expected.hotkey).unwrap().as_ref()
         );
         let saved = received.recv().unwrap();
         assert_eq!(saved.result.as_ref().unwrap(), &expected);
         state.reflect_config(saved.revision, expected.clone(), Default::default(), None);
         assert_eq!(
-            state.recorders[LauncherShortcut::Panel as usize].shortcut(),
-            crate::hotkey::parse(&expected.hotkey).unwrap().as_ref()
+            state.recorders[LauncherShortcut::Panel as usize].trigger(),
+            crate::hotkey::parse_trigger(&expected.hotkey).unwrap().as_ref()
         );
         assert_eq!(saved.revision, settings.revision());
         let persisted = std::fs::read_to_string(&path).unwrap();

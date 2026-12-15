@@ -112,15 +112,15 @@ fn shortcut_recorder(s: &Prefs, k: &Kit, kind: LauncherShortcut, key: &str, labe
 pub(super) fn hotkey_setting(s: &Prefs, k: &Kit) -> El {
     let kind = LauncherShortcut::Panel;
     let locked = s.locked("hotkey");
-    let shortcut = s.recorders[kind as usize].shortcut();
-    let detail = match (s.binding.launch_problem(kind, shortcut), shortcut) {
-        (Some(crate::hotkey::LaunchProblem::Occupied(owner)), Some(chord)) => format!(
+    let trigger = s.recorders[kind as usize].trigger();
+    let detail = match (s.binding.launch_problem(kind, trigger), trigger) {
+        (Some(crate::hotkey::LaunchProblem::Occupied(owner)), Some(trigger)) => format!(
             "{owner} already uses {}, so choose another or free it there",
-            chord.keycaps().join("")
+            trigger.keycaps().join("")
         ),
-        (Some(_), Some(chord)) => format!(
+        (Some(_), Some(trigger)) => format!(
             "Dupin couldn't register {}, so choose another",
-            chord.keycaps().join("")
+            trigger.keycaps().join("")
         ),
         _ => "Shows the panel from any app".to_owned(),
     };
