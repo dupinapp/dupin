@@ -49,6 +49,14 @@ pub fn paste(key: u16, text: &str) -> Result<(), String> {
     press(key)
 }
 
+pub fn paste_authorized(key: u16, text: &str, mut proceed: impl FnMut() -> bool) -> Result<(), String> {
+    if !proceed() {
+        return Err("The extension's access was revoked, so nothing was pasted.".to_owned());
+    }
+    copy_synchronously(text)?;
+    press_authorized(key, proceed)
+}
+
 fn copy_synchronously(text: &str) -> Result<(), String> {
     autoreleasepool(|_| {
         let board = NSPasteboard::generalPasteboard();
@@ -62,8 +70,15 @@ fn copy_synchronously(text: &str) -> Result<(), String> {
     })
 }
 
-pub fn press(key: u16) -> Result<(), String> {
+fn press(key: u16) -> Result<(), String> {
+    press_authorized(key, || true)
+}
+
+pub fn press_authorized(key: u16, mut proceed: impl FnMut() -> bool) -> Result<(), String> {
     for down in [true, false] {
+        if down && !proceed() {
+            return Ok(());
+        }
         // SAFETY: A null source is allowed; the event is released after it is posted.
         unsafe {
             let event = CGEventCreateKeyboardEvent(std::ptr::null(), key, down);

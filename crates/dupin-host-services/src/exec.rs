@@ -27,6 +27,7 @@ pub enum ExecError {
     UnknownInput(String),
     InvalidInput { input: String, problem: String },
     Unavailable(String),
+    Revoked,
     Failed(String),
 }
 
@@ -37,6 +38,7 @@ impl fmt::Display for ExecError {
             Self::UnknownInput(input) => write!(f, "The command has no input named {input:?}."),
             Self::InvalidInput { input, problem } => write!(f, "{input}: {problem}."),
             Self::Unavailable(problem) | Self::Failed(problem) => f.write_str(problem),
+            Self::Revoked => f.write_str("the extension's access was revoked"),
         }
     }
 }
@@ -467,7 +469,21 @@ pub fn run(
     spawner: &impl Spawn,
     cancel: &AtomicBool,
 ) -> Result<Outcome, ExecError> {
+    run_authorized(profile, values, scripts, spawner, cancel, || true)
+}
+
+pub fn run_authorized(
+    profile: &Profile,
+    values: &BTreeMap<String, Value>,
+    scripts: &impl Scripts,
+    spawner: &impl Spawn,
+    cancel: &AtomicBool,
+    authorize: impl Fn() -> bool,
+) -> Result<Outcome, ExecError> {
     let launch = profile.prepare(values, scripts)?;
+    if !authorize() {
+        return Err(ExecError::Revoked);
+    }
     let completion = spawner.spawn(&launch, cancel).map_err(ExecError::Failed)?;
     let output = profile.options.return_output.then(|| {
         let limit = launch.output_bytes;

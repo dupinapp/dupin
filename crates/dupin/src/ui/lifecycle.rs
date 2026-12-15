@@ -146,8 +146,11 @@ impl Ui {
 
             Some(PendingPaste::Clipboard { permit }) => self.paste_clipboard(&permit),
             Some(PendingPaste::Extension { text, permit }) => {
-                let paste = self.extensions.bridge.validate(&permit);
-                self.hand_over(text, paste, tx);
+                if self.extensions.bridge.validate(&permit) {
+                    self.hand_over_authorized(text, permit, tx);
+                } else {
+                    self.hand_over(text, false, tx);
+                }
             }
             None => {}
         }

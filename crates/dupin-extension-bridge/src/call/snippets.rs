@@ -44,15 +44,21 @@ impl Session {
                     MAX_FIELD_BYTES,
                 )?;
                 let permit = self.permit(&Request::SnippetsWrite, op.asker)?;
-                self.perform(&permit, op.asker, || {
-                    snippets.save(SnippetDraft { keyword, name, text }, replaces.as_deref())
+                self.effect(&permit, op.asker, |authority| {
+                    snippets.save(
+                        SnippetDraft { keyword, name, text },
+                        replaces.as_deref(),
+                        authority,
+                    )
                 })
             }
             "delete" => {
                 let Keyword { keyword } = op.decode()?;
                 bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
                 let permit = self.permit(&Request::SnippetsWrite, op.asker)?;
-                let deleted = self.perform(&permit, op.asker, || snippets.delete(&keyword))?;
+                let deleted = self.effect(&permit, op.asker, |authority| {
+                    snippets.delete(&keyword, authority)
+                })?;
                 Ok(json!({ "deleted": deleted }))
             }
             _ => Err(op.unknown()),

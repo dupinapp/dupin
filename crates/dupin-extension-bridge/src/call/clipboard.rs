@@ -96,7 +96,9 @@ impl Session {
                 let Write::CopiedFiles(paths) = write else {
                     unreachable!("`Write::copied_files` makes files");
                 };
-                self.perform(&permit, asker, || clipboard.write_files(&paths))
+                self.effect(&permit, asker, |authority| {
+                    clipboard.write_files(&paths, authority)
+                })
             }
             (Some(kind @ ("text" | "image" | "files")), ..) => Err(shape(kind)),
             _ => Err(Failure::invalid(

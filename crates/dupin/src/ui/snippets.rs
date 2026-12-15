@@ -69,6 +69,18 @@ impl Ui {
         }
     }
 
+    pub(super) fn hand_over_authorized(
+        &self,
+        text: RowText,
+        permit: dupin_extension_bridge::Permit,
+        tx: &mut Tx,
+    ) {
+        match text {
+            RowText::Template(snippet) => self.deliver_snippet_authorized(snippet, permit, tx),
+            RowText::Plain(text) => self.paste_text_authorized(text, permit),
+        }
+    }
+
     pub(super) fn deliver_snippet(&self, snippet: SnippetRun, paste: bool, tx: &mut Tx) {
         use dupin_core::snippets::{expand, needs_clipboard};
 
@@ -82,6 +94,26 @@ impl Ui {
         } else {
             let text = expand(&snippet.text, snippet.now, "");
             self.finish_snippet(text, paste, tx);
+        }
+    }
+
+    fn deliver_snippet_authorized(
+        &self,
+        snippet: SnippetRun,
+        permit: dupin_extension_bridge::Permit,
+        tx: &mut Tx,
+    ) {
+        use dupin_core::snippets::{expand, needs_clipboard};
+
+        if needs_clipboard(&snippet.text) {
+            let busy = Busy::new(self.running.clone());
+            tx.read_clipboard(move |ui: &mut Self, content, _tx| {
+                let text = expand(&snippet.text, snippet.now, content.text());
+                ui.paste_text_authorized(text, permit);
+                drop(busy);
+            });
+        } else {
+            self.paste_text_authorized(expand(&snippet.text, snippet.now, ""), permit);
         }
     }
 
@@ -99,6 +131,19 @@ impl Ui {
         let key = dupin_mac::paste::key_code();
         std::thread::spawn(move || {
             if let Err(error) = dupin_mac::paste::paste(key, &text) {
+                me.update(move |ui, tx| ui.show_notice(error, tx));
+            }
+            drop(busy);
+        });
+    }
+
+    fn paste_text_authorized(&self, text: String, permit: dupin_extension_bridge::Permit) {
+        let me = self.me.clone();
+        let bridge = self.extensions.bridge.clone();
+        let busy = Busy::new(self.running.clone());
+        let key = dupin_mac::paste::key_code();
+        std::thread::spawn(move || {
+            if let Err(error) = dupin_mac::paste::paste_authorized(key, &text, || bridge.validate(&permit)) {
                 me.update(move |ui, tx| ui.show_notice(error, tx));
             }
             drop(busy);

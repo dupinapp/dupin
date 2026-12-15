@@ -646,6 +646,7 @@ impl services::Http for Shared {
         request: http::Request,
         _scope: &http::HttpScope,
         _cancel: &http::CancelToken,
+        _authorize: &dyn Fn() -> bool,
     ) -> Result<http::Response, http::HttpError> {
         let method = request.method.as_str();
         let reply = self
@@ -680,6 +681,7 @@ impl services::Exec for Shared {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         _cancel: &AtomicBool,
+        _authorize: &dyn Fn() -> bool,
     ) -> Result<exec::Outcome, exec::ExecError> {
         let args = profile.bind(values)?;
         let names = match profile.target() {
@@ -797,7 +799,13 @@ impl services::Calculator for Shared {
 }
 
 impl services::Snippets for Shared {
-    fn save(&self, draft: services::SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure> {
+    fn save(
+        &self,
+        draft: services::SnippetDraft,
+        replaces: Option<&str>,
+        authority: dupin_host_services::Authority<'_>,
+    ) -> Result<Value, Failure> {
+        authority.check()?;
         let draft = dupin_core::snippets::Snippet {
             keyword: draft.keyword,
             name: draft.name,
@@ -818,7 +826,8 @@ impl services::Snippets for Shared {
         serde_json::to_value(problems).map_err(|error| Failure::new("failed", error.to_string()))
     }
 
-    fn delete(&self, keyword: &str) -> Result<bool, Failure> {
+    fn delete(&self, keyword: &str, authority: dupin_host_services::Authority<'_>) -> Result<bool, Failure> {
+        authority.check()?;
         let mut snippets = lock(&self.0.snippets);
         let before = snippets.stored.len();
         snippets.stored.retain(|snippet| snippet.keyword != keyword);
@@ -975,9 +984,12 @@ impl services::Bluetooth for Shared {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: dupin_host_services::Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(self.bluetooth()?.set_connected(address, connect, proceed)?)
+        encoded(
+            self.bluetooth()?
+                .set_connected(address, connect, || authority.check())?,
+        )
     }
 }
 

@@ -240,6 +240,7 @@ pub enum HttpError {
     Network(String),
     Timeout,
     Cancelled,
+    Revoked,
     HeadersTooLarge(usize),
     ResponseTooLarge(usize),
     InvalidResponse(String),
@@ -261,6 +262,7 @@ impl HttpError {
             Self::Network(_) => "network",
             Self::Timeout => "timeout",
             Self::Cancelled => "cancelled",
+            Self::Revoked => "revoked",
             Self::HeadersTooLarge(_) => "headers-too-large",
             Self::ResponseTooLarge(_) => "response-too-large",
             Self::InvalidResponse(_) => "invalid-response",
@@ -298,6 +300,7 @@ impl fmt::Display for HttpError {
             Self::Network(why) => write!(f, "the request failed: {why}"),
             Self::Timeout => f.write_str("the request took too long"),
             Self::Cancelled => f.write_str("the request was cancelled"),
+            Self::Revoked => f.write_str("the extension's access was revoked"),
             Self::HeadersTooLarge(max) => write!(f, "the response headers exceed {max} bytes"),
             Self::ResponseTooLarge(max) => write!(f, "the response body exceeds {max} bytes"),
         }
@@ -363,6 +366,16 @@ impl HttpService {
         scope: &HttpScope,
         cancel: &CancelToken,
     ) -> Result<Response, HttpError> {
+        self.fetch_authorized(request, scope, cancel, || true)
+    }
+
+    pub fn fetch_authorized(
+        &self,
+        request: Request,
+        scope: &HttpScope,
+        cancel: &CancelToken,
+        authorize: impl Fn() -> bool,
+    ) -> Result<Response, HttpError> {
         let limits = &self.config.limits;
         let deadline = Instant::now() + limits.total_time;
         let Request {
@@ -402,6 +415,9 @@ impl HttpService {
                 return Err(HttpError::Cancelled);
             }
             let addresses = self.resolve_checked(&url, deadline, cancel)?;
+            if !authorize() {
+                return Err(HttpError::Revoked);
+            }
             let raw = transport::Exchange {
                 curl: &self.config.curl,
                 user_agent: &self.config.user_agent,
