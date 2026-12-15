@@ -37,7 +37,14 @@ export function siteUrl(root: string, document: string, url: string): string {
 	if (!resolved) {
 		return url;
 	}
-	const { repoPath, fragment } = resolved;
+	let { repoPath, fragment } = resolved;
+	if (document.endsWith('.ja.md') && repoPath.endsWith('.md') && !repoPath.endsWith('.ja.md')) {
+		const translatedPath = repoPath.replace(/\.md$/, '.ja.md');
+		const exists = statSync(path.join(root, translatedPath), { throwIfNoEntry: false })?.isFile();
+		if (exists && isPublished(translatedPath.replace(/^docs\//, ''))) {
+			repoPath = translatedPath;
+		}
+	}
 	if (isImage(repoPath)) {
 		return imageRoute(repoPath);
 	}
@@ -53,8 +60,25 @@ const htmlUrl = /\b(src|srcset|href)="([^"]*)"/g;
 const markdownUrl = /\]\(\s*<?([^)\s>]+)/g;
 
 export function linkedImages(root: string, document: string, source: string): string[] {
-	const urls = [...source.matchAll(htmlUrl), ...source.matchAll(markdownUrl)].map((match) =>
-		match.at(-1)!,
+	let inFence: string | undefined;
+	const renderedSource = source
+		.split('\n')
+		.filter((line) => {
+			const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+			if (!inFence && fence) {
+				inFence = fence[0];
+				return false;
+			}
+			if (inFence && fence?.[0] === inFence) {
+				inFence = undefined;
+				return false;
+			}
+			return !inFence;
+		})
+		.join('\n')
+		.replace(/(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g, '');
+	const urls = [...renderedSource.matchAll(htmlUrl), ...renderedSource.matchAll(markdownUrl)].map(
+		(match) => match.at(-1)!,
 	);
 	return urls.flatMap((url) => {
 		const repoPath = resolve(root, document, url)?.repoPath;
