@@ -1588,6 +1588,33 @@ fn query_recall_walks_backwards_and_forwards_to_the_empty_draft() {
 }
 
 #[test]
+fn selection_shortcuts_stop_at_the_ends_without_recalling_a_query() {
+    let (mut s, default, empty) = session_with_empty_provider();
+    let generation = searched(&s.set_query("old search")).1;
+    s.deliver_from(default, Delivery::Done { generation });
+    let generation = searched(&s.set_query("")).1;
+    s.deliver_from(
+        empty.clone(),
+        Delivery::Batch {
+            generation,
+            items: vec![ranked("First", 100), ranked("Second", 90)],
+        },
+    );
+    s.deliver_from(empty, Delivery::Done { generation });
+
+    assert_eq!(s.items().len(), 2);
+    for (forward, expected) in [(false, 0), (true, 1), (true, 1), (false, 0), (false, 0)] {
+        assert_eq!(s.step_selection(forward), [Effect::RevealSelection]);
+        assert_eq!(s.selected(), expected);
+        assert_eq!(s.query(), "");
+    }
+    assert_eq!(
+        s.intent(Intent::Up).unwrap()[0],
+        Effect::ReplaceQuery("old search".into())
+    );
+}
+
+#[test]
 fn empty_up_recalls_typed_query_even_when_empty_query_suggestions_exist() {
     let (mut s, default, empty) = session_with_empty_provider();
     let typed_generation = searched(&s.set_query("typed query")).1;

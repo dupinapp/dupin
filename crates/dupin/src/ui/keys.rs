@@ -43,8 +43,10 @@ impl Ui {
         if !self.session.command().private_results {
             crate::trace::key(ev);
         }
+        let shortcut_arrow = self.configured_arrow(ev, tx);
+        let configured_navigation = shortcut_arrow.is_some();
         let mapped;
-        let ev = match self.configured_arrow(ev, tx) {
+        let ev = match shortcut_arrow {
             Some(key) => {
                 mapped = KeyEvent { key, ..ev.clone() };
                 &mapped
@@ -171,8 +173,13 @@ impl Ui {
             _ => None,
         };
         let previous = self.session.selected();
-        let Some(effects) = self.session.intent(intent) else {
-            return false;
+        let effects = if configured_navigation {
+            self.session.step_selection(intent == Intent::Down)
+        } else {
+            let Some(effects) = self.session.intent(intent) else {
+                return false;
+            };
+            effects
         };
         self.apply(effects, tx);
         if let Some(direction) = direction {
