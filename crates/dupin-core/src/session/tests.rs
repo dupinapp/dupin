@@ -1589,7 +1589,11 @@ fn query_recall_walks_backwards_and_forwards_to_the_empty_draft() {
 
 #[test]
 fn selection_shortcuts_stop_at_the_ends_without_recalling_a_query() {
-    let (mut s, default, empty) = session_with_empty_provider();
+    let (mut registry, default, empty) = empty_provider_registry(true);
+    registry
+        .set_default_providers(vec![default.clone(), empty.clone()], None)
+        .unwrap();
+    let mut s = Session::new(History::default(), registry).unwrap();
     let generation = searched(&s.set_query("old search")).1;
     s.deliver_from(default, Delivery::Done { generation });
     let generation = searched(&s.set_query("")).1;
@@ -1597,7 +1601,7 @@ fn selection_shortcuts_stop_at_the_ends_without_recalling_a_query() {
         empty.clone(),
         Delivery::Batch {
             generation,
-            items: vec![ranked("First", 100), ranked("Second", 90)],
+            items: vec![item("first"), item("second")],
         },
     );
     s.deliver_from(empty, Delivery::Done { generation });
