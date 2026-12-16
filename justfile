@@ -168,3 +168,16 @@ repo-rules-diff *args:
 # Hold a pull request title to Conventional Commits (scripts/commit-title.nu title)
 pr-title-check title:
     ./scripts/commit-title.nu title -- "$1"
+
+# Rewrite a pull request's title where a fix is certain (scripts/pr-text.nu fix-title)
+pr-title-fix number title:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fixed="$(./scripts/pr-text.nu fix-title -- "$2")"
+    if [ "$fixed" != "$2" ]; then
+        gh pr edit "$1" --title "$fixed"
+    fi
+
+# Hold a pull request body to the pull request template (scripts/pr-text.nu check-body)
+pr-body-check body:
+    ./scripts/pr-text.nu check-body -- "$1"

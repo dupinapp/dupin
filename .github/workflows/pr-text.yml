@@ -1,0 +1,36 @@
+name: PR text
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pr-text:
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nix-cache
+        with:
+          save: 'false'
+      - name: Fix the title
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: nix run --inputs-from . nixpkgs#just -- pr-title-fix "$NUMBER" "$TITLE"
+      - name: Check the body
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: nix run --inputs-from . nixpkgs#just -- pr-body-check "$BODY"

@@ -97,6 +97,7 @@ in
             '';
         renovate = repoCheck "dupin-renovate" [ ] "nu scripts/tests/renovate.nu";
         commit-title = repoCheck "dupin-commit-title" [ ] "nu scripts/tests/commit-title.nu";
+        pr-text = repoCheck "dupin-pr-text" [ ] "nu scripts/tests/pr-text.nu";
         docs-images = repoCheck "dupin-docs-images" [ pkgs.imagemagick ] ''
           nu scripts/tests/docs-images.nu
           nu scripts/docs-images.nu check
