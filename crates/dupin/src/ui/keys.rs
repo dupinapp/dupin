@@ -173,7 +173,11 @@ impl Ui {
             _ => None,
         };
         let previous = self.session.selected();
-        let effects = if configured_navigation {
+        let selection_only = configured_navigation
+            && self.configuration.values.borrow().list_keys_stop_at_ends
+            && self.session.destination().is_none()
+            && self.session.page().is_none();
+        let effects = if selection_only {
             self.session.step_selection(intent == Intent::Down)
         } else {
             let Some(effects) = self.session.intent(intent) else {

@@ -14,19 +14,21 @@ Dupin reads `~/.config/dupin/config.jsonc` (or `$XDG_CONFIG_HOME/dupin/config.js
 	"input_source": "ascii", // "ascii", "keep", or an input source identifier
 	"up_key": "", // a chord the lists take as ↑, such as "ctrl+p"; empty for none
 	"down_key": "", // a chord the lists take as ↓, such as "ctrl+n"; empty for none
+	"list_keys_stop_at_ends": false, // true stops up_key and down_key at the ends of the main results list
 }
 ```
 
 Dupin ignores the `$schema` key. Editors such as VS Code and Zed read it to complete keys, show what each one does on hover, and mark values Dupin won't accept. The schema is published at <https://dupin.app/config.schema.json>. When Settings creates the file, it writes `$schema` first.
 
-| Key            | Default    | Values                                                                                                                                                                 |
-| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `display`      | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                          |
-| `position`     | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position       |
-| `rows`         | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
-| `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                              |
-| `up_key`       | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written in the same format as `hotkey`. See [Up and down keys](#up-and-down-keys). Settings → General → Up key          |
-| `down_key`     | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                           |
+| Key                      | Default    | Values                                                                                                                                                                 |
+| ------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display`                | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                          |
+| `position`               | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position       |
+| `rows`                   | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
+| `input_source`           | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                              |
+| `up_key`                 | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written in the same format as `hotkey`. See [Up and down keys](#up-and-down-keys). Settings → General → Up key          |
+| `down_key`               | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                           |
+| `list_keys_stop_at_ends` | `false`    | `true` makes `up_key` and `down_key` stop at the ends of the main results list; see [Up and down keys](#up-and-down-keys)                                              |
 
 Changing `position` while the panel is open takes effect the next time you open it.
 
@@ -34,7 +36,7 @@ With `"position": "bottom"`, the panel uses a bottom-up layout like fzf and Tele
 
 ### Up and down keys
 
-For keyboards without arrow keys, `up_key` and `down_key` let you bind shortcuts that act like <kbd>↑</kbd> and <kbd>↓</kbd> in result lists, ⌘K actions, and pickers, following `"position": "bottom"` just as the arrow keys do. The arrow keys keep working. On the main results list, these shortcuts stop at either end instead of wrapping or bringing back a previous query; the arrow keys keep their usual behavior. Settings records the physical key position, just as it does for `hotkey`, so <kbd>⌃N</kbd> stays on the same key across keyboard layouts.
+For keyboards without arrow keys, `up_key` and `down_key` let you bind shortcuts that act like <kbd>↑</kbd> and <kbd>↓</kbd> in result lists, ⌘K actions, and pickers, following `"position": "bottom"` just as the arrow keys do. The arrow keys keep working. By default they also wrap around the ends of a list and bring back a previous query from the first result, as the arrow keys do. Set `list_keys_stop_at_ends` to `true` and, on the main results list only, they stop at either end instead; the arrow keys, action menus, pickers, file destinations, and extension pages are unchanged. Settings records the physical key position, just as it does for `hotkey`, so <kbd>⌃N</kbd> stays on the same key across keyboard layouts.
 
 A list key must include <kbd>⌃</kbd> or <kbd>⌥</kbd> (unless it is a function key) and cannot be one the panel or its search field already uses: the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>↩</kbd>, <kbd>⎋</kbd>, <kbd>⇥</kbd>, <kbd>Space</kbd>, <kbd>⌫</kbd>, and <kbd>⌦</kbd> with any modifier; any <kbd>⌘</kbd> shortcut; <kbd>⌃K</kbd> (which shows a result's actions); or <kbd>⌃A</kbd>, <kbd>⌃E</kbd>, <kbd>⌃B</kbd>, <kbd>⌃F</kbd>, <kbd>⌃D</kbd>, and <kbd>⌃H</kbd> (which edit the field). It also cannot be a shortcut that a hotkey, a binding, or the other list key already uses. Settings rejects such a shortcut and tells you what uses it; in `config.jsonc`, it makes the file invalid. <kbd>⌃P</kbd> and <kbd>⌃N</kbd> work well on most keyboards.
 

@@ -62,6 +62,7 @@ export def run-suite [
         'backdrop = "flow"'
         'up_key = "ctrl+p"'
         'down_key = "ctrl+n"'
+        'list_keys_stop_at_ends = true'
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
