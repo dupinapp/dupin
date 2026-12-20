@@ -201,7 +201,7 @@ impl Fixture {
         }
     }
 
-    fn installer(&self, name: &str, token: Option<&str>) -> Installer {
+    fn installer(&self, name: &str, token: Option<&str>) -> Installer<'static> {
         Installer {
             extensions: self.root.path().join(name).join("extensions"),
             lock: Box::new(FileLock(self.root.path().join(name).join("installed.json"))),
@@ -221,10 +221,12 @@ impl Fixture {
                 ..GitHub::default()
             },
             bundled: Default::default(),
+            deadline: None,
+            before_change: None,
         }
     }
 
-    fn without_git(&self, name: &str) -> Installer {
+    fn without_git(&self, name: &str) -> Installer<'static> {
         let mut installer = self.installer(name, None);
         installer.git.program = self.root.path().join("no-git-here");
         installer

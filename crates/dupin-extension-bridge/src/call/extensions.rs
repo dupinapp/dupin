@@ -38,9 +38,9 @@ impl Session {
             "install" => {
                 let Source { source } = op.decode()?;
                 let permit = self.permit(&Request::Extensions(ExtensionsAccess::Install), op.asker)?;
-                let timeout = time_left(op.deadline)?;
+                let deadline = deadline_of(op.deadline)?;
                 let change = self.effect(&permit, op.asker, |authority| {
-                    let change = extensions.install(&source, caller, timeout, authority)?;
+                    let change = extensions.install(&source, caller, deadline, authority)?;
                     if change.fresh {
                         self.start_afresh(&change.package.name, authority)?;
                     }
@@ -51,17 +51,18 @@ impl Session {
             "update" => {
                 let Name { name } = op.decode()?;
                 let permit = self.permit(&Request::Extensions(ExtensionsAccess::Install), op.asker)?;
-                let timeout = time_left(op.deadline)?;
+                let deadline = deadline_of(op.deadline)?;
                 let change = self.effect(&permit, op.asker, |authority| {
-                    extensions.update(&name, caller, timeout, authority)
+                    extensions.update(&name, caller, deadline, authority)
                 })?;
                 Ok(json!({ "change": change }))
             }
             "remove" => {
                 let Name { name } = op.decode()?;
                 let permit = self.permit(&Request::Extensions(ExtensionsAccess::Remove), op.asker)?;
+                let deadline = deadline_of(op.deadline)?;
                 let removed = self.effect(&permit, op.asker, |authority| {
-                    let removed = extensions.remove(&name, caller, authority)?;
+                    let removed = extensions.remove(&name, caller, deadline, authority)?;
                     self.forget(&removed.name)?;
                     Ok(removed)
                 })?;
@@ -78,7 +79,7 @@ impl Session {
         self.bridge
             .services
             .extensions
-            .remove(name, self.package.as_str(), authority)?;
+            .remove(name, self.package.as_str(), Instant::now(), authority)?;
         Err(Failure::new(
             failure.code(),
             format!(
@@ -103,15 +104,12 @@ impl Session {
     }
 }
 
-fn time_left(deadline: Instant) -> Result<Duration, Failure> {
-    let timeout = deadline
-        .saturating_duration_since(Instant::now())
-        .saturating_sub(GIT_MARGIN);
-    if timeout.is_zero() {
-        return Err(Failure::new(
+fn deadline_of(deadline: Instant) -> Result<Instant, Failure> {
+    match deadline.checked_sub(GIT_MARGIN) {
+        Some(limit) if limit > Instant::now() => Ok(limit),
+        _ => Err(Failure::new(
             "timeout",
             "the call has no time left to fetch an extension",
-        ));
+        )),
     }
-    Ok(timeout)
 }

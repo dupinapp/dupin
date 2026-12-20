@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -148,7 +148,7 @@ pub(crate) struct Guard {
 }
 
 impl Guard {
-    pub(crate) fn acquire(path: &Path) -> Result<Self, Error> {
+    pub(crate) fn acquire(path: &Path, deadline: Option<Instant>) -> Result<Self, Error> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)
                 .map_err(|error| Error::io("io-error", format!("create {}", dir.display()), error))?;
@@ -159,9 +159,24 @@ impl Guard {
             .write(true)
             .open(path)
             .map_err(|error| Error::io("io-error", format!("open {}", path.display()), error))?;
-        file.lock()
-            .map_err(|error| Error::io("io-error", format!("lock {}", path.display()), error))?;
-        Ok(Self { _file: file })
+        let lock_failed = |error| Error::io("io-error", format!("lock {}", path.display()), error);
+        let Some(deadline) = deadline else {
+            file.lock().map_err(lock_failed)?;
+            return Ok(Self { _file: file });
+        };
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Self { _file: file }),
+                Err(std::fs::TryLockError::Error(error)) => return Err(lock_failed(error)),
+                Err(std::fs::TryLockError::WouldBlock) if Instant::now() >= deadline => {
+                    return Err(Error::new(
+                        "timeout",
+                        "another extension install, update or removal is still running",
+                    ));
+                }
+                Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
     }
 }
 
@@ -264,11 +279,15 @@ mod tests {
     fn one_command_at_a_time() {
         let dir = tempfile::tempdir().unwrap();
         let path = guard_path(dir.path());
-        let held = Guard::acquire(&path).unwrap();
+        let held = Guard::acquire(&path, None).unwrap();
+        let Err(refused) = Guard::acquire(&path, Some(Instant::now())) else {
+            panic!("the guard was taken while it was held");
+        };
+        assert_eq!(refused.code, "timeout");
         let (acquired, waiting) = std::sync::mpsc::channel();
         let second = path.clone();
         let thread = std::thread::spawn(move || {
-            let _guard = Guard::acquire(&second).unwrap();
+            let _guard = Guard::acquire(&second, None).unwrap();
             acquired.send(()).unwrap();
         });
         assert!(waiting.recv_timeout(Duration::from_millis(200)).is_err());

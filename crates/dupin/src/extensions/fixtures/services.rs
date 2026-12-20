@@ -948,29 +948,30 @@ impl services::Extensions for Shared {
         &self,
         source: &str,
         caller: &str,
-        timeout: std::time::Duration,
+        deadline: std::time::Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure> {
-        Ok(self.extensions()?.install(source, caller, timeout, authority)?)
+        Ok(self.extensions()?.install(source, caller, deadline, authority)?)
     }
 
     fn update(
         &self,
         name: &str,
         caller: &str,
-        timeout: std::time::Duration,
+        deadline: std::time::Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure> {
-        Ok(self.extensions()?.update(name, caller, timeout, authority)?)
+        Ok(self.extensions()?.update(name, caller, deadline, authority)?)
     }
 
     fn remove(
         &self,
         name: &str,
         caller: &str,
+        deadline: std::time::Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Package, Failure> {
-        Ok(self.extensions()?.remove(name, caller, authority)?)
+        Ok(self.extensions()?.remove(name, caller, deadline, authority)?)
     }
 }
 

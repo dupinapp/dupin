@@ -15,6 +15,7 @@ mod version;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub use discover::{Found, Manifest, Repository, TOPIC};
 pub use error::Error;
@@ -33,13 +34,17 @@ pub type Taken<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub type Outcomes = Vec<(String, Result<Change, Error>)>;
 
-pub struct Installer {
+pub type Check<'a> = &'a dyn Fn() -> Result<(), Error>;
+
+pub struct Installer<'a> {
     pub extensions: PathBuf,
     pub lock: Box<dyn LockStore>,
     pub guard: PathBuf,
     pub git: Git,
     pub github: GitHub,
     pub bundled: BTreeSet<String>,
+    pub deadline: Option<Instant>,
+    pub before_change: Option<Check<'a>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,9 +85,9 @@ struct Target<'a> {
     locked: Option<&'a Entry>,
 }
 
-impl Installer {
+impl Installer<'_> {
     pub fn install(&self, spec: &str, cwd: &Path, taken: Taken<'_>) -> Result<Change, Error> {
-        let _guard = Guard::acquire(&self.guard)?;
+        let _guard = Guard::acquire(&self.guard, self.deadline)?;
         let source = Source::parse(spec, cwd)?;
         self.place(
             Target {
@@ -95,7 +100,7 @@ impl Installer {
     }
 
     pub fn update(&self, name: Option<&str>, taken: Taken<'_>) -> Result<Outcomes, Error> {
-        let _guard = Guard::acquire(&self.guard)?;
+        let _guard = Guard::acquire(&self.guard, self.deadline)?;
         let lock = self.lock.read()?;
         let names: Vec<String> = match name {
             Some(name) if lock.packages.contains_key(name) => vec![name.to_owned()],
@@ -123,7 +128,7 @@ impl Installer {
 
     pub fn sync(&self, taken: Taken<'_>) -> Result<Outcomes, Error> {
         let listed = self.list()?;
-        let _guard = Guard::acquire(&self.guard)?;
+        let _guard = Guard::acquire(&self.guard, self.deadline)?;
         Ok(listed
             .into_iter()
             .filter(|listed| listed.state != State::Installed)
@@ -148,7 +153,7 @@ impl Installer {
     }
 
     pub fn remove(&self, name: &str) -> Result<Entry, Error> {
-        let _guard = Guard::acquire(&self.guard)?;
+        let _guard = Guard::acquire(&self.guard, self.deadline)?;
         let mut lock = self.lock.read()?;
         let entry = lock.packages.remove(name).ok_or_else(|| {
             let error = not_installed(name);
@@ -166,6 +171,7 @@ impl Installer {
     }
 
     fn unlist(&self, name: &str, unlisted: &Lock) -> Result<(), Error> {
+        self.confirm_change()?;
         let target = self.extensions.join(name);
         let stage = Stage::new(&self.extensions, "remove")?;
         let moved = target.symlink_metadata().is_ok();
@@ -189,6 +195,7 @@ impl Installer {
         staged: &Path,
         destination: &Path,
     ) -> Result<(), Error> {
+        self.confirm_change()?;
         self.lock.write(pinned)?;
         if let Err(error) = place::swap_into(staged, destination) {
             let _ = self.lock.write(before);
@@ -199,6 +206,10 @@ impl Installer {
             ));
         }
         Ok(())
+    }
+
+    fn confirm_change(&self) -> Result<(), Error> {
+        self.before_change.map_or(Ok(()), |check| check())
     }
 
     pub fn list(&self) -> Result<Vec<Listed>, Error> {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dupin_extension_http as http;
-use std::time::Duration;
+use std::time::Instant;
 
 use dupin_host_services::{Authority, apps, audio, bluetooth, calendar, exec, extensions, windows};
 use serde::Serialize;
@@ -232,20 +232,21 @@ pub trait Extensions: Send + Sync {
         &self,
         source: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure>;
     fn update(
         &self,
         name: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure>;
     fn remove(
         &self,
         name: &str,
         caller: &str,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Package, Failure>;
 }
@@ -258,31 +259,34 @@ impl<P: extensions::Packages> Extensions for extensions::Service<P> {
         &self,
         source: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure> {
         Ok(extensions::Service::install(
-            self, source, caller, timeout, authority,
+            self, source, caller, deadline, authority,
         )?)
     }
     fn update(
         &self,
         name: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure> {
         Ok(extensions::Service::update(
-            self, name, caller, timeout, authority,
+            self, name, caller, deadline, authority,
         )?)
     }
     fn remove(
         &self,
         name: &str,
         caller: &str,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<extensions::Package, Failure> {
-        Ok(extensions::Service::remove(self, name, caller, authority)?)
+        Ok(extensions::Service::remove(
+            self, name, caller, deadline, authority,
+        )?)
     }
 }
 
@@ -488,7 +492,7 @@ impl Extensions for Unavailable {
         &self,
         _source: &str,
         _caller: &str,
-        _timeout: Duration,
+        _deadline: Instant,
         _authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure> {
         Err(self.failure())
@@ -497,7 +501,7 @@ impl Extensions for Unavailable {
         &self,
         _name: &str,
         _caller: &str,
-        _timeout: Duration,
+        _deadline: Instant,
         _authority: Authority<'_>,
     ) -> Result<extensions::Change, Failure> {
         Err(self.failure())
@@ -506,6 +510,7 @@ impl Extensions for Unavailable {
         &self,
         _name: &str,
         _caller: &str,
+        _deadline: Instant,
         _authority: Authority<'_>,
     ) -> Result<extensions::Package, Failure> {
         Err(self.failure())

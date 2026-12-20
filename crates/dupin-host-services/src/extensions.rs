@@ -1,12 +1,12 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
 use crate::service::{Authority, ServiceError};
 
 const MAX_SOURCE_BYTES: usize = 2048;
-const MAX_NAME_BYTES: usize = 214;
+const MAX_NAME_BYTES: usize = 64;
 const REMOTE_SOURCES: [&str; 2] = ["github:", "https://"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,12 +51,17 @@ pub trait Packages: Send + Sync {
         &self,
         source: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<Change, ServiceError>;
-    fn update(&self, name: &str, timeout: Duration, authority: Authority<'_>)
+    fn update(&self, name: &str, deadline: Instant, authority: Authority<'_>)
     -> Result<Change, ServiceError>;
-    fn remove(&self, name: &str, authority: Authority<'_>) -> Result<Package, ServiceError>;
+    fn remove(
+        &self,
+        name: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Package, ServiceError>;
 }
 
 pub struct Service<P> {
@@ -76,7 +81,7 @@ impl<P: Packages> Service<P> {
         &self,
         source: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<Change, ServiceError> {
         if source.len() > MAX_SOURCE_BYTES {
@@ -89,35 +94,40 @@ impl<P: Packages> Service<P> {
                 "install from `github:owner/repo` or an https:// Git URL".into(),
             ));
         }
-        self.backend.install(source, caller, timeout, authority)
+        self.backend.install(source, caller, deadline, authority)
     }
 
     pub fn update(
         &self,
         name: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<Change, ServiceError> {
         other_than(name, caller)?;
-        self.backend.update(name, timeout, authority)
+        self.backend.update(name, deadline, authority)
     }
 
     pub fn remove(
         &self,
         name: &str,
         caller: &str,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<Package, ServiceError> {
         other_than(name, caller)?;
-        self.backend.remove(name, authority)
+        self.backend.remove(name, deadline, authority)
     }
 }
 
 fn other_than(name: &str, caller: &str) -> Result<(), ServiceError> {
-    if name.is_empty() || name.len() > MAX_NAME_BYTES {
+    let valid = (1..=MAX_NAME_BYTES).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    if !valid {
         return Err(ServiceError::Invalid(format!(
-            "an extension's name is 1 to {MAX_NAME_BYTES} bytes"
+            "an extension's name is 1 to {MAX_NAME_BYTES} lowercase letters, digits or hyphens"
         )));
     }
     if name == caller {
@@ -161,7 +171,7 @@ impl Packages for Fixture {
         &self,
         source: &str,
         caller: &str,
-        _timeout: Duration,
+        _deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<Change, ServiceError> {
         let package = self
@@ -201,7 +211,7 @@ impl Packages for Fixture {
     fn update(
         &self,
         name: &str,
-        _timeout: Duration,
+        _deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<Change, ServiceError> {
         let mut installed = self.installed();
@@ -223,7 +233,12 @@ impl Packages for Fixture {
         Ok(change)
     }
 
-    fn remove(&self, name: &str, authority: Authority<'_>) -> Result<Package, ServiceError> {
+    fn remove(
+        &self,
+        name: &str,
+        _deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Package, ServiceError> {
         let mut installed = self.installed();
         let index = installed
             .iter()
@@ -257,8 +272,6 @@ mod tests {
         ))
     }
 
-    const TIMEOUT: Duration = Duration::from_secs(1);
-
     #[test]
     fn only_remote_sources_install() {
         let service = service();
@@ -270,7 +283,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    service.install(source, "manager", TIMEOUT, Authority::granted()),
+                    service.install(source, "manager", Instant::now(), Authority::granted()),
                     Err(ServiceError::Invalid(_))
                 ),
                 "{source}"
@@ -280,7 +293,7 @@ mod tests {
             .install(
                 "github:someone/word-count@v0.1.0",
                 "manager",
-                TIMEOUT,
+                Instant::now(),
                 Authority::granted(),
             )
             .unwrap();
@@ -292,15 +305,24 @@ mod tests {
     fn an_extension_never_changes_itself() {
         let service = service();
         assert!(matches!(
-            service.update("manager", "manager", TIMEOUT, Authority::granted()),
+            service.update("manager", "manager", Instant::now(), Authority::granted()),
             Err(ServiceError::OutOfScope(_))
         ));
         assert!(matches!(
-            service.remove("manager", "manager", Authority::granted()),
+            service.remove("manager", "manager", Instant::now(), Authority::granted()),
             Err(ServiceError::OutOfScope(_))
         ));
+        for name in ["../outside", "/etc/passwd", "Notes"] {
+            assert!(
+                matches!(
+                    service.remove(name, "manager", Instant::now(), Authority::granted()),
+                    Err(ServiceError::Invalid(_))
+                ),
+                "{name}"
+            );
+        }
         let updated = service
-            .update("notes", "manager", TIMEOUT, Authority::granted())
+            .update("notes", "manager", Instant::now(), Authority::granted())
             .unwrap();
         assert_eq!(
             (updated.package.version.as_str(), updated.changed),
@@ -308,7 +330,7 @@ mod tests {
         );
         assert_eq!(
             service
-                .remove("notes", "manager", Authority::granted())
+                .remove("notes", "manager", Instant::now(), Authority::granted())
                 .unwrap()
                 .name,
             "notes"

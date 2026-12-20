@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::Error;
-use crate::git::Fetched;
+use crate::git::{Fetched, time_limit};
 use crate::source::{is_full_commit, valid_rev};
 use crate::tarball::{self, Blob};
 use crate::tree::{Listing, MAX_TOTAL_BYTES, Stage};
@@ -27,6 +27,7 @@ pub struct GitHub {
     pub raw: String,
     pub curl: PathBuf,
     pub timeout: Duration,
+    pub deadline: Option<Instant>,
     pub max_download_bytes: u64,
     pub token: Option<String>,
 }
@@ -38,6 +39,7 @@ impl Default for GitHub {
             raw: "https://raw.githubusercontent.com".to_owned(),
             curl: PathBuf::from("/usr/bin/curl"),
             timeout: Duration::from_secs(120),
+            deadline: None,
             max_download_bytes: 4 * MAX_TOTAL_BYTES,
             token: ["GITHUB_TOKEN", "GH_TOKEN"]
                 .into_iter()
@@ -54,6 +56,7 @@ impl fmt::Debug for GitHub {
             .field("raw", &self.raw)
             .field("curl", &self.curl)
             .field("timeout", &self.timeout)
+            .field("deadline", &self.deadline)
             .field("max_download_bytes", &self.max_download_bytes)
             .field("token", &self.token.as_ref().map(|_| "…"))
             .finish()
@@ -422,9 +425,12 @@ impl GitHub {
         config.option("proto", &format!("={scheme}"));
         config.option("proto-redir", &format!("={scheme}"));
         config.option("max-redirs", "5");
-        let max_time = Duration::from_secs(self.timeout.as_secs().max(1));
+        let max_time = time_limit(self.timeout, self.deadline, Instant::now());
+        if max_time.is_zero() {
+            return Err(Error::new("timeout", "no time was left to download from GitHub"));
+        }
         config.option("connect-timeout", &CONNECT_TIMEOUT.as_secs().to_string());
-        config.option("max-time", &max_time.as_secs().to_string());
+        config.option("max-time", &format!("{:.3}", max_time.as_secs_f64()));
         config.option("max-filesize", &max_bytes.to_string());
         config.option("user-agent", "Dupin");
         config.option("header", "Accept: application/vnd.github+json");

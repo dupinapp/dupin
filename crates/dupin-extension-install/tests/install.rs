@@ -43,7 +43,7 @@ struct Fixture {
     _root: tempfile::TempDir,
     repo: PathBuf,
     store: MemoryLock,
-    installer: Installer,
+    installer: Installer<'static>,
 }
 
 impl Fixture {
@@ -69,6 +69,8 @@ impl Fixture {
                 ..GitHub::default()
             },
             bundled: Default::default(),
+            deadline: None,
+            before_change: None,
         };
         Self {
             _root: root,
@@ -540,6 +542,35 @@ fn another_source_cant_take_over_an_installed_name_or_its_grants() {
         dupin_extension_install::content_hash(&trusted.installed("weather")).unwrap(),
         installed.entry.content_hash
     );
+}
+
+#[test]
+fn a_refused_change_leaves_the_package_as_it_was() {
+    let mut fixture = Fixture::new();
+    fixture.package("word-count", "wc", "{}");
+    fixture.commit("one");
+    fixture.install(&fixture.url()).unwrap();
+    fixture.write(
+        "main.js",
+        "export function search() { return [{ title: 'new' }]; }\n",
+    );
+    fixture.commit("two");
+    fixture.installer.before_change = Some(&|| Err(Error::new("refused", "withdrawn")));
+    assert_eq!(
+        fixture
+            .installer
+            .install(&fixture.url(), &fixture.repo, &|_| None)
+            .unwrap_err()
+            .code,
+        "refused"
+    );
+    assert_eq!(
+        fixture.installer.remove("word-count").unwrap_err().code,
+        "refused"
+    );
+    assert!(fixture.lock().packages.contains_key("word-count"));
+    assert!(fixture.installed("word-count").join("main.js").is_file());
+    assert!(fixture.leftovers().is_empty(), "{:?}", fixture.leftovers());
 }
 
 #[test]

@@ -2,11 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dupin_broker::{Base, Broker, ConsentState, Local, PackageId};
-use std::time::Duration;
+use std::time::Instant;
 
 use dupin_extension_install::{
-    Change, Entry, Error, Found, Git, GitHub, Installer, Listed, Lock, LockStore, Outcomes, State, TOPIC,
-    guard_path,
+    Change, Check, Entry, Error, Found, Git, GitHub, Installer, Listed, Lock, LockStore, Outcomes, State,
+    TOPIC, guard_path,
 };
 use dupin_host_services::extensions::{Change as ExtensionChange, Package, State as ExtensionState};
 use dupin_host_services::{Authority, ServiceError};
@@ -104,7 +104,7 @@ pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
 
 type Bundled = Vec<(PathBuf, String, Option<String>)>;
 
-fn installer(lock: Box<dyn LockStore>) -> Result<(Installer, Bundled), Diagnostic> {
+fn installer(lock: Box<dyn LockStore>) -> Result<(Installer<'static>, Bundled), Diagnostic> {
     let bundled = crate::extensions::bundled::directory()
         .map(|directory| crate::extensions::bundled::packages(&directory))
         .unwrap_or_default();
@@ -118,6 +118,8 @@ fn installer(lock: Box<dyn LockStore>) -> Result<(Installer, Bundled), Diagnosti
         git: Git::default(),
         github: GitHub::default(),
         bundled: bundled.iter().map(|(_, name, _)| name.clone()).collect(),
+        deadline: None,
+        before_change: None,
     };
     Ok((installer, bundled))
 }
@@ -147,10 +149,11 @@ impl LockStore for Untouched {
 }
 
 impl Packages {
-    fn installer(
+    fn installer<'a>(
         caller: &str,
-        timeout: Duration,
-    ) -> Result<(Installer, impl Fn(&str) -> Option<String>), ServiceError> {
+        deadline: Option<Instant>,
+        before_change: Option<Check<'a>>,
+    ) -> Result<(Installer<'a>, impl Fn(&str) -> Option<String>), ServiceError> {
         let lock = crate::extensions::installed::shared().ok_or_else(|| {
             ServiceError::Unsupported("the installed extensions list isn't available".into())
         })?;
@@ -159,15 +162,15 @@ impl Packages {
             caller: caller.to_owned(),
         }))
         .map_err(|diagnostic| ServiceError::Failed(diagnostic.to_string()))?;
-        installer.git.timeout = timeout;
-        installer.github.timeout = timeout;
+        installer.deadline = deadline;
+        installer.before_change = before_change;
         Ok((installer, routed_keywords(bundled)))
     }
 }
 
 impl dupin_host_services::extensions::Packages for Packages {
     fn list(&self) -> Result<Vec<Package>, ServiceError> {
-        let (installer, _) = Self::installer("", Duration::ZERO)?;
+        let (installer, _) = Self::installer("", None, None)?;
         let listed = installer.list().map_err(service_error)?;
         Ok(listed.into_iter().map(package_of_listed).collect())
     }
@@ -176,10 +179,11 @@ impl dupin_host_services::extensions::Packages for Packages {
         &self,
         source: &str,
         caller: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<ExtensionChange, ServiceError> {
-        let (installer, taken) = Self::installer(caller, timeout)?;
+        let check = || authority.check().map_err(refused);
+        let (installer, taken) = Self::installer(caller, Some(deadline), Some(&check))?;
         authority.check()?;
         let change = installer
             .install(source, Path::new("/"), &taken)
@@ -190,10 +194,11 @@ impl dupin_host_services::extensions::Packages for Packages {
     fn update(
         &self,
         name: &str,
-        timeout: Duration,
+        deadline: Instant,
         authority: Authority<'_>,
     ) -> Result<ExtensionChange, ServiceError> {
-        let (installer, taken) = Self::installer("", timeout)?;
+        let check = || authority.check().map_err(refused);
+        let (installer, taken) = Self::installer("", Some(deadline), Some(&check))?;
         authority.check()?;
         let (_, outcome) = installer
             .update(Some(name), &taken)
@@ -203,12 +208,22 @@ impl dupin_host_services::extensions::Packages for Packages {
         Ok(extension_change(outcome.map_err(service_error)?))
     }
 
-    fn remove(&self, name: &str, authority: Authority<'_>) -> Result<Package, ServiceError> {
-        let (installer, _) = Self::installer("", Duration::ZERO)?;
+    fn remove(
+        &self,
+        name: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Package, ServiceError> {
+        let check = || authority.check().map_err(refused);
+        let (installer, _) = Self::installer("", Some(deadline), Some(&check))?;
         authority.check()?;
         let entry = installer.remove(name).map_err(service_error)?;
         Ok(package_of(name.to_owned(), entry, ExtensionState::Installed))
     }
+}
+
+fn refused(error: ServiceError) -> Error {
+    Error::new("refused", error.to_string())
 }
 
 fn service_error(error: Error) -> ServiceError {
@@ -219,6 +234,7 @@ fn service_error(error: Error) -> ServiceError {
     match error.code {
         "not-installed" => ServiceError::NotFound(message),
         "out-of-scope" => ServiceError::OutOfScope(message),
+        "refused" => ServiceError::Withdrawn,
         _ => ServiceError::Failed(message),
     }
 }
