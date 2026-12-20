@@ -681,6 +681,12 @@ declare module 'dupin' {
 		 */
 		bluetooth?: ('read' | 'connect')[];
 		/**
+		 * `read` lists the extensions installed with `dupin ext install`; `install` installs one
+		 * from GitHub or an https:// Git URL and updates one installed; `remove` removes one with
+		 * its grants and stored data. `install` and `remove` need an action the user chose.
+		 */
+		extensions?: ('read' | 'install' | 'remove')[];
+		/**
 		 * `read` lists the reminders not yet completed and those completed in the last
 		 * `completedDays` (0–366, 0 by default); `complete` marks one completed, from an action the
 		 * user chose. Both need macOS Reminders access.
@@ -1206,6 +1212,53 @@ declare module 'dupin' {
 		quit(app: AppTarget): Promise<AppOutcome | null>;
 		/** Needs `control`, and an action the user chose. */
 		forceQuit(app: AppTarget): Promise<AppOutcome | null>;
+	};
+
+	/** An extension installed with `dupin ext install`, as `dupin ext list` shows it. */
+	export interface InstalledExtension {
+		readonly name: string;
+		readonly version: string;
+		readonly keyword?: string | null;
+		/** Where it came from, such as `github:owner/repo`. */
+		readonly source: string;
+		/** The Git commit it was installed from. */
+		readonly commit?: string | null;
+		/** `missing` when its folder is gone; `modified` when its files changed since. */
+		readonly state: 'installed' | 'missing' | 'modified';
+		/** The scopes its manifest requests, which nobody has granted yet on install. */
+		readonly requested: string[];
+	}
+
+	/** What installing or updating did; `changed` is false when it was already up to date. */
+	export interface ExtensionChange {
+		readonly package: InstalledExtension;
+		readonly changed: boolean;
+		/** Scopes the new version requests that the old one didn't. */
+		readonly added: string[];
+		/** Scopes the old version requested that the new one doesn't. */
+		readonly removed: string[];
+	}
+
+	/**
+	 * `extensions` capability: what `dupin ext list`, `install`, `update` and `remove` do. It
+	 * reaches only extensions installed with `dupin ext install`, never bundled ones or those
+	 * Home Manager installed, and never the calling package itself. Installing turns nothing on
+	 * and grants nothing; the user still does both in Settings. A fetch shares the action's 30
+	 * seconds and fails with `timeout` when they run out.
+	 */
+	export const extensions: {
+		/** Needs `read`; may run while the user types. */
+		list(): Promise<InstalledExtension[]>;
+		/**
+		 * Installs from `github:owner/repo[@ref]` or an https:// Git URL. Installing a package
+		 * already installed from the same source updates it. Needs `install`, and an action the
+		 * user chose.
+		 */
+		install(source: string): Promise<ExtensionChange>;
+		/** Updates one installed package to its newest version. Needs `install`, and an action the user chose. */
+		update(name: string): Promise<ExtensionChange>;
+		/** Removes one installed package, its grants and its stored data. Needs `remove`, and an action the user chose. */
+		remove(name: string): Promise<InstalledExtension>;
 	};
 
 	/** How a sound device connects to the Mac. */

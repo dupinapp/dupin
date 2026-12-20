@@ -7,6 +7,7 @@ pub mod contacts;
 pub mod context;
 pub mod dictionary;
 pub mod exec;
+pub mod extensions;
 pub mod files;
 pub mod reminders;
 mod service;

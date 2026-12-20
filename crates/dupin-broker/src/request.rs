@@ -1,8 +1,9 @@
 use std::path::{Component, Path};
 
 use crate::scope::{
-    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, FilesAccess,
-    Method, Origin, RemindersAccess, RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess,
+    ExtensionsAccess, FilesAccess, Method, Origin, RemindersAccess, RowField, RowKind, Scope, ScopeKey,
+    ScopeName, StorageOp, WindowsAccess,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +42,7 @@ pub enum Request {
     Audio(AudioAccess),
     Contacts(ContactsAccess),
     Bluetooth(BluetoothAccess),
+    Extensions(ExtensionsAccess),
     RemindersRead {
         completed_days: u32,
     },
@@ -85,6 +87,7 @@ impl Request {
             Self::Audio(access) => ScopeKey::Audio(*access),
             Self::Contacts(access) => ScopeKey::Contacts(*access),
             Self::Bluetooth(access) => ScopeKey::Bluetooth(*access),
+            Self::Extensions(access) => ScopeKey::Extensions(*access),
             Self::RemindersRead { .. } => ScopeKey::Reminders(RemindersAccess::Read),
             Self::RemindersComplete => ScopeKey::Reminders(RemindersAccess::Complete),
             Self::Rows { kind, .. } => ScopeKey::Rows(*kind),
@@ -102,6 +105,7 @@ impl Request {
             Self::Apps(access) => *access == AppsAccess::Control,
             Self::Audio(access) => *access == AudioAccess::Control,
             Self::Bluetooth(access) => *access == BluetoothAccess::Connect,
+            Self::Extensions(access) => *access != ExtensionsAccess::Read,
             Self::Files { .. }
             | Self::Storage { .. }
             | Self::StorageSync

@@ -7,6 +7,7 @@ mod clipboard;
 mod contacts;
 mod context;
 mod exec;
+mod extensions;
 mod files;
 mod http;
 mod lookup;
@@ -82,6 +83,7 @@ impl Session {
             "apps" => self.apps(&op),
             "audio" => self.audio(&op),
             "bluetooth" => self.bluetooth(&op),
+            "extensions" => self.extensions(&op),
             "context" => self.context(&op),
             _ => Err(op.unknown()),
         }

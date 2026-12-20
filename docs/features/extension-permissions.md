@@ -9,25 +9,26 @@ An extension has no access to host services by default. It declares the services
 }
 ```
 
-| Capability                         | Scope names                                    | While you type        | Needs an action you chose | macOS access  |
-| ---------------------------------- | ---------------------------------------------- | --------------------- | ------------------------- | ------------- |
-| [`http`](#http)                    | `http:<origin>`                                | GET and HEAD          | Any other method          |               |
-| [`files`](#files)                  | `files:<name>`                                 | Reading, listing      |                           |               |
-| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                 | `background` profiles | Running any other program |               |
-| [`storage`](#storage)              | `storage`, `storage:sync`                      | Everything            |                           |               |
-| [`dictionary`](#dictionary)        | `dictionary`                                   | Lookups               |                           |               |
-| [`calculator`](#calculator)        | `calculator`                                   | Evaluating            |                           |               |
-| [`snippets`](#snippets)            | `snippets`                                     |                       | Changing snippets         |               |
-| [`calendar`](#calendar)            | `calendar`                                     | Reading events        |                           | Calendars     |
-| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`         | Reading               | Completing one            | Reminders     |
-| [`contacts`](#contacts)            | `contacts:read`                                | Reading               |                           | Contacts      |
-| [`windows`](#windows)              | `windows:read`, `windows:arrange`              | Reading               | Moving a window           | Accessibility |
-| [`context`](#context)              | `context:frontmost`, `context:document`        | Reading               |                           |               |
-| [`apps`](#apps)                    | `apps:read`, `apps:control`                    | Reading               | Hiding, quitting          |               |
-| [`audio`](#audio)                  | `audio:read`, `audio:control`                  | Reading               | Choosing, volume, mute    |               |
-| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`          | Reading               | Connecting, disconnecting | Bluetooth     |
-| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:paste` | Watching              | Reading, writing, pasting | Yes           |
-| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                         | Filters               | Kind actions              |               |
+| Capability                         | Scope names                                                  | While you type        | Needs an action you chose      | macOS access  |
+| ---------------------------------- | ------------------------------------------------------------ | --------------------- | ------------------------------ | ------------- |
+| [`http`](#http)                    | `http:<origin>`                                              | GET and HEAD          | Any other method               |               |
+| [`files`](#files)                  | `files:<name>`                                               | Reading, listing      |                                |               |
+| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                               | `background` profiles | Running any other program      |               |
+| [`storage`](#storage)              | `storage`, `storage:sync`                                    | Everything            |                                |               |
+| [`dictionary`](#dictionary)        | `dictionary`                                                 | Lookups               |                                |               |
+| [`calculator`](#calculator)        | `calculator`                                                 | Evaluating            |                                |               |
+| [`snippets`](#snippets)            | `snippets`                                                   |                       | Changing snippets              |               |
+| [`calendar`](#calendar)            | `calendar`                                                   | Reading events        |                                | Calendars     |
+| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`                       | Reading               | Completing one                 | Reminders     |
+| [`contacts`](#contacts)            | `contacts:read`                                              | Reading               |                                | Contacts      |
+| [`windows`](#windows)              | `windows:read`, `windows:arrange`                            | Reading               | Moving a window                | Accessibility |
+| [`context`](#context)              | `context:frontmost`, `context:document`                      | Reading               |                                |               |
+| [`apps`](#apps)                    | `apps:read`, `apps:control`                                  | Reading               | Hiding, quitting               |               |
+| [`audio`](#audio)                  | `audio:read`, `audio:control`                                | Reading               | Choosing, volume, mute         |               |
+| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`                        | Reading               | Connecting, disconnecting      | Bluetooth     |
+| [`extensions`](#extensions)        | `extensions:read`, `extensions:install`, `extensions:remove` | Reading               | Installing, updating, removing |               |
+| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:paste`               | Watching              | Reading, writing, pasting      | Yes           |
+| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                                       | Filters               | Kind actions                   |               |
 
 <details>
 <summary>Every capability declared</summary>
@@ -49,6 +50,7 @@ An extension has no access to host services by default. It declares the services
 	"apps": ["read", "control"],
 	"audio": ["read", "control"],
 	"bluetooth": ["read", "connect"],
+	"extensions": ["read", "install", "remove"],
 	"reminders": { "access": ["read", "complete"], "completedDays": 7 },
 	"rows": { "app": ["title"], "file": ["path"] },
 	"query": ["read"]
@@ -778,6 +780,28 @@ const outcome = await bluetooth.connect({ address: 'AA:BB:CC:DD:EE:FF' }); // { 
 | `connect` | `bluetooth.connect(device)`, `bluetooth.disconnect(device)` | `{ device, done }`, with `device` reflecting the state after the attempt, or `null` when no paired device matches the address. `device` is `{ address }` or a device returned by `devices()`.                                                          |
 
 Listing may run while you type. Connecting and disconnecting require an action you chose, and `done` is `false` when the device didn't reach the requested state, for example if it is out of range or powered off, or is an iPhone, iPad, Mac or Apple Watch whose Low Energy link macOS keeps open itself. Each call waits up to a few seconds after macOS returns for the device to report as connected or disconnected, since macOS can report the change late. Addresses accept six hex octets in either case separated by `:` or `-`, and are returned upper case with `:`. Both scopes need macOS Bluetooth access, which Dupin prompts for only when you choose **Request Access**.
+
+</details>
+
+## Extensions
+
+`"extensions": ["read", "install", "remove"]` lets an extension do what `dupin ext list`, `install`, `update` and `remove` do. It reaches only the extensions installed with `dupin ext install` (or through this capability), never bundled ones, those Home Manager installed, or the calling extension itself.
+
+```js
+const installed = await extensions.list(); // [{ name: "word-count", version: "0.1.0", source: "github:someone/word-count", state: "installed", … }]
+const change = await extensions.install('github:someone/word-count'); // { package, changed: true, added: [], removed: [] }
+```
+
+<details>
+<summary>What each returns, and what needs an action</summary>
+
+| Access    | Function                                                | Returns                                                                                                                                                                                                  |
+| --------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`    | `extensions.list()`                                     | `{ name, version, keyword, source, commit, state, requested }` for each package. `state` is `installed`, `missing` when its folder is gone, or `modified` when its files changed since it was installed. |
+| `install` | `extensions.install(source)`, `extensions.update(name)` | `{ package, changed, added, removed }`, with `added` and `removed` the scopes the new version requests that the old one didn't, and the reverse.                                                         |
+| `remove`  | `extensions.remove(name)`                               | The package as it was before it was removed.                                                                                                                                                             |
+
+Listing may run while you type. Installing, updating and removing require an action you chose. `source` is `github:owner/repo`, optionally with `@ref`, or an `https://` Git URL; a path or any other URL fails with `invalid`. Installing a package already installed from the same source updates it, and one installed from another source fails. Installing turns nothing on and grants nothing: you still turn it on and allow what it asks for in Settings. A fresh install forgets what an earlier package of that name was allowed and stored, and removing a package forgets its grants and deletes what it stored. A fetch shares the action's 30 seconds and fails with `timeout` once they run out. Updating or removing the calling extension fails with `out-of-scope`, and one not installed fails with `not-found`. No scope needs macOS access.
 
 </details>
 
