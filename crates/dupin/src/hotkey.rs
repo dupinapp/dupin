@@ -158,7 +158,7 @@ impl<Id> Default for State<Id> {
 }
 
 impl<Id> State<Id> {
-    fn forget_lost(&mut self, error: &ShortcutError) {
+    fn forget_lost(&mut self, lost: &HashMap<Trigger, ShortcutError>) {
         let State {
             ids,
             targets,
@@ -168,7 +168,7 @@ impl<Id> State<Id> {
             if ids.contains_key(trigger) {
                 return true;
             }
-            if let Target::Launcher(kind) = target {
+            if let (Target::Launcher(kind), Some(error)) = (target, lost.get(trigger)) {
                 launch_failures[*kind as usize] = Some(LaunchFailure {
                     trigger: Some(trigger.clone()),
                     problem: LaunchProblem::Registration(error.clone()),
@@ -177,6 +177,13 @@ impl<Id> State<Id> {
             false
         });
     }
+}
+
+#[derive(Debug)]
+struct SyncFailure {
+    trigger: Trigger,
+    error: ShortcutError,
+    lost: HashMap<Trigger, ShortcutError>,
 }
 
 struct LaunchFailure {
@@ -310,11 +317,11 @@ impl<R: Registrar> Binding<R> {
     pub fn discard_reservations(&self) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let targets = state.targets.clone();
-        if let Err((trigger, error)) = self.update_registrations(&mut state, &targets) {
+        if let Err(SyncFailure { trigger, error, lost }) = self.update_registrations(&mut state, &targets) {
             crate::log::warn(&format!(
                 "Couldn't discard the hotkey reservations ({trigger}: {error})."
             ));
-            state.forget_lost(&error);
+            state.forget_lost(&lost);
         }
     }
 
@@ -375,8 +382,10 @@ impl<R: Registrar> Binding<R> {
         let State {
             ids, targets: active, ..
         } = &mut *state;
-        if let Err((trigger, error)) = sync_transaction(ids, active, &targets, register, unregister, skip) {
-            state.forget_lost(&error);
+        if let Err(SyncFailure { trigger, error, lost }) =
+            sync_transaction(ids, active, &targets, register, unregister, skip)
+        {
+            state.forget_lost(&lost);
             return Err(format!(
                 "Couldn't apply {}: {}.",
                 trigger.keycaps().join(""),
@@ -414,7 +423,7 @@ impl<R: Registrar> Binding<R> {
         &self,
         state: &mut State<R::Id>,
         targets: &HashMap<Trigger, Target>,
-    ) -> Result<(), (Trigger, ShortcutError)> {
+    ) -> Result<(), SyncFailure> {
         let register = |trigger: &Trigger| self.claim(trigger);
         let unregister = |id| self.registrar.unregister(id);
         update_registrations(&mut state.ids, &state.targets, targets, register, unregister)
@@ -470,8 +479,8 @@ impl<R: Registrar> Binding<R> {
         let targets = replacement_targets(&state, kind, next.as_ref(), |shortcut| {
             system_hotkey::owner(shortcut).is_some()
         })?;
-        if let Err((_, error)) = self.update_registrations(&mut state, &targets) {
-            state.forget_lost(&error);
+        if let Err(SyncFailure { error, lost, .. }) = self.update_registrations(&mut state, &targets) {
+            state.forget_lost(&lost);
             return Err(error);
         }
         state.targets = targets;
@@ -801,7 +810,7 @@ fn update_registrations<Id: Copy>(
     targets: &HashMap<Trigger, Target>,
     register: impl Fn(&Trigger) -> Result<Id, ShortcutError>,
     unregister: impl Fn(Id) -> Result<(), ShortcutError>,
-) -> Result<(), (Trigger, ShortcutError)> {
+) -> Result<(), SyncFailure> {
     sync_transaction(ids, previous, targets, register, unregister, |_, _| false)
 }
 
@@ -812,18 +821,20 @@ fn sync_transaction<Id: Copy>(
     register: impl Fn(&Trigger) -> Result<Id, ShortcutError>,
     unregister: impl Fn(Id) -> Result<(), ShortcutError>,
     skip: impl FnMut(&Trigger, &ShortcutError) -> bool,
-) -> Result<(), (Trigger, ShortcutError)> {
-    let Err(error) = sync(ids, targets, &register, &unregister, skip) else {
+) -> Result<(), SyncFailure> {
+    let Err((trigger, error)) = sync(ids, targets, &register, &unregister, skip) else {
         return Ok(());
     };
+    let mut lost = HashMap::new();
     let restore = sync(ids, previous, register, unregister, |trigger, error| {
         crate::log::warn(&format!("Couldn't restore the {trigger} shortcut: {error}."));
+        lost.insert(trigger.clone(), error.clone());
         true
     });
     if let Err((trigger, error)) = restore {
         crate::log::warn(&format!("Couldn't release the {trigger} shortcut: {error}."));
     }
-    Err(error)
+    Err(SyncFailure { trigger, error, lost })
 }
 
 pub fn parse(accelerator: &str) -> Result<Option<Shortcut>, ShortcutError> {
@@ -1041,6 +1052,30 @@ mod tests {
                 .launch_problem(LauncherShortcut::Panel, Some(&panel))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_double_press_the_rollback_cannot_restore_reports_its_own_error() {
+        let binding = Binding::new(Fake::refusing(|_| None));
+        let ctrl = with_hotkey(&Config::default(), "ctrl+ctrl");
+        binding.register_at_launch(&ctrl, false);
+        let (panel, moved) = (trigger("ctrl+ctrl"), trigger("left_ctrl+left_ctrl"));
+        let lost = ShortcutError::Backend("no monitor".into());
+        let restore_error = lost.clone();
+        binding.registrar.refuse(move |refused| {
+            Some(if *refused == moved {
+                ShortcutError::Unsupported
+            } else {
+                restore_error.clone()
+            })
+        });
+
+        let left = with_hotkey(&ctrl, "left_ctrl+left_ctrl");
+        assert!(binding.apply_config(&left, &ctrl, None, &|_| Ok(())).is_err());
+        assert!(matches!(
+            binding.launch_problem(LauncherShortcut::Panel, Some(&panel)),
+            Some(LaunchProblem::Registration(error)) if error == lost
+        ));
     }
 
     #[test]
@@ -1440,7 +1475,7 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert_eq!(error.1, ShortcutError::Conflict);
+        assert_eq!(error.error, ShortcutError::Conflict);
         assert_eq!(release.get(), Some(2));
         assert_eq!(ids, HashMap::from([(panel, 1)]));
     }
