@@ -19,14 +19,14 @@ Dupin reads `~/.config/dupin/config.jsonc` (or `$XDG_CONFIG_HOME/dupin/config.js
 
 Dupin ignores the `$schema` key. Editors such as VS Code and Zed read it to complete keys, show what each one does on hover, and mark values Dupin won't accept. The schema is published at <https://dupin.app/config.schema.json>. When Settings creates the file, it writes `$schema` first.
 
-| Key            | Default    | Values                                                                                                                                                                 |
-| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `display`      | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                          |
-| `position`     | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position       |
-| `rows`         | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
-| `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                              |
-| `up_key`       | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written in the same format as `hotkey`. See [Up and down keys](#up-and-down-keys). Settings → General → Up key          |
-| `down_key`     | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                           |
+| Key            | Default    | Values                                                                                                                                                                             |
+| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display`      | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                                      |
+| `position`     | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position                   |
+| `rows`         | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows             |
+| `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                                          |
+| `up_key`       | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written as a `hotkey` chord is, not a modifier tapped twice. See [Up and down keys](#up-and-down-keys). Settings → General → Up key |
+| `down_key`     | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                                       |
 
 Changing `position` while the panel is open takes effect the next time you open it.
 

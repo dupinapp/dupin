@@ -47,6 +47,8 @@ Other keys: [Keys](../usage.md#keys).
 }
 ```
 
+`hotkey` and `selection_hotkey` also take a modifier tapped twice, written as the same modifier joined with + to itself: `"ctrl+ctrl"`, `"alt+alt"`, `"shift+shift"` or `"cmd+cmd"`, or one side only, such as `"right_alt+right_alt"` or `"left_shift+left_shift"`. Two different modifiers, such as `"ctrl+right_ctrl"`, are not a double tap. `bindings`, `up_key` and `down_key` take only chords. The second press has to come within 350 ms of releasing the first, with no other key pressed and no other modifier held in between. In another app, Dupin sees the other key only with Accessibility or Input Monitoring access: without either, ⌃A then ⌃E typed quickly counts as <kbd>⌃⌃</kbd>, so Settings → Permissions lists double-tap hotkeys under Accessibility. The two can't share a modifier, so `"ctrl+ctrl"` with `"left_ctrl+left_ctrl"` is refused. Set a double tap in `config.jsonc`: the Settings recorder records only chords. It shows a double tap as <kbd>⌃⌃</kbd>; recording a chord replaces it and Clear removes it.
+
 An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed by its chord, for each additional shortcut:
 
 | `target`    | Keys                                      | Meaning                                                                                                                                                                                    |

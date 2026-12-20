@@ -323,6 +323,7 @@ mod tests {
                         "extensions that paste or arrange windows",
                         "focused window display",
                         "selected-text search",
+                        "double-tap hotkeys",
                         "snippet pasting",
                     ],
                 ),
@@ -345,6 +346,19 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_hotkey_tapped_twice_counts_as_using_accessibility() {
+        let uses_accessibility = |hotkey: &str| {
+            let config = Config {
+                hotkey: hotkey.into(),
+                ..Config::default()
+            };
+            uses_of(Permission::Accessibility).any(|usage| (usage.enabled)(&config))
+        };
+        assert!(!uses_accessibility("cmd+space"));
+        assert!(uses_accessibility("ctrl+ctrl"));
     }
 
     #[test]
