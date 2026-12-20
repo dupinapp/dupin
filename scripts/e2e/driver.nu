@@ -5,6 +5,7 @@ use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use extension-manager-fixture.nu prepare-extension-manager
 use keys.nu key-script
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -57,6 +58,7 @@ export def run-suite [
     prepare-audio-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
+    prepare-extension-manager $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'
@@ -80,6 +82,17 @@ export def run-suite [
     mkdir $runtime
     ^chmod 700 $runtime
     let binary = $app | path join Contents MacOS dupin
+    let seeded = [word-count-js port] | each {|example|
+        with-env {XDG_CONFIG_HOME: $config, XDG_DATA_HOME: $data} {
+            ^$binary ext install ($env.PWD | path join examples extensions $example) | complete
+        }
+    }
+    let unseeded = $seeded | where exit_code != 0
+    if ($unseeded | is-not-empty) {
+        error make {
+            msg: $"Could not install an example for the extensions stage: ($unseeded.0.stderr)"
+        }
+    }
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home
