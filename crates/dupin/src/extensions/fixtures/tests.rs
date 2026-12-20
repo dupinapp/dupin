@@ -869,6 +869,7 @@ fn every_example_with_fixtures_passes_them() {
         [
             "audio",
             "change-case",
+            "extension-manager",
             "notes-js",
             "port",
             "proc",

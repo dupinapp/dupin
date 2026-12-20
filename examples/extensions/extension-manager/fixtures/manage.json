@@ -1,0 +1,395 @@
+{
+	"fixture": 1,
+	"description": "Lists the extensions installed with `dupin ext install`, narrows them by name or keyword, updates one and removes one, each from an action the user chose.",
+	"environment": {
+		"now": "2026-12-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"extensions": {
+			"installed": [
+				{
+					"commit": "0123456789abcdef0123456789abcdef01234567",
+					"keyword": "nt",
+					"name": "notes",
+					"requested": ["clipboard:read"],
+					"source": "github:someone/notes",
+					"state": "installed",
+					"version": "1.0.0"
+				},
+				{
+					"keyword": "wx",
+					"name": "weather",
+					"requested": [],
+					"source": "https://git.example.com/me/weather.git",
+					"state": "modified",
+					"version": "1.0.0"
+				}
+			],
+			"available": [
+				{
+					"keyword": "nt",
+					"name": "notes",
+					"requested": ["clipboard:read", "http:https://api.example.com"],
+					"source": "github:someone/notes",
+					"state": "installed",
+					"version": "1.1.0"
+				},
+				{
+					"keyword": "wc",
+					"name": "word-count",
+					"requested": [],
+					"source": "github:someone/word-count",
+					"state": "installed",
+					"version": "0.1.0"
+				}
+			]
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.0.0 · keyword nt",
+						"title": "notes"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx · its files changed since it was installed",
+						"title": "weather"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "note",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.0.0 · keyword nt",
+						"title": "notes"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.0.0 · keyword nt",
+						"title": "notes"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx · its files changed since it was installed",
+						"title": "weather"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"select": 1,
+			"expect": {
+				"selected": 1
+			}
+		},
+		{
+			"activate": "Update",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "update",
+						"data": {
+							"name": "weather"
+						}
+					}
+				},
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.0.0 · keyword nt",
+						"title": "notes"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx · its files changed since it was installed",
+						"title": "weather"
+					}
+				],
+				"selected": 1,
+				"toasts": ["weather is already up to date"]
+			}
+		},
+		{
+			"select": 0,
+			"expect": {
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Update",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "update",
+						"data": {
+							"name": "notes"
+						}
+					}
+				},
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.1.0 · keyword nt",
+						"title": "notes"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx · its files changed since it was installed",
+						"title": "weather"
+					}
+				],
+				"selected": 0,
+				"toasts": ["Updated notes 1.1.0"]
+			}
+		},
+		{
+			"activate": "Remove",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "remove",
+						"data": {
+							"name": "notes"
+						}
+					}
+				},
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx · its files changed since it was installed",
+						"title": "weather"
+					}
+				],
+				"selected": 0,
+				"toasts": ["Removed notes, with everything it was allowed and stored"]
+			}
+		}
+	]
+}

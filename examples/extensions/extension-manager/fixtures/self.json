@@ -1,0 +1,93 @@
+{
+	"fixture": 1,
+	"description": "An extension can't update or remove itself, so both actions only say so.",
+	"environment": {
+		"now": "2026-12-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"extensions": {
+			"installed": [
+				{
+					"keyword": "ext",
+					"name": "extension-manager",
+					"requested": ["extensions:read", "extensions:install", "extensions:remove"],
+					"source": "github:someone/extension-manager",
+					"state": "installed",
+					"version": "0.1.0"
+				}
+			],
+			"available": []
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "extension-manager"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "extension-manager"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "extension-manager",
+						"subtitle": "0.1.0 · keyword ext",
+						"title": "extension-manager"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Update",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "update",
+						"data": {
+							"name": "extension-manager"
+						}
+					}
+				},
+				"toasts": ["Not allowed: an extension can't update or remove itself."]
+			}
+		},
+		{
+			"activate": "Remove",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "remove",
+						"data": {
+							"name": "extension-manager"
+						}
+					}
+				},
+				"toasts": ["Not allowed: an extension can't update or remove itself."]
+			}
+		}
+	]
+}

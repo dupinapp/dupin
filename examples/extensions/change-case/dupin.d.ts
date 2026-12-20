@@ -1243,8 +1243,8 @@ declare module 'dupin' {
 	 * `extensions` capability: what `dupin ext list`, `install`, `update` and `remove` do. It
 	 * reaches only extensions installed with `dupin ext install`, never bundled ones or those
 	 * Home Manager installed, and never the calling package itself. Installing turns nothing on
-	 * and grants nothing; the user still does both in Settings. A fetch shares the action's 30
-	 * seconds and fails with `timeout` when they run out.
+	 * and grants nothing; the user still does both in Settings. One deadline bounds the whole
+	 * call, lock wait and every fetch included, and fails with `timeout` when it runs out.
 	 */
 	export const extensions: {
 		/** Needs `read`; may run while the user types. */
