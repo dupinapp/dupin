@@ -157,8 +157,25 @@ impl Fixture {
     }
 
     fn available(&self, source: &str) -> Option<&Package> {
-        let source = source.split_once('@').map_or(source, |(source, _)| source);
+        let source = origin_of(source);
         self.available.iter().find(|package| package.source == source)
+    }
+}
+
+fn origin_of(source: &str) -> &str {
+    let ref_from = if source.starts_with("github:") {
+        "github:".len()
+    } else if let Some(rest) = source.strip_prefix("https://") {
+        match rest.find('/') {
+            Some(slash) => "https://".len() + slash,
+            None => source.len(),
+        }
+    } else {
+        source.len()
+    };
+    match source[ref_from..].rfind('@') {
+        Some(at) => &source[..ref_from + at],
+        None => source,
     }
 }
 

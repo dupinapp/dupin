@@ -40,11 +40,20 @@ function sourceOf(query: string): string | null {
 	return remote && source.length <= MAX_SOURCE_CHARS ? source : null;
 }
 
+function originOf(source: string): string {
+	const afterAuthority = source.startsWith('github:')
+		? 'github:'.length
+		: source.indexOf('/', 'https://'.length);
+	const refStart = afterAuthority < 0 ? source.length : afterAuthority;
+	const ref = source.slice(refStart).lastIndexOf('@');
+	return ref < 0 ? source : source.slice(0, refStart + ref);
+}
+
 export async function search(query: string, _ctx: SearchContext): Promise<Item[]> {
 	const wanted = query.trim().toLowerCase();
 	const listed = await extensions.list();
 	const source = sourceOf(query);
-	const origin = source?.split('@')[0];
+	const origin = source ? originOf(source) : null;
 	const matched = listed
 		.filter((pkg) =>
 			source

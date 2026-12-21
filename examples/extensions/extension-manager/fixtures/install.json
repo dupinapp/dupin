@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Typing a GitHub source offers to install it, installing lists it with its new actions, and removing it brings the offer back.",
+	"description": "Typing a GitHub source or an https URL with user info offers to install it, installing lists it with its new actions, and removing it brings the offer back.",
 	"environment": {
 		"now": "2026-12-01T09:00:00Z",
 		"seed": 1,
@@ -23,6 +23,14 @@
 					"source": "github:someone/word-count",
 					"state": "installed",
 					"version": "0.1.0"
+				},
+				{
+					"keyword": "nts",
+					"name": "notes",
+					"requested": [],
+					"source": "https://git@example.com/team/notes.git",
+					"state": "installed",
+					"version": "1.1.0"
 				}
 			]
 		}
@@ -125,6 +133,72 @@
 				],
 				"selected": 0,
 				"toasts": ["Removed word-count, with everything it was allowed and stored"]
+			}
+		},
+		{
+			"query": "https://git@example.com/team/notes.git",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "install",
+									"data": {
+										"source": "https://git@example.com/team/notes.git"
+									}
+								},
+								"title": "Install"
+							}
+						],
+						"id": "install",
+						"subtitle": "Installing turns nothing on and grants nothing; you do both in Settings",
+						"title": "Install https://git@example.com/team/notes.git"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Install",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "install",
+						"data": {
+							"source": "https://git@example.com/team/notes.git"
+						}
+					}
+				},
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.1.0 · keyword nts",
+						"title": "notes"
+					}
+				],
+				"selected": 0,
+				"toasts": ["Installed notes 1.1.0"]
 			}
 		}
 	]
