@@ -206,6 +206,8 @@ pub struct Replies {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bluetooth: Option<BluetoothReply>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<ExtensionsReply>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reminders: Option<Vec<Value>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub consent: BTreeMap<String, Consent>,
@@ -287,6 +289,14 @@ pub struct AppsReply {
     pub running: Value,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refuse: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ExtensionsReply {
+    pub installed: Value,
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub available: Value,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

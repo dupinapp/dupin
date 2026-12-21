@@ -53,6 +53,9 @@ fn scope_keys_round_trip_through_their_written_form() {
         "contacts:read",
         "bluetooth:read",
         "bluetooth:connect",
+        "extensions:read",
+        "extensions:install",
+        "extensions:remove",
         "reminders:read",
         "reminders:complete",
     ] {
@@ -76,6 +79,8 @@ fn scope_keys_round_trip_through_their_written_form() {
         "bluetooth",
         "bluetooth:pair",
         "bluetooth:Read",
+        "extensions",
+        "extensions:update",
         "reminders",
         "reminders:write",
         "windows",
@@ -264,6 +269,32 @@ fn apps_scopes_need_no_macos_access_and_only_control_needs_an_activation() {
     );
     assert!(!Request::Apps(AppsAccess::Read).needs_activation(&scope(AppsAccess::Read)));
     assert!(Request::Apps(AppsAccess::Control).needs_activation(&scope(AppsAccess::Control)));
+}
+
+#[test]
+fn extensions_scopes_need_no_macos_access_and_only_reading_runs_without_an_activation() {
+    let extensions = caps(json!({ "extensions": ["read", "install", "remove"] }));
+    let described: Vec<_> = extensions
+        .scopes()
+        .map(|scope| (scope.key().to_string(), scope.os_permission()))
+        .collect();
+    assert_eq!(
+        described,
+        [
+            ("extensions:read".to_string(), None),
+            ("extensions:install".to_string(), None),
+            ("extensions:remove".to_string(), None),
+        ]
+    );
+    let scope = |access| Scope::Extensions { access };
+    assert!(
+        !scope(ExtensionsAccess::Install).covers(&scope(ExtensionsAccess::Remove)),
+        "installing never lets a package remove one"
+    );
+    assert!(!Request::Extensions(ExtensionsAccess::Read).needs_activation(&scope(ExtensionsAccess::Read)));
+    for access in [ExtensionsAccess::Install, ExtensionsAccess::Remove] {
+        assert!(Request::Extensions(access).needs_activation(&scope(access)));
+    }
 }
 
 #[test]

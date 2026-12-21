@@ -366,16 +366,17 @@ The `dupin` crate's `extensions::overrides` test takes each package in `extensio
 
 The repository's [`examples/extensions`](../../examples/extensions) holds packages that don't ship with Dupin. Each one is a working extension that you can install as it is or copy, and CI replays its fixtures with `dupin ext test`, so a change to the SDK can't break one unnoticed.
 
-| Extension                                   | Keyword  | What it does                                             |
-| ------------------------------------------- | -------- | -------------------------------------------------------- |
-| [Processes](./processes.md)                 | `proc`   | Lists running processes, and stops one.                  |
-| [Ports](./ports.md)                         | `port`   | Lists listening ports and what holds each.               |
-| [Repositories](./repo.md)                   | `repo`   | Opens your Git repositories in an editor or terminal.    |
-| [Window Management](./window-management.md) | `window` | Moves and resizes the focused window.                    |
-| [Audio](../../examples/extensions/audio/)   | `audio`  | Chooses the sound output and input, and sets the volume. |
-| Reminders                                   | `rem`    | Lists the reminders still to do, and completes one.      |
-| Notes                                       | `note`   | Keeps notes in a list, with a form to add and edit them. |
-| Word Count                                  | `wc`     | Counts the words typed after its keyword.                |
+| Extension                                                         | Keyword  | What it does                                             |
+| ----------------------------------------------------------------- | -------- | -------------------------------------------------------- |
+| [Processes](./processes.md)                                       | `proc`   | Lists running processes, and stops one.                  |
+| [Ports](./ports.md)                                               | `port`   | Lists listening ports and what holds each.               |
+| [Repositories](./repo.md)                                         | `repo`   | Opens your Git repositories in an editor or terminal.    |
+| [Window Management](./window-management.md)                       | `window` | Moves and resizes the focused window.                    |
+| [Audio](../../examples/extensions/audio/)                         | `audio`  | Chooses the sound output and input, and sets the volume. |
+| Reminders                                                         | `rem`    | Lists the reminders still to do, and completes one.      |
+| Notes                                                             | `note`   | Keeps notes in a list, with a form to add and edit them. |
+| Word Count                                                        | `wc`     | Counts the words typed after its keyword.                |
+| [Extension Manager](../../examples/extensions/extension-manager/) | `ext`    | Lists, installs, updates and removes extensions.         |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 

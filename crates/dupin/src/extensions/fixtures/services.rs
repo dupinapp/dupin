@@ -13,7 +13,7 @@ use dupin_extension_bridge::{
 };
 use dupin_extension_http as http;
 use dupin_host_services::{
-    Authority, apps, audio, bluetooth, calendar, contacts, context, exec, reminders, windows,
+    Authority, apps, audio, bluetooth, calendar, contacts, context, exec, extensions, reminders, windows,
 };
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
@@ -64,6 +64,7 @@ struct State {
     audio: Option<audio::Service<audio::Fixture>>,
     contacts: Option<contacts::Service<contacts::Fixture>>,
     bluetooth: Option<bluetooth::Service<bluetooth::Fixture>>,
+    extensions: Option<extensions::Service<extensions::Fixture>>,
     reminders: Option<reminders::Service<reminders::Fixture>>,
     snippets: Mutex<Snippets>,
     watchers: Mutex<Vec<(u64, Watcher)>>,
@@ -167,6 +168,7 @@ impl Replier {
         let audio = replies.audio.as_ref().map(audio_fixture).transpose()?;
         let contacts = replies.contacts.as_ref().map(contacts_fixture).transpose()?;
         let bluetooth = replies.bluetooth.as_ref().map(bluetooth_fixture).transpose()?;
+        let extensions = replies.extensions.as_ref().map(extensions_fixture).transpose()?;
         let reminders = replies
             .reminders
             .as_ref()
@@ -185,6 +187,7 @@ impl Replier {
             audio,
             contacts,
             bluetooth,
+            extensions,
             reminders,
             snippets: Mutex::new(Snippets::seeded(preferences)),
             watchers: Mutex::default(),
@@ -210,6 +213,7 @@ impl Replier {
             audio: shared(),
             contacts: shared(),
             bluetooth: shared(),
+            extensions: shared(),
             reminders: shared(),
         }
     }
@@ -515,6 +519,23 @@ fn apps_fixture(reply: &fixture::AppsReply) -> Result<apps::Service<apps::Fixtur
     Ok(apps::Service::new(apps::Fixture::new(
         running,
         reply.refuse.clone(),
+    )))
+}
+
+fn extensions_fixture(
+    reply: &fixture::ExtensionsReply,
+) -> Result<extensions::Service<extensions::Fixture>, Diagnostic> {
+    let packages = |value: &Value, field: &str| -> Result<Vec<extensions::Package>, Diagnostic> {
+        if value.is_null() {
+            return Ok(Vec::new());
+        }
+        serde_json::from_value(value.clone()).map_err(|error| {
+            Diagnostic::new("invalid-fixture", error.to_string()).field(format!("replies.extensions.{field}"))
+        })
+    };
+    Ok(extensions::Service::new(extensions::Fixture::new(
+        packages(&reply.installed, "installed")?,
+        packages(&reply.available, "available")?,
     )))
 }
 
@@ -843,6 +864,13 @@ impl Shared {
             .ok_or_else(|| missing("listing or quitting running apps".into()))
     }
 
+    fn extensions(&self) -> Result<&extensions::Service<extensions::Fixture>, Failure> {
+        self.0
+            .extensions
+            .as_ref()
+            .ok_or_else(|| missing("listing or changing installed extensions".into()))
+    }
+
     fn audio(&self) -> Result<&audio::Service<audio::Fixture>, Failure> {
         self.0
             .audio
@@ -908,6 +936,42 @@ impl services::Apps for Shared {
 
     fn quit(&self, target: &apps::Target, force: bool, authority: Authority<'_>) -> Result<Value, Failure> {
         encoded(self.apps()?.quit(target, force, authority)?)
+    }
+}
+
+impl services::Extensions for Shared {
+    fn list(&self) -> Result<Vec<extensions::Package>, Failure> {
+        Ok(self.extensions()?.list()?)
+    }
+
+    fn install(
+        &self,
+        source: &str,
+        caller: &str,
+        deadline: std::time::Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure> {
+        Ok(self.extensions()?.install(source, caller, deadline, authority)?)
+    }
+
+    fn update(
+        &self,
+        name: &str,
+        caller: &str,
+        deadline: std::time::Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure> {
+        Ok(self.extensions()?.update(name, caller, deadline, authority)?)
+    }
+
+    fn remove(
+        &self,
+        name: &str,
+        caller: &str,
+        deadline: std::time::Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Package, Failure> {
+        Ok(self.extensions()?.remove(name, caller, deadline, authority)?)
     }
 }
 

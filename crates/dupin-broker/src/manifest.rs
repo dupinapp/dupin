@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 
 use crate::scope::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, DeclaredPath,
-    FilesAccess, FilesKind, MAX_EXEC_OUTPUT_BYTES, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey,
-    ScopeName, WindowsAccess,
+    ExtensionsAccess, FilesAccess, FilesKind, MAX_EXEC_OUTPUT_BYTES, Method, Origin, RemindersAccess,
+    RowKind, Scope, ScopeKey, ScopeName, WindowsAccess,
 };
 
 const MAX_HTTP: usize = 32;
@@ -54,6 +54,7 @@ impl Capabilities {
                     "audio" => parser.audio(value, &field),
                     "contacts" => parser.contacts(value, &field),
                     "bluetooth" => parser.bluetooth(value, &field),
+                    "extensions" => parser.extensions(value, &field),
                     "reminders" => parser.reminders(value, &field),
                     "rows" => parser.rows(value, &field),
                     "query" => parser.query(value, &field),
@@ -63,7 +64,7 @@ impl Capabilities {
                             field,
                             format!("`{name}` isn't a capability"),
                             Some(
-                                "Use http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts, reminders, rows or query.",
+                                "Use http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts, extensions, reminders, rows or query.",
                             ),
                         );
                         Vec::new()
@@ -825,6 +826,27 @@ impl Parser {
         .into_iter()
         .flatten()
         .map(|access| Scope::Apps { access })
+        .collect()
+    }
+
+    fn extensions(&mut self, value: &Value, field: &str) -> Vec<Scope> {
+        self.set(value, field, |parser, text, field| match text {
+            "read" => Some(ExtensionsAccess::Read),
+            "install" => Some(ExtensionsAccess::Install),
+            "remove" => Some(ExtensionsAccess::Remove),
+            _ => {
+                parser.report(
+                    "invalid-value",
+                    field,
+                    format!("`{text}` isn't an extensions access"),
+                    Some("Use read, install or remove."),
+                );
+                None
+            }
+        })
+        .into_iter()
+        .flatten()
+        .map(|access| Scope::Extensions { access })
         .collect()
     }
 

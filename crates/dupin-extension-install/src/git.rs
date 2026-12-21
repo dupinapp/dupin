@@ -15,6 +15,7 @@ use crate::version::newest_version;
 pub struct Git {
     pub program: PathBuf,
     pub timeout: Duration,
+    pub deadline: Option<Instant>,
     pub max_fetch_bytes: u64,
     pub env: Vec<(OsString, OsString)>,
 }
@@ -24,6 +25,7 @@ impl Default for Git {
         Self {
             program: PathBuf::from("git"),
             timeout: Duration::from_secs(120),
+            deadline: None,
             max_fetch_bytes: 4 * MAX_TOTAL_BYTES,
             env: Vec::new(),
         }
@@ -70,6 +72,12 @@ const PUBLISHED_REFSPECS: [&str; 2] = ["+refs/heads/*:refs/heads/*", "+refs/tags
 pub(crate) struct Fetched {
     pub commit: String,
     pub rev: Option<String>,
+}
+
+pub(crate) fn time_limit(timeout: Duration, deadline: Option<Instant>, now: Instant) -> Duration {
+    deadline.map_or(timeout, |deadline| {
+        deadline.saturating_duration_since(now).min(timeout)
+    })
 }
 
 impl Git {
@@ -159,6 +167,7 @@ impl Git {
             .hint("Ship only the built entry and the assets it needs.")
         };
         let started = Instant::now();
+        let limit = time_limit(self.timeout, self.deadline, started);
         let mut next_size_check = started;
         let stopped = loop {
             match child.try_wait() {
@@ -181,10 +190,10 @@ impl Git {
                     .hint("Keep the package in a small repository of its own, or install from a folder."));
                 }
             }
-            if started.elapsed() >= self.timeout {
+            if started.elapsed() >= limit {
                 break Err(Error::new(
                     "git-failed",
-                    format!("git took longer than {} seconds", self.timeout.as_secs()),
+                    format!("git took longer than {} seconds", limit.as_secs()),
                 ));
             }
             std::thread::sleep(Duration::from_millis(10));

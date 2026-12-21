@@ -178,6 +178,14 @@ pub fn open(platform: Platform) -> Bridge {
                 dupin_mac::bluetooth::PairedDevices,
             ))),
         },
+        extensions: match crate::recording::active() {
+            true => Box::new(services::Unavailable(
+                "a recording changes no installed extensions",
+            )),
+            false => Box::new(dupin_host_services::extensions::Service::new(
+                crate::extension_install::Packages,
+            )),
+        },
     };
     let bridge = match base_path() {
         Some(base) => Bridge::open(&base, Box::new(super::grants::Shared), services),

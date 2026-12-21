@@ -117,6 +117,7 @@ fn world_with(
         audio: Box::new(audio.clone()),
         contacts: Box::new(fixture::Contacts::default()),
         bluetooth: Box::new(bluetooth.clone()),
+        extensions: Box::new(fixture::extensions()),
         reminders: Box::new(Arc::new(fixture::Reminders::new(REMINDERS_NOW))),
     };
     let grants = MemoryLocal::default();
@@ -244,7 +245,7 @@ const ASKED: HostRequest = HostRequest { run: 0, call: 1 };
 
 fn guest(body: &str) -> String {
     format!(
-        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts, reminders }} from 'dupin';\n{REPORT}\n{body}"
+        "import {{ http, files, exec, storage, clipboard, dictionary, calculator, snippets, calendar, windows, context, apps, audio, bluetooth, contacts, reminders, extensions }} from 'dupin';\n{REPORT}\n{body}"
     )
 }
 
@@ -1829,6 +1830,84 @@ fn a_search_may_list_running_apps_but_only_a_chosen_action_quits_one() {
     ] {
         assert_eq!(toast("hide", invalid.clone()), "invalid", "{invalid}");
     }
+}
+
+#[test]
+fn a_search_may_list_installed_extensions_but_only_a_chosen_action_changes_one() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "extensions": ["read", "install", "remove"] }),
+        &guest(
+            "const names = async () => (await extensions.list()).map((p) => `${p.name}@${p.version}`).join(',');
+             export async function search() {
+               return [{ title: `${await report(names)} ${await report(() => extensions.remove('notes'))}` }];
+             }
+             export const actions = {
+               async install(data) { return { type: 'toast', text: `${await report(() => extensions.install(data.source))} ${await report(names)}` }; },
+               async update(data) { return { type: 'toast', text: await report(() => extensions.update(data.name)) }; },
+               async remove(data) { return { type: 'toast', text: `${await report(() => extensions.remove(data.name))} ${await report(names)}` }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("extensions:read");
+    world.grant("extensions:install");
+    world.grant("extensions:remove");
+    assert_eq!(
+        world.first(""),
+        r#"ok "notes@1.0.0,weather@1.0.0" needs-activation"#,
+        "nothing changes while the user types"
+    );
+    let toast = |name: &str, data: serde_json::Value| {
+        let acted = world.act(name, data).unwrap();
+        match acted.effect {
+            Some(ActionEffect::Toast { text }) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    let notes = PackageId::new("notes").unwrap();
+    world.bridge.install(
+        &notes,
+        revision(),
+        Capabilities::parse(&serde_json::json!({ "apps": ["read"] })).unwrap(),
+    );
+    let apps_read = world.bridge.scopes(&notes).remove(0).scope;
+    world.bridge.allow(&notes, &revision(), &apps_read, None).unwrap();
+
+    assert_eq!(
+        toast("install", serde_json::json!({ "source": "./word-count" })),
+        "invalid ok \"notes@1.0.0,weather@1.0.0\""
+    );
+    assert!(
+        toast(
+            "install",
+            serde_json::json!({ "source": "github:someone/word-count" })
+        )
+        .ends_with(r#"ok "notes@1.0.0,weather@1.0.0,word-count@0.1.0""#)
+    );
+    assert!(toast("update", serde_json::json!({ "name": "notes" })).contains(r#""version":"1.1.0""#));
+    assert_eq!(
+        toast("update", serde_json::json!({ "name": "weather" })),
+        "out-of-scope"
+    );
+    assert_eq!(
+        toast("remove", serde_json::json!({ "name": "weather" }))
+            .split(' ')
+            .next(),
+        Some("out-of-scope")
+    );
+    assert!(
+        toast("remove", serde_json::json!({ "name": "notes" }))
+            .ends_with(r#"ok "weather@1.0.0,word-count@0.1.0""#)
+    );
+    assert!(
+        world
+            .bridge
+            .scopes(&notes)
+            .iter()
+            .all(|entry| !matches!(entry.state, ConsentState::Granted(_))),
+        "what a removed package was allowed is forgotten"
+    );
 }
 
 #[test]

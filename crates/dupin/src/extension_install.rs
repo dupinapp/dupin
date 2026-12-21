@@ -2,9 +2,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dupin_broker::{Base, Broker, ConsentState, Local, PackageId};
+use std::time::Instant;
+
 use dupin_extension_install::{
-    Change, Error, Found, Git, GitHub, Installer, Listed, Outcomes, State, TOPIC, guard_path,
+    Change, Check, Entry, Error, Found, Git, GitHub, Installer, Listed, Lock, LockStore, Outcomes, State,
+    TOPIC, guard_path,
 };
+use dupin_host_services::extensions::{Change as ExtensionChange, Package, State as ExtensionState};
+use dupin_host_services::{Authority, ServiceError};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::Storage;
 use serde_json::{Value, json};
@@ -23,24 +28,11 @@ pub enum Command {
 pub(crate) type Launcher<'a> = &'a dyn Fn(crate::control::Command) -> Result<Value, String>;
 
 pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
-    let bundled = crate::extensions::bundled::directory()
-        .map(|directory| crate::extensions::bundled::packages(&directory))
-        .unwrap_or_default();
-    let data = crate::store::data_dir()
-        .ok_or_else(|| Diagnostic::new("no-directory", "neither XDG_DATA_HOME nor HOME is set"))?;
     let storage = crate::extensions::access::shared_storage();
-    let installer = Installer {
-        extensions: crate::extensions::directory()
-            .ok_or_else(|| Diagnostic::new("no-directory", "neither XDG_CONFIG_HOME nor HOME is set"))?,
-        lock: Box::new(crate::extensions::installed::Command {
-            storage: storage.clone(),
-            launcher: Box::new(crate::control::exchange),
-        }),
-        guard: guard_path(&data),
-        git: Git::default(),
-        github: GitHub::default(),
-        bundled: bundled.iter().map(|(_, name, _)| name.clone()).collect(),
-    };
+    let (installer, bundled) = installer(Box::new(crate::extensions::installed::Command {
+        storage: storage.clone(),
+        launcher: Box::new(crate::control::exchange),
+    }))?;
     let storage = storage.as_ref();
     let launcher: Launcher<'_> = &crate::control::exchange;
     let taken = routed_keywords(bundled);
@@ -108,6 +100,174 @@ pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
         crate::out::outln!("{line}");
     }
     Ok(Value::Null)
+}
+
+type Bundled = Vec<(PathBuf, String, Option<String>)>;
+
+fn installer(lock: Box<dyn LockStore>) -> Result<(Installer<'static>, Bundled), Diagnostic> {
+    let bundled = crate::extensions::bundled::directory()
+        .map(|directory| crate::extensions::bundled::packages(&directory))
+        .unwrap_or_default();
+    let data = crate::store::data_dir()
+        .ok_or_else(|| Diagnostic::new("no-directory", "neither XDG_DATA_HOME nor HOME is set"))?;
+    let installer = Installer {
+        extensions: crate::extensions::directory()
+            .ok_or_else(|| Diagnostic::new("no-directory", "neither XDG_CONFIG_HOME nor HOME is set"))?,
+        lock,
+        guard: guard_path(&data),
+        git: Git::default(),
+        github: GitHub::default(),
+        bundled: bundled.iter().map(|(_, name, _)| name.clone()).collect(),
+        deadline: None,
+        before_change: None,
+    };
+    Ok((installer, bundled))
+}
+
+pub(crate) struct Packages;
+
+struct Untouched {
+    lock: &'static crate::extensions::installed::Installed,
+    caller: String,
+}
+
+impl LockStore for Untouched {
+    fn read(&self) -> Result<Lock, Error> {
+        LockStore::read(self.lock)
+    }
+
+    fn write(&self, lock: &Lock) -> Result<(), Error> {
+        let before = LockStore::read(self.lock)?;
+        if before.packages.get(&self.caller) != lock.packages.get(&self.caller) {
+            return Err(Error::new(
+                "out-of-scope",
+                "an extension can't update or remove itself",
+            ));
+        }
+        LockStore::write(self.lock, lock)
+    }
+}
+
+impl Packages {
+    fn installer<'a>(
+        caller: &str,
+        deadline: Option<Instant>,
+        before_change: Option<Check<'a>>,
+    ) -> Result<(Installer<'a>, impl Fn(&str) -> Option<String>), ServiceError> {
+        let lock = crate::extensions::installed::shared().ok_or_else(|| {
+            ServiceError::Unsupported("the installed extensions list isn't available".into())
+        })?;
+        let (mut installer, bundled) = installer(Box::new(Untouched {
+            lock,
+            caller: caller.to_owned(),
+        }))
+        .map_err(|diagnostic| ServiceError::Failed(diagnostic.to_string()))?;
+        installer.deadline = deadline;
+        installer.before_change = before_change;
+        Ok((installer, routed_keywords(bundled)))
+    }
+}
+
+impl dupin_host_services::extensions::Packages for Packages {
+    fn list(&self) -> Result<Vec<Package>, ServiceError> {
+        let (installer, _) = Self::installer("", None, None)?;
+        let listed = installer.list().map_err(service_error)?;
+        Ok(listed.into_iter().map(package_of_listed).collect())
+    }
+
+    fn install(
+        &self,
+        source: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<ExtensionChange, ServiceError> {
+        let check = || authority.check().map_err(refused);
+        let (installer, taken) = Self::installer(caller, Some(deadline), Some(&check))?;
+        authority.check()?;
+        let change = installer
+            .install(source, Path::new("/"), &taken)
+            .map_err(service_error)?;
+        Ok(extension_change(change))
+    }
+
+    fn update(
+        &self,
+        name: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<ExtensionChange, ServiceError> {
+        let check = || authority.check().map_err(refused);
+        let (installer, taken) = Self::installer("", Some(deadline), Some(&check))?;
+        authority.check()?;
+        let (_, outcome) = installer
+            .update(Some(name), &taken)
+            .map_err(service_error)?
+            .pop()
+            .ok_or_else(|| ServiceError::NotFound(format!("`{name}` isn't installed")))?;
+        Ok(extension_change(outcome.map_err(service_error)?))
+    }
+
+    fn remove(
+        &self,
+        name: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Package, ServiceError> {
+        let check = || authority.check().map_err(refused);
+        let (installer, _) = Self::installer("", Some(deadline), Some(&check))?;
+        authority.check()?;
+        let entry = installer.remove(name).map_err(service_error)?;
+        Ok(package_of(name.to_owned(), entry, ExtensionState::Installed))
+    }
+}
+
+fn refused(error: ServiceError) -> Error {
+    Error::new("refused", error.to_string())
+}
+
+fn service_error(error: Error) -> ServiceError {
+    let message = match &error.hint {
+        Some(hint) => format!("{error}. {hint}"),
+        None => error.to_string(),
+    };
+    match error.code {
+        "not-installed" => ServiceError::NotFound(message),
+        "out-of-scope" => ServiceError::OutOfScope(message),
+        "refused" => ServiceError::Withdrawn,
+        _ => ServiceError::Failed(message),
+    }
+}
+
+fn package_of(name: String, entry: Entry, state: ExtensionState) -> Package {
+    Package {
+        name,
+        version: entry.version,
+        keyword: entry.keyword,
+        source: entry.source,
+        commit: entry.commit,
+        state,
+        requested: entry.requested,
+    }
+}
+
+fn package_of_listed(listed: Listed) -> Package {
+    let state = match listed.state {
+        State::Installed => ExtensionState::Installed,
+        State::Missing => ExtensionState::Missing,
+        State::Modified(_) => ExtensionState::Modified,
+    };
+    package_of(listed.name, listed.entry, state)
+}
+
+fn extension_change(change: Change) -> ExtensionChange {
+    ExtensionChange {
+        changed: !change.unchanged(),
+        fresh: change.previous.is_none(),
+        package: package_of(change.name, change.entry, ExtensionState::Installed),
+        added: change.added,
+        removed: change.removed,
+    }
 }
 
 fn granted(
