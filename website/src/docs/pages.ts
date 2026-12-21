@@ -3,7 +3,14 @@ import { repo } from '../site.ts';
 export const sections = [
 	{
 		title: 'Getting started',
-		pages: ['usage.md', 'linux.md', 'tutorial.md', 'configuration.md', 'features/keywords.md', 'uninstall.md'],
+		pages: [
+			'usage.md',
+			'linux.md',
+			'tutorial.md',
+			'configuration.md',
+			'features/keywords.md',
+			'uninstall.md',
+		],
 	},
 	{ title: 'About', pages: ['philosophy.md', 'name.md', 'faq.md'] },
 	{

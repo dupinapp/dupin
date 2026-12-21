@@ -6,10 +6,10 @@ Dupin for Linux is an experimental GTK 4 launcher. GTK selects the display backe
 
 Sign in to GitHub and open the latest successful [Experimental Linux build](https://github.com/dupinapp/dupin/actions?query=workflow%3A%22Experimental+Linux%22+is%3Asuccess). Under **Artifacts**, choose the package that matches the output of `uname -m`.
 
-| Architecture | Artifact |
-| --- | --- |
+| Architecture      | Artifact              |
+| ----------------- | --------------------- |
 | ARM64 (`aarch64`) | `dupin-linux-aarch64` |
-| x64 (`x86_64`) | `dupin-linux-x86_64` |
+| x64 (`x86_64`)    | `dupin-linux-x86_64`  |
 
 The builds target Ubuntu 24.04 with GTK 4. Artifacts expire after 30 days. If no build is available, [build from source](#build-from-source).
 

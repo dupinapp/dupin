@@ -36,7 +36,7 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --locked -p dupin-linux
         env:
-          CARGO_PROFILE_TEST_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: '0'
       - run: cargo +1.100.0 build --locked --release -p dupin-linux
       - run: |
           target/release/dupin-linux --smoke
