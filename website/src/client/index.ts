@@ -1,6 +1,7 @@
 import '../styles/site.css';
 import '../styles/docs.css';
 import { hydrate, mount } from 'svelte';
+import PlatformDownload from '../components/PlatformDownload.svelte';
 import DocsSearch from '../components/DocsSearch.svelte';
 import { startAppearanceDemo } from './appearance-demo.ts';
 import { startLauncherDemo } from './launcher-demo.ts';
@@ -27,3 +28,12 @@ if (launcherDemo) startLauncherDemo(launcherDemo);
 
 const appearanceDemo = document.querySelector<HTMLElement>('[data-appearance-demo]');
 if (appearanceDemo) startAppearanceDemo(appearanceDemo);
+
+const download = document.querySelector<HTMLElement>('[data-platform-download]');
+if (download) {
+	download.replaceChildren();
+	mount(PlatformDownload, {
+		target: download,
+		props: { compact: true, platform: download.dataset.platformDownload },
+	});
+}

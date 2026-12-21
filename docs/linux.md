@@ -4,16 +4,14 @@ Dupin for Linux is an experimental GTK 4 launcher. GTK selects the display backe
 
 ## Download
 
-Sign in to GitHub and open the latest successful [Experimental Linux build](https://github.com/dupinapp/dupin/actions?query=workflow%3A%22Experimental+Linux%22+is%3Asuccess). Under **Artifacts**, choose the package that matches the output of `uname -m`.
+<div data-platform-download="linux">
 
-| Architecture      | Artifact              |
-| ----------------- | --------------------- |
-| ARM64 (`aarch64`) | `dupin-linux-aarch64` |
-| x64 (`x86_64`)    | `dupin-linux-x86_64`  |
+- [Download Linux x64](https://github.com/dupinapp/dupin/releases/download/linux-experimental-3be3e18/dupin-linux-x86_64.tar.gz) ([SHA-256](https://github.com/dupinapp/dupin/releases/download/linux-experimental-3be3e18/dupin-linux-x86_64.tar.gz.sha256))
+- [Download Linux ARM64](https://github.com/dupinapp/dupin/releases/download/linux-experimental-3be3e18/dupin-linux-aarch64.tar.gz) ([SHA-256](https://github.com/dupinapp/dupin/releases/download/linux-experimental-3be3e18/dupin-linux-aarch64.tar.gz.sha256))
 
-The builds target Ubuntu 24.04 with GTK 4. Artifacts expire after 30 days. If no build is available, [build from source](#build-from-source).
+</div>
 
-Extract the downloaded ZIP into an empty directory. In that directory, verify the archive against its checksum, unpack it and start the launcher.
+These [experimental builds](https://github.com/dupinapp/dupin/releases/tag/linux-experimental-3be3e18) target Ubuntu 24.04 with GTK 4. Download the archive and its matching checksum to an empty directory. From that directory, verify and unpack the archive, then start Dupin.
 
 ```sh
 archive="dupin-linux-$(uname -m).tar.gz"
