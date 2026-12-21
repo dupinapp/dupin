@@ -4,6 +4,18 @@ pub struct Match {
     pub positions: Vec<usize>,
 }
 
+pub fn matched_ranges<'a>(
+    text: &'a str,
+    positions: &'a [usize],
+) -> impl Iterator<Item = std::ops::Range<usize>> + 'a {
+    let mut offsets = text.char_indices().map(|(offset, _)| offset).collect::<Vec<_>>();
+    offsets.push(text.len());
+    positions.iter().filter_map(move |&i| {
+        let start = *offsets.get(i)?;
+        Some(start..*offsets.get(i + 1)?)
+    })
+}
+
 const MATCH: i32 = 16;
 const PREFIX: i32 = 64;
 const WORD_START: i32 = 32;
@@ -262,6 +274,13 @@ fn starts_word(chars: &[char], j: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn highlights_use_utf8_boundaries() {
+        let text = "a日🦀z";
+        let ranges = matched_ranges(text, &[1, 2, 4, usize::MAX]).collect::<Vec<_>>();
+        assert_eq!(ranges, [1..4, 4..8]);
+    }
 
     fn rank<'a>(query: &str, names: &[&'a str]) -> Vec<&'a str> {
         let mut hits: Vec<(i32, &str)> = names

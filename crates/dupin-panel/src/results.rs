@@ -179,15 +179,8 @@ fn title(item: &Item, ink: Color, highlight: Color, t: &ResolvedTheme) -> El {
 }
 
 pub fn matched_text(content: &str, matched: &[usize], highlight: Color) -> El {
-    let byte_of: Vec<usize> = content
-        .char_indices()
-        .map(|(b, _)| b)
-        .chain([content.len()])
-        .collect();
-    let spans = matched
-        .iter()
-        .filter(|&&c| c + 1 < byte_of.len())
-        .map(|&c| Span::new(byte_of[c], byte_of[c + 1]).bold().color(highlight))
+    let spans = dupin_core::fuzzy::matched_ranges(content, matched)
+        .map(|range| Span::new(range.start, range.end).bold().color(highlight))
         .collect();
     rich(content, spans)
 }

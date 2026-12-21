@@ -9,6 +9,14 @@ Dupin runs in the background with no Dock icon or menu bar item. Press its hotke
 <img alt="The Dupin panel with “ma” typed: Maps first, then the Search Apple Maps web search tagged with its maps keyword, then Mail, Magnifier, App Store and other apps." src="images/usage/search-light.png" width="680" />
 </picture>
 
+## Download
+
+<div data-platform-download="">
+
+[Download for macOS](https://dupin.app/download/) · [Linux (Experimental)](./linux.md)
+
+</div>
+
 ## Keys
 
 | Key                                     | In the panel                                                                  |

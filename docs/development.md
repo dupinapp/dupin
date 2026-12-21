@@ -44,6 +44,7 @@ Every workflow step that builds, tests, measures, or formats calls a `just` reci
 
 | Workflow and job          | Recipes                                                                                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Experimental Linux        | `just linux-package <arch>` tests the launcher, builds and smoke-tests the release binary, and writes an archive and checksum for `x86_64` or `aarch64`.                           |
 | CI `check`                | `just ci-check`: every flake check except the Rust builds                                                                                                                          |
 | CI `build`                | `just ci-build` (clippy, tests, Hawk, the app bundle, its extensions' scopes), `just cache-push` (on `main`), `just bundle-archive <out>`, `just size-measure`, `just size-report` |
 | CI `extension-host`       | `just extension-host-test`                                                                                                                                                         |
