@@ -394,6 +394,9 @@ fn show(app: &Application, panel: &Rc<Panel>) {
     keys.connect_key_pressed(move |_, key, _, state| handling.keys(&field, key, state));
     content.add_controller(keys);
     window.set_child(Some(&content));
+    panel.status.set_visible(false);
+    let (_, full_page_height, _, _) = content.measure(Orientation::Vertical, -1);
+    content.set_height_request(full_page_height);
     panel.render(&entry);
     window.connect_is_active_notify(|window| {
         if !window.is_active() {
