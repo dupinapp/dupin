@@ -10,9 +10,9 @@ for i, (name, icon) in enumerate([
     ('Studio Calendar', 'x-office-calendar'), ('Studio Camera', 'camera-photo'),
     ('Studio Documents', 'folder-documents'), ('Studio Mail', 'mail-unread'),
     ('Studio Music', 'audio-x-generic'), ('Studio Photos', 'image-x-generic'),
-    ('Studio Settings', 'preferences-system'), ('Studio Terminal', 'utilities-terminal')
+    ('Studio Settings', 'emblem-system'), ('Studio Terminal', 'utilities-terminal')
 ]):
-    (apps / f'studio-{i}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\nExec=/usr/bin/true\n')
+    (apps / f'studio-{i}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}-symbolic\nExec=/usr/bin/true\n')
 reports = home / 'Reports'
 reports.mkdir()
 for name in ['Annual report 2025.pdf','Expense report.numbers','Quarterly report.pdf','report-notes.md']:

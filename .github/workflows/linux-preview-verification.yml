@@ -28,8 +28,9 @@ jobs:
       - name: Render the PR docs
         working-directory: website
         run: |
-          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          export PATH="$RUNNER_TEMP/tools/node_modules/.bin:$PATH"
           npm install --prefix "$RUNNER_TEMP/tools" node@24 pnpm@12.9.0
+          hash -r
           node -v
           pnpm install --frozen-lockfile
           pnpm run build
