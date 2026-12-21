@@ -110,10 +110,15 @@ fn smoke() {
         ("calc.desktop".into(), "Calculator".into()),
         ("notes.desktop".into(), "日本語メモ".into()),
     ]);
+    assert_eq!(search.session.items().len(), 3);
+    search.edit("no such app");
+    assert_eq!(search.open(), None);
     search.edit("cal");
     assert_eq!(search.session.items().len(), 2);
     search.session.intent(Intent::Down);
     assert_eq!(search.session.selected(), 1);
+    search.session.intent(Intent::Up);
+    assert_eq!(search.session.selected(), 0);
     search.edit("日本");
     assert_eq!(search.open(), Some("notes.desktop".into()));
     println!("Search, selection and open passed");
