@@ -19,7 +19,7 @@ use gtk4::{
 
 use crate::{Search, output};
 
-const APP_ID: &str = "app.dupin.Wayland";
+const APP_ID: &str = "app.dupin.Linux";
 const ROWS: usize = 8;
 type Apps = BTreeMap<PathBuf, gio::AppInfo>;
 

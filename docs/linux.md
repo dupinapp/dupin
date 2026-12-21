@@ -1,6 +1,6 @@
 # Linux (Experimental)
 
-Dupin for Linux is an experimental GTK 4 launcher for Wayland. You can search installed applications and launch them with the keyboard. macOS remains the supported platform.
+Dupin for Linux is an experimental GTK 4 launcher. GTK selects the display backend automatically for your session, including Wayland or X11 when available. You can search installed applications and launch them with the keyboard. macOS remains the supported platform.
 
 ## Download
 
@@ -19,10 +19,14 @@ Extract the downloaded ZIP into an empty directory. In that directory, verify th
 archive="dupin-linux-$(uname -m).tar.gz"
 sha256sum -c "$archive.sha256" &&
   tar -xzf "$archive" &&
-  GDK_BACKEND=wayland ./dupin-linux
+  ./dupin-linux
 ```
 
-Type part of an application name. Use ↑ and ↓ to select it, Enter to open it, or Escape to dismiss the panel. Your compositor controls window placement and global shortcuts. Try a spare shortcut first so you can keep using your current launcher.
+Type part of an application name. Use ↑ and ↓ to select it, Enter to open it, or Escape to dismiss the panel.
+
+## Set a keyboard shortcut
+
+In your desktop environment or window manager, bind a shortcut to the absolute path of the `dupin-linux` executable. Try a spare shortcut first so you can keep using your current launcher. For window placement rules, the GTK application ID is `app.dupin.Linux`.
 
 ## Find files
 
@@ -35,7 +39,7 @@ From the repository root, with Rust 1.100, a C toolchain, pkg-config and GTK 4 d
 ```sh
 cargo build --locked --release -p dupin-linux
 ./target/release/dupin-linux --smoke
-GDK_BACKEND=wayland ./target/release/dupin-linux
+./target/release/dupin-linux
 ```
 
 The smoke check uses sample data. It does not open a window or start an application.
