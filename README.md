@@ -22,6 +22,8 @@
 
 ## Install
 
+[Linux downloads (Experimental)](./docs/linux.md) for ARM64 and x64.
+
 ```sh
 brew install --cask dupinapp/tap/dupin@nightly
 nix profile install github:dupinapp/dupin

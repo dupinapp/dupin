@@ -3,6 +3,7 @@
 ## Getting started
 
 - [Using Dupin](./usage.md): keys, app search, and file and content search
+- [Linux (Experimental)](./linux.md) for ARM64 and x64
 - [Tutorial](./tutorial.md): first steps, from opening an app to creating your own shortcuts
 - [Configuration](./configuration.md): `config.jsonc`, the home-manager module, the hotkey, and what happens when it's already taken
 - [Keywords](./features/keywords.md)

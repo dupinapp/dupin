@@ -1,0 +1,41 @@
+# Linux (Experimental)
+
+Dupin for Linux is an experimental GTK 4 launcher for Wayland. You can search installed applications and launch them with the keyboard. macOS remains the supported platform.
+
+## Download
+
+Sign in to GitHub and open the latest successful [Experimental Linux build](https://github.com/dupinapp/dupin/actions?query=workflow%3A%22Experimental+Linux%22+is%3Asuccess). Under **Artifacts**, choose the package that matches the output of `uname -m`.
+
+| Architecture | Artifact |
+| --- | --- |
+| ARM64 (`aarch64`) | `dupin-linux-aarch64` |
+| x64 (`x86_64`) | `dupin-linux-x86_64` |
+
+The builds target Ubuntu 24.04 with GTK 4. Artifacts expire after 30 days. If no build is available, [build from source](#build-from-source).
+
+Extract the downloaded ZIP into an empty directory. In that directory, verify the archive against its checksum, unpack it and start the launcher.
+
+```sh
+archive="dupin-linux-$(uname -m).tar.gz"
+sha256sum -c "$archive.sha256" &&
+  tar -xzf "$archive" &&
+  GDK_BACKEND=wayland ./dupin-linux
+```
+
+Type part of an application name. Use ↑ and ↓ to select it, Enter to open it, or Escape to dismiss the panel. Your compositor controls window placement and global shortcuts. Try a spare shortcut first so you can keep using your current launcher.
+
+## Find files
+
+Press Space in the empty search field or type `file `, then enter part of a file name. Dupin searches under your home directory and shows each match’s parent folder. Type a path such as `~/Documents/` to browse one folder. Tab enters a selected folder, Enter opens the selection and Ctrl+Enter opens its parent. Press Ctrl+K for actions.
+
+## Build from source
+
+From the repository root, with Rust 1.100, a C toolchain, pkg-config and GTK 4 development files installed, run
+
+```sh
+cargo build --locked --release -p dupin-linux
+./target/release/dupin-linux --smoke
+GDK_BACKEND=wayland ./target/release/dupin-linux
+```
+
+The smoke check uses sample data. It does not open a window or start an application.
