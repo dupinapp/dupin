@@ -1,0 +1,35 @@
+name: Experimental Wayland x86_64
+on:
+  push:
+    branches: [experimental/wayland-build]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: experiments/wayland
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 build --locked --release -j 3
+      - run: |
+          strip target/release/dupin-wayland
+          target/release/dupin-wayland --smoke
+          cd target/release
+          sha256sum dupin-wayland | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dupin-wayland-linux-x86_64
+          path: |
+            experiments/wayland/target/release/dupin-wayland
+            experiments/wayland/target/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
