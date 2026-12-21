@@ -1,0 +1,18 @@
+[package]
+name = "dupin-wayland"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace]
+
+[dependencies]
+dupin-core = { path = "../../crates/dupin-core" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk4 = "0.10"
+
+[profile.dev]
+debug = 0
