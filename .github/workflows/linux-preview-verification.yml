@@ -1,0 +1,48 @@
+name: Linux preview verification
+on:
+  push:
+    branches: [experimental/linux-proof-659]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare a clean virtual desktop
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-4-1 adwaita-icon-theme xvfb xauth python3-xlib imagemagick dbus-x11 fonts-inter fonts-dejavu-core
+          mkdir evidence
+          archive=dupin-linux-x86_64.tar.gz
+          curl -fsSLO "https://github.com/dupinapp/dupin/releases/download/linux-experimental-3be3e18/$archive"
+          echo "ccc0276b7bcd82379ac1308bbbfbf7eb72f34cf758b5084a00eae00a2e1d2a97  $archive" | sha256sum -c -
+          tar -xzf "$archive" dupin-linux
+          ./dupin-linux --smoke
+      - name: Exercise the published launcher
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 .proof/panel.py
+      - name: Render the PR docs
+        working-directory: website
+        run: |
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          npm install --prefix "$RUNNER_TEMP/tools" node@24 pnpm@12.9.0
+          node -v
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm exec playwright install --with-deps chromium
+          node e2e/server.ts &
+          server=$!
+          trap 'kill "$server"' EXIT
+          cp ../.proof/docs.mjs capture.mjs
+          node capture.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: linux-preview
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
