@@ -16,9 +16,6 @@ export def extensions-stage [out: path] {
     let ready = {|r| $r.ok and $r.data?.match?.ref_id? != null }
     let present = {|r| $r.ok and $r.data?.match? != null }
     let absent = {|r| $r.ok and $r.data?.match? == null }
-    press $out extensions-close-before escape | ignore
-    let closed = log-count $log 'dupin-trace: panel closed '
-    wait-for-log --after $closed $log 'dupin-trace: panel closed '
     summon $out extensions-summon | ignore
     (poll
         $out
