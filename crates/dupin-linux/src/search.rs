@@ -119,7 +119,9 @@ fn launcher() -> CommandRegistry {
         .unwrap();
     commands.register(command(FILES, "Files", 200)).unwrap();
     commands.add_keyword(&files, "file").unwrap();
-    commands.set_browser(files, |path| Some(path.to_owned())).unwrap();
+    commands
+        .set_browser(files, |path| path.is_dir().then(|| path.to_path_buf()))
+        .unwrap();
     for (id, keyword, title) in [(WEB, "web", "Web Search"), (HELP, "help", "Dupin Help")] {
         commands.register(command(id, title, 8)).unwrap();
         commands
@@ -344,7 +346,10 @@ impl Search {
 
     pub fn wait(&mut self) -> Result<(), String> {
         while self.busy() {
-            self.receive(Duration::from_secs(5)).map_err(|e| e.to_string())?;
+            match self.receive(Duration::from_secs(5)) {
+                Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(error) => return Err(error.to_string()),
+            }
         }
         if let Some((_, error)) = self.session.failures().next() {
             return Err(error.into());
@@ -369,6 +374,18 @@ impl Search {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_path_components_stay_in_the_folder_filter() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        for filter in ["missing/child", "Cargo.toml/child"] {
+            let mut search = Search::apps([]).unwrap();
+            search.edit(&format!("{}/{filter}", root.display()));
+            search.wait().unwrap();
+            assert_eq!(search.session.folder(), Some(root.as_path()));
+            assert_eq!(search.session.query(), filter);
+        }
+    }
 
     #[test]
     fn browsing_ignores_stale_rows_and_restores_the_parent() {
