@@ -67,6 +67,8 @@ const PART_ROWS = 500;
 const MAX_DELETES_PER_CALL = 150;
 const MAX_TRIM = 100;
 const MAX_EVICTIONS = 32;
+const MAX_STORED_RECORDS = 10_000;
+const MAX_PENDING_IDS = 500;
 const RETENTION_RECHECK_SECONDS = 3600;
 
 function preferences(context: { preferences: Readonly<Record<string, unknown>> }): Preferences {
@@ -481,10 +483,8 @@ function evictable(records: StoredRecord[], kind: Copy['kind']): StoredRecord[] 
 	return [...images, ...oldestFirst.filter((record) => data(record).kind !== 'image')];
 }
 
-async function trim(records: StoredRecord[], prefs: Preferences): Promise<string[]> {
-	const extra = records
-		.filter((record) => isCopy(data(record)))
-		.slice(prefs.maxEntries, prefs.maxEntries + MAX_TRIM);
+async function trim(records: StoredRecord[], keep: number): Promise<string[]> {
+	const extra = records.filter((record) => isCopy(data(record))).slice(keep, keep + MAX_TRIM);
 	for (const record of extra) await storage.delete(record.id);
 	return extra.map((record) => record.id);
 }
@@ -494,6 +494,23 @@ interface Room {
 	gone: Set<string>;
 	records?: StoredRecord[];
 	victims?: StoredRecord[];
+	pending: string[];
+}
+
+function removedIds(record: StoredRecord): string[] {
+	const stored = data(record);
+	return stored.kind === 'removed' ? stored.ids : [];
+}
+
+async function maintain(records: StoredRecord[], keep: number, room: Room): Promise<void> {
+	for (const id of await trim(records, keep)) room.gone.add(id);
+	const markers = records.filter((record) => data(record).kind === 'removed');
+	const ids = new Set<string>();
+	for (const marker of [...markers].reverse()) for (const id of removedIds(marker)) ids.add(id);
+	for (const id of room.gone) ids.add(id);
+	if (markers.length === 0 && ids.size === 0) return;
+	for (const marker of markers) await storage.delete(marker.id);
+	room.pending = [...ids].slice(-MAX_PENDING_IDS);
 }
 
 function quotaExceeded(error: unknown): boolean {
@@ -524,8 +541,10 @@ export const events = {
 		const prefs = preferences(ctx);
 		const copy = stored(change, prefs);
 		if (!copy) return;
+		const slack = Math.min(prefs.maxEntries, MAX_TRIM - 2);
+		const keep = Math.min(prefs.maxEntries, MAX_STORED_RECORDS - 2 - slack);
 		let seq = (await newestSeq()) + 1;
-		const room: Room = { kind: copy.data.kind, gone: new Set() };
+		const room: Room = { kind: copy.data.kind, gone: new Set(), pending: [] };
 		try {
 			let added: StoredRecord;
 			try {
@@ -540,17 +559,18 @@ export const events = {
 				throw error;
 			}
 			seq++;
-			let records = room.records && [
+			const records = room.records && [
 				added,
 				...room.records.filter((record) => record.id !== added.id && !room.gone.has(record.id)),
 			];
-			if (!records && (await storage.usage()).entries > prefs.maxEntries)
-				records = await everything();
-			if (records) for (const id of await trim(records, prefs)) room.gone.add(id);
+			if (records) await maintain(records, keep, room);
+			else if ((await storage.usage()).entries > keep + slack + 1)
+				await maintain(await everything(), keep, room);
 		} finally {
-			if (room.gone.size > 0) {
+			const ids = [...new Set([...room.pending, ...room.gone])].slice(-MAX_PENDING_IDS);
+			if (ids.length > 0) {
 				await withRoom(room, () =>
-					storage.put({ kind: 'removed', ids: [...room.gone], copiedAt: Date.now(), seq }),
+					storage.put({ kind: 'removed', ids, copiedAt: Date.now(), seq }),
 				);
 			}
 			catalogue.invalidate();
