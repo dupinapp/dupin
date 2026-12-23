@@ -12,7 +12,7 @@ import type {
 } from 'dupin';
 import { decode, encode } from './cursor.ts';
 import type { Cursor } from './cursor.ts';
-import { clip, cyrb53, finderSize, line, lines, plural, utf8 } from './text.ts';
+import { characters, clip, cyrb53, finderSize, line, lines, plural, utf8 } from './text.ts';
 
 interface Preferences {
 	retention: '1d' | '7d' | '30d' | '90d' | 'forever';
@@ -114,7 +114,7 @@ function view(record: StoredRecord, copy: Copy): View {
 				subtitle:
 					count > 1
 						? plural(count, 'line', 'lines')
-						: plural(Array.from(copy.text).length, 'character', 'characters'),
+						: plural(characters(copy.text), 'character', 'characters'),
 				match: copy.text,
 			};
 		}
