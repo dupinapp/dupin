@@ -1,9 +1,15 @@
 use std::io::Write;
 use std::path::PathBuf;
 
+pub const FILE: &str = "dupin.log";
+
+pub fn dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Logs/Dupin"))
+}
+
 pub fn warn(message: &str) {
     eprintln!("dupin: {message}");
-    let Some(dir) = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Logs/Dupin")) else {
+    let Some(dir) = dir() else {
         return;
     };
     let write = || -> std::io::Result<()> {
@@ -11,7 +17,7 @@ pub fn warn(message: &str) {
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(dir.join("dupin.log"))?;
+            .open(dir.join(FILE))?;
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
