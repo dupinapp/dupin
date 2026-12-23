@@ -81,11 +81,11 @@ async function calculate(source: string): Promise<Answer | null> {
 		const explicit = words(source).some((word) => CONNECTORS.has(word));
 		const target = explicit ? code : 'EUR';
 		const precision = ['ISK', 'JPY', 'KRW'].includes(target) ? 0 : 2;
-		const converted = await calculator.evaluate(`(${input}) to ${target} to ${precision}dp`);
+		const converted = await calculator.evaluate(`(${input}) to ${target} to fraction`);
 		if (!converted) return null;
 		exchange = converted.exchange ?? exchange;
 		if (exchange.status !== 'ok') return withoutRate(exchange);
-		number = padToCurrencyDecimals(converted.number, precision);
+		number = roundToCurrencyDecimals(converted.number, precision);
 		const grouped = groupDigits(number);
 		const sign = SIGNS[target];
 		amount = sign ? `≈ ${sign}${grouped}` : `≈ ${grouped} ${target}`;
@@ -167,18 +167,26 @@ function unitOf(first: CalculationPart, second: CalculationPart): string | null 
 	return null;
 }
 
-function padToCurrencyDecimals(number: string, precision: number): string {
-	const point = number.indexOf('.');
-	const whole = point < 0 ? number : number.slice(0, point);
-	const fraction = point < 0 ? '' : number.slice(point + 1);
-	if (
-		precision > fraction.length &&
-		/^[0-9]*$/.test(whole.replace(/^-+/, '')) &&
-		/^[0-9]*$/.test(fraction)
-	) {
-		return `${number}${point < 0 ? '.' : ''}${'0'.repeat(precision - fraction.length)}`;
-	}
-	return number;
+function roundToCurrencyDecimals(number: string, precision: number): string {
+	const fraction = parseFraction(number);
+	if (!fraction) return number;
+	const [numerator, denominator] = fraction;
+	const negative = numerator < 0n;
+	const scaled = (negative ? -numerator : numerator) * 10n ** BigInt(precision);
+	let whole = scaled / denominator;
+	if ((scaled % denominator) * 2n >= denominator) whole += 1n;
+	const digits = whole.toString().padStart(precision + 1, '0');
+	const sign = negative && whole > 0n ? '-' : '';
+	if (precision === 0) return `${sign}${digits}`;
+	return `${sign}${digits.slice(0, -precision)}.${digits.slice(-precision)}`;
+}
+
+function parseFraction(number: string): [bigint, bigint] | null {
+	const match = /^(-?\d+)(?:\/(\d+))?$/.exec(number);
+	if (!match) return null;
+	const denominator = match[2] === undefined ? 1n : BigInt(match[2]);
+	if (denominator === 0n) return null;
+	return [BigInt(match[1]), denominator];
 }
 
 function groupDigits(number: string): string {

@@ -34,7 +34,7 @@
 				],
 				"result": "14950 JPY"
 			},
-			"(100 usd to jpy) to JPY to 0dp": {
+			"(100 usd to jpy) to JPY to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",

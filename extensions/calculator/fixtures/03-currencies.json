@@ -34,7 +34,7 @@
 				],
 				"result": "14950 JPY"
 			},
-			"(100 usd to jpy) to JPY to 0dp": {
+			"(100 usd to jpy) to JPY to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -74,25 +74,25 @@
 				],
 				"result": "42.5 GBP"
 			},
-			"(EUR * 50 in gbp) to GBP to 2dp": {
+			"(EUR * 50 in gbp) to GBP to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
 					"stale": false,
 					"status": "ok"
 				},
-				"number": "42.5",
+				"number": "85/2",
 				"parts": [
 					{
 						"kind": "number",
-						"text": "42.5"
+						"text": "85/2"
 					},
 					{
 						"kind": "ident",
 						"text": " GBP"
 					}
 				],
-				"result": "42.5 GBP"
+				"result": "85/2 GBP"
 			},
 			"10 GBP": {
 				"exchange": {
@@ -114,29 +114,25 @@
 				],
 				"result": "10 GBP"
 			},
-			"(10 GBP) to EUR to 2dp": {
+			"(10 GBP) to EUR to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
 					"stale": false,
 					"status": "ok"
 				},
-				"number": "11.76",
+				"number": "200/17",
 				"parts": [
 					{
-						"kind": "ident",
-						"text": "approx. "
-					},
-					{
 						"kind": "number",
-						"text": "11.76"
+						"text": "200/17"
 					},
 					{
 						"kind": "ident",
 						"text": " EUR"
 					}
 				],
-				"result": "approx. 11.76 EUR"
+				"result": "200/17 EUR"
 			},
 			"-10 GBP": {
 				"exchange": {
@@ -158,29 +154,25 @@
 				],
 				"result": "-10 GBP"
 			},
-			"(-10 GBP) to EUR to 2dp": {
+			"(-10 GBP) to EUR to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
 					"stale": false,
 					"status": "ok"
 				},
-				"number": "-11.76",
+				"number": "-200/17",
 				"parts": [
 					{
-						"kind": "ident",
-						"text": "approx. "
-					},
-					{
 						"kind": "number",
-						"text": "-11.76"
+						"text": "-200/17"
 					},
 					{
 						"kind": "ident",
 						"text": " EUR"
 					}
 				],
-				"result": "approx. -11.76 EUR"
+				"result": "-200/17 EUR"
 			},
 			"EUR * 1 to ISK": {
 				"exchange": {
@@ -202,29 +194,25 @@
 				],
 				"result": "150.125 ISK"
 			},
-			"(EUR * 1 to ISK) to ISK to 0dp": {
+			"(EUR * 1 to ISK) to ISK to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
 					"stale": false,
 					"status": "ok"
 				},
-				"number": "150",
+				"number": "1201/8",
 				"parts": [
 					{
-						"kind": "ident",
-						"text": "approx. "
-					},
-					{
 						"kind": "number",
-						"text": "150"
+						"text": "1201/8"
 					},
 					{
 						"kind": "ident",
 						"text": " ISK"
 					}
 				],
-				"result": "approx. 150 ISK"
+				"result": "1201/8 ISK"
 			},
 			"100 usd to CAD": {
 				"exchange": {
@@ -250,29 +238,25 @@
 				],
 				"result": "approx. 131.8181818182 CAD"
 			},
-			"(100 usd to CAD) to CAD to 2dp": {
+			"(100 usd to CAD) to CAD to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
 					"stale": false,
 					"status": "ok"
 				},
-				"number": "131.82",
+				"number": "1450/11",
 				"parts": [
 					{
-						"kind": "ident",
-						"text": "approx. "
-					},
-					{
 						"kind": "number",
-						"text": "131.82"
+						"text": "1450/11"
 					},
 					{
 						"kind": "ident",
 						"text": " CAD"
 					}
 				],
-				"result": "approx. 131.82 CAD"
+				"result": "1450/11 CAD"
 			},
 			"100 usd to CHF": {
 				"exchange": {
@@ -309,6 +293,170 @@
 					}
 				],
 				"result": "0.001 Tb"
+			},
+			"1.09 USD": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "1.09",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "1.09"
+					},
+					{
+						"kind": "ident",
+						"text": " USD"
+					}
+				],
+				"result": "1.09 USD"
+			},
+			"(1.09 USD) to EUR to fraction": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "109/108",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "109/108"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "109/108 EUR"
+			},
+			"-1.09 USD": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "-1.09",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "-1.09"
+					},
+					{
+						"kind": "ident",
+						"text": " USD"
+					}
+				],
+				"result": "-1.09 USD"
+			},
+			"(-1.09 USD) to EUR to fraction": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "-109/108",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "-109/108"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "-109/108 EUR"
+			},
+			"1.005 USD to JPY": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "148.8888888889",
+				"parts": [
+					{
+						"kind": "ident",
+						"text": "approx. "
+					},
+					{
+						"kind": "number",
+						"text": "148.8888888889"
+					},
+					{
+						"kind": "ident",
+						"text": " JPY"
+					}
+				],
+				"result": "approx. 148.8888888889 JPY"
+			},
+			"(1.005 USD to JPY) to JPY to fraction": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "1340/9",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "1340/9"
+					},
+					{
+						"kind": "ident",
+						"text": " JPY"
+					}
+				],
+				"result": "1340/9 JPY"
+			},
+			"100000000000000000000 USD": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "100000000000000000000",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "100000000000000000000"
+					},
+					{
+						"kind": "ident",
+						"text": " USD"
+					}
+				],
+				"result": "100000000000000000000 USD"
+			},
+			"(100000000000000000000 USD) to EUR to fraction": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "2500000000000000000000/27",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "2500000000000000000000/27"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "2500000000000000000000/27 EUR"
 			}
 		}
 	},
@@ -454,6 +602,78 @@
 							{
 								"title": "Copy number",
 								"copy": "0.001"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "1.09 USD",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "1.09 USD",
+						"answer": "≈ €1.01\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "1.01"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "-1.09 USD",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "-1.09 USD",
+						"answer": "≈ €-1.01\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "-1.01"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "1.005 USD to JPY",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "1.005 USD to JPY",
+						"answer": "≈ ¥149\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "149"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "100000000000000000000 USD",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "100000000000000000000 USD",
+						"answer": "≈ €92,592,592,592,592,592,592.59\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "92592592592592592592.59"
 							}
 						]
 					}
