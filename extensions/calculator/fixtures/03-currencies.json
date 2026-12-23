@@ -54,7 +54,7 @@
 				],
 				"result": "14950 JPY"
 			},
-			"EUR * 50 in gbp": {
+			"(EUR * 50) in gbp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -74,7 +74,7 @@
 				],
 				"result": "42.5 GBP"
 			},
-			"(EUR * 50 in gbp) to GBP to 2dp": {
+			"((EUR * 50) in gbp) to GBP to 2dp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -182,7 +182,7 @@
 				],
 				"result": "approx. -11.76 EUR"
 			},
-			"EUR * 1 to ISK": {
+			"(EUR * 1) to ISK": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -202,7 +202,7 @@
 				],
 				"result": "150.125 ISK"
 			},
-			"(EUR * 1 to ISK) to ISK to 0dp": {
+			"((EUR * 1) to ISK) to ISK to 0dp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -225,6 +225,26 @@
 					}
 				],
 				"result": "approx. 150 ISK"
+			},
+			"(EUR * 100) / (EUR * 5)": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "20",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "20"
+					},
+					{
+						"kind": "ident",
+						"text": ""
+					}
+				],
+				"result": "20"
 			},
 			"100 usd to CAD": {
 				"exchange": {
@@ -405,6 +425,24 @@
 							{
 								"title": "Copy number",
 								"copy": "150"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "€100 / €5",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "€100 / €5",
+						"answer": "20\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "20"
 							}
 						]
 					}
