@@ -770,6 +770,33 @@ fn copying_back_and_forth_keeps_both_copies_in_the_clipboard_history() {
 }
 
 #[test]
+fn a_long_single_line_copy_still_opens_the_clipboard_history() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let now = now_ms();
+    let seeded = vec![
+        serde_json::json!({
+            "kind": "text",
+            "text": "word ".repeat(60 * 1024),
+            "copiedAt": now - 1000,
+        }),
+        serde_json::json!({
+            "kind": "text",
+            "text": "x".repeat(300 * 1024),
+            "copiedAt": now,
+        }),
+        serde_json::json!({
+            "kind": "text",
+            "text": format!("{} y", "z".repeat(1000 * 1024)),
+            "copiedAt": now + 1,
+        }),
+    ];
+    let history = History::new(&clipboard_history(), seeded);
+    let listed = history.titles("");
+    assert_eq!(listed.len(), 3, "{listed:?}");
+    assert!(listed.iter().all(|title| title.ends_with('…')), "{listed:?}");
+}
+
+#[test]
 fn a_full_clipboard_history_gives_up_its_oldest_copies_for_new_text() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let folder = tempfile::tempdir().unwrap();

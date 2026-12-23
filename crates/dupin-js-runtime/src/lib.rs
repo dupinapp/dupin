@@ -87,7 +87,7 @@ impl Engine {
         let runtime = Runtime::new().map_err(|error| internal(&error))?;
         runtime.set_memory_limit(HEAP_BYTES);
         runtime.set_max_stack_size(STACK_BYTES);
-        let context = Context::full(&runtime).map_err(|_| memory_limit())?;
+        let context = Context::full(&runtime).map_err(|_| memory_limit("an extension"))?;
         let calls = host::Shared::default();
         let invalidation = Rc::<host::Invalidation>::default();
         context
@@ -766,7 +766,7 @@ impl<'a> Sandbox<'a> {
         if let Some(environment) = &package.environment {
             context
                 .with(|ctx| environment::install(&ctx, environment))
-                .map_err(|_| memory_limit())?;
+                .map_err(|_| memory_limit(work.name()))?;
         }
         Ok(Self {
             package,
@@ -1001,7 +1001,9 @@ impl<'a> Sandbox<'a> {
         }
         if !matches!(error, rquickjs::Error::Exception) {
             return match error {
-                rquickjs::Error::Allocation => Failure::Report(memory_limit().file(&self.package.entry)),
+                rquickjs::Error::Allocation => {
+                    Failure::Report(memory_limit(self.work.name()).file(&self.package.entry))
+                }
                 error => Failure::Report(internal(&error).file(&self.package.entry)),
             };
         }
@@ -1009,7 +1011,7 @@ impl<'a> Sandbox<'a> {
         let thrown = describe_thrown(&value);
         let entry = &self.package.entry;
         if ran_out_of_memory(&value, &thrown) {
-            return Failure::Report(memory_limit().file(entry));
+            return Failure::Report(memory_limit(self.work.name()).file(entry));
         }
         if thrown.message.contains("stack overflow") || thrown.message.contains("call stack size exceeded") {
             return Failure::Report(
@@ -1074,10 +1076,10 @@ impl<'a> Sandbox<'a> {
     }
 }
 
-fn memory_limit() -> Diagnostic {
+fn memory_limit(what: &str) -> Diagnostic {
     Diagnostic::new(
         "memory-limit",
-        format!("search used more than {} MiB of memory", HEAP_BYTES / 1024 / 1024),
+        format!("{what} used more than {} MiB of memory", HEAP_BYTES / 1024 / 1024),
     )
     .hint("Build smaller strings and arrays, and return only the items Dupin shows.")
 }

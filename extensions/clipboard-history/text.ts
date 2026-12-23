@@ -12,12 +12,12 @@ export function cyrb53(text: string): string {
 }
 
 export function utf8(text: string): number {
-	const wide = text.replace(/[^\u0080-￿]+/g, '');
-	let bytes = text.length - wide.length;
-	for (let index = 0; index < wide.length; index++) {
-		const code = wide.charCodeAt(index);
-		if (code < 0x800) bytes += 2;
-		else if (code >= 0xd800 && code < 0xdc00 && (wide.charCodeAt(index + 1) & 0xfc00) === 0xdc00) {
+	let bytes = 0;
+	for (let index = 0; index < text.length; index++) {
+		const code = text.charCodeAt(index);
+		if (code < 0x80) bytes += 1;
+		else if (code < 0x800) bytes += 2;
+		else if (code >= 0xd800 && code < 0xdc00 && (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00) {
 			bytes += 4;
 			index++;
 		} else bytes += 3;
@@ -26,27 +26,32 @@ export function utf8(text: string): number {
 }
 
 export function clip(text: string, bytes: number, chars = Infinity, more = ''): string {
-	let end = text.length;
-	if (chars < text.length) {
-		let count = 0;
-		end = 0;
-		for (const char of text) {
-			if (count === chars) break;
-			end += char.length;
-			count++;
-		}
-	}
-	if (end === text.length && utf8(text) <= bytes) return text;
 	const room = bytes - utf8(more);
-	let low = 0;
-	let high = end;
-	while (low < high) {
-		const middle = Math.ceil((low + high) / 2);
-		if (utf8(text.slice(0, middle)) <= room) low = middle;
-		else high = middle - 1;
+	let used = 0;
+	let shown = 0;
+	let taken = 0;
+	for (const char of text) {
+		if (shown === chars) break;
+		const code = char.codePointAt(0) ?? 0;
+		const size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+		if (used + size > room) break;
+		used += size;
+		shown++;
+		taken += char.length;
 	}
-	if (low > 0 && (text.charCodeAt(low - 1) & 0xfc00) === 0xd800) low--;
-	return low === 0 ? '' : `${text.slice(0, low)}${more}`;
+	if (taken === text.length) return text;
+	return taken === 0 ? '' : `${text.slice(0, taken)}${more}`;
+}
+
+export function characters(text: string): number {
+	let count = 0;
+	for (let index = 0; index < text.length; index++) {
+		const code = text.charCodeAt(index);
+		if (code >= 0xd800 && code < 0xdc00 && (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00)
+			index++;
+		count++;
+	}
+	return count;
 }
 
 export function line(text: string, chars: number): string {
@@ -54,7 +59,7 @@ export function line(text: string, chars: number): string {
 	for (const word of text.split(/\s+/u)) {
 		if (!word) continue;
 		shown = shown ? `${shown} ${word}` : word;
-		if (shown.length >= chars && Array.from(shown).length >= chars) break;
+		if (shown.length >= chars && characters(shown) >= chars) break;
 	}
 	return shown;
 }
