@@ -364,12 +364,33 @@ fn halfwidth(number: &str) -> String {
         .collect()
 }
 
+const TRUNK_ZERO_COUNTRIES: &[&str] = &[
+    "20", "27", "31", "32", "33", "40", "41", "43", "44", "46", "48", "49", "51", "53", "54", "55", "58",
+    "60", "61", "62", "63", "64", "66", "81", "82", "84", "86", "90", "91", "92", "94", "98", "212", "213",
+    "216", "234", "254", "353", "358", "359", "370", "380", "385", "386", "421", "880", "886", "962", "966",
+    "971", "972",
+];
+
 fn without_trunk_prefix(number: String) -> String {
-    if number.trim_start().starts_with('+') {
-        number.replacen("(0)", "", 1)
-    } else {
-        number
+    let trimmed = number.trim_start();
+    let Some(rest) = trimmed.strip_prefix('+') else {
+        return number;
+    };
+    let code: String = rest.chars().take_while(char::is_ascii_digit).take(3).collect();
+    let Some(code_len) = (1..=code.len())
+        .rev()
+        .find(|&len| TRUNK_ZERO_COUNTRIES.contains(&&code[..len]))
+    else {
+        return number;
+    };
+    let Some(after_zero) = rest[code_len..].trim_start().strip_prefix("(0)") else {
+        return number;
+    };
+    let after_zero = after_zero.trim_start();
+    if !after_zero.starts_with(|ch: char| ch.is_ascii_digit()) {
+        return number;
     }
+    format!("+{}{after_zero}", &code[..code_len])
 }
 
 fn without_annotation(number: &str) -> &str {
@@ -377,7 +398,7 @@ fn without_annotation(number: &str) -> &str {
     loop {
         let rest = if main.ends_with(')') {
             main.rfind('(')
-                .filter(|&open| !main[open..].bytes().any(|byte| byte.is_ascii_digit()))
+                .filter(|&open| !main[open..].chars().any(char::is_numeric))
                 .map(|open| &main[..open])
         } else {
             main.rsplit_once([' ', '\u{a0}'])
@@ -392,7 +413,7 @@ fn without_annotation(number: &str) -> &str {
 }
 
 fn is_annotation(word: &str) -> bool {
-    !word.chars().any(|ch| ch.is_ascii_digit())
+    !word.chars().any(char::is_numeric)
         && !word
             .chars()
             .all(|ch| ch.is_ascii_uppercase() || ch == '-' || ch == '.')

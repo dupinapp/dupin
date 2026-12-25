@@ -178,6 +178,9 @@ fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_di
                 "03-1234-5678(\u{4ee3}\u{8868})",
                 "1-800 FLOWERS",
                 "(0)20 7946 0958 (work)",
+                "+39 (0)6 1234 5678",
+                "+1 202 555 \u{660}\u{661}\u{664}\u{662}",
+                "+1 202 555 (\u{660}\u{661}\u{664}\u{662})",
                 "#31#",
                 "123456789012345678901",
                 &format!("555{}#", "-".repeat(61)),
@@ -216,6 +219,7 @@ fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_di
             "tel:0312345678",
             "tel:18003569377",
             "tel:02079460958",
+            "tel:+390612345678",
         ]
     );
 }
