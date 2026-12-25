@@ -152,10 +152,16 @@ function inFractionOrExponent(source: string, start: number): boolean {
 	const previous = source[start - 1];
 	if (previous === '.') return true;
 	const exponent = previous === '+' || previous === '-' ? start - 1 : start;
-	return (
-		(source[exponent - 1] === 'e' || source[exponent - 1] === 'E') &&
-		/[0-9.]/.test(source[exponent - 2] ?? '')
-	);
+	const marker = exponent - 1;
+	if (source[marker] !== 'e' && source[marker] !== 'E') return false;
+	if (!/[0-9.]/.test(source[exponent - 2] ?? '')) return false;
+	return !inHexLiteral(source, marker);
+}
+
+function inHexLiteral(source: string, marker: number): boolean {
+	let tokenStart = marker;
+	while (tokenStart > 0 && /[0-9A-Za-z.]/.test(source[tokenStart - 1])) tokenStart -= 1;
+	return /^0[xX]/.test(source.slice(tokenStart, marker + 1));
 }
 
 function couldBeCurrencyAmount(source: string): boolean {

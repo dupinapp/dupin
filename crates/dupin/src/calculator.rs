@@ -200,15 +200,24 @@ fn in_fraction_or_exponent(chars: &[char], start: usize) -> bool {
     } else {
         start
     };
-    let marker = exponent
-        .checked_sub(1)
-        .and_then(|index| chars.get(index))
-        .copied();
+    let marker_index = exponent.checked_sub(1);
+    let marker = marker_index.and_then(|index| chars.get(index)).copied();
     let base = exponent
         .checked_sub(2)
         .and_then(|index| chars.get(index))
         .copied();
-    matches!(marker, Some('e') | Some('E')) && matches!(base, Some(ch) if ch.is_ascii_digit() || ch == '.')
+    matches!(marker, Some('e') | Some('E'))
+        && matches!(base, Some(ch) if ch.is_ascii_digit() || ch == '.')
+        && marker_index.is_some_and(|index| !in_hex_literal(chars, index))
+}
+
+fn in_hex_literal(chars: &[char], marker: usize) -> bool {
+    let mut token_start = marker;
+    while token_start > 0 && (chars[token_start - 1].is_ascii_alphanumeric() || chars[token_start - 1] == '.')
+    {
+        token_start -= 1;
+    }
+    matches!(chars.get(token_start), Some('0')) && matches!(chars.get(token_start + 1), Some('x') | Some('X'))
 }
 
 struct RateLookup {
@@ -266,6 +275,9 @@ mod tests {
             ("1,234,567 + 1", "1234568"),
             ("1,000.5 + 1", "1001.5"),
             ("1,000 km to mi", "approx. 621.3711922373 mi"),
+            ("0x1e+1,000", "0x406"),
+            ("0x1e + 1,000", "0x406"),
+            ("0x1E+1,000", "0x406"),
         ] {
             assert_eq!(result(expression).as_deref(), Some(expected), "{expression}");
         }
