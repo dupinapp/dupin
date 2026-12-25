@@ -9,7 +9,6 @@ const MODIFIED_HALF_LIFE: u64 = 30 * 24 * 60 * 60;
 const DEPTH_PENALTY: i32 = 2;
 const MAX_DEPTH_PENALTY: i32 = 48;
 const NOISE_DEMOTION: i32 = 320;
-const MAX_SCORE: i32 = 16_384;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileDates {
@@ -66,7 +65,7 @@ pub fn score(
     positions.dedup();
 
     fuzzy::Match {
-        score: total.clamp(-MAX_SCORE, MAX_SCORE),
+        score: total,
         positions,
     }
 }
@@ -160,6 +159,32 @@ mod tests {
         assert_eq!(first.score, reversed.score);
         assert_eq!(first.positions, [2, 3, 4, 6, 7, 8, 9]);
         assert_eq!(reversed.positions, first.positions);
+    }
+
+    #[test]
+    fn long_queries_keep_recency_and_depth_order() {
+        let recent = score(
+            "meeting notes q3 2024",
+            "Meeting Notes Q3 2024.pdf",
+            Path::new("/Users/alice/Documents/Meeting Notes Q3 2024.pdf"),
+            FileDates {
+                last_used: Some(NOW),
+                modified: Some(NOW),
+            },
+            NOW,
+            &[],
+        );
+        let stale = score(
+            "meeting notes q3 2024",
+            "Meeting Notes Q3 2024 old draft copy.pdf",
+            Path::new("/Users/alice/Projects/archive/2023/q/Meeting Notes Q3 2024 old draft copy.pdf"),
+            FileDates::default(),
+            NOW,
+            &[],
+        );
+        assert!(recent.score > 16_384);
+        assert!(stale.score > 16_384);
+        assert!(recent.score > stale.score);
     }
 
     #[test]
