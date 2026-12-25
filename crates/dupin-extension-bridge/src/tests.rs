@@ -1128,7 +1128,7 @@ fn calculations_need_the_grant_and_a_single_bounded_line() {
         serde_json::json!({ "calculator": ["evaluate"] }),
         &guest(
             "export async function search(query) {
-               return [{ title: await report(() => calculator.evaluate(query === 'long' ? '1+'.repeat(300) : query).then((answer) => answer?.result ?? 'none')) }];
+               return [{ title: await report(() => calculator.evaluate(query === 'long' ? '1+'.repeat(600) : query).then((answer) => answer?.result ?? 'none')) }];
              }",
         ),
     );

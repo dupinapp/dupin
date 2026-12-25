@@ -31,10 +31,12 @@ impl Currency {
     }
 }
 
-const MAX_EXPRESSION_BYTES: usize = 512;
+const MAX_EXPRESSION_BYTES: usize = 1024;
 const PACKAGE_PARENTHESIS_DEPTH: usize = 16;
+const PACKAGE_GROUPING_NESTING: usize = 1;
 const PACKAGE_CONVERSION_NESTING: usize = 1;
-const MAX_PARENTHESIS_DEPTH: usize = PACKAGE_PARENTHESIS_DEPTH + PACKAGE_CONVERSION_NESTING;
+const MAX_PARENTHESIS_DEPTH: usize =
+    PACKAGE_PARENTHESIS_DEPTH + PACKAGE_GROUPING_NESTING + PACKAGE_CONVERSION_NESTING;
 const MAX_ANSWER_BYTES: usize = 256;
 const PLACEHOLDER_RATE: f64 = 1.0;
 const EVALUATION_CPU_TIME: Duration = Duration::from_millis(50);
@@ -255,6 +257,31 @@ mod tests {
             Calculator::default().evaluate("1+1", &cancelled).unwrap(),
             Value::Null
         );
+    }
+
+    #[test]
+    fn accepts_the_grouping_and_conversion_a_package_query_expands_to() {
+        let calculator = Calculator {
+            currency: Arc::new(currency::State::with_snapshot(Some(currency::fixture()))),
+        };
+        let grouped = vec!["(EUR * 1)"; 51].join("+");
+        let wrapped = format!("({grouped}) to EUR to 2dp");
+        assert!(wrapped.len() > 512);
+        let answer = std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn_scoped(scope, || evaluate(&calculator, &wrapped))
+                .unwrap()
+                .join()
+                .unwrap()
+        });
+        assert_eq!(answer["number"], "51");
+        let nested = format!(
+            "({}(EUR * 1){}) to EUR to 2dp",
+            "(".repeat(PACKAGE_PARENTHESIS_DEPTH),
+            ")".repeat(PACKAGE_PARENTHESIS_DEPTH)
+        );
+        assert_eq!(evaluate(&calculator, &nested)["number"], "1");
     }
 
     #[test]

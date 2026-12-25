@@ -423,9 +423,9 @@ const answer = await calculator.evaluate('5 km to mi');
 //   parts: [{ kind: 'ident', text: 'approx. ' }, { kind: 'number', text: '3.1068559612' }, { kind: 'ident', text: ' mi' }] }
 ```
 
-`calculator.evaluate(expression)` takes up to 512 bytes on one line and responds within 50 ms, returning `null` for anything it can't evaluate. `parts` breaks the answer into ordered pieces: numbers, `ident`s (units and currencies, with their adjacent space) and everything else.
+`calculator.evaluate(expression)` takes up to 1 KiB on one line and responds within 50 ms, returning `null` for anything it can't evaluate. `parts` breaks the answer into ordered pieces: numbers, `ident`s (units and currencies, with their adjacent space) and everything else.
 
-An empty expression, a longer one or one containing a line break or another control character fails with `invalid` before evaluation. It returns `null` for unbalanced brackets or brackets nested more than 17 levels deep, characters other than letters, digits, spaces, `+ - − * × / ÷ ∕ ^ % ! . , _ °`, brackets and `$ € £ ¥ ₺`, an evaluation error or an answer longer than 256 bytes.
+An empty expression, a longer one or one containing a line break or another control character fails with `invalid` before evaluation. It returns `null` for unbalanced brackets or brackets nested more than 18 levels deep, characters other than letters, digits, spaces, `+ - − * × / ÷ ∕ ^ % ! . , _ °`, brackets and `$ € £ ¥ ₺`, an evaluation error or an answer longer than 256 bytes.
 
 </details>
 

@@ -7,7 +7,7 @@ use crate::Session;
 use crate::services::Failure;
 
 const MAX_WORD_CHARS: usize = 200;
-const MAX_EXPRESSION_BYTES: usize = 512;
+const MAX_EXPRESSION_BYTES: usize = 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

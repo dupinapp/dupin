@@ -143,13 +143,7 @@ function uppercaseTemperatureUnits(source: string): string {
 }
 
 function euroSignAsUnit(input: string): string {
-	if (!input.includes('€')) return input;
-	let formatted = '';
-	for (let index = 0; index < input.length; index += 1) {
-		const char = input[index];
-		formatted += char === '€' && /^\s*[0-9.]/u.test(input.slice(index + 1)) ? 'EUR * ' : char;
-	}
-	return formatted;
+	return input.replace(/€(\s*[0-9.][0-9.,_]*(?:[eE][+-]?[0-9]+)?)/gu, '(EUR * $1)');
 }
 
 function resultCurrency(result: Calculation, currencies: string[]): string | null {

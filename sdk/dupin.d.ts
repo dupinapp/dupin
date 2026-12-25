@@ -951,8 +951,8 @@ declare module 'dupin' {
 	/** `calculator` capability. */
 	export const calculator: {
 		/**
-		 * Works out arithmetic, units and currencies within 50 ms. An empty expression, one over 512
-		 * bytes or one with a control character such as a line break fails with `invalid`. `null`
+		 * Works out arithmetic, units and currencies within 50 ms. An empty expression, one over
+		 * 1 KiB or one with a control character such as a line break fails with `invalid`. `null`
 		 * when it isn't something the calculator answers: unbalanced or deeply nested brackets,
 		 * characters it doesn't take, an error or an answer longer than 256 bytes.
 		 */

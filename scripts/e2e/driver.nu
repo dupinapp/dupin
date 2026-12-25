@@ -65,6 +65,7 @@ export def run-suite [
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
+        'calculator_currency = true'
     ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
     $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
@@ -79,6 +80,11 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
+    let cache = $out | path join cache
+    let rates = $cache | path join dupin calculator
+    mkdir $rates
+    cp ($env.PWD | path join scripts e2e fixtures eurofxref-daily.xml) ($rates | path join eurofxref-daily.xml)
+    touch ($rates | path join eurofxref-daily.xml)
     let binary = $app | path join Contents MacOS dupin
     let recording = if $recording {
         let home = $out | path join home
@@ -95,6 +101,7 @@ export def run-suite [
         with-env ({
             XDG_CONFIG_HOME: $config
             XDG_DATA_HOME: $data
+            XDG_CACHE_HOME: $cache
             XDG_RUNTIME_DIR: $runtime
             DUPIN_TRACE: '1'
             DUPIN_E2E_SCRIPT_OUT: ($out | path join script-fixtures)
