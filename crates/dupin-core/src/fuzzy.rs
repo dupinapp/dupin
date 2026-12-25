@@ -257,6 +257,7 @@ fn starts_word(chars: &[char], j: usize) -> bool {
     !prev.is_alphanumeric()
         || (prev.is_lowercase() && here.is_uppercase())
         || (!prev.is_numeric() && here.is_numeric())
+        || (prev.is_numeric() && here.is_alphabetic())
 }
 
 #[cfg(test)]
@@ -327,6 +328,24 @@ mod tests {
         assert_eq!(
             rank("ar", &["Spark", "Apple Radio", "Ardia", "Calendar"]),
             ["Ardia", "Apple Radio", "Spark", "Calendar"]
+        );
+    }
+
+    #[test]
+    fn a_letter_after_a_digit_starts_a_word() {
+        assert_eq!(class_of("pass", "1Password"), 2);
+        assert_eq!(class_of("password", "1Password"), 2);
+        assert_eq!(class_of("fa", "2FAS"), 2);
+        assert_eq!(class_of("fas", "2FAS"), 2);
+        assert_eq!(class_of("dm", "3DMark"), 2);
+        assert_eq!(class_of("1pfs", "1Password for Safari"), 1);
+        assert_eq!(class_of("pass", "Compass"), 0);
+        assert_eq!(
+            rank(
+                "pass",
+                &["Compass", "1Password", "Password Generator Pro", "Passwords"]
+            ),
+            ["Passwords", "Password Generator Pro", "1Password", "Compass"]
         );
     }
 
