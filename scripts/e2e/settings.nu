@@ -139,6 +139,7 @@ export def settings-stage [out: path, cli: record] {
     let recorded = {|r| $r.ok and $r.data?.match?.value? == '⇧⌘H' }
     poll $out clipboard-shortcut-recorded $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
     evidence $out clipboard-shortcut-recorded
+    let config = $out | path join config dupin config.jsonc
     let keywords = poll $out keywords $page find --app $DUPIN --name Keywords --exact --first
     ad $out open-keywords click $keywords.data.match.ref_id | ignore
     let shared = poll $out clipboard-shortcut-shared $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
@@ -147,6 +148,47 @@ export def settings-stage [out: path, cli: record] {
     press $out remove-clipboard-shortcut backspace | ignore
     let unset = {|r| $r.ok and $r.data?.match?.value? == 'Not set' }
     poll $out clipboard-shortcut-cleared $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let dictionary = (poll
+        $out
+        dictionary-keywords-field
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --value
+        'define d'
+        --exact
+        --first
+    )
+    ad $out dictionary-keywords-set set-value $dictionary.data.match.ref_id 'lookup　define、d' | ignore
+    let dictionary_typed = {|r| $r.ok and $r.data?.match?.value? == 'lookup　define、d' }
+    poll $out dictionary-keywords-typed $dictionary_typed find --app $DUPIN --role textfield --value 'lookup　define、d' --exact --first
+    let snippets = (poll
+        $out
+        snippet-keywords-field
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --value
+        'snip'
+        --exact
+        --first
+    )
+    ad $out snippet-keywords-set set-value $snippets.data.match.ref_id 'snip，template　t' | ignore
+    let snippet_typed = {|r| $r.ok and $r.data?.match?.value? == 'snip，template　t' }
+    poll $out snippet-keywords-typed $snippet_typed find --app $DUPIN --role textfield --value 'snip，template　t' --exact --first
+    let save_keywords = poll $out save-keywords $found find --app $DUPIN --role button --name 'Save Keywords' --exact --first
+    ad $out save-keywords-click click $save_keywords.data.match.ref_id | ignore
+    wait-condition 'the keyword lists save' {
+        let saved = open --raw $config | from json
+        $saved.dictionary_keywords == ['lookup', 'define', 'd'] and $saved.snippet_keywords == ['snip', 'template', 't']
+    }
+    evidence $out keywords-saved
     let search = poll $out return-search $page find --app $DUPIN --name Search --exact --first
     ad $out reopen-search click $search.data.match.ref_id | ignore
     poll $out clipboard-shortcut-cleared-in-search $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
@@ -179,7 +221,6 @@ export def settings-stage [out: path, cli: record] {
     )
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
-    let config = $out | path join config dupin config.jsonc
     if ($out | path join config dupin config.toml | path exists) {
         error make {msg: 'The migrated config.toml was not removed'}
     }
