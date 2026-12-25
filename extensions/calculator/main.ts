@@ -106,7 +106,12 @@ function isExpression(
 	source: string,
 	{ currency, bareAmount }: { currency: boolean; bareAmount: boolean },
 ): boolean {
-	if (bytes(source) > MAX_QUERY_BYTES || !/[0-9]/.test(source) || PLAIN_NUMBER.test(source)) {
+	if (
+		bytes(source) > MAX_QUERY_BYTES ||
+		!/[0-9]/.test(source) ||
+		PLAIN_NUMBER.test(source) ||
+		!commasAreThousandsSeparators(source)
+	) {
 		return false;
 	}
 	let depth = 0;
@@ -125,6 +130,38 @@ function isExpression(
 			OPERATORS.some((operator) => unsigned.includes(operator)) ||
 			words(source).some((word) => CONNECTORS.has(word) || word === 'mod'))
 	);
+}
+
+function commasAreThousandsSeparators(source: string): boolean {
+	for (let index = 0; index < source.length; index += 1) {
+		if (source[index] !== ',') continue;
+		let start = index;
+		while (start > 0 && /[0-9]/.test(source[start - 1])) start -= 1;
+		let end = index + 1;
+		while (end < source.length && /[0-9]/.test(source[end])) end += 1;
+		const before = index - start;
+		const after = end - index - 1;
+		if (before === 0 || after !== 3) return false;
+		if (before > 3 && source[start - 1] !== ',') return false;
+		if (inFractionOrExponent(source, start)) return false;
+	}
+	return true;
+}
+
+function inFractionOrExponent(source: string, start: number): boolean {
+	const previous = source[start - 1];
+	if (previous === '.') return true;
+	const exponent = previous === '+' || previous === '-' ? start - 1 : start;
+	const marker = exponent - 1;
+	if (source[marker] !== 'e' && source[marker] !== 'E') return false;
+	if (!/[0-9.]/.test(source[exponent - 2] ?? '')) return false;
+	return !inHexLiteral(source, marker);
+}
+
+function inHexLiteral(source: string, marker: number): boolean {
+	let tokenStart = marker;
+	while (tokenStart > 0 && /[0-9A-Za-z.]/.test(source[tokenStart - 1])) tokenStart -= 1;
+	return /^0[xX]/.test(source.slice(tokenStart, marker + 1));
 }
 
 function couldBeCurrencyAmount(source: string): boolean {

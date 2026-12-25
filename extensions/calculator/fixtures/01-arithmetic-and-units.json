@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Arithmetic, units and temperatures answer beside what was typed, and Copy number copies the number alone. A lowercase f or c becomes a temperature only in an explicit conversion.",
+	"description": "Arithmetic, units and temperatures answer beside what was typed, and Copy number copies the number alone. A lowercase f or c becomes a temperature only in an explicit conversion. A comma is a thousands separator only in well-formed groups of three, so a decimal comma is not a calculation, and a hex digit e is not an exponent marker.",
 	"environment": {
 		"now": "2026-01-01T09:00:00Z",
 		"seed": 1,
@@ -91,6 +91,62 @@
 					}
 				],
 				"result": "26400 feet"
+			},
+			"1,000 + 1": {
+				"number": "1001",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "1001"
+					},
+					{
+						"kind": "ident",
+						"text": ""
+					}
+				],
+				"result": "1001"
+			},
+			"0x1e+1,000": {
+				"number": "0x406",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "0x406"
+					},
+					{
+						"kind": "ident",
+						"text": ""
+					}
+				],
+				"result": "0x406"
+			},
+			"0x1e + 1,000": {
+				"number": "0x406",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "0x406"
+					},
+					{
+						"kind": "ident",
+						"text": ""
+					}
+				],
+				"result": "0x406"
+			},
+			"0x1E+1,000": {
+				"number": "0x406",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "0x406"
+					},
+					{
+						"kind": "ident",
+						"text": ""
+					}
+				],
+				"result": "0x406"
 			}
 		}
 	},
@@ -191,6 +247,96 @@
 						]
 					}
 				]
+			}
+		},
+		{
+			"query": "1,000 + 1",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "1,000 + 1",
+						"answer": "1001",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "1001"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "0x1e+1,000",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "0x1e+1,000",
+						"answer": "0x406",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "0x406"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "0x1e + 1,000",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "0x1e + 1,000",
+						"answer": "0x406",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "0x406"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "0x1E+1,000",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "0x1E+1,000",
+						"answer": "0x406",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "0x406"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "1e+1,000 + 1",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "1,5 + 2",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "1.234,5 + 1",
+			"expect": {
+				"rows": []
 			}
 		}
 	]
