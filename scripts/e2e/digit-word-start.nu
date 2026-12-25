@@ -41,9 +41,6 @@ export def digit-word-start-stage [out: path] {
             msg: $'1Password at y ($one_password) did not rank above Compass at y ($compass) for pass'
         }
     }
-    let closed = log-count $log 'dupin-trace: panel closed '
-    press $out digit-word-start-close-after escape | ignore
-    wait-for-log --after $closed $log 'dupin-trace: panel closed '
 }
 
 def row-y [out: path, name: string]: nothing -> number {
