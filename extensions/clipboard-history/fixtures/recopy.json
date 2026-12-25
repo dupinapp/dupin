@@ -1,0 +1,696 @@
+{
+	"fixture": 1,
+	"description": "Copying a previously trimmed entry again moves it to the top with the same storage id; a later trim that keeps it does not announce it as removed, so the catalogue still shows it.",
+	"environment": {
+		"now": "2026-11-24T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"preferences": {
+		"maxEntries": 2
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "one",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 1,
+						"text": "one"
+					}
+				]
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "two",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 1,
+						"text": "one"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 2,
+						"text": "two"
+					}
+				]
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "three",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 1,
+						"text": "one"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 2,
+						"text": "two"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 3,
+						"text": "three"
+					}
+				]
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "four",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 1,
+						"text": "one"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 2,
+						"text": "two"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 3,
+						"text": "three"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 4,
+						"text": "four"
+					}
+				]
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "five",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 1,
+						"text": "one"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 2,
+						"text": "two"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 3,
+						"text": "three"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 4,
+						"text": "four"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 5,
+						"text": "five"
+					}
+				]
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "six",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 5,
+						"text": "five"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 6,
+						"text": "six"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"ids": [
+							"e5da0a500f6415941d0d067ba4a0d5a0",
+							"121373bf28ab0a524a93f6210d762b86",
+							"3a352e8db09dab9296990130fb560bb7",
+							"3a7bbc288e6c4f40722830dedeb66092"
+						],
+						"kind": "removed",
+						"seq": 7
+					}
+				]
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "eb7a92b98d1e5ee3cd1036263eea2764"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "eb7a92b98d1e5ee3cd1036263eea2764"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "eb7a92b98d1e5ee3cd1036263eea2764"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "eb7a92b98d1e5ee3cd1036263eea2764",
+						"subtitle": "3 characters",
+						"title": "six"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "43e77951404ad0521fd01f5c8c215bed"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "43e77951404ad0521fd01f5c8c215bed"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "43e77951404ad0521fd01f5c8c215bed"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "43e77951404ad0521fd01f5c8c215bed",
+						"subtitle": "4 characters",
+						"title": "five"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "seven",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 5,
+						"text": "five"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 6,
+						"text": "six"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"ids": [
+							"e5da0a500f6415941d0d067ba4a0d5a0",
+							"121373bf28ab0a524a93f6210d762b86",
+							"3a352e8db09dab9296990130fb560bb7",
+							"3a7bbc288e6c4f40722830dedeb66092"
+						],
+						"kind": "removed",
+						"seq": 7
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 8,
+						"text": "seven"
+					}
+				]
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "934c9ca0703feccd9973c94aea426fe1"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "934c9ca0703feccd9973c94aea426fe1"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "934c9ca0703feccd9973c94aea426fe1"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "934c9ca0703feccd9973c94aea426fe1",
+						"subtitle": "5 characters",
+						"title": "seven"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "eb7a92b98d1e5ee3cd1036263eea2764"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "eb7a92b98d1e5ee3cd1036263eea2764"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "eb7a92b98d1e5ee3cd1036263eea2764"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "eb7a92b98d1e5ee3cd1036263eea2764",
+						"subtitle": "3 characters",
+						"title": "six"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "one",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 5,
+						"text": "five"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 6,
+						"text": "six"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"ids": [
+							"e5da0a500f6415941d0d067ba4a0d5a0",
+							"121373bf28ab0a524a93f6210d762b86",
+							"3a352e8db09dab9296990130fb560bb7",
+							"3a7bbc288e6c4f40722830dedeb66092"
+						],
+						"kind": "removed",
+						"seq": 7
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 8,
+						"text": "seven"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 9,
+						"text": "one"
+					}
+				]
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "3a7bbc288e6c4f40722830dedeb66092"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "3a7bbc288e6c4f40722830dedeb66092"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "3a7bbc288e6c4f40722830dedeb66092"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "3a7bbc288e6c4f40722830dedeb66092",
+						"subtitle": "3 characters",
+						"title": "one"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "934c9ca0703feccd9973c94aea426fe1"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "934c9ca0703feccd9973c94aea426fe1"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "934c9ca0703feccd9973c94aea426fe1"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "934c9ca0703feccd9973c94aea426fe1",
+						"subtitle": "5 characters",
+						"title": "seven"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"text": "eight",
+				"type": "text"
+			},
+			"expect": {
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 9,
+						"text": "one"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"seq": 10,
+						"text": "eight"
+					},
+					{
+						"copiedAt": 1795510800000,
+						"ids": [
+							"e5da0a500f6415941d0d067ba4a0d5a0",
+							"121373bf28ab0a524a93f6210d762b86",
+							"3a352e8db09dab9296990130fb560bb7",
+							"934c9ca0703feccd9973c94aea426fe1",
+							"eb7a92b98d1e5ee3cd1036263eea2764",
+							"43e77951404ad0521fd01f5c8c215bed"
+						],
+						"kind": "removed",
+						"seq": 11
+					}
+				]
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "a41715c6831d48b1e4b9a2f0e83ccaa0"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "a41715c6831d48b1e4b9a2f0e83ccaa0"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "a41715c6831d48b1e4b9a2f0e83ccaa0"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "a41715c6831d48b1e4b9a2f0e83ccaa0",
+						"subtitle": "5 characters",
+						"title": "eight"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "copy",
+									"data": {
+										"id": "3a7bbc288e6c4f40722830dedeb66092"
+									}
+								},
+								"title": "Copy"
+							},
+							{
+								"run": {
+									"action": "paste",
+									"data": {
+										"id": "3a7bbc288e6c4f40722830dedeb66092"
+									}
+								},
+								"title": "Paste"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"id": "3a7bbc288e6c4f40722830dedeb66092"
+									}
+								},
+								"title": "Delete from History"
+							},
+							{
+								"run": {
+									"action": "clear",
+									"data": null
+								},
+								"title": "Clear History"
+							}
+						],
+						"id": "3a7bbc288e6c4f40722830dedeb66092",
+						"subtitle": "3 characters",
+						"title": "one"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

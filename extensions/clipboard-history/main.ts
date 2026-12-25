@@ -67,6 +67,10 @@ const PART_ROWS = 500;
 const MAX_DELETES_PER_CALL = 150;
 const MAX_TRIM = 100;
 const MAX_EVICTIONS = 32;
+const MAX_STORED_RECORDS = 10_000;
+const MAX_PENDING_IDS = 500;
+const MAX_HOST_CALLS = 256;
+const MAX_SCAN_PAGES = 50;
 const RETENTION_RECHECK_SECONDS = 3600;
 
 function preferences(context: { preferences: Readonly<Record<string, unknown>> }): Preferences {
@@ -272,6 +276,7 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 	let oldest = from?.oldestKept ?? Number.MAX_SAFE_INTEGER;
 	let bytes = from?.rowBytes ?? 0;
 	let listed = from?.listedRows ?? 0;
+	let oldestSeq = from?.oldestSeq;
 	let before = from?.storageCursor;
 	const part = (from?.partsSent ?? 0) + 1;
 	const rows: CatalogueItem[] = [];
@@ -319,6 +324,7 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 			bytes += spent;
 			listed++;
 			oldest = Math.min(oldest, entry.copy.copiedAt);
+			oldestSeq = seqOf(entry.record);
 		}
 		before = page.next;
 		if (!before) {
@@ -327,11 +333,18 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 		}
 	}
 	const cursor: Cursor = done
-		? { newestSeq: seq, oldestKept: oldest, rowBytes: bytes }
+		? {
+				newestSeq: seq,
+				oldestKept: oldest,
+				rowBytes: bytes,
+				rows: listed,
+				...(oldestSeq === undefined ? {} : { oldestSeq }),
+			}
 		: {
 				newestSeq: seq,
 				oldestKept: oldest,
 				rowBytes: bytes,
+				...(oldestSeq === undefined ? {} : { oldestSeq }),
 				expectedRows: expected,
 				listedRows: listed,
 				partsSent: part,
@@ -342,11 +355,18 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 }
 
 async function changes(cursor: Cursor, prefs: Preferences): Promise<ItemsResult | null> {
+	if (cursor.rows === undefined) return null;
+	if (cursor.rows > 0 && cursor.oldestSeq === undefined) return null;
 	const page = await storage.list({ limit: PAGE });
 	if (page.records.length === 0) {
 		return {
 			items: [],
-			cursor: encode({ newestSeq: 0, oldestKept: Number.MAX_SAFE_INTEGER, rowBytes: 0 }),
+			cursor: encode({
+				newestSeq: 0,
+				oldestKept: Number.MAX_SAFE_INTEGER,
+				rowBytes: 0,
+				rows: 0,
+			}),
 			ttl: RETENTION_RECHECK_SECONDS,
 		};
 	}
@@ -372,13 +392,37 @@ async function changes(cursor: Cursor, prefs: Preferences): Promise<ItemsResult 
 			shown.push({ record, copy: stored, view: copyView, min: minCost(copyView) });
 		}
 	}
+	const oldKept: StoredRecord[] = [];
+	if (cursor.rows > 0 && cursor.oldestSeq !== undefined) {
+		let current = page;
+		let before = page.next;
+		for (let scanned = 0; ; scanned++) {
+			for (const record of current.records) {
+				const at = seqOf(record);
+				if (at > cursor.newestSeq) continue;
+				if (at < cursor.oldestSeq) {
+					before = undefined;
+					break;
+				}
+				if (kept(data(record), prefs, cutoff)) oldKept.push(record);
+			}
+			if (!before) break;
+			if (scanned >= MAX_SCAN_PAGES) return null;
+			current = await storage.list({ before, limit: PAGE });
+			before = current.next;
+		}
+	}
+	const prependShown = shown.slice(0, prefs.maxEntries);
+	const keepOld = Math.max(0, prefs.maxEntries - prependShown.length);
+	const keptOld = oldKept.slice(0, keepOld);
+	for (const record of oldKept.slice(keepOld)) remove.push(record.id);
 	const removed = [...new Set(remove)];
-	if (removed.length > PART_ROWS || shown.length > PART_ROWS) return null;
+	if (removed.length > PART_ROWS || prependShown.length > PART_ROWS) return null;
 	const prepend: CatalogueItem[] = [];
-	let reserve = shown.reduce((sum, entry) => sum + entry.min, 0);
+	let reserve = prependShown.reduce((sum, entry) => sum + entry.min, 0);
 	let used = 0;
 	let oldest = cursor.oldestKept;
-	for (const entry of shown) {
+	for (const entry of prependShown) {
 		reserve -= entry.min;
 		const room = Math.min(PART_BYTES - used, CATALOGUE_BYTES - cursor.rowBytes - used) - reserve;
 		const item = row(entry.record, entry.copy, entry.view, room);
@@ -388,7 +432,19 @@ async function changes(cursor: Cursor, prefs: Preferences): Promise<ItemsResult 
 		oldest = Math.min(oldest, entry.copy.copiedAt);
 	}
 	for (const id of notes) if (id !== page.records[0].id) await storage.delete(id);
-	const next: Cursor = { newestSeq: seq, oldestKept: oldest, rowBytes: cursor.rowBytes + used };
+	const oldestSeq =
+		keptOld.length > 0
+			? seqOf(keptOld[keptOld.length - 1])
+			: prependShown.length > 0
+				? seqOf(prependShown[prependShown.length - 1].record)
+				: undefined;
+	const next: Cursor = {
+		newestSeq: seq,
+		oldestKept: oldest,
+		rowBytes: cursor.rowBytes + used,
+		rows: prependShown.length + keptOld.length,
+		...(oldestSeq === undefined ? {} : { oldestSeq }),
+	};
 	return {
 		type: 'update',
 		prepend,
@@ -458,10 +514,11 @@ function stored(
 	}
 }
 
-async function everything(): Promise<StoredRecord[]> {
+async function everything(room?: Room): Promise<StoredRecord[]> {
 	const records: StoredRecord[] = [];
 	let before: string | undefined;
 	do {
+		if (room) room.spent++;
 		const page = await storage.list({ before, limit: PAGE });
 		records.push(...page.records);
 		before = page.next;
@@ -481,19 +538,60 @@ function evictable(records: StoredRecord[], kind: Copy['kind']): StoredRecord[] 
 	return [...images, ...oldestFirst.filter((record) => data(record).kind !== 'image')];
 }
 
-async function trim(records: StoredRecord[], prefs: Preferences): Promise<string[]> {
-	const extra = records
-		.filter((record) => isCopy(data(record)))
-		.slice(prefs.maxEntries, prefs.maxEntries + MAX_TRIM);
-	for (const record of extra) await storage.delete(record.id);
+async function trim(records: StoredRecord[], keep: number, room: Room): Promise<string[]> {
+	const extra = records.filter((record) => isCopy(data(record))).slice(keep, keep + MAX_TRIM);
+	for (const record of extra) {
+		await storage.delete(record.id);
+		room.spent++;
+	}
 	return extra.map((record) => record.id);
 }
 
 interface Room {
 	kind: Copy['kind'];
 	gone: Set<string>;
+	surviving: Set<string>;
 	records?: StoredRecord[];
 	victims?: StoredRecord[];
+	pending: string[];
+	spent: number;
+}
+
+function removedIds(record: StoredRecord): string[] {
+	const stored = data(record);
+	return stored.kind === 'removed' ? stored.ids : [];
+}
+
+async function maintain(records: StoredRecord[], keep: number, room: Room): Promise<void> {
+	for (const id of await trim(records, keep, room)) room.gone.add(id);
+	const markers = records.filter((record) => data(record).kind === 'removed');
+	const surviving = new Set(
+		records
+			.filter((record) => isCopy(data(record)) && !room.gone.has(record.id))
+			.map((record) => record.id),
+	);
+	room.surviving = surviving;
+	const gone = [...room.gone].filter((id) => !surviving.has(id));
+	const pages = Math.ceil(records.length / PAGE);
+	const reserve = 1 + 2 * Math.max(0, MAX_EVICTIONS - room.gone.size) + (room.records ? 0 : pages);
+	let budget = MAX_HOST_CALLS - room.spent - reserve;
+	const capacity = Math.max(0, MAX_PENDING_IDS - gone.length);
+	const selected: StoredRecord[] = [];
+	const ids: string[] = [];
+	for (const marker of [...markers].reverse()) {
+		if (budget <= 0) break;
+		const added = removedIds(marker).filter((id) => !surviving.has(id));
+		if (selected.length > 0 && ids.length + added.length > capacity) break;
+		selected.push(marker);
+		ids.push(...added);
+		budget--;
+	}
+	if (selected.length === 0 && gone.length === 0) return;
+	for (const marker of selected) {
+		await storage.delete(marker.id);
+		room.spent++;
+	}
+	room.pending = [...new Set([...ids, ...gone])].slice(-MAX_PENDING_IDS);
 }
 
 function quotaExceeded(error: unknown): boolean {
@@ -502,16 +600,19 @@ function quotaExceeded(error: unknown): boolean {
 
 async function withRoom<T>(room: Room, write: () => Promise<T>): Promise<T> {
 	for (;;) {
+		room.spent++;
 		try {
 			return await write();
 		} catch (error) {
 			if (!quotaExceeded(error) || room.gone.size >= MAX_EVICTIONS) throw error;
-			room.records ??= await everything();
+			room.records ??= await everything(room);
 			room.victims ??= evictable(room.records, room.kind);
 			const victim = room.victims.shift();
 			if (!victim) throw error;
 			await storage.delete(victim.id);
+			room.spent++;
 			room.gone.add(victim.id);
+			room.surviving.delete(victim.id);
 		}
 	}
 }
@@ -524,8 +625,16 @@ export const events = {
 		const prefs = preferences(ctx);
 		const copy = stored(change, prefs);
 		if (!copy) return;
+		const slack = Math.min(prefs.maxEntries, MAX_TRIM - 2);
+		const keep = Math.min(prefs.maxEntries, MAX_STORED_RECORDS - 2 - slack);
+		const room: Room = {
+			kind: copy.data.kind,
+			gone: new Set(),
+			surviving: new Set(),
+			pending: [],
+			spent: 1,
+		};
 		let seq = (await newestSeq()) + 1;
-		const room: Room = { kind: copy.data.kind, gone: new Set() };
 		try {
 			let added: StoredRecord;
 			try {
@@ -540,20 +649,35 @@ export const events = {
 				throw error;
 			}
 			seq++;
-			let records = room.records && [
+			const records = room.records && [
 				added,
 				...room.records.filter((record) => record.id !== added.id && !room.gone.has(record.id)),
 			];
-			if (!records && (await storage.usage()).entries > prefs.maxEntries)
-				records = await everything();
-			if (records) for (const id of await trim(records, prefs)) room.gone.add(id);
-		} finally {
-			if (room.gone.size > 0) {
-				await withRoom(room, () =>
-					storage.put({ kind: 'removed', ids: [...room.gone], copiedAt: Date.now(), seq }),
-				);
+			if (records) await maintain(records, keep, room);
+			else {
+				room.spent++;
+				if ((await storage.usage()).entries > keep + slack + 1)
+					await maintain(await everything(room), keep, room);
 			}
-			catalogue.invalidate();
+		} finally {
+			const payload = () =>
+				[...new Set([...room.pending, ...room.gone])]
+					.filter((id) => !room.surviving.has(id))
+					.slice(-MAX_PENDING_IDS);
+			try {
+				if (payload().length > 0) {
+					await withRoom(room, () =>
+						storage.put({
+							kind: 'removed',
+							ids: payload(),
+							copiedAt: Date.now(),
+							seq,
+						}),
+					);
+				}
+			} finally {
+				catalogue.invalidate();
+			}
 		}
 	},
 };

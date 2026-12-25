@@ -2,6 +2,8 @@ export interface Cursor {
 	newestSeq: number;
 	oldestKept: number;
 	rowBytes: number;
+	rows?: number;
+	oldestSeq?: number;
 	expectedRows?: number;
 	listedRows?: number;
 	partsSent?: number;
@@ -12,6 +14,8 @@ interface WireCursor {
 	s: number;
 	o: number;
 	b: number;
+	r?: number;
+	e?: number;
 	n?: number;
 	l?: number;
 	p?: number;
@@ -23,6 +27,8 @@ export function encode(cursor: Cursor): string {
 		s: cursor.newestSeq,
 		o: cursor.oldestKept,
 		b: cursor.rowBytes,
+		r: cursor.rows,
+		e: cursor.oldestSeq,
 		n: cursor.expectedRows,
 		l: cursor.listedRows,
 		p: cursor.partsSent,
@@ -39,6 +45,8 @@ export function decode(cursor: string | null): Cursor | null {
 			newestSeq: parsed.s,
 			oldestKept: parsed.o,
 			rowBytes: parsed.b,
+			rows: parsed.r,
+			oldestSeq: parsed.e,
 			expectedRows: parsed.n,
 			listedRows: parsed.l,
 			partsSent: parsed.p,
