@@ -246,6 +246,46 @@
 				],
 				"result": "20"
 			},
+			"(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "50",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "50"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "50 EUR"
+			},
+			"((EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)) to EUR to 2dp": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "50",
+				"parts": [
+					{
+						"kind": "number",
+						"text": "50"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "50 EUR"
+			},
 			"100 usd to CAD": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
@@ -443,6 +483,24 @@
 							{
 								"title": "Copy number",
 								"copy": "20"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1+€1",
+						"answer": "≈ €50.00\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "50.00"
 							}
 						]
 					}

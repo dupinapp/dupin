@@ -6,6 +6,7 @@ use driver.nu [
     poll
     press
     evidence
+    summon
     type-text
     wait-for-log
 ]
@@ -55,4 +56,52 @@ export def calculator-stage [out: path] {
     press $out press-return return | ignore
     poll --tries 15 $out opened {|r| $r.ok and (mentions $r Calculator) } list-apps
     evidence $out opened
+
+    summon $out calculator-euro-summon | ignore
+    (poll
+        $out
+        calculator-euro-field
+        {|r| is-focused-query $r '' }
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --first
+    ) | ignore
+    type-text $out calculator-euro-type '€100 / €5' | ignore
+    (poll
+        $out
+        calculator-euro-query
+        {|r| is-focused-query $r '€100 / €5' }
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --first
+    ) | ignore
+    (poll
+        $out
+        calculator-euro-answer
+        {|r| has-match $r }
+        find
+        --app
+        $DUPIN
+        --role
+        statictext
+        --text
+        "20\nECB rate 2026-11-20"
+        --first
+    ) | ignore
+    evidence $out calculator-euro
+    let closed = log-count $log 'dupin-trace: panel closed '
+    'Dupin E2E clipboard baseline' | ^pbcopy
+    press $out calculator-euro-copy return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    let copied = ^pbpaste
+    $copied | save ($out | path join calculator-euro-copied.txt)
+    if $copied != '20' {
+        error make {msg: 'Enter did not copy the calculator answer'}
+    }
 }
