@@ -337,8 +337,9 @@ fn encoded(address: &str) -> String {
 }
 
 fn dialled(number: &str) -> Option<String> {
+    let number = without_trunk_prefix(halfwidth(number));
     let mut dial = String::new();
-    for ch in without_extension(number).chars() {
+    for ch in without_extension(without_annotation(&number)).chars() {
         match ch {
             '0'..='9' => dial.push(ch),
             '+' if dial.is_empty() => dial.push(ch),
@@ -349,6 +350,52 @@ fn dialled(number: &str) -> Option<String> {
     }
     let digits = dial.bytes().filter(u8::is_ascii_digit).count();
     (MIN_DIGITS..=MAX_DIGITS).contains(&digits).then_some(dial)
+}
+
+fn halfwidth(number: &str) -> String {
+    number
+        .chars()
+        .map(|ch| match ch {
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(u32::from(ch) - 0xfee0).unwrap_or(ch),
+            '\u{30fc}' => '-',
+            '\u{3000}' => ' ',
+            _ => ch,
+        })
+        .collect()
+}
+
+fn without_trunk_prefix(number: String) -> String {
+    if number.trim_start().starts_with('+') {
+        number.replacen("(0)", "", 1)
+    } else {
+        number
+    }
+}
+
+fn without_annotation(number: &str) -> &str {
+    let mut main = number.trim_end();
+    loop {
+        let rest = if main.ends_with(')') {
+            main.rfind('(')
+                .filter(|&open| !main[open..].bytes().any(|byte| byte.is_ascii_digit()))
+                .map(|open| &main[..open])
+        } else {
+            main.rsplit_once([' ', '\u{a0}'])
+                .filter(|(_, word)| is_annotation(word))
+                .map(|(rest, _)| rest)
+        };
+        match rest.map(str::trim_end) {
+            Some(rest) if !rest.is_empty() => main = rest,
+            _ => return main,
+        }
+    }
+}
+
+fn is_annotation(word: &str) -> bool {
+    !word.chars().any(|ch| ch.is_ascii_digit())
+        && !word
+            .chars()
+            .all(|ch| ch.is_ascii_uppercase() || ch == '-' || ch == '.')
 }
 
 fn without_extension(number: &str) -> &str {
