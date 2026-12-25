@@ -98,7 +98,10 @@ fn command_binding(config: &Config, address: &Address) -> Option<String> {
 
 fn keyword_list(text: &str) -> Result<Vec<String>, String> {
     let mut keywords: Vec<String> = Vec::new();
-    for keyword in text.split([' ', ',']).filter(|keyword| !keyword.is_empty()) {
+    for keyword in text
+        .split(is_keyword_separator)
+        .filter(|keyword| !keyword.is_empty())
+    {
         if keyword.chars().any(char::is_control) {
             return Err(format!("`{keyword}` can't be a keyword"));
         }
@@ -107,6 +110,10 @@ fn keyword_list(text: &str) -> Result<Vec<String>, String> {
         }
     }
     Ok(keywords)
+}
+
+fn is_keyword_separator(character: char) -> bool {
+    character.is_whitespace() || [',', '、', '，'].contains(&character)
 }
 
 impl Prefs {
@@ -575,6 +582,13 @@ mod tests {
         assert_eq!(keyword_list("define, d  d").unwrap(), ["define", "d"]);
         assert!(keyword_list("").unwrap().is_empty());
         assert!(keyword_list("bad\u{7}").is_err());
+    }
+
+    #[test]
+    fn keyword_lists_split_on_full_width_spaces_and_commas() {
+        assert_eq!(keyword_list("define\u{3000}d").unwrap(), ["define", "d"]);
+        assert_eq!(keyword_list("define、d，w").unwrap(), ["define", "d", "w"]);
+        assert_eq!(keyword_list("define d\u{3000}").unwrap(), ["define", "d"]);
     }
 
     #[test]
