@@ -1690,28 +1690,30 @@ impl<'a> Reader<'a> {
                 .unwrap_or(false);
             let effect = match kind.as_str() {
                 "copy" => RowEffect::Copy {
-                    text: self
-                        .string(&action, &format!("{at}.copy"), "copy", MAX_ACTION_TEXT_BYTES)?
-                        .expect("present"),
+                    text: self.action_string(
+                        &action,
+                        &format!("{at}.copy"),
+                        "copy",
+                        MAX_ACTION_TEXT_BYTES,
+                    )?,
                 },
                 "paste" => RowEffect::Paste {
-                    text: self
-                        .string(&action, &format!("{at}.paste"), "paste", MAX_ACTION_TEXT_BYTES)?
-                        .expect("present"),
+                    text: self.action_string(
+                        &action,
+                        &format!("{at}.paste"),
+                        "paste",
+                        MAX_ACTION_TEXT_BYTES,
+                    )?,
                 },
                 "open" => {
                     let field = format!("{at}.open");
-                    let url = self
-                        .string(&action, &field, "open", MAX_URL_BYTES)?
-                        .expect("present");
+                    let url = self.action_string(&action, &field, "open", MAX_URL_BYTES)?;
                     self.openable_url(&field, &url)?;
                     RowEffect::OpenUrl { url }
                 }
                 "reveal" => {
                     let field = format!("{at}.reveal");
-                    let path = self
-                        .string(&action, &field, "reveal", row::MAX_FILE_BYTES)?
-                        .expect("present");
+                    let path = self.action_string(&action, &field, "reveal", row::MAX_FILE_BYTES)?;
                     row::check_file(&path).map_err(|message| {
                         self.invalid("invalid-field", &field, message.replace("`file` must", "must"))
                             .hint("Give the full path of the file to show in Finder.")
@@ -1721,9 +1723,7 @@ impl<'a> Reader<'a> {
                 "push" => self.push(&action, &format!("{at}.push"))?,
                 _ => {
                     let field = format!("{at}.run");
-                    let handler = self
-                        .string(&action, &field, "run", row::MAX_HANDLER_BYTES)?
-                        .expect("present");
+                    let handler = self.action_string(&action, &field, "run", row::MAX_HANDLER_BYTES)?;
                     row::check_handler(&handler).map_err(|message| {
                         self.invalid("invalid-field", &field, message.replace("`run` must", "must"))
                             .hint("Export `actions` with a function of that name.")
@@ -1908,6 +1908,27 @@ impl<'a> Reader<'a> {
             self.check_total(field)?;
         }
         Ok(string)
+    }
+
+    fn action_string(
+        &mut self,
+        action: &Object<'_>,
+        field: &str,
+        key: &str,
+        cap: usize,
+    ) -> Result<String, Failure> {
+        if let Some(string) = self.string(action, field, key, cap)? {
+            return Ok(string);
+        }
+        let value: Value = action.get(key)?;
+        Err(self
+            .invalid(
+                "invalid-field",
+                field,
+                format!("must be a string, not {}", describe(&value)),
+            )
+            .hint("Convert values with `String(value)`.")
+            .into())
     }
 
     fn uncounted(

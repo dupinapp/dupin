@@ -5,6 +5,7 @@ use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -57,6 +58,7 @@ export def run-suite [
     prepare-audio-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
+    prepare-action-helpers-extension $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'

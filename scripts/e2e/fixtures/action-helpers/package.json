@@ -1,0 +1,9 @@
+{
+	"name": "e2e-action-helpers",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Action Helpers",
+		"keyword": "e2ehelpers",
+		"main": "main.js"
+	}
+}
