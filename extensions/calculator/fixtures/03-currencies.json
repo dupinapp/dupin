@@ -457,6 +457,55 @@
 					}
 				],
 				"result": "2500000000000000000000/27 EUR"
+			},
+			"1000 USD * 1.01^120 to EUR": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "3000.3517223397",
+				"parts": [
+					{
+						"kind": "ident",
+						"text": "approx. "
+					},
+					{
+						"kind": "number",
+						"text": "3000.3517223397"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "approx. 3000.3517223397 EUR"
+			},
+			"(1000 USD * 1.01^120 to EUR) to EUR to fraction": null,
+			"(1000 USD * 1.01^120 to EUR) to EUR to 2dp": {
+				"exchange": {
+					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
+					"date": "2026-11-20",
+					"stale": false,
+					"status": "ok"
+				},
+				"number": "3000.35",
+				"parts": [
+					{
+						"kind": "ident",
+						"text": "approx. "
+					},
+					{
+						"kind": "number",
+						"text": "3000.35"
+					},
+					{
+						"kind": "ident",
+						"text": " EUR"
+					}
+				],
+				"result": "approx. 3000.35 EUR"
 			}
 		}
 	},
@@ -674,6 +723,24 @@
 							{
 								"title": "Copy number",
 								"copy": "92592592592592592592.59"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"query": "1000 USD * 1.01^120 to EUR",
+			"expect": {
+				"rows": [
+					{
+						"id": "answer",
+						"title": "1000 USD * 1.01^120 to EUR",
+						"answer": "≈ €3,000.35\nECB rate 2026-11-20",
+						"actions": [
+							{
+								"title": "Copy number",
+								"copy": "3000.35"
 							}
 						]
 					}

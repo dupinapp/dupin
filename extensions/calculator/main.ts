@@ -81,11 +81,17 @@ async function calculate(source: string): Promise<Answer | null> {
 		const explicit = words(source).some((word) => CONNECTORS.has(word));
 		const target = explicit ? code : 'EUR';
 		const precision = ['ISK', 'JPY', 'KRW'].includes(target) ? 0 : 2;
-		const converted = await calculator.evaluate(`(${input}) to ${target} to fraction`);
-		if (!converted) return null;
+		let converted = await calculator.evaluate(`(${input}) to ${target} to fraction`);
+		const rounded = converted && roundToCurrencyDecimals(converted.number, precision);
+		if (converted && rounded !== null) {
+			number = rounded;
+		} else {
+			converted = await calculator.evaluate(`(${input}) to ${target} to ${precision}dp`);
+			if (!converted) return null;
+			number = converted.number;
+		}
 		exchange = converted.exchange ?? exchange;
 		if (exchange.status !== 'ok') return withoutRate(exchange);
-		number = roundToCurrencyDecimals(converted.number, precision);
 		const grouped = groupDigits(number);
 		const sign = SIGNS[target];
 		amount = sign ? `≈ ${sign}${grouped}` : `≈ ${grouped} ${target}`;
@@ -167,9 +173,9 @@ function unitOf(first: CalculationPart, second: CalculationPart): string | null 
 	return null;
 }
 
-function roundToCurrencyDecimals(number: string, precision: number): string {
+function roundToCurrencyDecimals(number: string, precision: number): string | null {
 	const fraction = parseFraction(number);
-	if (!fraction) return number;
+	if (!fraction) return null;
 	const [numerator, denominator] = fraction;
 	const negative = numerator < 0n;
 	const scaled = (negative ? -numerator : numerator) * 10n ** BigInt(precision);
