@@ -158,7 +158,57 @@ fn admissible(expression: &str) -> bool {
             _ => return false,
         }
     }
-    depth == 0
+    depth == 0 && commas_are_thousands_separators(expression)
+}
+
+fn commas_are_thousands_separators(expression: &str) -> bool {
+    let chars: Vec<char> = expression.chars().collect();
+    for (index, &ch) in chars.iter().enumerate() {
+        if ch != ',' {
+            continue;
+        }
+        let mut start = index;
+        while start > 0 && chars[start - 1].is_ascii_digit() {
+            start -= 1;
+        }
+        let mut end = index + 1;
+        while end < chars.len() && chars[end].is_ascii_digit() {
+            end += 1;
+        }
+        let before = index - start;
+        let after = end - index - 1;
+        if before == 0 || after != 3 {
+            return false;
+        }
+        if before > 3 && start.checked_sub(1).and_then(|index| chars.get(index)).copied() != Some(',') {
+            return false;
+        }
+        if in_fraction_or_exponent(&chars, start) {
+            return false;
+        }
+    }
+    true
+}
+
+fn in_fraction_or_exponent(chars: &[char], start: usize) -> bool {
+    let previous = start.checked_sub(1).and_then(|index| chars.get(index)).copied();
+    if previous == Some('.') {
+        return true;
+    }
+    let exponent = if matches!(previous, Some('+') | Some('-')) {
+        start - 1
+    } else {
+        start
+    };
+    let marker = exponent
+        .checked_sub(1)
+        .and_then(|index| chars.get(index))
+        .copied();
+    let base = exponent
+        .checked_sub(2)
+        .and_then(|index| chars.get(index))
+        .copied();
+    matches!(marker, Some('e') | Some('E')) && matches!(base, Some(ch) if ch.is_ascii_digit() || ch == '.')
 }
 
 struct RateLookup {
@@ -212,6 +262,10 @@ mod tests {
             ("1 GiB in MB", "1073.741824 MB"),
             ("2 m^2 in cm^2", "20000 cm^2"),
             ("30*(60+1)km/h in m/s", "approx. 508.3333333333 m / s"),
+            ("1,000 + 1", "1001"),
+            ("1,234,567 + 1", "1234568"),
+            ("1,000.5 + 1", "1001.5"),
+            ("1,000 km to mi", "approx. 621.3711922373 mi"),
         ] {
             assert_eq!(result(expression).as_deref(), Some(expected), "{expression}");
         }
@@ -236,6 +290,13 @@ mod tests {
             "λx.x",
             "1/0",
             "2^1000",
+            "1,5 + 2",
+            "1.234,5 + 1",
+            "1,00 + 1",
+            "1234,567 + 1",
+            "1,0000 + 1",
+            "1e+1,000 + 1",
+            "1.234,567 + 1",
         ] {
             assert_eq!(result(expression), None, "{expression}");
         }

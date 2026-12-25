@@ -45,6 +45,7 @@ Other keys: [Keys](../usage.md#keys).
 
 - Currency conversion is off by default. When on, Dupin downloads exchange rates in the background; the request contains no search text.
 - Only input containing a digit reaches the calculator, so names and words never do.
+- A comma is a thousands separator only in groups of three (`1,000 + 1`); a decimal comma (`1,5 + 2`) is not evaluated.
 
 ## Configuration
 
