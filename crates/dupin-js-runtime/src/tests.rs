@@ -532,6 +532,56 @@ fn package_and_result_problems_carry_codes_fields_and_hints() {
             Some("items[0].actions[0]"),
         ),
         (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', copy: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].copy"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', copy: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].copy"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', paste: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].paste"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', paste: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].paste"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].open"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].open"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', reveal: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].reveal"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', reveal: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].reveal"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', run: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].run"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', run: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].run"),
+        ),
+        (
             "export function search() { return [{ title: 'a', actions: [{ title: 'x', run: 'not a name' }] }]; }",
             "invalid-field",
             Some("items[0].actions[0].run"),
