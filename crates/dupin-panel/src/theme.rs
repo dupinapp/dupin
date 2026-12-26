@@ -26,6 +26,7 @@ pub struct Icons {
 
 const FALLBACK_SEARCH_GLYPH: &str = "⌕";
 
+#[derive(Clone)]
 pub struct ResolvedTheme {
     palette: tok::Theme,
     pub(crate) background_opacity: f32,

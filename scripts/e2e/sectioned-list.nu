@@ -43,6 +43,14 @@ export def sectioned-list-stage [out: path] {
         poll $out $'sectioned-($position)-selected-row' $ready find --app $DUPIN --name 'Section row 16' --first | ignore
         sleep 500ms
         evidence $out $'sectioned-($position)-scrolled'
+        type-text $out $'windowed-($position)-keyword' 'windowed' | ignore
+        poll $out $'windowed-($position)-first' $ready find --app $DUPIN --name 'Preview for row 1.' --first | ignore
+        let previous = if $position == bottom { 'down' } else { 'up' }
+        press $out $'windowed-($position)-wrap' $previous | ignore
+        poll $out $'windowed-($position)-last' $ready find --app $DUPIN --name 'Preview for row 50.' --first | ignore
+        evidence $out $'windowed-($position)-wrapped'
+        press $out $'windowed-($position)-return' $direction | ignore
+        poll $out $'windowed-($position)-restored' $ready find --app $DUPIN --name 'Preview for row 1.' --first | ignore
         press $out $'sectioned-($position)-clear' cmd+a backspace | ignore
         poll $out $'sectioned-($position)-empty-query' {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
         let closed = log-count $log 'dupin-trace: panel closed '
