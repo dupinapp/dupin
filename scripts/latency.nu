@@ -134,6 +134,9 @@ def "main run" [
     } else {
         $native_at | path expand
     }
+    let control_bin = if $control_bin != null {
+        $control_bin | path expand --no-symlink
+    }
     let root = $env.FILE_PWD | path dirname
     cd $root
     let catalogue = open scripts/latency/scenarios.toml
@@ -371,7 +374,7 @@ def "main baseline" [
         $benchmarks.0
     }
     let controls = $reports | each {|report|
-        $report.results | where feature == $CONTROL and implementation == "native" | for-scaling
+        $report.results | where feature == $CONTROL and implementation == "native"
     }
     let control_ids = $controls | each { get id | sort } | uniq
     if ($control_ids | length) != 1 or ($control_ids.0 | is-empty) {
@@ -379,7 +382,7 @@ def "main baseline" [
             msg: $"every result must measure the same native ($CONTROL) scenarios; `parity` scales the baseline by them"
         }
     }
-    let control_scenarios = $controls | flatten | group-by id | items {|id, rows|
+    let control_scenarios = $controls | flatten | for-scaling | group-by id | items {|id, rows|
         {
             id: $id
             benchmark: (do $benchmark_of $id $rows)
@@ -661,7 +664,12 @@ export def against-main [
     let scale = if ($ours | is-empty) or ($ours | get id | sort) != ($theirs | get id | sort) {
         null
     } else {
-        let was = $theirs | for-scaling | get p95_ms | math median
+        let reference = if $fixed {
+            $theirs | for-scaling
+        } else {
+            $theirs
+        }
+        let was = $reference | get p95_ms | math median
         let now = $ours | for-scaling | get p95_ms | math median
         if $was > 0 { $now / $was } else { null }
     }
@@ -881,7 +889,7 @@ def what-to-do [regressed: list<record>]: nothing -> string {
 }
 
 def stage-tables [regressed: list<record>, scale]: nothing -> string {
-    let note = if $scale == null { "" } else { ", main's multiplied by the scale like the total (the control's unscaled)" }
+    let note = if $scale == null { "" } else { ", with the same runner adjustment as each scenario's total" }
     let tables = $regressed | each {|row|
         let rows = $row.stages | each {|stage|
             $"| `($stage.stage)` | (ms $stage.main_ms) | (ms $stage.pr_ms) | (signed $stage.delta_ms 2) ms |"

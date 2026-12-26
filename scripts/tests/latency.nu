@@ -322,6 +322,10 @@ def test-baseline-command [] {
     let entry = open $out | get results.0
     assert equal $entry.p95_ms 1.5
     assert equal ($entry.control.scenarios | get p95_ms) [2.2 2.6]
+    let mixed = do {
+        ^$nu.current-exe $script baseline b ($tmp | path join pinned.json) ($tmp | path join second.json) --out $out
+    } | complete
+    assert not equal $mixed.exit_code 0
     $first | update results { where feature != $CONTROL } | to json | save ($tmp | path join bare.json)
     let bare = do { ^$nu.current-exe $script baseline b ($tmp | path join bare.json) --out $out } | complete
     assert not equal $bare.exit_code 0
@@ -666,6 +670,7 @@ def pull-request-report [] {
     assert equal ($fixed.rows | where id == search.a | get 0.held_p95_ms) 3.0
     assert equal ($fixed.rows | where id == x.k | get 0.verdict) ok
     assert equal (against-main $calibrated $calibrated $tolerance $floor | get scale) 1.0
+    assert equal (against-main (do $run 1.0 3.2 1.5) $calibrated $tolerance $floor | get scale) 1.0
     assert error { $calibrated | update 0.control_p95_ms "3.0" | checked-results }
 
     let slower_pr = against-main (do $run 3.0 4.3 2.9) $main $tolerance $floor
@@ -710,6 +715,7 @@ def pull-request-report [] {
         run_url: "https://example.com/run"
     }
 
+    assert (render $fixed $run_record $context | str contains "on a fixed build")
     let quiet = render $slower_runner $run_record $context
     let lines = $quiet | lines
     assert equal $lines.0 "<!-- dupin-latency -->"
