@@ -6,10 +6,43 @@ use crate::fuzzy::{self, Match};
 pub const FUZZY: &str = "builtin.fuzzy";
 const PREFIX: &str = "builtin.prefix";
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct IndexedText {
+    text: String,
+    name: fuzzy::Name,
+}
+
+impl IndexedText {
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+}
+
+impl From<String> for IndexedText {
+    fn from(text: String) -> Self {
+        Self {
+            name: fuzzy::Name::new(&text),
+            text,
+        }
+    }
+}
+
+impl From<&str> for IndexedText {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
+
+pub type Scorer<'a> = Box<dyn FnMut(&IndexedText) -> Option<Match> + 'a>;
+
 pub trait Matcher: Send + Sync + 'static {
     fn name(&self) -> &'static str;
 
     fn score(&self, query: &str, text: &str) -> Option<Match>;
+
+    fn scorer<'a>(&'a self, query: &'a str) -> Scorer<'a> {
+        Box::new(move |text| self.score(query, text.as_str()))
+    }
 }
 
 struct Fuzzy;
@@ -21,6 +54,12 @@ impl Matcher for Fuzzy {
 
     fn score(&self, query: &str, text: &str) -> Option<Match> {
         fuzzy::score(query, text)
+    }
+
+    fn scorer<'a>(&'a self, query: &'a str) -> Scorer<'a> {
+        let query = fuzzy::Query::new(query);
+        let mut scratch = fuzzy::Scratch::default();
+        Box::new(move |text| fuzzy::score_prepared(query.as_ref()?, &text.name, &mut scratch))
     }
 }
 
@@ -219,9 +258,17 @@ mod tests {
             ("", "Safari"),
             ("xyz", "Safari"),
             ("ss", "System Settings"),
+            (" r É ", "Aperçu Résumé"),
+            ("あ", "あいう"),
+            ("İ", "İstanbul"),
         ] {
             assert_eq!(
                 matcher.score(query, text),
+                fuzzy::score(query, text),
+                "{query} {text}"
+            );
+            assert_eq!(
+                matcher.scorer(query)(&text.into()),
                 fuzzy::score(query, text),
                 "{query} {text}"
             );

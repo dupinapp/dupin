@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::SystemTime;
 
-use dupin_core::filter::Sorter;
+use dupin_core::filter::{IndexedText, Scorer, Sorter};
 use dupin_core::kind::Kinds;
 use dupin_core::{Item, Provider, ProviderError, Request, View};
 
@@ -27,8 +27,8 @@ const SYSTEM_BUNDLES: &[&str] = &[
 
 #[derive(Debug, PartialEq, Eq)]
 struct App {
-    name: String,
-    aliases: Vec<String>,
+    name: IndexedText,
+    aliases: Vec<IndexedText>,
     path: PathBuf,
     icon: PathBuf,
 }
@@ -118,7 +118,7 @@ impl AppsProvider {
                     .file_stem()
                     .map_or_else(|| display.clone(), |stem| stem.to_string_lossy().into_owned());
                 App {
-                    name,
+                    name: name.into(),
                     aliases: Vec::new(),
                     icon: path.clone(),
                     path,
@@ -210,23 +210,28 @@ impl App {
     fn item(&self, kinds: &Kinds, matched: Vec<usize>) -> Item {
         Item {
             icon: Some(dupin_core::Icon::File(self.icon.clone())),
-            ..kinds.app(self.path.clone(), self.name.clone(), matched)
+            ..kinds.app(self.path.clone(), self.name.as_str().to_owned(), matched)
         }
     }
 
     fn with_names(self, display: &str, extra: Vec<String>) -> App {
         let clean = |n: &str| n.trim().trim_end_matches(".app").trim().to_owned();
         let display = clean(display);
-        let name = if display.is_empty() {
-            self.name.clone()
+        let original = clean(self.name.as_str());
+        let name = if display.is_empty() || display == self.name.as_str() {
+            self.name
         } else {
-            display
+            display.into()
         };
-        let mut aliases: Vec<String> = Vec::new();
-        for alias in std::iter::once(self.name).chain(extra).map(|n| clean(&n)) {
-            let same = |n: &String| n.to_lowercase() == alias.to_lowercase();
-            if !alias.is_empty() && !same(&name) && !aliases.iter().any(same) {
-                aliases.push(alias);
+        let lower = name.as_str().to_lowercase();
+        let mut aliases: Vec<IndexedText> = Vec::new();
+        for alias in std::iter::once(original).chain(extra.iter().map(|n| clean(n))) {
+            let folded = alias.to_lowercase();
+            if !alias.is_empty()
+                && lower != folded
+                && !aliases.iter().any(|n| n.as_str().to_lowercase() == folded)
+            {
+                aliases.push(alias.into());
             }
         }
         App {
@@ -241,18 +246,23 @@ const ALIAS_PENALTY: i32 = 8;
 
 fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
     let stages = rows.filters.current();
-    let matcher = &*stages.matcher;
     let batch = stages.batch_matcher.as_ref().and_then(|_| {
         let texts: Vec<&str> = apps
             .iter()
-            .flat_map(|app| std::iter::once(app.name.as_str()).chain(app.aliases.iter().map(String::as_str)))
+            .flat_map(|app| {
+                std::iter::once(&app.name)
+                    .chain(&app.aliases)
+                    .map(IndexedText::as_str)
+            })
             .collect();
         stages.batch_matches(query, &texts)
     });
-    let mut batched = batch.into_iter().flatten();
-    let mut score = |text: &str| match batched.next() {
-        Some(found) => found,
-        None => matcher.score(query, text),
+    let mut score: Scorer<'_> = match batch {
+        Some(matches) => {
+            let mut matches = matches.into_iter();
+            Box::new(move |_| matches.next().flatten())
+        }
+        None => stages.matcher.scorer(query),
     };
     let mut hits: Vec<(i32, Option<&str>, Vec<usize>, &App)> = apps
         .iter()
@@ -290,11 +300,13 @@ fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
             true
         }
         None if stages.sorter == Sorter::Title => {
-            hits.sort_by_cached_key(|(.., app)| (app.name.to_lowercase(), app.name.clone()));
+            hits.sort_by_cached_key(|(.., app)| (app.name.as_str().to_lowercase(), app.name.as_str()));
             true
         }
         None => {
-            hits.sort_by(|(a, _, _, x), (b, _, _, y)| b.cmp(a).then_with(|| x.name.cmp(&y.name)));
+            hits.sort_by(|(a, _, _, x), (b, _, _, y)| {
+                b.cmp(a).then_with(|| x.name.as_str().cmp(y.name.as_str()))
+            });
             false
         }
     };
@@ -386,7 +398,7 @@ fn found_bundle(path: PathBuf, linked: bool) -> Option<App> {
         path.clone()
     };
     Some(App {
-        name,
+        name: name.into(),
         aliases: Vec::new(),
         path,
         icon,
@@ -438,7 +450,7 @@ mod tests {
         ]);
         let names: Vec<_> = scan(std::slice::from_ref(&root), &[])
             .into_iter()
-            .map(|a| a.name)
+            .map(|a| a.name.as_str().to_owned())
             .collect();
         assert_eq!(names, ["Safari", "Terminal", "Xcode"]);
         let mut subfolders = app_subfolders(std::slice::from_ref(&root));
@@ -805,9 +817,9 @@ mod tests {
         .map(String::from)
         .to_vec();
         let named = scanned.with_names("システム設定.app", extra);
-        assert_eq!(named.name, "システム設定");
+        assert_eq!(named.name.as_str(), "システム設定");
         assert_eq!(
-            named.aliases,
+            named.aliases.iter().map(IndexedText::as_str).collect::<Vec<_>>(),
             ["System Settings", "Settings", "System Preferences"]
         );
     }
@@ -825,7 +837,7 @@ mod tests {
         provider.invalidate();
 
         let after = provider.snapshot();
-        assert_eq!(after.apps[0].name, "New App");
+        assert_eq!(after.apps[0].name.as_str(), "New App");
         assert_eq!(after.get(&path), after.apps.first());
         assert!(before.get(&path).is_none());
         fs::remove_dir_all(root).unwrap();
@@ -853,7 +865,7 @@ mod tests {
                 .snapshot()
                 .apps
                 .iter()
-                .any(|app| app.name == "Watched App")
+                .any(|app| app.name.as_str() == "Watched App")
             {
                 break;
             }

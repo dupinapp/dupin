@@ -319,7 +319,7 @@ impl Catalogue {
         for (score, at, on_title) in hits {
             let row = &self.rows[at];
             let positions = on_title
-                .then(|| fuzzy::score_prepared(&query, &row.title))
+                .then(|| fuzzy::score_prepared(&query, &row.title, &mut scratch))
                 .flatten()
                 .map(|found| found.positions)
                 .unwrap_or_default();
