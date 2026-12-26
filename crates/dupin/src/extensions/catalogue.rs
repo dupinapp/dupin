@@ -12,6 +12,9 @@ use dupin_js_runtime::{CataloguePage, Diagnostic, Preferences, Reason, Row, RunE
 
 use super::{Clock, Role};
 
+mod refresh;
+use refresh::Refresh;
+
 pub const LIMITS: Limits = Limits {
     rows: 10_000,
     bytes: 8 * 1024 * 1024,
@@ -57,7 +60,7 @@ struct State {
     generation: Option<Generation>,
     forgotten: u64,
     failed: Option<Arc<Preferences>>,
-    refreshing: bool,
+    refresh: Refresh,
 }
 
 impl Default for Cached {
@@ -85,7 +88,7 @@ impl Cached {
                 generation: None,
                 forgotten: 0,
                 failed: None,
-                refreshing: false,
+                refresh: Refresh::Idle,
             }),
             bytes: AtomicUsize::new(0),
             used: AtomicU64::new(0),
@@ -103,6 +106,7 @@ impl Cached {
 
     pub fn invalidate(&self) {
         let mut state = self.shared.lock();
+        state.refresh.supersede();
         state.failed = None;
         if state.due.is_none() {
             state.due = Some(Reason::Invalidated);
@@ -154,7 +158,7 @@ impl Cached {
                 .as_ref()
                 .is_some_and(|held| Arc::ptr_eq(held, asking.preferences))
             && state.expires.is_some_and(|expires| Instant::now() >= expires);
-        current.then(|| !std::mem::replace(&mut state.refreshing, true))
+        current.then(|| state.refresh.begin())
     }
 
     pub fn refresh_stale(
@@ -164,9 +168,12 @@ impl Cached {
         fetch: &mut Fetch<'_>,
         convert: &dyn Convert,
     ) -> bool {
-        let release = DropGuard::new(&self.shared, |shared| shared.lock().refreshing = false);
+        let release = DropGuard::new(&self.shared, |shared| shared.lock().refresh = Refresh::Idle);
         let (mut cursor, forgotten) = {
             let state = self.shared.lock();
+            if !matches!(state.refresh, Refresh::Pending) {
+                return false;
+            }
             (state.cursor.clone(), state.forgotten)
         };
         let now = Instant::now();
@@ -200,7 +207,7 @@ impl Cached {
                 .preferences
                 .as_ref()
                 .is_some_and(|held| Arc::ptr_eq(held, preferences));
-        if !unchanged {
+        if !state.refresh.accepts(unchanged) {
             return false;
         }
         let applied = fetched.and_then(|()| {
@@ -316,6 +323,7 @@ fn held_web_searches(catalogue: &Catalogue) -> Vec<(Item, WebSearch)> {
 
 impl State {
     fn forget(&mut self) {
+        self.refresh.supersede();
         self.catalogue = Catalogue::new(self.catalogue.matching());
         self.cursor = None;
         self.expires = None;
@@ -346,7 +354,7 @@ impl State {
         if reason == Reason::Load {
             self.forget();
         }
-        if reason == Reason::Expired && self.refreshing {
+        if reason == Reason::Expired && !matches!(self.refresh, Refresh::Idle) {
             return Ok(());
         }
         for _ in 0..MAX_PARTS {
@@ -392,6 +400,7 @@ impl State {
             self.forget();
             return Err(RunError::Failed(rejected(&problem)));
         }
+        self.refresh.supersede();
         self.cursor = page.cursor;
         self.expires = page
             .ttl
@@ -791,6 +800,35 @@ mod tests {
             ["Invalidated"]
         );
         assert_eq!(asked, [Reason::Invalidated]);
+
+        cached.shared.lock().expires = Some(Instant::now());
+        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
+        assert!(!cached.refresh_stale(
+            &preferences,
+            None,
+            &mut |_, _, _| {
+                cached.invalidate();
+                cached
+                    .search(
+                        "",
+                        10,
+                        keyword(&preferences),
+                        &mut |_, _, _| answer("Current"),
+                        ENTRY,
+                    )
+                    .unwrap();
+                answer("Superseded")
+            },
+            ENTRY,
+        ));
+        assert_eq!(
+            titles(
+                &cached
+                    .search("", 10, keyword(&preferences), &mut never, ENTRY)
+                    .unwrap()
+            ),
+            ["Current"]
+        );
 
         cached.shared.lock().expires = Some(Instant::now());
         assert_eq!(cached.stale(keyword(&preferences)), Some(true));
