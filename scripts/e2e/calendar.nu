@@ -5,13 +5,14 @@ use driver.nu [
     evidence
     type-text
 ]
-use ../e2e-state.nu is-focused-query
+use ../e2e-state.nu [has-match is-focused-query]
 
 export def calendar-stage [out: path] {
     let found = {|r| $r.ok and $r.data?.match?.ref_id? != null }
+    let action = {|r| has-match $r }
     poll $out calendar-pinned $found find --app $DUPIN --name 'Calendar /System/Applications' --exact --first | ignore
     press $out calendar-pinned-actions cmd+k | ignore
-    poll $out calendar-unpin $found find --app $DUPIN --role statictext --name 'Unpin from Recent Items' --exact --first | ignore
+    poll $out calendar-unpin $action find --app $DUPIN --role statictext --name 'Unpin from Recent Items' --exact --first | ignore
     evidence $out calendar-pinned-actions
     press $out calendar-pinned-back escape | ignore
     poll $out calendar-query {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --name 'Search apps' --exact --first | ignore
@@ -23,7 +24,6 @@ export def calendar-stage [out: path] {
 
     press $out calendar-select-review down | ignore
     press $out calendar-actions cmd+k | ignore
-    let action = {|r| $r.ok and $r.data?.match? != null }
     poll $out calendar-join-action $action find --app $DUPIN --role statictext --name 'Join Meeting' --exact --first | ignore
     poll $out calendar-open-action $action find --app $DUPIN --role statictext --name 'Open in Calendar' --exact --first | ignore
     evidence $out calendar-actions
