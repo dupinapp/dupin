@@ -383,6 +383,13 @@ impl Storage {
         }
     }
 
+    pub fn for_fixture(dir: PathBuf, key: DataKey) -> Result<Self, Error> {
+        let keys = StateKeys::derive(&key);
+        let storage = Self::new(dir, crate::MemoryKey::new(key));
+        Device::seed_fixture(&storage.state_path(), keys)?;
+        Ok(storage)
+    }
+
     pub fn with_clock(mut self, clock: impl Clock + 'static) -> Self {
         self.clock = Arc::new(clock);
         self

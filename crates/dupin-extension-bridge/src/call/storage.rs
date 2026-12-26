@@ -135,7 +135,11 @@ impl Session {
             }
             "delete" => {
                 let Delete { id, version } = op.decode()?;
-                let version = version.as_deref().map(cursor).transpose()?;
+                let version = version
+                    .as_deref()
+                    .map(str::parse)
+                    .transpose()
+                    .map_err(|_| Failure::invalid("not a record version"))?;
                 let id = record_id(&id)?;
                 let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
                 let deleted = self.perform(&permit, asker, || {

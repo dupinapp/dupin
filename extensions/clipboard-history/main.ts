@@ -229,7 +229,11 @@ function row(record: StoredRecord, copy: Copy, shown: View, room: number): Catal
 	];
 	if (shown.file) actions.push({ title: 'Reveal in Finder', reveal: shown.file });
 	actions.push(
-		{ title: 'Delete from History', run: 'remove', data: ref },
+		{
+			title: 'Delete from History',
+			run: 'remove',
+			data: { id: record.id, version: record.version },
+		},
 		{ title: 'Clear History', run: 'clear', confirm: 'Clear the whole clipboard history?' },
 	);
 	return {
@@ -434,10 +438,11 @@ function stored(
 
 type Victim = Pick<StoredRecord, 'id' | 'version'>;
 
-async function trim(maxEntries: number) {
+async function trim(maxEntries: number, remaining: number) {
+	if (remaining < 3) return;
 	const extra = (await storage.usage()).entries - maxEntries;
 	if (extra <= 0) return;
-	const limit = Math.min(MAX_TRIM, extra);
+	const limit = Math.min(MAX_TRIM, extra, remaining - 2);
 	const oldest = await storage.list({ oldestFirst: true, limit });
 	if (oldest.records.every((record) => isCopy(data(record)) && data(record).seq === undefined)) {
 		for (const record of oldest.records.slice(0, Math.max(0, oldest.entries - maxEntries)))
@@ -445,35 +450,43 @@ async function trim(maxEntries: number) {
 		return;
 	}
 	let before: string | undefined;
+	remaining -= 2;
 	let copies = 0;
 	let deletes = 0;
 	do {
+		if (remaining < 2) return;
 		const page = await storage.list({ before, limit: PAGE });
+		remaining--;
 		for (const record of page.records) {
 			if (isCopy(data(record)) && ++copies <= maxEntries) continue;
 			await discard(record);
-			if (++deletes === MAX_TRIM) return;
+			if (++deletes === MAX_TRIM || --remaining === 0) return;
 		}
 		before = page.next;
 	} while (before);
 }
 
-async function evictable(kind: Copy['kind']): Promise<Victim[]> {
+async function evictable(kind: Copy['kind'], budget: { remaining: number }): Promise<Victim[]> {
+	const markers: Victim[] = [];
 	const images: Victim[] = [];
 	const others: Victim[] = [];
 	let before: string | undefined;
 	do {
+		if (budget.remaining < 3) break;
 		const page = await storage.list({ before, limit: PAGE, oldestFirst: true });
+		budget.remaining--;
 		for (const record of page.records) {
 			const stored = data(record);
 			const victim = { id: record.id, version: record.version };
-			if (!isCopy(stored) || stored.kind === 'image') images.push(victim);
+			if (!isCopy(stored)) {
+				if (markers.length < MAX_EVICTIONS) markers.push(victim);
+			} else if (stored.kind === 'image') images.push(victim);
 			else if (kind !== 'image' && others.length < MAX_EVICTIONS) others.push(victim);
-			if (images.length === MAX_EVICTIONS) return images;
+			if (images.length === MAX_EVICTIONS) return [...markers, ...images];
 		}
 		before = page.next;
 	} while (before);
-	return [...images, ...others].slice(0, MAX_EVICTIONS);
+	return [...markers, ...images, ...others.slice(0, MAX_EVICTIONS - images.length)];
 }
 
 function quotaExceeded(error: unknown): boolean {
@@ -488,24 +501,27 @@ export const events = {
 		const prefs = preferences(ctx);
 		const copy = stored(change, prefs);
 		if (!copy) return;
+		const budget = { remaining: MAX_HOST_CALLS };
 		let victims: Victim[] | undefined;
 		try {
 			for (;;) {
 				try {
+					budget.remaining--;
 					await storage.put(copy.data, { key: copy.key, blobs: copy.blob ? [copy.blob] : [] });
 					break;
 				} catch (error) {
 					if (!quotaExceeded(error)) throw error;
-					victims ??= await evictable(copy.data.kind);
+					victims ??= await evictable(copy.data.kind, budget);
 					const victim = victims.shift();
-					if (!victim) {
+					if (!victim || budget.remaining < 2) {
 						if (copy.data.kind === 'image') return;
 						throw error;
 					}
+					budget.remaining--;
 					await discard(victim);
 				}
 			}
-			await trim(prefs.maxEntries);
+			await trim(prefs.maxEntries, budget.remaining);
 		} finally {
 			catalogue.invalidate();
 		}
@@ -541,8 +557,8 @@ export const actions = {
 	async paste({ id }: { id: string }): Promise<ActionEffect> {
 		return (await putBack(id)) ?? { type: 'paste' };
 	},
-	async remove({ id }: { id: string }): Promise<void> {
-		await storage.delete(id);
+	async remove(victim: Victim): Promise<void> {
+		await discard(victim);
 		catalogue.invalidate();
 	},
 	async clear(): Promise<ActionEffect> {

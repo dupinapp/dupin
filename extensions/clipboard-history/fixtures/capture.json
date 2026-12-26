@@ -25,11 +25,18 @@
 		{
 			"event": "clipboard",
 			"data": {
-				"type": "text",
-				"text": "oldest"
+				"text": "oldest",
+				"type": "text"
 			},
 			"expect": {
-				"invalidated": true
+				"invalidated": true,
+				"storage": [
+					{
+						"copiedAt": 1795510800000,
+						"kind": "text",
+						"text": "oldest"
+					}
+				]
 			}
 		},
 		{
@@ -43,9 +50,9 @@
 				"invalidated": true,
 				"storage": [
 					{
+						"copiedAt": 1795510800000,
 						"kind": "text",
-						"text": "oldest",
-						"copiedAt": 1795510800000
+						"text": "oldest"
 					},
 					{
 						"copiedAt": 1795510800000,
@@ -66,9 +73,9 @@
 				"invalidated": true,
 				"storage": [
 					{
+						"copiedAt": 1795510800000,
 						"kind": "text",
-						"text": "oldest",
-						"copiedAt": 1795510800000
+						"text": "oldest"
 					},
 					{
 						"copiedAt": 1795510800000,
@@ -226,7 +233,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "4273b27f4293df2996ae489a5f69309a"
+										"id": "4273b27f4293df2996ae489a5f69309a",
+										"version": "01a20cc88e800005000000000000000000000000000000004273b27f4293df2996ae489a5f69309a"
 									}
 								},
 								"title": "Delete from History"
@@ -271,7 +279,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "3bf4e70dda4aa66876f47c1286fa443d"
+										"id": "3bf4e70dda4aa66876f47c1286fa443d",
+										"version": "01a20cc88e800003000000000000000000000000000000003bf4e70dda4aa66876f47c1286fa443d"
 									}
 								},
 								"title": "Delete from History"
@@ -312,7 +321,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "06c39664da55e7a9b981b89670320a01"
+										"id": "06c39664da55e7a9b981b89670320a01",
+										"version": "01a20cc88e8000020000000000000000000000000000000006c39664da55e7a9b981b89670320a01"
 									}
 								},
 								"title": "Delete from History"
@@ -346,7 +356,8 @@
 					"run": {
 						"action": "remove",
 						"data": {
-							"id": "3bf4e70dda4aa66876f47c1286fa443d"
+							"id": "3bf4e70dda4aa66876f47c1286fa443d",
+							"version": "01a20cc88e800003000000000000000000000000000000003bf4e70dda4aa66876f47c1286fa443d"
 						}
 					}
 				},
@@ -393,7 +404,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "4273b27f4293df2996ae489a5f69309a"
+										"id": "4273b27f4293df2996ae489a5f69309a",
+										"version": "01a20cc88e800005000000000000000000000000000000004273b27f4293df2996ae489a5f69309a"
 									}
 								},
 								"title": "Delete from History"
@@ -434,7 +446,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "06c39664da55e7a9b981b89670320a01"
+										"id": "06c39664da55e7a9b981b89670320a01",
+										"version": "01a20cc88e8000020000000000000000000000000000000006c39664da55e7a9b981b89670320a01"
 									}
 								},
 								"title": "Delete from History"
@@ -520,7 +533,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "2bc2b5bd008964a21b9e05a9bbf7fb02"
+										"id": "2bc2b5bd008964a21b9e05a9bbf7fb02",
+										"version": "01a20cc88e800008000000000000000000000000000000002bc2b5bd008964a21b9e05a9bbf7fb02"
 									}
 								},
 								"title": "Delete from History"
@@ -538,6 +552,28 @@
 						"title": "after clearing"
 					}
 				],
+				"selected": 0
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"type": "text",
+				"text": "after clearing"
+			},
+			"expect": {
+				"invalidated": true
+			}
+		},
+		{
+			"activate": "Delete from History",
+			"expect": {
+				"invalidated": true
+			}
+		},
+		{
+			"query": "after clearing",
+			"expect": {
 				"selected": 0
 			}
 		}
