@@ -8,6 +8,7 @@ use ../latency.nu [
     CONTROL
     PARITY_FLOOR
     against-main
+    attach-control
     checked-main
     checked-results
     display-groups
@@ -249,6 +250,28 @@ def test-control-scaling [] {
         (result s2 native 2.0 | insert benchmark s2)
     ]
     assert equal (stale (parity-pairs $other_control $controlled)) ["b [extension]"]
+
+    let current_search = do $measured 1.0 1.2 | insert feature $CONTROL
+    let reference = do $measured 1.9 2.1 | insert feature $CONTROL
+    let measured_with_control = attach-control $current_search $reference
+    assert equal ($measured_with_control | get p95_ms) [1.0 1.2]
+    let pairs = parity-pairs ($measured_with_control ++ [
+        (do $port 2.4)
+        (result s1 running-apps 1.6)
+    ]) $controlled
+    assert equal (verdicts $pairs 10.0 $PARITY_FLOOR | get verdict) [ok regressed]
+    assert equal ($pairs | get 0.control.scale) 1.0
+    assert equal ($pairs | get 1.baseline.p95_ms) 1.0
+    assert equal (
+        verdicts (parity-pairs ($measured_with_control ++ [
+            (do $port 2.6)
+        ]) $controlled) 10.0 $PARITY_FLOOR
+        | get 0.verdict
+    ) regressed
+    assert error { attach-control $current_search ($reference | first 1) }
+    assert error { attach-control $current_search ($reference | update 0.benchmark different) }
+    let partial = $measured_with_control | update 0 { reject control_p95_ms }
+    assert error { parity-pairs ($partial ++ [(do $port 2.4)]) $controlled }
 }
 
 def test-baseline-command [] {
@@ -293,6 +316,12 @@ def test-baseline-command [] {
         ]
         p95_ms: 2.3
     }
+    let pinned = $first | update results { attach-control $in $second.results }
+    $pinned | to json | save ($tmp | path join pinned.json)
+    ^$nu.current-exe $script baseline b ($tmp | path join pinned.json) --out $out
+    let entry = open $out | get results.0
+    assert equal $entry.p95_ms 1.5
+    assert equal ($entry.control.scenarios | get p95_ms) [2.2 2.6]
     $first | update results { where feature != $CONTROL } | to json | save ($tmp | path join bare.json)
     let bare = do { ^$nu.current-exe $script baseline b ($tmp | path join bare.json) --out $out } | complete
     assert not equal $bare.exit_code 0
@@ -627,6 +656,17 @@ def pull-request-report [] {
     assert equal ($slower_runner.rows | get verdict) [ok ok ok new removed]
     assert equal ($slower_runner.rows | where id == fresh.k | get 0.pr_p95_ms) 1.0
     assert equal ($slower_runner.rows | where id == gone.k | get 0.main_p95_ms) 1.0
+
+    let calibrated = do $run 1.0 3.2 1.5 | each {|row|
+        if $row.feature == $CONTROL { $row | upsert control_p95_ms 3.0 } else { $row }
+    } | checked-results
+    let fixed = against-main $calibrated $main $tolerance $floor
+    assert equal $fixed.scale 1.5
+    assert equal ($fixed.rows | where id == search.a | get 0.pr_p95_ms) 1.0
+    assert equal ($fixed.rows | where id == search.a | get 0.held_p95_ms) 3.0
+    assert equal ($fixed.rows | where id == x.k | get 0.verdict) ok
+    assert equal (against-main $calibrated $calibrated $tolerance $floor | get scale) 1.0
+    assert error { $calibrated | update 0.control_p95_ms "3.0" | checked-results }
 
     let slower_pr = against-main (do $run 3.0 4.3 2.9) $main $tolerance $floor
     let x = $slower_pr.rows | where id == x.k | first
