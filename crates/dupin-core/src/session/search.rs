@@ -227,18 +227,27 @@ impl Session {
             .values()
             .filter(|state| !state.fallback)
             .all(|state| state.phase != ProviderPhase::Pending && state.items.is_empty());
-        let (items, origins) = self.merged_rows(show_fallback);
-        if items.is_empty()
-            && pending
-            && matches!(self.search.results, Results::Searching { replaced: false })
+        let mut rows = self.merged_rows(show_fallback);
+        if rows.is_empty() && pending && matches!(self.search.results, Results::Searching { replaced: false })
         {
             self.keep_rows_still_pending();
             return true;
         }
-        let (items, origins) = self.move_providers_own_rows_into_the_suggestion_slots(items, origins);
-        self.search.items = items;
-        self.search.origins = origins;
-        self.prune_presentations();
+        let keyword_origin = keywords::origin();
+        let unchanged = matches!(self.search.results, Results::Searching { replaced: true })
+            && self.search.suggestions.is_empty()
+            && rows
+                .iter()
+                .copied()
+                .eq(self.search.items.iter().zip(&self.search.origins));
+        if !unchanged {
+            self.insert_suggestions(&mut rows, &keyword_origin);
+            (self.search.items, self.search.origins) = rows
+                .into_iter()
+                .map(|(item, origin)| (item.clone(), origin.clone()))
+                .unzip();
+        }
+        self.prune_presentations(&keyword_origin);
         self.restore_selection(selected, show_fallback);
         self.search.results = if pending {
             Results::Searching { replaced: true }
@@ -314,41 +323,31 @@ impl Session {
         }
     }
 
-    fn merged_rows(&self, show_fallback: bool) -> (Vec<Item>, Vec<CommandId>) {
-        let mut items = Vec::new();
-        let mut origins = Vec::new();
-        let mut order = self.search.active_order.clone();
-        if let Some(pin) = &self.search.active_pin {
-            order.sort_by_key(|id| id != pin);
-        }
+    fn merged_rows(&self, show_fallback: bool) -> Vec<(&Item, &CommandId)> {
+        let limit = self.search.active_limit;
+        let mut rows = Vec::new();
         let mut blended_at = None;
         let mut blended = Vec::new();
-        for id in order {
-            let state = &self.search.providers[&id];
+        for id in &self.search.active_order {
+            let state = &self.search.providers[id];
             if state.fallback && !show_fallback {
                 continue;
             }
-            let pinned = self.search.active_pin.as_ref() == Some(&id);
+            let pinned = self.search.active_pin.as_ref() == Some(id);
             let count = if pinned {
                 state.result_limit.min(1)
             } else {
                 state.result_limit
             };
-            let rows = state.items.iter().take(count);
+            let candidates = state.items.iter().take(count);
             if !pinned
-                && self.commands.command(&id).is_some_and(CommandSpec::is_blended)
-                && rows.clone().all(|item| item.score.is_some())
+                && self.commands.command(id).is_some_and(CommandSpec::is_blended)
+                && candidates.clone().all(|item| item.score.is_some())
             {
-                blended_at.get_or_insert(items.len());
-                blended.extend(rows.map(|item| (item.clone(), id.clone())));
-                continue;
-            }
-            for item in rows {
-                if items.len() >= self.search.active_limit {
-                    break;
-                }
-                items.push(item.clone());
-                origins.push(id.clone());
+                blended_at.get_or_insert(rows.len());
+                blended.extend(candidates.map(|item| (item, id)));
+            } else {
+                rows.extend(candidates.take(limit - rows.len()).map(|item| (item, id)));
             }
         }
         if let Some(at) = blended_at {
@@ -358,13 +357,10 @@ impl Session {
                 std::cmp::Reverse(history.rank(item, &self.search.query, now))
             });
             drop(history);
-            let (blended_items, blended_origins): (Vec<_>, Vec<_>) = blended.into_iter().unzip();
-            items.splice(at..at, blended_items);
-            origins.splice(at..at, blended_origins);
-            items.truncate(self.search.active_limit);
-            origins.truncate(self.search.active_limit);
+            rows.splice(at..at, blended.into_iter().take(limit - at));
+            rows.truncate(limit);
         }
-        (items, origins)
+        rows
     }
 
     fn keep_rows_still_pending(&mut self) {
@@ -388,48 +384,37 @@ impl Session {
         }
     }
 
-    fn move_providers_own_rows_into_the_suggestion_slots(
-        &self,
-        items: Vec<Item>,
-        origins: Vec<CommandId>,
-    ) -> (Vec<Item>, Vec<CommandId>) {
+    fn insert_suggestions<'a>(&'a self, rows: &mut Vec<(&'a Item, &'a CommandId)>, origin: &'a CommandId) {
+        if self.search.suggestions.is_empty() {
+            return;
+        }
         let mut providers_own_rows = HashMap::new();
-        let (kept_items, kept_origins): (Vec<_>, Vec<_>) = items
-            .into_iter()
-            .zip(origins)
-            .filter_map(|(item, origin)| {
-                if self.search.suggestions.iter().any(|row| row.id == item.id) {
-                    providers_own_rows.insert(item.id.clone(), item);
-                    None
-                } else {
-                    Some((item, origin))
-                }
-            })
-            .unzip();
-        let (mut items, mut origins) = (kept_items, kept_origins);
-        let after = self.search.leading + usize::from(!items.is_empty());
+        rows.retain(|&(item, _)| {
+            if self.search.suggestions.iter().any(|row| row.id == item.id) {
+                providers_own_rows.insert(item.id.as_str(), item);
+                false
+            } else {
+                true
+            }
+        });
+        let after = self.search.leading + usize::from(!rows.is_empty());
         for (index, item) in self.search.suggestions.iter().enumerate() {
             let at = if index < self.search.leading {
                 index
             } else {
                 after + index - self.search.leading
             };
-            let item = providers_own_rows
-                .remove(&item.id)
-                .unwrap_or_else(|| item.clone());
-            items.insert(at.min(items.len()), item);
-            origins.insert(at.min(origins.len()), keywords::origin());
+            let item = providers_own_rows.remove(item.id.as_str()).unwrap_or(item);
+            rows.insert(at.min(rows.len()), (item, origin));
         }
-        items.truncate(self.search.active_limit);
-        origins.truncate(self.search.active_limit);
-        (items, origins)
+        rows.truncate(self.search.active_limit);
     }
 
-    fn prune_presentations(&mut self) {
+    fn prune_presentations(&mut self, keyword_origin: &CommandId) {
         let providers = &self.search.providers;
         let suggestions = &self.search.suggestions;
         self.search.presentations.retain(|origin, rows| {
-            if *origin == keywords::origin() {
+            if origin == keyword_origin {
                 rows.retain(|id, _| suggestions.iter().any(|item| item.id == *id));
                 return !rows.is_empty();
             }
@@ -479,6 +464,9 @@ impl Session {
             .pinned()
             .filter(|pin| !self.search.explicit && provider_ids.contains(pin))
             .cloned();
+        if let Some(pin) = &self.search.active_pin {
+            self.search.active_order.sort_by_key(|id| id != pin);
+        }
         self.search.active_limit = self.command().result_limit;
         self.search.providers = self
             .search
