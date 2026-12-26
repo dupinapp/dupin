@@ -239,6 +239,12 @@ fn lists_newest_first_in_pages() {
     let third = store.list(second.next.as_ref(), 2).unwrap();
     assert_eq!(names(&third), ["0"]);
     assert_eq!(third.next, None);
+    let oldest = store.list_ordered(None, 2, true).unwrap();
+    assert_eq!(oldest.entries, 5);
+    assert_eq!(names(&oldest), ["0", "1"]);
+    let rest = store.list_ordered(oldest.next.as_ref(), 3, true).unwrap();
+    assert_eq!(names(&rest), ["2", "3", "4"]);
+    assert_eq!(rest.next, None);
     assert_eq!(store.list(None, 0).unwrap().records.len(), 1);
     assert_eq!(store.list(None, usize::MAX).unwrap().records.len(), 5);
 }

@@ -153,6 +153,7 @@ function stored(record) {
 	if (record === null) return undefined;
 	return Object.freeze({
 		id: record.id,
+		version: record.version,
 		createdAt: new Date(record.createdAt).toISOString(),
 		data: record.data,
 		blobs: Object.freeze(record.blobs.map((blob) => Object.freeze(blob))),
@@ -170,14 +171,28 @@ export const storage = Object.freeze({
 		return stored(await call('storage.get', { id }));
 	},
 	async list(options = {}) {
-		const page = await call('storage.list', { before: options.before, limit: options.limit });
-		return Object.freeze({ records: Object.freeze(page.records.map(stored)), next: page.next ?? undefined });
+		const page = await call('storage.list', { before: options.before, limit: options.limit, oldestFirst: options.oldestFirst });
+		return Object.freeze({
+			entries: page.entries,
+			records: Object.freeze(page.records.map(stored)),
+			next: page.next ?? undefined,
+		});
+	},
+	async changes(since) {
+		const page = await call('storage.changes', { since });
+		if (page === null) return undefined;
+		return Object.freeze({
+			checkpoint: page.checkpoint,
+			entries: page.entries,
+			records: Object.freeze(page.records.map(stored)),
+			removed: Object.freeze(page.removed),
+		});
 	},
 	async readBlob(handle) {
 		return fromBase64((await call('storage.readBlob', { handle })).data);
 	},
-	async delete(id) {
-		return (await call('storage.delete', { id })).deleted;
+	async delete(id, options = {}) {
+		return (await call('storage.delete', { id, version: options.ifVersion })).deleted;
 	},
 	async clear() {
 		await call('storage.clear', {});

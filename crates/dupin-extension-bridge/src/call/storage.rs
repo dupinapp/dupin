@@ -45,6 +45,21 @@ struct Id {
 struct ListArgs {
     before: Option<String>,
     limit: Option<u64>,
+    #[serde(default, rename = "oldestFirst")]
+    oldest_first: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Since {
+    since: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Delete {
+    id: String,
+    version: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -83,13 +98,32 @@ impl Session {
                 Ok(record.map_or(Value::Null, record_json))
             }
             "list" => {
-                let ListArgs { before, limit } = op.decode()?;
+                let ListArgs {
+                    before,
+                    limit,
+                    oldest_first,
+                } = op.decode()?;
                 let before = before.as_deref().map(cursor).transpose()?;
                 let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
                 let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let page = namespace.with(|store| store.list(before.as_ref(), limit))?;
+                let page =
+                    namespace.with(|store| store.list_ordered(before.as_ref(), limit, oldest_first))?;
                 self.release(&permit, asker)?;
                 Ok(page_json(page))
+            }
+            "changes" => {
+                let Since { since } = op.decode()?;
+                let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
+                let changes = namespace.with(|store| store.changes(&since, MAX_PAGE_BYTES))?;
+                self.release(&permit, asker)?;
+                Ok(changes.map_or(Value::Null, |changes| {
+                    json!({
+                        "checkpoint": changes.checkpoint,
+                        "entries": changes.entries,
+                        "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
+                        "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                    })
+                }))
             }
             "readBlob" => {
                 let Handle { handle } = op.decode()?;
@@ -100,10 +134,13 @@ impl Session {
                 Ok(json!({ "data": BASE64.encode(&*bytes) }))
             }
             "delete" => {
-                let Id { id } = op.decode()?;
+                let Delete { id, version } = op.decode()?;
+                let version = version.as_deref().map(cursor).transpose()?;
                 let id = record_id(&id)?;
                 let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
-                let deleted = self.perform(&permit, asker, || namespace.with(|store| store.delete(&id)))?;
+                let deleted = self.perform(&permit, asker, || {
+                    namespace.with(|store| store.delete_if_current(&id, version))
+                })?;
                 Ok(json!({ "deleted": deleted }))
             }
             "clear" => {
@@ -115,10 +152,11 @@ impl Session {
             "usage" => {
                 let Nothing {} = op.decode()?;
                 let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let usage = namespace.with(|store| Ok(store.usage()))?;
+                let (checkpoint, usage) = namespace.with(dupin_storage::Store::checkpoint)?;
                 self.release(&permit, asker)?;
                 let limits = storage_limits(&permit)?;
                 Ok(json!({
+                    "checkpoint": checkpoint,
                     "entries": usage.entries,
                     "bytes": usage.bytes,
                     "quotaBytes": limits.max_total_bytes,
@@ -298,6 +336,7 @@ fn record_json(record: dupin_storage::Record) -> Value {
         .collect();
     json!({
         "id": record.id.to_string(),
+        "version": record.cursor().to_string(),
         "createdAt": created_at,
         "data": record.data,
         "blobs": blobs,
@@ -320,6 +359,7 @@ fn page_json(page: dupin_storage::Page) -> Value {
         next = records.last().map(dupin_storage::Record::cursor);
     }
     json!({
+        "entries": page.entries,
         "records": records.into_iter().map(record_json).collect::<Vec<_>>(),
         "next": next.map(|cursor| cursor.to_string()),
     })

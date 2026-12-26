@@ -799,6 +799,7 @@ declare module 'dupin' {
 
 	/** A record as `storage` returns it. Dupin freezes it, but not `data`. */
 	export interface StoredRecord {
+		readonly version: string;
 		/** Opaque and random; `storage.list` gives the order records were stored in. */
 		readonly id: string;
 		/** ISO 8601, UTC. */
@@ -809,13 +810,21 @@ declare module 'dupin' {
 	}
 
 	export interface StoragePage {
-		/** Newest first. */
+		readonly entries: number;
 		readonly records: readonly StoredRecord[];
 		/** Pass as `before` for the next page; absent once this page reached the oldest. */
 		readonly next?: string;
 	}
 
+	export interface StorageChanges {
+		readonly entries: number;
+		readonly checkpoint: string;
+		readonly records: readonly StoredRecord[];
+		readonly removed: readonly string[];
+	}
+
 	export interface StorageUsage {
+		readonly checkpoint: string;
 		readonly entries: number;
 		/** Each record's JSON plus each distinct blob, counted once however many records share it. */
 		readonly bytes: number;
@@ -842,12 +851,16 @@ declare module 'dupin' {
 		): Promise<StoredRecord>;
 		/** `undefined` when no such record is stored. */
 		get(id: string): Promise<StoredRecord | undefined>;
-		/** Up to `limit` records (50 by default, 200 at most) older than `before`, newest first. */
-		list(options?: { before?: string; limit?: number }): Promise<StoragePage>;
+		list(options?: {
+			before?: string;
+			limit?: number;
+			oldestFirst?: boolean;
+		}): Promise<StoragePage>;
+		changes(since: string): Promise<StorageChanges | undefined>;
 		/** Fails with `not-found` once no record carries the blob. */
 		readBlob(handle: string): Promise<Uint8Array>;
 		/** Whether the record was stored. Its blobs go once no other record carries them. */
-		delete(id: string): Promise<boolean>;
+		delete(id: string, options?: { ifVersion?: string }): Promise<boolean>;
 		clear(): Promise<void>;
 		usage(): Promise<StorageUsage>;
 	};

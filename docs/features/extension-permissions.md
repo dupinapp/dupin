@@ -308,14 +308,19 @@ It is granted separately on each Mac; packages copied from a folder, declared wi
 
 It works while you type, in actions and in event handlers once you allow it.
 
-| Function                    | Does                                                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `put(data, { blobs, key })` | Stores a record and returns it: `{ id, createdAt, data, blobs: [{ handle, size }] }`. With `key`, it replaces the record stored under that key. |
-| `get(id)`                   | The record, or `undefined`.                                                                                                                     |
-| `list({ before, limit })`   | Up to `limit` records (50 by default, 200 at most) older than `before`, newest first, and `next` to pass as `before` for the following page.    |
-| `readBlob(handle)`          | The blob's bytes as a `Uint8Array`, while a record still carries it.                                                                            |
-| `delete(id)`, `clear()`     | Delete one record, or all of them. A blob goes with the last record that carries it.                                                            |
-| `usage()`                   | `{ entries, bytes, quotaBytes, retentionDays }`.                                                                                                |
+| Function                               | Does                                                                                                                                                           |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `put(data, { blobs, key })`            | Stores a record and returns it: `{ id, version, createdAt, data, blobs: [{ handle, size }] }`. With `key`, it replaces the record stored under that key.       |
+| `get(id)`                              | The record, or `undefined`.                                                                                                                                    |
+| `list({ before, limit, oldestFirst })` | Up to `limit` records (50 by default, 200 at most), newest first unless `oldestFirst` is true. Pass `next` as `before` with the same ordering to continue.     |
+| `changes(checkpoint)`                  | The changes since a previous read, or `undefined` when a fresh list is needed.                                                                                 |
+| `readBlob(handle)`                     | The blob's bytes as a `Uint8Array`, while a record still carries it.                                                                                           |
+| `delete(id, { ifVersion })`, `clear()` | Delete one record, or all of them. Pass a record’s `version` as `ifVersion` to leave any replacement intact. A blob goes with the last record that carries it. |
+| `usage()`                              | `{ entries, bytes, quotaBytes, retentionDays, checkpoint }`.                                                                                                   |
+
+To keep a list up to date, take the opaque `checkpoint` from `usage()` before reading the first page. `changes(checkpoint)` returns `{ records, removed, entries, checkpoint }`. Drop the IDs in `removed` and any previous rows with the IDs in `records`, then prepend `records` in the order returned. Keep the new checkpoint only when you apply the result. Reading a change leaves it available to other readers.
+
+Dupin remembers the last 200 changes in memory. If the store has reopened, the checkpoint has fallen behind, the changed rows exceed 2 MiB or prepending them would give the wrong order, `changes` returns `undefined`. Start again with `usage()` and `list()`.
 
 | Declaration     | Range        | Meaning                                                                  |
 | --------------- | ------------ | ------------------------------------------------------------------------ |
@@ -339,7 +344,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 
 - Blobs are typed arrays, `ArrayBuffer`s or the `blob` token of the latest [clipboard change](./extension-api.md#events).
 - A `key` is up to 256 bytes. The record stored under it is replaced, keeps its ID and is listed as the newest.
-- A `list` page also ends before 2 MiB of JSON.
+- A `list` page also ends before 2 MiB of JSON. Its `entries` counts all records in the store at the time of the read.
 - Record IDs and blob handles are opaque strings. IDs are random, so they don't sort by when the record was stored; `list` provides that order.
 - The same blob stored twice is kept once and counts once.
 - Writes, reads and deletes all require the grant; none requires an action you chose.

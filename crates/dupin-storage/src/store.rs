@@ -16,7 +16,10 @@ use crate::fs::{Staged, create_private_dir, remove_if_exists, sync_dir};
 use crate::key::{DataKey, KeyProvider};
 use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, secret, unhex, validate_namespace};
 
+mod journal;
 mod sync;
+
+use journal::Journal;
 
 pub use sync::{Imported, Version};
 
@@ -243,6 +246,7 @@ impl Record {
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Page {
+    pub entries: usize,
     pub records: Vec<Record>,
     pub next: Option<Cursor>,
 }
@@ -665,6 +669,7 @@ impl Storage {
         let mut state = State {
             limits,
             synced,
+            changes: None,
             records: HashMap::new(),
             order: BTreeSet::new(),
             blobs,
@@ -1099,7 +1104,15 @@ fn read_header(keys: &NamespaceKeys, path: &Path, id: &RecordId) -> Result<Optio
     Ok(Some(Meta::from(&header)))
 }
 
+pub struct Changes {
+    pub entries: usize,
+    pub checkpoint: String,
+    pub records: Vec<Record>,
+    pub removed: Vec<RecordId>,
+}
+
 struct State {
+    changes: Option<Journal<RecordId>>,
     limits: Limits,
     synced: bool,
     records: HashMap<RecordId, Meta>,
@@ -1111,9 +1124,25 @@ struct State {
     pending: HashMap<RecordId, Meta>,
 }
 
+impl Journal<RecordId> {
+    fn checkpoint(&self) -> String {
+        format!("{}:{}", self.epoch, self.revision)
+    }
+}
+
 impl State {
+    fn usage(&self) -> Usage {
+        Usage {
+            entries: self.records.len(),
+            bytes: self.total,
+        }
+    }
+
     fn insert(&mut self, id: RecordId, meta: Meta) {
         self.total += meta.body_len;
+        if let Some(changes) = &mut self.changes {
+            changes.record(id);
+        }
         self.order.insert((meta.stamp, id));
         self.records.insert(id, meta);
     }
@@ -1149,6 +1178,9 @@ impl State {
 
     fn forget(&mut self, id: &RecordId) -> Option<Meta> {
         let meta = self.records.remove(id)?;
+        if let Some(changes) = &mut self.changes {
+            changes.record(*id);
+        }
         self.order.remove(&(meta.stamp, *id));
         self.total -= meta.body_len;
         Some(meta)
@@ -1234,11 +1266,69 @@ impl Store {
     }
 
     pub fn usage(&self) -> Usage {
-        let state = self.state();
-        Usage {
-            entries: state.records.len(),
-            bytes: state.total,
+        self.state().usage()
+    }
+
+    pub fn checkpoint(&self) -> Result<(String, Usage), Error> {
+        let mut state = self.state();
+        if let Some(changes) = &state.changes {
+            return Ok((changes.checkpoint(), state.usage()));
         }
+        let changes = Journal {
+            epoch: getrandom::u64().map_err(|error| Error::Io(io::Error::other(error)))?,
+            revision: 0,
+            entries: Vec::new(),
+        };
+        let checkpoint = changes.checkpoint();
+        state.changes = Some(changes);
+        Ok((checkpoint, state.usage()))
+    }
+
+    pub fn changes(&self, since: &str, max_bytes: u64) -> Result<Option<Changes>, Error> {
+        let mut state = self.state();
+        let Some(journal) = &state.changes else {
+            return Ok(None);
+        };
+        let Some((epoch, revision)) = since.split_once(':') else {
+            return Ok(None);
+        };
+        let (Ok(epoch), Ok(revision)) = (epoch.parse(), revision.parse()) else {
+            return Ok(None);
+        };
+        let Some(ids) = journal.since(epoch, revision) else {
+            return Ok(None);
+        };
+        let checkpoint = journal.checkpoint();
+        let mut missing: BTreeSet<_> = ids.iter().copied().collect();
+        let mut live = Vec::new();
+        let mut remaining = max_bytes;
+        for (_, id) in state.order.iter().rev() {
+            if !missing.remove(id) {
+                break;
+            }
+            let Some(left) = remaining.checked_sub(state.records[id].body_len) else {
+                return Ok(None);
+            };
+            remaining = left;
+            live.push(*id);
+        }
+        if missing.iter().any(|id| state.records.contains_key(id)) {
+            return Ok(None);
+        }
+        let mut records = Vec::with_capacity(live.len());
+        for id in live {
+            match self.read_record(&mut state, &id) {
+                Ok(record) => records.push(record),
+                Err(Error::Corrupt(_)) => return Ok(None),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(Some(Changes {
+            entries: state.records.len(),
+            checkpoint,
+            records,
+            removed: missing.into_iter().collect(),
+        }))
     }
 
     pub fn key_id(&self, key: &str) -> RecordId {
@@ -1394,20 +1484,40 @@ impl Store {
     }
 
     pub fn list(&self, before: Option<&Cursor>, limit: usize) -> Result<Page, Error> {
+        self.list_ordered(before, limit, false)
+    }
+
+    pub fn list_ordered(
+        &self,
+        before: Option<&Cursor>,
+        limit: usize,
+        oldest_first: bool,
+    ) -> Result<Page, Error> {
+        use std::ops::Bound::{Excluded, Unbounded};
         let limit = limit.clamp(1, MAX_PAGE);
         let mut state = self.state();
         let mut page = Page::default();
         let mut cursor = before.map(|cursor| (cursor.stamp, cursor.id));
         loop {
-            let keys: Vec<(Stamp, RecordId)> = match cursor {
-                Some(before) => state.order.range(..before),
-                None => state.order.range(..),
-            }
-            .rev()
-            .take(limit - page.records.len())
-            .copied()
-            .collect();
-            let Some(&oldest) = keys.last() else {
+            let remaining = limit - page.records.len();
+            let bound = cursor.map_or(Unbounded, Excluded);
+            let keys: Vec<_> = if oldest_first {
+                state
+                    .order
+                    .range((bound, Unbounded))
+                    .take(remaining)
+                    .copied()
+                    .collect()
+            } else {
+                state
+                    .order
+                    .range((Unbounded, bound))
+                    .rev()
+                    .take(remaining)
+                    .copied()
+                    .collect()
+            };
+            let Some(&last) = keys.last() else {
                 break;
             };
             for (_, id) in keys {
@@ -1417,15 +1527,21 @@ impl Store {
                     Err(error) => return Err(error),
                 }
             }
-            cursor = Some(oldest);
+            cursor = Some(last);
             if page.records.len() == limit {
                 break;
             }
         }
-        page.next = match page.records.last() {
-            Some(last) if state.order.range(..(last.stamp, last.id)).next().is_some() => Some(last.cursor()),
-            _ => None,
-        };
+        if let Some(last) = page.records.last() {
+            let bound = Excluded((last.stamp, last.id));
+            let more = if oldest_first {
+                state.order.range((bound, Unbounded)).next().is_some()
+            } else {
+                state.order.range((Unbounded, bound)).next_back().is_some()
+            };
+            page.next = more.then(|| last.cursor());
+        }
+        page.entries = state.records.len();
         Ok(page)
     }
 
@@ -1472,7 +1588,16 @@ impl Store {
     }
 
     pub fn delete(&self, id: &RecordId) -> Result<bool, Error> {
+        self.delete_if_current(id, None)
+    }
+
+    pub fn delete_if_current(&self, id: &RecordId, version: Option<Cursor>) -> Result<bool, Error> {
         let mut state = self.state();
+        if let Some(version) = version
+            && (version.id != *id || !state.order.contains(&(version.stamp, *id)))
+        {
+            return Ok(false);
+        }
         let Some(created_at) = state
             .records
             .get(id)
