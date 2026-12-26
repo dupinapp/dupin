@@ -405,7 +405,7 @@ declare module 'dupin' {
 	 * the clipboard while it may use its storage.
 	 */
 	export type ClipboardChange = (
-		| { type: 'text'; text: string }
+		| { type: 'text'; text: string; blob?: string; size?: number }
 		| { type: 'url'; url: string }
 		| { type: 'files'; files: CopiedFile[] }
 		| {
@@ -642,7 +642,7 @@ declare module 'dupin' {
 		 */
 		storage?: { quotaBytes: number; retentionDays?: number; sync?: boolean };
 		/** `paste` lets a row's `paste` action paste into the front app; without it, Dupin copies. */
-		clipboard?: ('read' | 'write' | 'watch' | 'paste')[];
+		clipboard?: ('read' | 'write' | 'watch' | 'fulltext' | 'paste')[];
 		dictionary?: ['lookup'];
 		calculator?: ['evaluate'];
 		/**
@@ -888,7 +888,7 @@ declare module 'dupin' {
 		write(
 			clip:
 				| { type: 'text'; text: string }
-				| { type: 'image'; blob: string }
+				| { type: 'image' | 'text'; blob: string }
 				| { type: 'files'; files: { path: string; handle: string }[] },
 		): Promise<void>;
 	};

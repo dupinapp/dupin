@@ -30,7 +30,7 @@ type CopiedFile = {
 };
 
 type Stored = (
-	| { kind: 'text'; text: string; source?: string }
+	| { kind: 'text'; text: string; label?: string; source?: string }
 	| { kind: 'image'; width: number; height: number; size: number; source?: string }
 	| { kind: 'files'; files: CopiedFile[]; source?: string }
 	| { kind: 'removed'; ids: string[] }
@@ -110,7 +110,7 @@ function view(record: StoredRecord, copy: Copy): View {
 		case 'text': {
 			return {
 				title: line(copy.text, TITLE_CHARS),
-				subtitle: lengthLabel(copy.text),
+				subtitle: copy.label ?? lengthLabel(copy.text),
 				match: copy.text,
 			};
 		}
@@ -400,9 +400,17 @@ function stored(
 		case 'url': {
 			const text = change.type === 'text' ? change.text : change.url;
 			if (!text.trim() || change.truncated) return null;
+			const blob = change.type === 'text' ? change.blob : undefined;
 			return {
-				data: { kind: 'text', text, copiedAt, source },
+				data: {
+					kind: 'text',
+					text: blob ? clip(text.trimStart(), MATCH_BYTES) : text,
+					...(blob ? { label: lengthLabel(text) } : {}),
+					copiedAt,
+					source,
+				},
 				key: `text:${text.length}:${cyrb53(text)}`,
+				blob,
 			};
 		}
 		case 'image': {
@@ -525,7 +533,9 @@ async function putBack(id: string): Promise<ActionEffect | null> {
 		return { type: 'toast', text: 'That copy is no longer in the clipboard history.' };
 	switch (copy.kind) {
 		case 'text':
-			await clipboard.write({ type: 'text', text: copy.text });
+			if (record.blobs.length)
+				await clipboard.write({ type: 'text', blob: record.blobs[0].handle });
+			else await clipboard.write({ type: 'text', text: copy.text });
 			break;
 		case 'image':
 			await clipboard.write({ type: 'image', blob: record.blobs[0].handle });

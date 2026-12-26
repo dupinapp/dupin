@@ -9,25 +9,25 @@ An extension has no access to host services by default. It declares the services
 }
 ```
 
-| Capability                         | Scope names                                    | While you type        | Needs an action you chose | macOS access  |
-| ---------------------------------- | ---------------------------------------------- | --------------------- | ------------------------- | ------------- |
-| [`http`](#http)                    | `http:<origin>`                                | GET and HEAD          | Any other method          |               |
-| [`files`](#files)                  | `files:<name>`                                 | Reading, listing      |                           |               |
-| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                 | `background` profiles | Running any other program |               |
-| [`storage`](#storage)              | `storage`, `storage:sync`                      | Everything            |                           |               |
-| [`dictionary`](#dictionary)        | `dictionary`                                   | Lookups               |                           |               |
-| [`calculator`](#calculator)        | `calculator`                                   | Evaluating            |                           |               |
-| [`snippets`](#snippets)            | `snippets`                                     |                       | Changing snippets         |               |
-| [`calendar`](#calendar)            | `calendar`                                     | Reading events        |                           | Calendars     |
-| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`         | Reading               | Completing one            | Reminders     |
-| [`contacts`](#contacts)            | `contacts:read`                                | Reading               |                           | Contacts      |
-| [`windows`](#windows)              | `windows:read`, `windows:arrange`              | Reading               | Moving a window           | Accessibility |
-| [`context`](#context)              | `context:frontmost`, `context:document`        | Reading               |                           |               |
-| [`apps`](#apps)                    | `apps:read`, `apps:control`                    | Reading               | Hiding, quitting          |               |
-| [`audio`](#audio)                  | `audio:read`, `audio:control`                  | Reading               | Choosing, volume, mute    |               |
-| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`          | Reading               | Connecting, disconnecting | Bluetooth     |
-| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:paste` | Watching              | Reading, writing, pasting | Yes           |
-| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                         | Filters               | Kind actions              |               |
+| Capability                         | Scope names                                                 | While you type        | Needs an action you chose | macOS access  |
+| ---------------------------------- | ----------------------------------------------------------- | --------------------- | ------------------------- | ------------- |
+| [`http`](#http)                    | `http:<origin>`                                             | GET and HEAD          | Any other method          |               |
+| [`files`](#files)                  | `files:<name>`                                              | Reading, listing      |                           |               |
+| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                              | `background` profiles | Running any other program |               |
+| [`storage`](#storage)              | `storage`, `storage:sync`                                   | Everything            |                           |               |
+| [`dictionary`](#dictionary)        | `dictionary`                                                | Lookups               |                           |               |
+| [`calculator`](#calculator)        | `calculator`                                                | Evaluating            |                           |               |
+| [`snippets`](#snippets)            | `snippets`                                                  |                       | Changing snippets         |               |
+| [`calendar`](#calendar)            | `calendar`                                                  | Reading events        |                           | Calendars     |
+| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`                      | Reading               | Completing one            | Reminders     |
+| [`contacts`](#contacts)            | `contacts:read`                                             | Reading               |                           | Contacts      |
+| [`windows`](#windows)              | `windows:read`, `windows:arrange`                           | Reading               | Moving a window           | Accessibility |
+| [`context`](#context)              | `context:frontmost`, `context:document`                     | Reading               |                           |               |
+| [`apps`](#apps)                    | `apps:read`, `apps:control`                                 | Reading               | Hiding, quitting          |               |
+| [`audio`](#audio)                  | `audio:read`, `audio:control`                               | Reading               | Choosing, volume, mute    |               |
+| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`                       | Reading               | Connecting, disconnecting | Bluetooth     |
+| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:fulltext`, `:paste` | Watching              | Reading, writing, pasting | Yes           |
+| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                                      | Filters               | Kind actions              |               |
 
 <details>
 <summary>Every capability declared</summary>
@@ -356,7 +356,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 <details>
 <summary>Limits</summary>
 
-A record's JSON and the blobs the extension sends are at most 1 MiB combined, with at most 16 blobs; a larger write fails with `too-large`. A clipboard image stored by its token may add up to 32 MiB, though `readBlob` returns at most 4 MiB. The package keeps up to 10,000 records and `quotaBytes` in total. A `put` that doesn't fit fails with `quota-exceeded` without deleting anything; Dupin checks available space and writes atomically, so concurrent writes can't exceed the quota together. An update that lowers the quota or retention deletes the oldest records that no longer fit.
+A record's JSON and the blobs the extension sends are at most 1 MiB combined, with at most 16 blobs; a larger write fails with `too-large`. A clipboard token can add up to 32 MiB for an image or 1 MiB for text. `readBlob` returns at most 4 MiB. The package keeps up to 10,000 records and `quotaBytes` in total. A `put` that doesn't fit fails with `quota-exceeded` without deleting anything; Dupin checks available space and writes atomically, so concurrent writes can't exceed the quota together. An update that lowers the quota or retention deletes the oldest records that no longer fit.
 
 </details>
 
@@ -790,28 +790,30 @@ Listing may run while you type. Connecting and disconnecting require an action y
 
 ## Clipboard
 
-`"clipboard": ["read", "write", "watch", "paste"]` declares each kind of access separately.
+`"clipboard": ["read", "write", "watch", "fulltext", "paste"]` declares each kind of access separately.
 
-| Access  | Allows                                                                           |
-| ------- | -------------------------------------------------------------------------------- |
-| `read`  | `clipboard.read()` and `clipboard.readText()`, in an action you chose.           |
-| `write` | `clipboard.writeText(text)` and `clipboard.write(copy)`, in an action you chose. |
-| `paste` | A row's [`paste` action](./extension-api.md#actions).                            |
-| `watch` | [`events.clipboard`](./extension-api.md#events), for each new copy.              |
+| Access     | Allows                                                                           |
+| ---------- | -------------------------------------------------------------------------------- |
+| `read`     | `clipboard.read()` and `clipboard.readText()`, in an action you chose.           |
+| `write`    | `clipboard.writeText(text)` and `clipboard.write(copy)`, in an action you chose. |
+| `paste`    | A row's [`paste` action](./extension-api.md#actions).                            |
+| `watch`    | [`events.clipboard`](./extension-api.md#events), for each new copy.              |
+| `fulltext` | Text past 64 KiB in watched copies. Requires `watch`.                            |
 
 <details>
 <summary>What each access does</summary>
 
-| Access  | What it allows                                                                                                                                                                                             |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`  | `clipboard.read()` returns the current copy when you choose an action, or `null` when the clipboard is empty or the copy is one Dupin never reads; `clipboard.readText()` returns its text, if it is text. |
-| `write` | `clipboard.writeText(text)` puts up to 1 MiB of text on the clipboard when you choose an action. `clipboard.write(copy)` also takes a stored image or files a watch handed over.                           |
-| `paste` | A row's `paste` action puts its text in the app in front of Dupin when you choose it.                                                                                                                      |
-| `watch` | `events.clipboard` receives each new copy, without your choosing anything.                                                                                                                                 |
+| Access     | What it allows                                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`     | `clipboard.read()` returns the current copy when you choose an action, or `null` when the clipboard is empty or the copy is one Dupin never reads; `clipboard.readText()` returns its text, if it is text. |
+| `write`    | `clipboard.writeText(text)` puts up to 1 MiB of text on the clipboard when you choose an action. `clipboard.write(copy)` also takes stored text or image blobs and files a watch handed over.              |
+| `paste`    | A row's `paste` action puts its text in the app in front of Dupin when you choose it.                                                                                                                      |
+| `watch`    | `events.clipboard` receives each new copy automatically, with text limited to 64 KiB.                                                                                                                      |
+| `fulltext` | With `watch`, the handler receives all the text up to `clipboard.max_entry_bytes` (at most 1 MiB). Granting `watch` alone keeps the 64 KiB limit.                                                          |
 
 Reading and watching need macOS to let Dupin paste from other apps without asking (**Always Allow**); pasting needs Accessibility access; writing needs no macOS permission.
 
-- `clipboard.write(copy)` takes `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob handle, or `{ type: "files", files: [{ path, handle }] }` for files previously delivered by a watch whose handles are still valid; any other file fails with `out-of-scope`.
+- `clipboard.write(copy)` takes `{ type: "text", blob }` for a stored UTF-8 text blob, `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob handle, or `{ type: "files", files: [{ path, handle }] }` for files previously delivered by a watch whose handles are still valid; any other file fails with `out-of-scope`.
 - For an image, `clipboard.write` checks the format signature (or the SVG root) and the 32 MiB size limit. This is format detection only: it does not decode or prove that the bytes form a valid image. Dupin decodes images when it displays thumbnails; invalid image data may still be copied successfully and then fail to display elsewhere.
 - For a paste, Dupin presses ⌘V, which requires macOS Accessibility access; until both are allowed, choosing it copies the text, explains why and leaves the request in the panel and Settings. The extension's code never pastes directly: the action is declarative data, and `clipboard:paste` only authorizes Dupin to carry it out.
 - Dupin's clipboard monitor delivers watched changes, so the extension never polls, and reads each copy once regardless of how many watches are active (up to 16 at once). Keeping a history is up to the extension, using its `storage`.

@@ -217,7 +217,9 @@ export const clipboard = Object.freeze({
 	async write(clip) {
 		switch (clip?.type) {
 			case 'text':
-				return void (await call('clipboard.write', { type: 'text', text: clip.text }));
+				return void (await call('clipboard.write', clip.text === undefined
+					? { type: 'text', blob: clip.blob }
+					: { type: 'text', text: clip.text }));
 			case 'image':
 				return void (await call('clipboard.write', { type: 'image', blob: clip.blob }));
 			case 'files':
