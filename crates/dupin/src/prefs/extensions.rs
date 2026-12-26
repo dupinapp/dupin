@@ -1,6 +1,6 @@
 use dupin_extension_bridge::{
     Bridge, ConsentReason, ConsentRequest, ConsentState, GrantSource, OsAccess, OsPermission, PackageId,
-    Scope, ScopeEntry,
+    Review, Scope, ScopeEntry,
 };
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, Kit, Switch};
@@ -552,13 +552,13 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         ConsentReason::OsAccess(permission) => {
             format!("macOS hasn't allowed Dupin {} yet.", permission.name())
         }
-        ConsentReason::Changed => "An update changed what it asks for.".into(),
+        ConsentReason::Changed => "The extension changed. Review this permission again.".into(),
         ConsentReason::NotGranted => request.key().to_string(),
     };
     let allow = if let ConsentReason::OsAccess(permission) = request.reason {
         request_access_button(k, &format!("pending-{index}-request"), permission)
     } else {
-        Button::new(if scope.needs_pick() { "Choose…" } else { "Allow" })
+        Button::new(allow_label(&scope))
             .variant(ButtonVariant::Submit)
             .on_press(move |s: &mut Prefs| s.allow(&id, &revision, &scope))
             .build(k)
@@ -575,6 +575,7 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         glyph(&request.scope),
         &title,
         &detail,
+        request.review.as_ref(),
         row().gap(8.0).center_y().child(deny).child(allow),
     )
 }
@@ -613,12 +614,23 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
     rows
 }
 
+fn allow_label(scope: &Scope) -> &'static str {
+    match scope {
+        _ if scope.needs_pick() => "Choose…",
+        Scope::Exec { background: true, .. } => "Allow Background Runs",
+        Scope::Exec { .. } => "Allow Command",
+        Scope::Script { .. } => "Allow Script",
+        _ => "Allow",
+    }
+}
+
 fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: ScopeEntry) -> El {
     let ScopeEntry {
         scope,
         state,
         description,
         permission,
+        review,
     } = entry;
     let (label, variant) = match state {
         ConsentState::Granted(GrantSource::Local) => ("Allowed", BadgeVariant::Accent),
@@ -655,7 +667,7 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     {
         let scope_for_allow = scope.clone();
         controls = controls.child(
-            Button::new(if scope.needs_pick() { "Choose…" } else { "Allow" })
+            Button::new(allow_label(&scope))
                 .on_press(move |s: &mut Prefs| s.allow(&id, &revision, &scope_for_allow))
                 .build(k)
                 .key(format!("{key}-allow")),
@@ -678,10 +690,24 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     for input in dupin_extension_bridge::exec_inputs(&scope) {
         detail.push_str(&format!(" · input {{{input}}} is one line of text"));
     }
-    stacked(k, glyph(&scope), &capitalized(&description), &detail, controls)
+    stacked(
+        k,
+        glyph(&scope),
+        &capitalized(&description),
+        &detail,
+        review.as_ref(),
+        controls,
+    )
 }
 
-fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: El) -> El {
+fn stacked(
+    k: &Kit,
+    glyph: &'static Icon,
+    label: &str,
+    detail: &str,
+    review: Option<&Review>,
+    controls: El,
+) -> El {
     row()
         .w_full()
         .px(ROW_PX)
@@ -694,6 +720,12 @@ fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: E
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
+                .children(review.map(|review| {
+                    text(&review.warning)
+                        .font(k.ty.ui_medium)
+                        .color(k.c.text_base)
+                        .wrap()
+                }))
                 .child(text(label.to_owned()).font(k.ty.ui).color(k.c.text_base).wrap())
                 .child(
                     text(detail.to_owned())

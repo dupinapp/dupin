@@ -64,8 +64,8 @@ Watching the clipboard runs in the background; `windows:read` covers the display
 Dupin checks every request against the declaration, the version you allowed and your choices.
 
 - A declaration is the most an extension can get; each item in it is a scope you allow individually.
-- An extension that declares capabilities starts off, and each scope prompts once: **Allow _Name_ to …?**, with **Allow** and **Deny**.
-- An update that widens a scope prompts again.
+- Turning an extension on grants nothing. When it asks for access, you can allow it or deny it.
+- You review commands, scripts and combinations of local data and network access in **Settings → Extensions**. A new revision needs your approval for these again.
 
 [Permissions](./permissions.md#extensions) and [Capability broker](../capability-broker.md) have the full rules.
 
@@ -75,23 +75,23 @@ Dupin checks every request against the declaration, the version you allowed and 
 - **A declaration is the most an extension can get.** Anything malformed, unknown or out of range rejects the package with a diagnostic naming the field, such as `dupin.capabilities.http[0].origin`.
 - **Each item is a scope you allow individually**: one origin, one named folder or one profile. Its name, such as `http:https://api.github.com`, `files:notes`, `exec:git-status`, `script:open-in-zed`, `storage`, `clipboard:read`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts:read`, `windows:arrange`, `context:document`, `rows:file` or `query`, is what errors, Settings and grant files call it.
 - **It starts off.** An extension that declares capabilities starts off. Its first request while off fails with `disabled`, and the panel offers **Turn on _Name_?** in place of the failure; <kbd>↩</kbd> turns it on. Turning it on grants no scopes.
-- **Each scope prompts once.** A request for a scope you haven't decided on fails with `needs-consent`, and the panel shows **Allow _Name_ to …?** above the extension's rows in place of the failure, with **Allow** on <kbd>↩</kbd> and **Deny** in <kbd>⌘K</kbd>, until you answer. A request that needs macOS access offers **Request Access** on <kbd>↩</kbd> instead, and for a files or exec scope whose path you pick, <kbd>↩</kbd> opens Settings. **Answering in the panel** below lists every key.
+- **Each scope needs its own decision.** A request for a scope you haven't decided on fails with `needs-consent`. The panel shows a request above the extension's results. Use <kbd>↩</kbd> to take the action shown or <kbd>⌘K</kbd> to deny the request.
 - **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or timing out, prompts for nothing, stores nothing and runs nothing, and any prompt the extension never saw is withdrawn.
-- **Choices belong to a version.** A change to `package.json` or any module is a new revision: one that declares no wider scope keeps your choice, one that widens it prompts again, and one that drops it forgets it.
+- **Updates can ask again.** A change to `package.json` or any module creates a new revision. It needs fresh approval for commands, scripts, both sides of a data sharing request and any wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes and keeps revocations.
 
 </details>
 
 <details>
 <summary>Answering in the panel</summary>
 
-| Row                                                                   | <kbd>↩</kbd>        | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
-| --------------------------------------------------------------------- | ------------------- | ----------------- | ------------------------ |
-| **Turn on _Name_?**                                                   | **Turn On**         | **Open Settings** |                          |
-| **Allow _Name_ to …?**                                                | **Allow**           | **Open Settings** | **Deny**                 |
-| **Allow _Name_ to …?**, for a files or exec scope whose path you pick | **Open Settings**   |                   | **Deny**                 |
-| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access    | **Request Access**  | **Open Settings** | **Deny**                 |
-| **_Name_ failed**                                                     | **Open Settings**   |                   |                          |
-| **_Name_ failed**, when its access changed while it ran               | nothing; type again |                   |                          |
+| Row                                                                | <kbd>↩</kbd>        | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
+| ------------------------------------------------------------------ | ------------------- | ----------------- | ------------------------ |
+| **Turn on _Name_?**                                                | **Turn On**         | **Open Settings** |                          |
+| **Allow _Name_ to …?**                                             | **Allow**           | **Open Settings** | **Deny**                 |
+| **Review …** or a file or folder you need to pick                  | **Open Settings**   |                   | **Deny**                 |
+| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access | **Request Access**  | **Open Settings** | **Deny**                 |
+| **_Name_ failed**                                                  | **Open Settings**   |                   |                          |
+| **_Name_ failed**, when its access changed while it ran            | nothing; type again |                   |                          |
 
 **Deny** is never on <kbd>↩</kbd> or <kbd>⌘↩</kbd>, since it revokes the scope until you allow it in Settings. While the keyword shows a question for an extension, its **failed** row is hidden; the failure is still logged.
 
@@ -100,7 +100,14 @@ Dupin checks every request against the declaration, the version you allowed and 
 <details>
 <summary>Allowing, denying and revoking</summary>
 
-Settings → Extensions marks an extension with a pending request as **Waiting**. Select it to see the same requests as in the panel, along with every declared scope, its current state and the **Allow**, **Revoke** and **Request Access** controls. A files or exec scope that doesn't name its file, folder or program is allowed from Settings, where you pick the path. Choosing **Allow** or **Turn On** in the panel re-runs the search so the extension's rows or next prompt appear without retyping; it never re-runs an action. Allowing in Settings runs nothing; use the extension again. **Deny** revokes the scope until you allow it in Settings.
+Settings → Extensions marks an extension with a pending request as **Waiting**. Open it to see each request and every declared scope. Choosing **Allow** or **Turn On** in the panel repeats the search. After allowing a request in Settings, use the extension again. A [keyboard shortcut](./hotkeys.md#notes) can resume its row if you grant access within two minutes of pressing it. **Deny** cancels the waiting shortcut and revokes that scope until you allow it in Settings.
+
+- **Commands and scripts** run with your full user access. Check the program, arguments and when it can run before allowing it. If the extension leaves the program, file or folder up to you, pick it here.
+- **Data sharing** appears when an extension declares both HTTP and access to local data. Settings shows what the extension could send and where. You decide on each permission separately, in either order.
+
+Background commands and GET or HEAD requests can run without a separate action. This can happen as you type or, with clipboard watching allowed, when you copy something while the panel is closed.
+
+Local data includes files and folders, clipboard reads and watches, calendars, contacts, reminders, the app or document in use, window and device information, running apps, search results and search text. Dupin checks the permissions for each operation. Once both are allowed, it does not track which data the extension sends.
 
 Revoking a scope or turning an extension off takes effect immediately: any in-flight request finishes, but its result and the query's rows are dropped, and re-allowing the scope doesn't bring them back.
 
@@ -153,7 +160,7 @@ export const actions = {
 
 | `code`             | Meaning                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs-consent`    | You haven't allowed the scope, an update widened it, or macOS hasn't been asked. Dupin shows the request.                              |
+| `needs-consent`    | The scope needs your approval, the revision needs a fresh review, or macOS hasn't been asked. Dupin shows the request.                 |
 | `needs-activation` | Only an action you chose may do this.                                                                                                  |
 | `disabled`         | The extension is off.                                                                                                                  |
 | `revoked`          | You revoked the scope, or its access changed while the request ran and the result was dropped.                                         |
@@ -258,7 +265,7 @@ Each profile's `{input}` placeholders take one line of text. A script requires n
 | `args`        | Required. The argument template.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `output`      | Requests access to stdout and stderr.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `program`     | The program's absolute path, such as `/usr/bin/git`. Allowing the profile binds it to that program without a picker, and consent names it. Leave it out for programs installed in different locations on each Mac (such as via Homebrew or Nix) so you pick it when allowing the profile: an app does not inherit your shell `PATH`, and profiles run with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. The bundled [Repositories](./repo.md) asks for `ghq` this way. |
-| `background`  | Lets the profile run while you type, in `items` and in event handlers, not only in an action you chose. Consent says so: **…, even while you type and without an action you chose**. Declaring it later widens the scope and prompts again.                                                                                                                                                                                                                     |
+| `background`  | Lets the profile run while you type, in `items` and in event handlers. The panel offers **Review background execution**.                                                                                                                                                                                                                                                                                                                                        |
 | `outputBytes` | With `output`, the maximum bytes received from each stream: 1 byte to 1 MiB (64 KiB by default). Declaring more later prompts again.                                                                                                                                                                                                                                                                                                                            |
 | `sshAgent`    | Passes your `SSH_AUTH_SOCK` to the program so `ssh` can use your agent's keys; the extension never sees the socket or keys.                                                                                                                                                                                                                                                                                                                                     |
 
@@ -276,7 +283,7 @@ export const actions = {
 };
 ```
 
-Programs and scripts run with your user permissions and without a shell, as the [exec capability](../extension-capabilities.md#exec) describes; consent shows the program and every argument in full, each in quotes. Declare `background` only for read-only profiles such as `git status`, since they run without you triggering them. An argument may not contain control or invisible formatting characters, which could hide or reorder what consent displays.
+Programs and scripts run with your user permissions and without a shell, as the [exec capability](../extension-capabilities.md#exec) describes. Settings shows the program and each quoted argument in full. Declare `background` only for read-only profiles such as `git status`, since they run without you triggering them. An argument may not contain control or invisible formatting characters, which could hide or reorder what consent displays.
 
 </details>
 

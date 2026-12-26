@@ -740,6 +740,34 @@ impl Scope {
     pub fn needs_pick(&self) -> bool {
         self.needs_binding() && self.declared_path().is_none()
     }
+
+    pub fn local_data(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Files { .. } => "files and folders",
+            Self::Clipboard {
+                access: ClipboardAccess::Read | ClipboardAccess::Watch,
+            } => "clipboard contents",
+            Self::Calendar { .. } => "calendar events",
+            Self::Contacts { .. } => "contacts",
+            Self::Reminders { .. } => "reminders",
+            Self::Context { .. } => "the app or document in use",
+            Self::Windows {
+                access: WindowsAccess::Read,
+            } => "windows and displays",
+            Self::Apps {
+                access: AppsAccess::Read,
+            } => "running apps",
+            Self::Audio {
+                access: AudioAccess::Read,
+            } => "audio devices",
+            Self::Bluetooth {
+                access: BluetoothAccess::Read,
+            } => "Bluetooth devices",
+            Self::Rows { .. } => "search results",
+            Self::Query => "search text",
+            _ => return None,
+        })
+    }
 }
 
 impl fmt::Display for Scope {

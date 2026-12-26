@@ -741,10 +741,12 @@ impl Ui {
                 return;
             }
             ExtensionRequest::Allow { scope, revision } => match pending(&scope) {
-                Some(request) if request.revision.as_str() == revision => bridge
-                    .allow(&id, &request.revision, &request.scope, None)
-                    .map(|()| format!("Allowed {} to {}.", extension.name, request.description))
-                    .map_err(|error| error.to_string()),
+                Some(request) if request.revision.as_str() == revision && request.can_allow_in_panel() => {
+                    bridge
+                        .allow(&id, &request.revision, &request.scope, None)
+                        .map(|()| format!("Allowed {} to {}.", extension.name, request.description))
+                        .map_err(|error| error.to_string())
+                }
                 _ => Err("That request changed; check Settings → Extensions.".into()),
             },
             ExtensionRequest::Deny { scope } => match scope.parse::<ScopeKey>() {

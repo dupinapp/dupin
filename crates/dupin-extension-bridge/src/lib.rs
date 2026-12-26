@@ -1,4 +1,5 @@
 mod call;
+mod consent;
 mod held;
 pub mod services;
 pub mod storage;
@@ -10,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Instant, SystemTime};
 
+pub use consent::Review;
 pub use dupin_broker::{
     AppsAccess, AudioAccess, Base, BluetoothAccess, Broker, BrokerError, Capabilities, ClipboardAccess,
     ConsentReason, ConsentState, ContactsAccess, Denial, FilesKind, Generation, GrantSource, Local,
@@ -34,6 +36,7 @@ pub struct ConsentRequest {
     pub reason: ConsentReason,
     pub description: String,
     pub permission: Option<OsPermission>,
+    pub review: Option<Review>,
 }
 
 impl ConsentRequest {
@@ -43,6 +46,10 @@ impl ConsentRequest {
 
     pub fn needs_pick(&self) -> bool {
         self.scope.needs_pick()
+    }
+
+    pub fn can_allow_in_panel(&self) -> bool {
+        self.review.is_none() && !self.needs_pick() && !matches!(self.reason, ConsentReason::OsAccess(_))
     }
 }
 
@@ -64,6 +71,7 @@ pub struct ScopeEntry {
     pub state: ConsentState,
     pub description: String,
     pub permission: Option<OsPermission>,
+    pub review: Option<Review>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -464,7 +472,11 @@ impl Bridge {
     }
 
     pub fn is_current(&self, id: &PackageId, generation: Option<Generation>) -> bool {
-        generation.is_none() || self.inner.lock().broker.generation(id) == generation
+        generation.is_none() || self.generation(id) == generation
+    }
+
+    pub fn generation(&self, id: &PackageId) -> Option<Generation> {
+        self.inner.lock().broker.generation(id)
     }
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
@@ -637,16 +649,17 @@ impl Bridge {
     }
 
     pub fn scopes(&self, id: &PackageId) -> Vec<ScopeEntry> {
-        self.inner
-            .lock()
+        let state = self.inner.lock();
+        state
             .broker
             .consents(id)
             .into_iter()
-            .map(|(scope, state)| ScopeEntry {
+            .map(|(scope, consent)| ScopeEntry {
                 description: scope.to_string(),
                 permission: scope.os_permission(),
+                review: Review::for_scope(&state.broker, id, &scope),
                 scope,
-                state,
+                state: consent,
             })
             .collect()
     }
@@ -858,6 +871,7 @@ impl Inner {
                 _ => needed.scope.os_permission(),
             },
             reason: needed.reason,
+            review: Review::for_scope(&state.broker, id, &needed.scope),
             scope: needed.scope,
         };
         let key = request.key();
@@ -870,7 +884,7 @@ impl Inner {
                     request.description
                 ),
                 ConsentReason::Changed => format!(
-                    "The extension changed what it asks for; allow it to {} again.",
+                    "The extension changed. Review its request to {} again.",
                     request.description
                 ),
                 ConsentReason::NotGranted => format!("Allow the extension to {} first.", request.description),

@@ -3,6 +3,7 @@ use dupin_core::script::OutputMode;
 use std::sync::Arc;
 
 use dupin_core::{Action, CommandId, Config, Effect, Item};
+use dupin_extension_bridge::{Bridge, Generation, PackageId};
 use rune::Tx;
 
 use crate::extensions::Extension;
@@ -176,9 +177,13 @@ impl Ui {
         match step {
             Some(BoundStep::Run) => {}
             Some(BoundStep::AskConsent) => {
+                let Some(generation) = bridge.generation(&extension.package) else {
+                    return;
+                };
                 self.bound_waiting = Some(Waiting {
                     hold: Hold {
                         package: extension.package.clone(),
+                        generation,
                         since: tx.clock(),
                     },
                     extension: extension.clone(),
@@ -214,20 +219,18 @@ impl Ui {
         }
     }
 
-    pub(super) fn resume_bound_row(&mut self, package: &dupin_extension_bridge::PackageId, tx: &mut Tx) {
-        let bridge = &self.extensions.bridge;
-        let asking = !bridge.pending(Some(package)).is_empty() || bridge.asked_while_off(package);
+    pub(super) fn resume_bound_row(&mut self, package: &PackageId, tx: &mut Tx) {
         let Some(waiting) = self.bound_waiting.take() else {
             return;
         };
-        match waiting.hold.resumes(package, asking, tx.clock()) {
+        match waiting.hold.resumes(&self.extensions.bridge, package, tx.clock()) {
             Resume::Run => self.run_bound_row(waiting.extension, waiting.item, tx),
             Resume::Wait => self.bound_waiting = Some(waiting),
             Resume::Drop => {}
         }
     }
 
-    pub(super) fn drop_bound_row(&mut self, package: &dupin_extension_bridge::PackageId) {
+    pub(super) fn drop_bound_row(&mut self, package: &PackageId) {
         if self
             .bound_waiting
             .as_ref()
@@ -390,7 +393,8 @@ pub(super) struct Waiting {
 }
 
 struct Hold {
-    package: dupin_extension_bridge::PackageId,
+    package: PackageId,
+    generation: Generation,
     since: f64,
 }
 
@@ -402,13 +406,18 @@ enum Resume {
 }
 
 impl Hold {
-    fn resumes(&self, package: &dupin_extension_bridge::PackageId, asking: bool, now: f64) -> Resume {
-        if now - self.since > CONSENT_WAIT_SECS {
+    fn resumes(&self, bridge: &Bridge, package: &PackageId, now: f64) -> Resume {
+        if now - self.since > CONSENT_WAIT_SECS || !bridge.is_current(&self.package, Some(self.generation)) {
             Resume::Drop
-        } else if self.package != *package || asking {
+        } else if self.package != *package
+            || bridge.asked_while_off(package)
+            || !bridge.pending(Some(package)).is_empty()
+        {
             Resume::Wait
-        } else {
+        } else if bridge.is_enabled(package) {
             Resume::Run
+        } else {
+            Resume::Drop
         }
     }
 }
@@ -528,6 +537,10 @@ fn a_bound_row_runs_unattended_unless_it_asks_or_opens_something() {
 
 #[test]
 fn a_bound_row_waits_for_consent_its_package_asks_and_runs_once_granted() {
+    use dupin_extension_bridge::{
+        Broker, Capabilities, OsAccess, OsPermission, Request, Revision, Scope, ScopeKey, Services, Trigger,
+    };
+
     let run = Action::Extension {
         extension: "window-management".into(),
         request: dupin_core::ExtensionRequest::Run {
@@ -543,22 +556,67 @@ fn a_bound_row_waits_for_consent_its_package_asks_and_runs_once_granted() {
         "a confirmation asks first"
     );
 
-    let package = &dupin_extension_bridge::PackageId::new("window-management").unwrap();
-    let other = dupin_extension_bridge::PackageId::new("port").unwrap();
-    let waiting = Hold {
-        package: package.clone(),
-        since: 10.0,
+    let package = &PackageId::new("window-management").unwrap();
+    let other = PackageId::new("port").unwrap();
+    let bridge = Bridge::new(
+        Broker::new(Default::default(), Default::default()),
+        None,
+        Services::none(),
+    );
+    let revision = Revision::new("one").unwrap();
+    let scopes = Capabilities::parse(&serde_json::json!({"windows": ["arrange"]})).unwrap();
+    bridge.install(package, revision.clone(), scopes);
+    bridge.set_enabled(package, true).unwrap();
+    let access = dupin_extension_bridge::WindowsAccess::Arrange;
+    let ask = || {
+        bridge
+            .authorize(package, &Request::Windows(access), Trigger::Activation)
+            .unwrap_err();
+        Hold {
+            package: package.clone(),
+            generation: bridge.generation(package).unwrap(),
+            since: 10.0,
+        }
     };
-    assert_eq!(waiting.resumes(package, true, 20.0), Resume::Wait, "still asking");
+    let denied = ask();
     assert_eq!(
-        waiting.resumes(&other, false, 20.0),
+        denied.resumes(&bridge, package, 20.0),
+        Resume::Wait,
+        "still asking"
+    );
+    bridge.revoke(package, &ScopeKey::Windows(access)).unwrap();
+    assert_eq!(
+        denied.resumes(&bridge, package, 20.0),
+        Resume::Drop,
+        "Deny in Settings"
+    );
+    bridge
+        .allow(package, &revision, &Scope::Windows { access }, None)
+        .unwrap();
+    assert_eq!(
+        denied.resumes(&bridge, package, 20.0),
+        Resume::Drop,
+        "a later grant cannot revive the row"
+    );
+    let waiting = ask();
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    assert_eq!(
+        waiting.resumes(&bridge, &other, 20.0),
         Resume::Wait,
         "another package"
     );
-    assert_eq!(waiting.resumes(package, false, 20.0), Resume::Run);
+    assert_eq!(waiting.resumes(&bridge, package, 20.0), Resume::Run);
     assert_eq!(
-        waiting.resumes(package, false, 10.0 + CONSENT_WAIT_SECS + 1.0),
+        waiting.resumes(&bridge, package, 10.0 + CONSENT_WAIT_SECS + 1.0),
         Resume::Drop,
         "a grant long after the press runs nothing"
+    );
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::NotDetermined);
+    let refused = ask();
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    assert_eq!(
+        refused.resumes(&bridge, package, 20.0),
+        Resume::Drop,
+        "macOS refused access"
     );
 }
