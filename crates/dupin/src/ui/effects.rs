@@ -13,6 +13,7 @@ impl Ui {
                 tx.animated();
             }
         }
+        let mut dispatched = None;
         for effect in effects {
             match effect {
                 Effect::ShowActions { id, confirmation, .. } => {
@@ -24,7 +25,13 @@ impl Ui {
                     query,
                     folder,
                     page,
-                } => self.start_search(command, generation, query, folder, page, tx),
+                } => {
+                    if dispatched != Some(generation) {
+                        self.cancel_search();
+                        dispatched = Some(generation);
+                    }
+                    self.start_search(command, generation, query, folder, page, tx);
+                }
                 Effect::CancelSearch => self.cancel_search(),
                 Effect::ClearQuery => {
                     self.script_card = None;
