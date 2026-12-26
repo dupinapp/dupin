@@ -17,6 +17,7 @@ use e2e/audio.nu audio-stage
 use e2e/reminders.nu reminders-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
+use e2e/clipboard.nu clipboard-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
@@ -43,6 +44,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     let calendar = $out | path join calendar
     run-suite $app $calendar --record=$record --recording {|out, cli|
         launcher-stage $out
+        clipboard-stage $out
         calendar-stage $out
     }
     for file in (glob ($calendar | path join '*.{png,mp4}')) {

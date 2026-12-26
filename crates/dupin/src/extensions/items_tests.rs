@@ -739,6 +739,30 @@ fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carrie
 }
 
 #[test]
+fn large_single_line_copies_leave_room_for_short_titles() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let now = now_ms();
+    let copy = |text: String| serde_json::json!({ "kind": "text", "text": text, "copiedAt": now });
+    let mut seeded = vec![copy("a".into()), copy("界".into())];
+    seeded.extend((0..18).map(|i| copy(format!("{i} {}", "x".repeat(60 * 1024)))));
+    let history = History::new(&clipboard_history(), seeded);
+    let listed = history.titles("");
+    assert_eq!(&listed[18..], ["界", "a"]);
+
+    let history = History::new(
+        &clipboard_history(),
+        vec![copy("word ".repeat(200_000)), copy("界".repeat(330_000))],
+    );
+    let listed = history.titles("");
+    assert_eq!(listed.len(), 2);
+    assert!(
+        listed
+            .iter()
+            .all(|title| title.ends_with('…') && title.len() <= 512)
+    );
+}
+
+#[test]
 fn a_permission_macos_refuses_only_shows_a_row_once_a_request_needed_it() {
     dupin_extension_host::skip_inside_a_sandbox!();
     use dupin_extension_bridge::{OsAccess, OsPermission};

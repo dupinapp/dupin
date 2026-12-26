@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Each copy the watch delivers is stored and shows at the top; copying something kept again moves it there; text cut short and blank copies are skipped; Delete from History forgets one entry and Clear History every one, and a copy after clearing shows again.",
+	"description": "Each copy the watch delivers is stored and shows at the top, replacing the oldest when full; copying something kept again moves it there; text cut short and blank copies are skipped; Delete from History forgets one entry and Clear History every one, and a copy after clearing shows again.",
 	"environment": {
 		"now": "2026-11-24T09:00:00Z",
 		"seed": 1,
@@ -12,11 +12,24 @@
 			"scale": 2
 		}
 	},
+	"preferences": {
+		"maxEntries": 3
+	},
 	"steps": [
 		{
 			"query": "",
 			"expect": {
 				"rows": []
+			}
+		},
+		{
+			"event": "clipboard",
+			"data": {
+				"type": "text",
+				"text": "oldest"
+			},
+			"expect": {
+				"invalidated": true
 			}
 		},
 		{
@@ -30,9 +43,13 @@
 				"invalidated": true,
 				"storage": [
 					{
+						"kind": "text",
+						"text": "oldest",
+						"copiedAt": 1795510800000
+					},
+					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 1,
 						"source": "Notes",
 						"text": "hello world"
 					}
@@ -49,16 +66,19 @@
 				"invalidated": true,
 				"storage": [
 					{
+						"kind": "text",
+						"text": "oldest",
+						"copiedAt": 1795510800000
+					},
+					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 1,
 						"source": "Notes",
 						"text": "hello world"
 					},
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 2,
 						"text": "https://dupin.app/download"
 					}
 				]
@@ -90,14 +110,12 @@
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 1,
 						"source": "Notes",
 						"text": "hello world"
 					},
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 2,
 						"text": "https://dupin.app/download"
 					},
 					{
@@ -117,8 +135,7 @@
 								"path": "/Users/Shared/Fixtures/b.txt"
 							}
 						],
-						"kind": "files",
-						"seq": 3
+						"kind": "files"
 					}
 				]
 			}
@@ -152,7 +169,6 @@
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 2,
 						"text": "https://dupin.app/download"
 					},
 					{
@@ -172,13 +188,11 @@
 								"path": "/Users/Shared/Fixtures/b.txt"
 							}
 						],
-						"kind": "files",
-						"seq": 3
+						"kind": "files"
 					},
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 4,
 						"text": "hello world"
 					}
 				]
@@ -341,20 +355,12 @@
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 2,
 						"text": "https://dupin.app/download"
 					},
 					{
 						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 4,
 						"text": "hello world"
-					},
-					{
-						"copiedAt": 1795510800000,
-						"ids": ["3bf4e70dda4aa66876f47c1286fa443d"],
-						"kind": "removed",
-						"seq": 5
 					}
 				]
 			}
@@ -459,13 +465,7 @@
 					}
 				},
 				"invalidated": true,
-				"storage": [
-					{
-						"copiedAt": 1795510800000,
-						"kind": "cleared",
-						"seq": 6
-					}
-				],
+				"storage": [],
 				"toasts": ["Cleared the clipboard history"]
 			}
 		},
@@ -486,13 +486,7 @@
 				"storage": [
 					{
 						"copiedAt": 1795510800000,
-						"kind": "cleared",
-						"seq": 6
-					},
-					{
-						"copiedAt": 1795510800000,
 						"kind": "text",
-						"seq": 7,
 						"text": "after clearing"
 					}
 				]
