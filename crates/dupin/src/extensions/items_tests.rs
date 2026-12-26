@@ -792,6 +792,53 @@ fn a_full_clipboard_history_gives_up_its_oldest_copies_for_new_text() {
 }
 
 #[test]
+fn a_delete_shows_after_a_discarded_expired_reload() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let now = now_ms();
+    let eight_days = 8 * 86_400_000;
+    let history = History::new(
+        &clipboard_history(),
+        vec![
+            serde_json::json!({ "kind": "text", "text": "old", "copiedAt": now - eight_days, "seq": 1 }),
+            serde_json::json!({ "kind": "removed", "ids": ["Y"], "copiedAt": now, "seq": 3 }),
+            serde_json::json!({ "kind": "text", "text": "new", "copiedAt": now, "seq": 4 }),
+        ],
+    );
+    let cursor = serde_json::json!({ "s": 2, "o": now - eight_days, "b": 0 }).to_string();
+    let settings = history.extension.settings();
+    let call = history.bridge.call(
+        &history.extension.package,
+        dupin_extension_bridge::Trigger::Background,
+    );
+    let never = || false;
+    let mut fetch = history.extension.fetch(
+        super::host(),
+        super::Fetching::Resident,
+        crate::extensions::deadline_in(Duration::from_secs(60)),
+        &never,
+        &call.services,
+    );
+    fetch(
+        Some(cursor.as_str()),
+        dupin_js_runtime::Reason::Expired,
+        &settings,
+    )
+    .unwrap();
+    let page = fetch(
+        Some(cursor.as_str()),
+        dupin_js_runtime::Reason::Invalidated,
+        &settings,
+    )
+    .unwrap();
+    let page = serde_json::to_value(page).unwrap();
+    let removed = page["change"]["remove"].as_array().unwrap();
+    assert!(
+        removed.iter().any(|id| id.as_str() == Some("Y")),
+        "{page}"
+    );
+}
+
+#[test]
 fn search_answers_before_anything_is_typed_only_when_the_package_asks() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let source = "export function search(query) { return [{ title: `Upcoming ${JSON.stringify(query)}` }]; }";
