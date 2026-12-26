@@ -264,7 +264,11 @@ async function deleteKeepingNewestSeq(
 	await storage.put({ kind: 'removed', ids: [], copiedAt: Date.now(), seq: stored.seq ?? 0 });
 }
 
-async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResult> {
+async function load(
+	from: Cursor | null,
+	prefs: Preferences,
+	seen = Number.MAX_SAFE_INTEGER,
+): Promise<ItemsResult> {
 	const cutoff = cutoffOf(prefs);
 	const expected =
 		from?.expectedRows ?? Math.min(prefs.maxEntries, (await storage.usage()).entries);
@@ -294,7 +298,10 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 			if (kept(stored, prefs, cutoff) && listed + shown.length < prefs.maxEntries) {
 				const copyView = view(record, stored);
 				shown.push({ record, copy: stored, view: copyView, min: minCost(copyView) });
-			} else if (deletes < MAX_DELETES_PER_CALL && (isCopy(stored) || record.id !== newest)) {
+			} else if (
+				deletes < MAX_DELETES_PER_CALL &&
+				(isCopy(stored) || (record.id !== newest && seqOf(record) <= seen))
+			) {
 				await deleteKeepingNewestSeq(record, stored, newest);
 				deletes++;
 			}
@@ -409,7 +416,7 @@ export async function items(ctx: ItemsContext): Promise<ItemsResult> {
 	if (ctx.reason === 'expired' && cursor && cursor.oldestKept >= cutoffOf(prefs)) {
 		return { type: 'update', cursor: ctx.cursor ?? undefined, ttl: RETENTION_RECHECK_SECONDS };
 	}
-	return load(null, prefs);
+	return load(null, prefs, cursor?.newestSeq);
 }
 
 function stored(
