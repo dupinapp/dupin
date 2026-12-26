@@ -25,6 +25,12 @@ const SYSTEM_BUNDLES: &[&str] = &[
     "/System/Library/CoreServices/Applications/Wireless Diagnostics.app",
 ];
 
+struct Bundle {
+    name: String,
+    path: PathBuf,
+    icon: PathBuf,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct App {
     name: IndexedText,
@@ -117,9 +123,8 @@ impl AppsProvider {
                 let name = path
                     .file_stem()
                     .map_or_else(|| display.clone(), |stem| stem.to_string_lossy().into_owned());
-                App {
-                    name: name.into(),
-                    aliases: Vec::new(),
+                Bundle {
+                    name,
                     icon: path.clone(),
                     path,
                 }
@@ -168,9 +173,9 @@ impl AppsProvider {
         }
         let apps = scan(&self.roots, &self.bundles)
             .into_iter()
-            .map(|app| {
-                let (display, extra) = self.names_of(&app.icon);
-                app.with_names(&display, extra)
+            .map(|bundle| {
+                let (display, extra) = self.names_of(&bundle.icon);
+                bundle.with_names(&display, extra)
             })
             .collect();
         let snapshot = AppIndex::new(apps);
@@ -213,19 +218,19 @@ impl App {
             ..kinds.app(self.path.clone(), self.name.as_str().to_owned(), matched)
         }
     }
+}
 
+impl Bundle {
     fn with_names(self, display: &str, extra: Vec<String>) -> App {
-        let clean = |n: &str| n.trim().trim_end_matches(".app").trim().to_owned();
+        fn clean(name: &str) -> &str {
+            name.trim().trim_end_matches(".app").trim()
+        }
+
         let display = clean(display);
-        let original = clean(self.name.as_str());
-        let name = if display.is_empty() || display == self.name.as_str() {
-            self.name
-        } else {
-            display.into()
-        };
-        let lower = name.as_str().to_lowercase();
+        let name = if display.is_empty() { &self.name } else { display };
+        let lower = name.to_lowercase();
         let mut aliases: Vec<IndexedText> = Vec::new();
-        for alias in std::iter::once(original).chain(extra.iter().map(|n| clean(n))) {
+        for alias in std::iter::once(&self.name).chain(&extra).map(|n| clean(n)) {
             let folded = alias.to_lowercase();
             if !alias.is_empty()
                 && lower != folded
@@ -235,9 +240,10 @@ impl App {
             }
         }
         App {
-            name,
+            name: name.into(),
             aliases,
-            ..self
+            path: self.path,
+            icon: self.icon,
         }
     }
 }
@@ -326,7 +332,7 @@ fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
         .collect()
 }
 
-fn scan(roots: &[PathBuf], bundles: &[PathBuf]) -> Vec<App> {
+fn scan(roots: &[PathBuf], bundles: &[PathBuf]) -> Vec<Bundle> {
     let mut found = Vec::new();
     for (root_index, root) in roots.iter().enumerate() {
         walk(root, 0, root_index, &mut found);
@@ -336,7 +342,7 @@ fn scan(roots: &[PathBuf], bundles: &[PathBuf]) -> Vec<App> {
             found.push((roots.len(), path.is_symlink(), app));
         }
     }
-    let real = |app: &App| fs::canonicalize(&app.path).unwrap_or_else(|_| app.path.clone());
+    let real = |bundle: &Bundle| fs::canonicalize(&bundle.path).unwrap_or_else(|_| bundle.path.clone());
     let reals: Vec<PathBuf> = found.iter().map(|(.., app)| real(app)).collect();
     let mut kept: HashMap<&Path, (usize, bool, usize)> = HashMap::new();
     for (index, ((root, linked, _), real)) in found.iter().zip(&reals).enumerate() {
@@ -369,7 +375,7 @@ fn is_bundle(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == "app")
 }
 
-fn walk(dir: &Path, depth: usize, root: usize, out: &mut Vec<(usize, bool, App)>) {
+fn walk(dir: &Path, depth: usize, root: usize, out: &mut Vec<(usize, bool, Bundle)>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     let mut entries: Vec<_> = entries.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
@@ -390,19 +396,14 @@ fn walk(dir: &Path, depth: usize, root: usize, out: &mut Vec<(usize, bool, App)>
     }
 }
 
-fn found_bundle(path: PathBuf, linked: bool) -> Option<App> {
+fn found_bundle(path: PathBuf, linked: bool) -> Option<Bundle> {
     let name = path.file_stem()?.to_str()?.to_owned();
     let icon = if linked {
         fs::canonicalize(&path).unwrap_or_else(|_| path.clone())
     } else {
         path.clone()
     };
-    Some(App {
-        name: name.into(),
-        aliases: Vec::new(),
-        path,
-        icon,
-    })
+    Some(Bundle { name, path, icon })
 }
 
 #[cfg(test)]
@@ -450,7 +451,7 @@ mod tests {
         ]);
         let names: Vec<_> = scan(std::slice::from_ref(&root), &[])
             .into_iter()
-            .map(|a| a.name.as_str().to_owned())
+            .map(|a| a.name)
             .collect();
         assert_eq!(names, ["Safari", "Terminal", "Xcode"]);
         let mut subfolders = app_subfolders(std::slice::from_ref(&root));
@@ -488,7 +489,7 @@ mod tests {
         bundle
     }
 
-    fn paths(apps: &[App]) -> Vec<PathBuf> {
+    fn paths(apps: &[Bundle]) -> Vec<PathBuf> {
         apps.iter().map(|app| app.path.clone()).collect()
     }
 
@@ -579,7 +580,11 @@ mod tests {
             "listed bundles follow the roots' and a bundle a root already has counts once"
         );
 
-        let found = rank(&apps, "finder", 10);
+        let indexed: Vec<_> = apps
+            .into_iter()
+            .map(|bundle| bundle.with_names("", Vec::new()))
+            .collect();
+        let found = rank(&indexed, "finder", 10);
         assert_eq!(found[0].id, finder.to_string_lossy());
         assert_eq!(found[0].display_title(), "Finder");
         assert_eq!(
@@ -803,10 +808,7 @@ mod tests {
 
     #[test]
     fn names_are_cleaned_and_deduplicated() {
-        let scanned = App {
-            name: "System Settings".into(),
-            ..app("x", &[])
-        };
+        let scanned = found_bundle("/Applications/System Settings.app".into(), false).unwrap();
         let extra = [
             "Settings",
             "System Settings.app",

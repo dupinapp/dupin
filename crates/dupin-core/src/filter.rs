@@ -8,7 +8,7 @@ const PREFIX: &str = "builtin.prefix";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct IndexedText {
-    text: String,
+    text: Box<str>,
     name: fuzzy::Name,
 }
 
@@ -18,18 +18,12 @@ impl IndexedText {
     }
 }
 
-impl From<String> for IndexedText {
-    fn from(text: String) -> Self {
-        Self {
-            name: fuzzy::Name::new(&text),
-            text,
-        }
-    }
-}
-
 impl From<&str> for IndexedText {
     fn from(text: &str) -> Self {
-        text.to_owned().into()
+        Self {
+            name: fuzzy::Name::new(text),
+            text: text.into(),
+        }
     }
 }
 
@@ -253,25 +247,24 @@ mod tests {
     fn the_native_fuzzy_matcher_scores_as_the_fuzzy_scorer_does() {
         let matcher = Filters::native().matcher(FUZZY).unwrap();
         assert_eq!(matcher.name(), FUZZY);
-        for (query, text) in [
-            ("saf", "Safari"),
-            ("", "Safari"),
-            ("xyz", "Safari"),
-            ("ss", "System Settings"),
-            (" r É ", "Aperçu Résumé"),
-            ("あ", "あいう"),
-            ("İ", "İstanbul"),
-        ] {
-            assert_eq!(
-                matcher.score(query, text),
-                fuzzy::score(query, text),
-                "{query} {text}"
-            );
-            assert_eq!(
-                matcher.scorer(query)(&text.into()),
-                fuzzy::score(query, text),
-                "{query} {text}"
-            );
+        let names = [
+            "Safari",
+            "System Settings",
+            "Aperçu Résumé",
+            "あいう",
+            "İstanbul",
+            "",
+            "Safari Technology Preview",
+        ]
+        .map(IndexedText::from);
+        for query in ["saf", "", "xyz", "ss", " r É ", "あ", "İ"] {
+            let mut score = matcher.scorer(query);
+            for name in &names {
+                let text = name.as_str();
+                let expected = fuzzy::score(query, text);
+                assert_eq!(matcher.score(query, text), expected, "{query} {text}");
+                assert_eq!(score(name), expected, "{query} {text}");
+            }
         }
         assert!(Filters::native().matcher("builtin.prefx").is_none());
     }
