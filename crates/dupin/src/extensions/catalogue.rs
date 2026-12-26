@@ -1,4 +1,3 @@
-use std::mem::DropGuard;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -48,6 +47,14 @@ struct Shared {
     bytes: AtomicUsize,
     used: AtomicU64,
     forgotten: AtomicU64,
+}
+
+pub(super) struct Reservation(Arc<Shared>);
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        self.0.lock().refresh = Refresh::Idle;
+    }
 }
 
 struct State {
@@ -147,7 +154,7 @@ impl Cached {
         current.then(|| held_web_searches(&state.catalogue))
     }
 
-    pub fn stale(&self, asking: Asking<'_>) -> Option<bool> {
+    pub(super) fn reserve_refresh(&self, asking: Asking<'_>) -> Option<Reservation> {
         let mut state = self.shared.lock();
         let current = state.generation == asking.generation
             && state.forgotten == self.shared.forgotten.load(Ordering::Acquire)
@@ -158,17 +165,17 @@ impl Cached {
                 .as_ref()
                 .is_some_and(|held| Arc::ptr_eq(held, asking.preferences))
             && state.expires.is_some_and(|expires| Instant::now() >= expires);
-        current.then(|| state.refresh.begin())
+        (current && state.refresh.begin()).then(|| Reservation(self.shared.clone()))
     }
 
-    pub fn refresh_stale(
+    pub(super) fn refresh_stale(
         &self,
+        release: Reservation,
         preferences: &Arc<Preferences>,
         generation: Option<Generation>,
         fetch: &mut Fetch<'_>,
         convert: &dyn Convert,
     ) -> bool {
-        let release = DropGuard::new(&self.shared, |shared| shared.lock().refresh = Refresh::Idle);
         let (mut cursor, forgotten) = {
             let state = self.shared.lock();
             if !matches!(state.refresh, Refresh::Pending) {
@@ -733,12 +740,16 @@ mod tests {
         cached
             .search("", 10, keyword(&preferences), &mut |_, _, _| answer("Old"), ENTRY)
             .unwrap();
-        assert_eq!(cached.stale(keyword(&preferences)), None, "it is fresh");
+        assert!(
+            cached.reserve_refresh(keyword(&preferences)).is_none(),
+            "it is fresh"
+        );
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
-        assert_eq!(
-            cached.stale(keyword(&preferences)),
-            Some(false),
+        let abandoned = cached.reserve_refresh(keyword(&preferences)).unwrap();
+        drop(abandoned);
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
+        assert!(
+            cached.reserve_refresh(keyword(&preferences)).is_none(),
             "only one caller asks again"
         );
         assert_eq!(
@@ -751,6 +762,7 @@ mod tests {
         );
         let mut reasons = Vec::new();
         cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, reason, _| {
@@ -760,7 +772,7 @@ mod tests {
             ENTRY,
         );
         assert_eq!(reasons, [Reason::Expired]);
-        assert_eq!(cached.stale(keyword(&preferences)), None);
+        assert!(cached.reserve_refresh(keyword(&preferences)).is_none());
         assert_eq!(
             titles(
                 &cached
@@ -771,8 +783,9 @@ mod tests {
         );
 
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
         cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, _, _| {
@@ -802,8 +815,9 @@ mod tests {
         assert_eq!(asked, [Reason::Invalidated]);
 
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
         assert!(!cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, _, _| {
@@ -831,15 +845,16 @@ mod tests {
         );
 
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
         cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, _, _| Err(RunError::Failed(Diagnostic::new("items-threw", "boom"))),
             ENTRY,
         );
         assert_eq!(cached.len(), 0);
-        assert_eq!(cached.stale(keyword(&preferences)), None);
+        assert!(cached.reserve_refresh(keyword(&preferences)).is_none());
     }
 
     #[test]
