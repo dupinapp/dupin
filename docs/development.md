@@ -378,6 +378,12 @@ cargo build -p dupin
 ./scripts/footprint.nu
 ```
 
+## Result windows
+
+`nix build --no-link .#checks.aarch64-darwin.result-windows` runs Verus on the [row calculations](../crates/dupin/src/view/results/window.rs) compiled into the app. It also runs in `just ci-check`. The contracts prove that each valid slot maps to the right result in either direction, that the reported range contains exactly those results, and that the icon ranges cover the requested rows once, even after the list shrinks.
+
+The proof starts with the slots Rune reports. Use the scrolling and wraparound cases in the native E2E suite to check what actually appears on screen.
+
 ## Timing a summon
 
 `DUPIN_TRACE=1` prints when the launch hotkey is registered and, for each summon, when the hotkey handler ran and when the next frame was drawn, with wall-clock times to line up with an outside measurement of when the window reached the screen. In a recording it also prints the host of each held link macOS took.

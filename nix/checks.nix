@@ -28,6 +28,9 @@ in
     {
       checks = {
         inherit dupin changelogithub;
+        result-windows = pkgs.callPackage ./verify-result-windows.nix {
+          rust-bin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
+        };
         e2e-assets =
           repoCheck "dupin-e2e-assets" [ pkgs.coreutils pkgs.jq pkgs.bash pkgs.zip pkgs.unzip ]
             ''

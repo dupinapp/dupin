@@ -1,3 +1,5 @@
+mod window;
+
 use dupin_core::{Item, Position, Rows, View};
 pub use dupin_panel::row_key;
 pub(crate) use dupin_panel::visible_rows;
@@ -9,6 +11,7 @@ use rune::{Align, Color, El, GrowthSpec, ScrollSpec, TextStyle, col, el, row, te
 use crate::ui::{ICON_SIZE, Ui};
 
 use super::theme::ResolvedTheme;
+use window::{icon_ranges, result_index, result_range};
 
 pub const DEFAULT_LIST_BUDGET: f32 = 416.0;
 const MAX_LIST_BUDGET: f32 = 2.0 * DEFAULT_LIST_BUDGET;
@@ -108,20 +111,14 @@ fn only_selected_shows_detail(s: &Ui, items: &[Item]) -> bool {
     (0..items.len()).all(|index| index == selected || s.session.detail(index).is_none())
 }
 
-pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
+pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> impl Iterator<Item = usize> + Clone + use<> {
     let items = s.session.items();
     if !matches!(layout(s, items), Layout::Windowed | Layout::WindowedCard) {
-        return (0..items.len()).collect();
+        return (0..items.len()).chain(0..0);
     }
     let screen = visible_rows(s.list_fit.budget, s.theme.row_height as f32);
-    let around = |range: std::ops::Range<usize>| {
-        range.start.saturating_sub(screen)..range.end.saturating_add(screen).min(items.len())
-    };
-    let selected = s.session.selected();
-    let mut rows: Vec<usize> = around(in_view).chain(around(selected..selected + 1)).collect();
-    rows.sort_unstable();
-    rows.dedup();
-    rows
+    let (first, second) = icon_ranges(items.len(), in_view, s.session.selected(), screen);
+    first.chain(second)
 }
 
 pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) -> El {
@@ -136,7 +133,8 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
         } else {
             count.min(visible_rows(s.list_fit.budget, row_height)) as f32 * row_height
         };
-        let index = move |slot: usize| if grows_up { count - 1 - slot } else { slot };
+        let row_fraction = row_height / height;
+        let index = move |slot| result_index(slot, count, grows_up);
         let t = t.clone();
         return windowed_results(
             &s.session,
@@ -157,6 +155,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                         }
                     },
                 )
+                .virtual_overscan(1.5 * row_fraction, 0.5 * row_fraction)
                 .on_visible_rows(rows_in_view(s, count))
             },
             |scroll| scroll.on_scroll_offset(report_offset(s)),
@@ -259,14 +258,6 @@ fn list_scroll(grows_up: bool) -> ScrollSpec {
 fn rows_in_view(s: &Ui, len: usize) -> impl Fn(&mut Ui, std::ops::Range<usize>) -> bool + 'static {
     let grows_up = s.grows_up();
     move |s, shown| s.rows_in_view(result_range(shown, len, grows_up))
-}
-
-fn result_range(shown: std::ops::Range<usize>, len: usize, grows_up: bool) -> std::ops::Range<usize> {
-    if grows_up {
-        len.saturating_sub(shown.end)..len.saturating_sub(shown.start)
-    } else {
-        shown
-    }
 }
 
 fn report_offset(s: &Ui) -> impl Fn(rune::ScrollPos) + 'static {

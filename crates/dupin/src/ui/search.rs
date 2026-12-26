@@ -210,8 +210,8 @@ impl Ui {
         let wanted = crate::view::wanted_rows(self, self.visible_rows.clone());
         if self.icons.len() > ICON_CAP {
             let current: std::collections::HashSet<_> = wanted
-                .iter()
-                .filter_map(|&index| items[index].icon.as_ref())
+                .clone()
+                .filter_map(|index| items[index].icon.as_ref())
                 .collect();
             self.icons.retain(|path, _| current.contains(path));
         }
