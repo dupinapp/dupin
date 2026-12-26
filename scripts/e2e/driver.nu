@@ -65,7 +65,15 @@ export def run-suite [
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
-    ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
+    ] | append (if $recording {
+        [
+            'show_recent = true'
+            'pinned_apps = ["/System/Applications/Calendar.app"]'
+            ''
+            '[calendar]'
+            'enabled = true'
+        ]
+    } else { [] })
     $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
