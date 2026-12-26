@@ -26,6 +26,9 @@ stdenvNoCC.mkDerivation {
     install -Dm755 $src $out/libexec/blacksmith
     makeWrapper $out/libexec/blacksmith $out/bin/blacksmith \
       --set BLACKSMITH_DISABLE_AUTO_UPDATE 1 \
+      --run 'state_home="''${HOME:+$HOME/.local/state}"' \
+      --run 'if [[ $XDG_STATE_HOME == /* ]]; then state_home=$XDG_STATE_HOME; fi' \
+      --run 'if [[ $state_home == /* && -d "$state_home/dupin/.blacksmith" ]]; then export HOME="$state_home/dupin"; fi' \
       --prefix PATH : ${
         lib.makeBinPath [
           openssh

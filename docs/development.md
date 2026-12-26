@@ -103,6 +103,17 @@ extension-host test build 18–19% longer. On 12 vCPU runners an extension's who
 (the socket, the sandboxed helper, QuickJS, and the host service) took 560–653 µs at p95 on 27
 and 639–675 µs on 26. Measure again, `latency`'s parity included, before moving to a newer macOS.
 
+The development shell's `blacksmith` uses your usual credentials by default.
+To share a separate login and Testbox state across all Dupin worktrees, create
+the directory below and sign in once. Only the wrapped CLI and its child
+processes use the new `HOME`. Your existing login stays in place.
+
+```bash
+state_home=${XDG_STATE_HOME:-}
+if [[ $state_home != /* ]]; then state_home=${HOME:?}/.local/state; fi
+[[ $state_home == /* ]] && mkdir -p -m 700 "$state_home/dupin/.blacksmith" && blacksmith auth login
+```
+
 After this workflow is available on the repository's default branch, start a box
 from the root of the worktree you want to test:
 
