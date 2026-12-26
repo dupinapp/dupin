@@ -165,7 +165,7 @@ export const storage = Object.freeze({
 		const blobs = Array.from(options.blobs ?? [], (blob) =>
 			typeof blob === 'string' ? { clip: blob } : toBase64(blobBytes(blob)),
 		);
-		return stored(await call('storage.put', { data, blobs, key: options.key }));
+		return stored(await call('storage.put', { data, blobs, key: options.key, evict: options.evict }));
 	},
 	async get(id) {
 		return stored(await call('storage.get', { id }));

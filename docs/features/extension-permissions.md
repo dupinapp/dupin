@@ -310,13 +310,15 @@ It works while you type, in actions and in event handlers once you allow it.
 
 | Function                               | Does                                                                                                                                                           |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `put(data, { blobs, key })`            | Stores a record and returns it: `{ id, version, createdAt, data, blobs: [{ handle, size }] }`. With `key`, it replaces the record stored under that key.       |
+| `put(data, { blobs, key, evict })`     | Stores a record and returns `{ id, version, createdAt, data, blobs: [{ handle, size }] }`. With `key`, it replaces the record stored under that key.           |
 | `get(id)`                              | The record, or `undefined`.                                                                                                                                    |
 | `list({ before, limit, oldestFirst })` | Up to `limit` records (50 by default, 200 at most), newest first unless `oldestFirst` is true. Pass `next` as `before` with the same ordering to continue.     |
 | `changes(checkpoint)`                  | The changes since a previous read, or `undefined` when a fresh list is needed.                                                                                 |
 | `readBlob(handle)`                     | The blob's bytes as a `Uint8Array`, while a record still carries it.                                                                                           |
 | `delete(id, { ifVersion })`, `clear()` | Delete one record, or all of them. Pass a record’s `version` as `ifVersion` to leave any replacement intact. A blob goes with the last record that carries it. |
 | `usage()`                              | `{ entries, bytes, quotaBytes, retentionDays, checkpoint }`.                                                                                                   |
+
+By default, a write that exceeds the quota fails. To make room for a new record, pass `evict` an ordered list of up to 10,000 record versions. Dupin skips stale and repeated versions and the record being replaced. It checks how much space the remaining candidates would free, counting shared blobs only once their last reference goes. If the write fits, it saves the new record and removes only as many candidates as needed. If it cannot fit, the candidates stay in place.
 
 To keep a list up to date, take the opaque `checkpoint` from `usage()` before reading the first page. `changes(checkpoint)` returns `{ records, removed, entries, checkpoint }`. Drop the IDs in `removed` and any previous rows with the IDs in `records`, then prepend `records` in the order returned. Keep the new checkpoint only when you apply the result. Reading a change leaves it available to other readers.
 

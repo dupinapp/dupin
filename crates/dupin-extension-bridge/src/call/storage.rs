@@ -25,6 +25,8 @@ struct Put {
     #[serde(default)]
     blobs: Vec<BlobArg>,
     key: Option<String>,
+    #[serde(default)]
+    evict: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -73,19 +75,28 @@ impl Session {
         let asker = op.asker;
         match op.method {
             "put" => {
-                let Put { data, blobs, key } = op.decode()?;
+                let Put {
+                    data,
+                    blobs,
+                    key,
+                    evict,
+                } = op.decode()?;
                 if let Some(key) = &key
                     && (key.is_empty() || key.len() > MAX_KEY_BYTES)
                 {
                     return Err(Failure::invalid(format!("a key is 1–{MAX_KEY_BYTES} bytes")));
                 }
+                if evict.len() > crate::storage::MAX_ENTRIES {
+                    return Err(Failure::invalid("too many eviction candidates"));
+                }
+                let candidates = evict
+                    .iter()
+                    .map(|value| version(value))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let record = new_record(data, blobs, |token| self.clip(token))?;
                 let (permit, namespace) = self.open_storage(StorageOp::Write, asker)?;
                 let record = self.perform(&permit, asker, || {
-                    namespace.with(|store| match &key {
-                        Some(key) => store.upsert_within_limits(key, record),
-                        None => store.put_within_limits(record),
-                    })
+                    namespace.with(|store| store.put_evicting(key.as_deref(), record, &candidates))
                 })?;
                 Ok(record_json(record))
             }
@@ -134,12 +145,11 @@ impl Session {
                 Ok(json!({ "data": BASE64.encode(&*bytes) }))
             }
             "delete" => {
-                let Delete { id, version } = op.decode()?;
-                let version = version
-                    .as_deref()
-                    .map(str::parse)
-                    .transpose()
-                    .map_err(|_| Failure::invalid("not a record version"))?;
+                let Delete {
+                    id,
+                    version: expected,
+                } = op.decode()?;
+                let version = expected.as_deref().map(version).transpose()?;
                 let id = record_id(&id)?;
                 let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
                 let deleted = self.perform(&permit, asker, || {
@@ -326,6 +336,10 @@ fn record_id(id: &str) -> Result<dupin_storage::RecordId, Failure> {
 
 fn cursor(text: &str) -> Result<dupin_storage::Cursor, Failure> {
     text.parse().map_err(|_| Failure::invalid("not a page cursor"))
+}
+
+fn version(text: &str) -> Result<dupin_storage::Cursor, Failure> {
+    text.parse().map_err(|_| Failure::invalid("not a record version"))
 }
 
 fn record_json(record: dupin_storage::Record) -> Value {

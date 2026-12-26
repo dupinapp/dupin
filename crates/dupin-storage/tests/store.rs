@@ -1229,6 +1229,39 @@ fn a_data_directory_moved_to_other_hardware_writes_as_a_new_device() {
 }
 
 #[test]
+fn eviction_checks_versions_and_shared_bytes_before_removing_anything() {
+    let fixture = Fixture::new();
+    let store = fixture.open(Limits {
+        max_total_bytes: 256,
+        max_item_bytes: 256,
+        ..Limits::default()
+    });
+    let shared = |name| NewRecord {
+        blobs: vec![vec![1; 100]],
+        ..text(name)
+    };
+    let first = store.put(shared("first")).unwrap().cursor();
+    let old = store.upsert("key", shared("old")).unwrap().cursor();
+    let current = store.upsert("key", shared("current")).unwrap().cursor();
+    let keep = store.put(text("keep")).unwrap().cursor();
+    let incoming = || NewRecord {
+        blobs: vec![vec![2; 135]],
+        ..text("new")
+    };
+    let before = store.checkpoint().unwrap();
+    assert_matches!(
+        store.put_evicting(None, incoming(), &[first, first, old]),
+        Err(Error::QuotaExceeded { .. })
+    );
+    assert_eq!(store.checkpoint().unwrap(), before);
+    assert_eq!(texts(&store), ["keep", "current", "first"]);
+    store
+        .put_evicting(None, incoming(), &[first, current, keep])
+        .unwrap();
+    assert_eq!(texts(&store), ["new", "keep"]);
+}
+
+#[test]
 fn an_upsert_within_limits_counts_the_record_it_replaces_as_room() {
     let fixture = Fixture::new();
     let store = fixture.open(Limits {

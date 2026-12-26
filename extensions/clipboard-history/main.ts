@@ -67,7 +67,6 @@ const PART_ROWS = 500;
 const MAX_DELETES_PER_CALL = 150;
 const MAX_HOST_CALLS = 256;
 const MAX_TRIM = 100;
-const MAX_EVICTIONS = 32;
 const RETENTION_RECHECK_SECONDS = 3600;
 
 function preferences(context: { preferences: Readonly<Record<string, unknown>> }): Preferences {
@@ -466,27 +465,24 @@ async function trim(maxEntries: number, remaining: number) {
 	} while (before);
 }
 
-async function evictable(kind: Copy['kind'], budget: { remaining: number }): Promise<Victim[]> {
-	const markers: Victim[] = [];
-	const images: Victim[] = [];
-	const others: Victim[] = [];
+async function evictable(kind: Copy['kind'], budget: { remaining: number }): Promise<string[]> {
+	const markers: string[] = [];
+	const images: string[] = [];
+	const others: string[] = [];
 	let before: string | undefined;
 	do {
-		if (budget.remaining < 3) break;
+		if (budget.remaining < 2) return [];
 		const page = await storage.list({ before, limit: PAGE, oldestFirst: true });
 		budget.remaining--;
 		for (const record of page.records) {
 			const stored = data(record);
-			const victim = { id: record.id, version: record.version };
-			if (!isCopy(stored)) {
-				if (markers.length < MAX_EVICTIONS) markers.push(victim);
-			} else if (stored.kind === 'image') images.push(victim);
-			else if (kind !== 'image' && others.length < MAX_EVICTIONS) others.push(victim);
-			if (images.length === MAX_EVICTIONS) return [...markers, ...images];
+			if (!isCopy(stored)) markers.push(record.version);
+			else if (stored.kind === 'image') images.push(record.version);
+			else if (kind !== 'image') others.push(record.version);
 		}
 		before = page.next;
 	} while (before);
-	return [...markers, ...images, ...others.slice(0, MAX_EVICTIONS - images.length)];
+	return [...markers, ...images, ...others];
 }
 
 function quotaExceeded(error: unknown): boolean {
@@ -501,27 +497,21 @@ export const events = {
 		const prefs = preferences(ctx);
 		const copy = stored(change, prefs);
 		if (!copy) return;
-		const budget = { remaining: MAX_HOST_CALLS };
-		let victims: Victim[] | undefined;
+		const budget = { remaining: MAX_HOST_CALLS - 1 };
+		const options = { key: copy.key, blobs: copy.blob ? [copy.blob] : [] };
 		try {
-			for (;;) {
-				try {
-					budget.remaining--;
-					await storage.put(copy.data, { key: copy.key, blobs: copy.blob ? [copy.blob] : [] });
-					break;
-				} catch (error) {
-					if (!quotaExceeded(error)) throw error;
-					victims ??= await evictable(copy.data.kind, budget);
-					const victim = victims.shift();
-					if (!victim || budget.remaining < 2) {
-						if (copy.data.kind === 'image') return;
-						throw error;
-					}
-					budget.remaining--;
-					await discard(victim);
-				}
+			try {
+				await storage.put(copy.data, options);
+			} catch (error) {
+				if (!quotaExceeded(error)) throw error;
+				const evict = await evictable(copy.data.kind, budget);
+				if (!evict.length) throw error;
+				budget.remaining--;
+				await storage.put(copy.data, { ...options, evict });
 			}
 			await trim(prefs.maxEntries, budget.remaining);
+		} catch (error) {
+			if (copy.data.kind !== 'image' || !quotaExceeded(error)) throw error;
 		} finally {
 			catalogue.invalidate();
 		}

@@ -847,7 +847,11 @@ declare module 'dupin' {
 		 */
 		put(
 			data: Json,
-			options?: { blobs?: (ArrayBufferView | ArrayBuffer | string)[]; key?: string },
+			options?: {
+				blobs?: (ArrayBufferView | ArrayBuffer | string)[];
+				key?: string;
+				evict?: readonly string[];
+			},
 		): Promise<StoredRecord>;
 		/** `undefined` when no such record is stored. */
 		get(id: string): Promise<StoredRecord | undefined>;

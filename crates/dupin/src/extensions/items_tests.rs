@@ -813,6 +813,16 @@ fn a_full_clipboard_history_gives_up_its_oldest_copies_for_new_text() {
     assert!(listed[0].starts_with("copy19 "), "{listed:?}");
     assert!(listed.len() < 20, "{listed:?}");
     assert!(history.titles("copy0").is_empty());
+
+    let small = Vec::from_fn(
+        70,
+        |index| serde_json::json!({ "kind": "text", "text": format!("old{index} {}", "x".repeat(160)), "copiedAt": now_ms() }),
+    );
+    let history = History::new(folder.path(), small);
+    history.copy(&format!("incoming {}", "z".repeat(14_000)));
+    assert_eq!(history.titles("incoming").len(), 1);
+    assert!(history.titles("old0").is_empty());
+    assert_eq!(history.titles("old69").len(), 1);
 }
 
 #[test]
