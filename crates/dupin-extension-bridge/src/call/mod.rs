@@ -67,6 +67,7 @@ impl Session {
             deadline,
             asker,
         };
+        let host = host::Host::new(self, asker);
         match service {
             "http" => self.http(&op),
             "files" => self.files(&op),
@@ -80,8 +81,8 @@ impl Session {
             "contacts" => self.contacts(&op),
             "reminders" => self.reminders(&op),
             "windows" => self.windows(&op),
-            "apps" => apps::call(&host::Host::new(self, asker), &op),
-            "audio" => self.audio(&op),
+            "apps" => apps::call(&host, &op),
+            "audio" => audio::call(&host, &op),
             "bluetooth" => self.bluetooth(&op),
             "context" => self.context(&op),
             _ => Err(op.unknown()),
