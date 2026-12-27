@@ -144,8 +144,8 @@ fn search(query: &Query, name: &Name, scratch: &mut Scratch, track_positions: bo
     let may_lead = !chars[0].is_alphanumeric() || lower[0] == query[0];
     let score = if may_lead && is_whole_name(query, name) {
         EXACT + total
-    } else if runs_from_word_start(query, name) {
-        RUN_FROM_WORD_START + total
+    } else if let Some(bonus) = word_run_bonus(query, name) {
+        bonus + total
     } else if may_lead && let Some(initials) = initials(query, name, best, next) {
         INITIALS + initials
     } else {
@@ -163,14 +163,19 @@ fn is_whole_name(query: &[char], name: &Name) -> bool {
     stem.iter().filter(|c| !c.is_whitespace()).eq(query)
 }
 
-fn runs_from_word_start(query: &[char], name: &Name) -> bool {
-    let (chars, lower) = (&name.chars, &name.lower);
-    lower.len() >= query.len()
-        && (0..=lower.len() - query.len()).any(|start| {
-            lower[start] == query[0]
-                && starts_word(chars, start)
-                && lower[start..start + query.len()] == *query
-        })
+fn word_run_bonus(query: &[char], name: &Name) -> Option<i32> {
+    let Name { chars, lower } = name;
+    let mut after_number = None;
+    for (start, run) in lower.windows(query.len()).enumerate() {
+        if run[0] != query[0] || !starts_word(chars, start) || run != query {
+            continue;
+        }
+        if start == 0 || !chars[start - 1].is_numeric() {
+            return Some(RUN_FROM_WORD_START);
+        }
+        after_number = Some(RUN_FROM_WORD_START - WORD_START - SKIPPED_WORD);
+    }
+    after_number
 }
 
 fn initials(
@@ -247,6 +252,7 @@ fn starts_word(chars: &[char], j: usize) -> bool {
     !prev.is_alphanumeric()
         || (prev.is_lowercase() && here.is_uppercase())
         || (!prev.is_numeric() && here.is_numeric())
+        || (prev.is_numeric() && here.is_alphabetic())
 }
 
 #[cfg(test)]
@@ -317,6 +323,28 @@ mod tests {
         assert_eq!(
             rank("ar", &["Spark", "Apple Radio", "Ardia", "Calendar"]),
             ["Ardia", "Apple Radio", "Spark", "Calendar"]
+        );
+    }
+
+    #[test]
+    fn a_letter_after_a_digit_starts_a_word() {
+        assert_eq!(class_of("pass", "1Password"), 2);
+        assert_eq!(class_of("password", "1Password"), 2);
+        assert_eq!(class_of("fa", "2FAS"), 2);
+        assert_eq!(class_of("fas", "2FAS"), 2);
+        assert_eq!(class_of("dm", "3DMark"), 2);
+        assert_eq!(class_of("1pfs", "1Password for Safari"), 1);
+        assert_eq!(class_of("pass", "Compass"), 0);
+        assert_eq!(
+            score("pass", "Compass1Password").unwrap().positions,
+            [8, 9, 10, 11]
+        );
+        assert_eq!(
+            rank(
+                "pass",
+                &["Compass", "1Password", "Password Generator Pro", "Passwords"]
+            ),
+            ["Passwords", "Password Generator Pro", "1Password", "Compass"]
         );
     }
 
@@ -471,8 +499,8 @@ mod tests {
             .max_by_key(|&(j, s)| (s, std::cmp::Reverse(j)))?;
         let score = if is_whole_name(&query, &folded) {
             EXACT + total
-        } else if runs_from_word_start(&query, &folded) {
-            RUN_FROM_WORD_START + total
+        } else if let Some(bonus) = word_run_bonus(&query, &folded) {
+            bonus + total
         } else if let Some(initials) = naive_initials(&query, &folded) {
             INITIALS + initials
         } else {

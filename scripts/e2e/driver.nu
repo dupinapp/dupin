@@ -5,6 +5,7 @@ use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
 
@@ -53,11 +54,13 @@ export def run-suite [
     }
 
     let config = $out | path join config
+    let binary = $app | path join Contents MacOS dupin
     mkdir ($config | path join dupin)
     prepare-image-extension $out
     prepare-audio-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
+    prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
@@ -103,7 +106,6 @@ export def run-suite [
     mkdir $rates
     cp ($env.PWD | path join scripts e2e fixtures eurofxref-daily.xml) ($rates | path join eurofxref-daily.xml)
     touch ($rates | path join eurofxref-daily.xml)
-    let binary = $app | path join Contents MacOS dupin
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home
