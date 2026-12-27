@@ -21,19 +21,17 @@ export def sectioned-list-stage [out: path] {
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
 
     for position in [center top bottom] {
-        let label = $position | str capitalize
-        let applied = log-count $log $'dupin-trace: config applied position=($label)'
         if $position != center {
+            let applied = $'dupin-trace: config applied position=($position | str capitalize)'
+            let before = log-count $log $applied
             let updated = $original
             | str replace --regex '"position": "[^"]*"' $'"position": "($position)"'
             | str replace '"rows": "auto"' '"rows": 12'
             $updated | save --force $config
+            wait-for-log --after $before $log $applied
         }
 
         summon $out $'sectioned-($position)-summon' | ignore
-        if $position != center {
-            wait-for-log --after $applied $log $'dupin-trace: config applied position=($label)'
-        }
         poll $out $'sectioned-($position)-field' {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
         type-text $out $'sectioned-($position)-keyword' 'sectiontest rows ' | ignore
         poll $out $'sectioned-($position)-first-row' $ready find --app $DUPIN --name 'Section row 1' --first | ignore
@@ -43,6 +41,15 @@ export def sectioned-list-stage [out: path] {
         poll $out $'sectioned-($position)-selected-row' $ready find --app $DUPIN --name 'Section row 16' --first | ignore
         sleep 500ms
         evidence $out $'sectioned-($position)-scrolled'
+        type-text $out $'windowed-($position)-keyword' 'windowed' | ignore
+        poll $out $'windowed-($position)-first' $ready find --app $DUPIN --name 'Preview for row 1.' --first | ignore
+        let previous = if $position == bottom { 'down' } else { 'up' }
+        press $out $'windowed-($position)-wrap' $previous | ignore
+        poll $out $'windowed-($position)-last' $ready find --app $DUPIN --name 'Preview for row 50.' --first | ignore
+        poll $out $'windowed-($position)-title' $ready find --app $DUPIN --name 'Windowed row 50' --exact --first | ignore
+        evidence $out $'windowed-($position)-wrapped'
+        press $out $'windowed-($position)-return' $direction | ignore
+        poll $out $'windowed-($position)-restored' $ready find --app $DUPIN --name 'Preview for row 1.' --first | ignore
         press $out $'sectioned-($position)-clear' cmd+a backspace | ignore
         poll $out $'sectioned-($position)-empty-query' {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
         let closed = log-count $log 'dupin-trace: panel closed '

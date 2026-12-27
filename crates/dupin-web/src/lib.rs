@@ -227,16 +227,14 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
                 .key(row_key(&session.layout_key(index)))
                 .on_press_tx(move |s: &mut Demo, tx| s.open(&id, tx))
             })
-            .collect();
+            .collect::<Vec<_>>();
         parts.extend([
             divider(&t),
             dupin_panel::windowed_results(
                 session,
-                row_height * ROWS as f32,
-                row_height,
+                row_height * items.len().min(ROWS) as f32,
                 false,
-                rows,
-                identity,
+                |list| list.virtualize(row_height).children(rows),
                 identity,
             ),
         ]);

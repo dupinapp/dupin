@@ -1,4 +1,11 @@
-export async function search() {
+export async function search(query) {
+	if (query.trim().endsWith('windowed')) {
+		return Array.from({ length: 50 }, (_, index) => ({
+			id: `windowed-${index + 1}`,
+			title: `Windowed row ${index + 1}`,
+			detail: { markdown: `Preview for row ${index + 1}.` },
+		}));
+	}
 	return {
 		sections: [
 			{

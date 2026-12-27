@@ -127,38 +127,39 @@ pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
 pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) -> El {
     let gutter = items.iter().any(|item| item.icon.is_some());
     let layout = layout(s, items);
-    if layout == Layout::WindowedCard {
-        let selected = s.session.selected();
-        let rows: Vec<El> = items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                let on = index == selected;
-                let row = match s.session.detail(index) {
-                    Some(detail) => super::detail::detail_card(s, item, detail, index, on, t, accent),
-                    None => result_row(s, item, index, on, gutter, t),
-                };
-                row.key(row_key(&s.session.layout_key(index)))
-            })
-            .collect();
-        let list = col()
-            .key("rows")
-            .w_full()
-            .growth(GrowthSpec::default())
-            .no_scroll_anchor()
-            .virtualize(s.theme.row_height as f32)
-            .on_visible_rows(rows_in_view(s, rows.len()))
-            .children(list_order(rows, s.grows_up()));
-        return results_box(&s.session).child(
-            col()
-                .key("scroll")
-                .w_full()
-                .h(s.list_fit.budget + CARDS_EXTRA_H)
-                .shrink()
-                .scroll(list_scroll(s.grows_up()))
-                .on_scroll_offset(report_offset(s))
-                .instant_changes()
-                .child(list),
+    let row_height = s.theme.row_height as f32;
+    if matches!(layout, Layout::Windowed | Layout::WindowedCard) {
+        let count = items.len();
+        let grows_up = s.grows_up();
+        let height = if layout == Layout::WindowedCard {
+            s.list_fit.budget + CARDS_EXTRA_H
+        } else {
+            count.min(visible_rows(s.list_fit.budget, row_height)) as f32 * row_height
+        };
+        let index = move |slot: usize| if grows_up { count - 1 - slot } else { slot };
+        let t = t.clone();
+        return windowed_results(
+            &s.session,
+            height,
+            grows_up,
+            |list| {
+                list.virtual_rows(
+                    count,
+                    row_height,
+                    move |s: &Ui, slot| row_key(&s.session.layout_key(index(slot))).into(),
+                    move |s: &Ui, slot| {
+                        let i = index(slot);
+                        let item = &s.session.items()[i];
+                        let on = i == s.session.selected();
+                        match s.session.detail(i) {
+                            Some(detail) => super::detail::detail_card(s, item, detail, i, on, &t, accent),
+                            None => result_row(s, item, i, on, gutter, &t),
+                        }
+                    },
+                )
+                .on_visible_rows(rows_in_view(s, count))
+            },
+            |scroll| scroll.on_scroll_offset(report_offset(s)),
         );
     }
     if layout == Layout::Cards {
@@ -195,27 +196,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .child(content),
         );
     }
-    let row_height = s.theme.row_height as f32;
     let selected = s.session.selected();
-    if layout == Layout::Windowed {
-        let rows = items
-            .iter()
-            .enumerate()
-            .map(|(i, item)| {
-                result_row(s, item, i, i == selected, gutter, t).key(row_key(&s.session.layout_key(i)))
-            })
-            .collect();
-        let visible = rows_in_view(s, items.len());
-        return windowed_results(
-            &s.session,
-            s.list_fit.budget,
-            row_height,
-            s.grows_up(),
-            rows,
-            |list| list.on_visible_rows(visible),
-            |scroll| scroll.on_scroll_offset(report_offset(s)),
-        );
-    }
     let rows = items
         .iter()
         .enumerate()
