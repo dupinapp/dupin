@@ -119,6 +119,32 @@ Like Alfred's "Force Keyboard", Dupin switches the keyboard input source while t
 | an identifier | Picks that source                                                                                                                           |
 | `"keep"`      | Leaves the input source alone                                                                                                               |
 
+## Importing from Alfred or Raycast
+
+`scripts/launcher-import.nu`, run from a clone of this repository, adds [web searches](./features/web-searches.md) and [snippets](./features/snippets.md) from a file you exported. It previews by default; `--apply` adds the entries through [`dupin config set`](./features/cli.md#configuration), with Dupin running.
+
+```sh
+./scripts/launcher-import.nu Snippets.alfredsnippets
+./scripts/launcher-import.nu quicklinks.json --keywords keywords.json
+./scripts/launcher-import.nu quicklinks.json --keywords keywords.json --apply
+```
+
+| File                                                              | Becomes      |
+| ----------------------------------------------------------------- | ------------ |
+| An Alfred `.alfredsnippets` collection                            | Snippets     |
+| Alfred web search links (`alfred://customsearch/…`), one per line | Web searches |
+| Raycast's **Export Snippets** JSON                                | Snippets     |
+| Raycast's **Export Quicklinks** JSON                              | Web searches |
+
+Raycast quicklinks carry no keyword, so name one for each in a JSON object: `{ "Rust documentation": "docs" }`. The same file can give a snippet a keyword or change one.
+
+- A keyword that is already set is never replaced.
+- Entries Dupin can't express are skipped with the reason: placeholders such as `{cursor}` or `{date format="…"}`, links that aren't HTTP or HTTPS, and URLs that look as if they carry a key or token. `{date}`, `{time}`, `{datetime}` and `{clipboard}` follow [Dupin's formats](./features/snippets.md#configuration).
+- Snippets are written to `config.jsonc` as plain text, so keep secrets out of the export. Collection-wide keyword prefixes and suffixes are ignored.
+- If `config.jsonc` has no `web_searches` key, the import creates it with the built-in searches kept.
+- With a [Nix-managed](#nix) `config.jsonc`, a key set in Nix can't be changed by an import.
+- Other exports, such as Raycast's `.rayconfig` and Alfred workflows, aren't read.
+
 ## Nix
 
 The flake's home-manager module installs Dupin and writes `config.jsonc` from `settings`, with the `$schema` key:
