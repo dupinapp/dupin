@@ -38,6 +38,12 @@ Dev builds keep full debug info only for workspace crates; dependencies carry li
 
 For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
+## Verifying Rust
+
+`nix build --no-link .#checks.aarch64-darwin.verify-rust` runs Verus on the same Rust modules that the app compiles. The check runs in `just ci-check` and requires every named proof to succeed. The verifier uses its own Rust toolchain. Normal builds omit the specifications under `verus_keep_ghost`.
+
+The [refresh state](../crates/dupin/src/extensions/catalogue/refresh.rs) permits only one outstanding refresh and rejects superseded answers. The [storage journal](../crates/dupin-storage/src/store/journal.rs) keeps a bounded suffix of changed IDs. A read returns exactly the requested suffix or asks for a reload if it cannot cover the interval. Tests exercise the surrounding locks, storage operations and clipboard extension.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.

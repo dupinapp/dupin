@@ -65,7 +65,20 @@ export def run-suite [
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
-    ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
+    ] | append (
+        if $recording {
+            [
+                ""
+                "[calendar]"
+                "enabled = true"
+                ""
+                "[clipboard]"
+                "enabled = true"
+            ]
+        } else {
+            []
+        }
+    )
     $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
@@ -83,8 +96,17 @@ export def run-suite [
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home
+        let clipboard = $out | path join clipboard.json
+        [
+            {text: "Keep this copy", age: 60}
+            {
+                text: ("Long single line " | fill -a l -c x -w 1000000)
+                age: 5
+            }
+        ] | to json | save --force $clipboard
         {
             DUPIN_RECORDING: '1'
+            DUPIN_HEADLESS_CLIPBOARD: $clipboard
             HOME: $home
             DUPIN_HEADLESS_APPS: '/System/Applications'
         }
@@ -347,6 +369,13 @@ export def wait-frontmost [app: string, --tries: int = 20] {
         sleep 500ms
     }
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
+}
+
+export def wait-focused-window [out: path, name: string, app: string] {
+    let focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    poll $out $name $focused list-windows --app $app | ignore
 }
 
 export def activate-app [app: string] {

@@ -11,6 +11,7 @@ use driver.nu [
     evidence
     type-text
     wait-condition
+    wait-focused-window
     wait-for-log
     wait-full-screen
     wait-frontmost
@@ -20,7 +21,6 @@ use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
-    activate-app Calculator
     summon $out press-hotkey-again | ignore
     poll $out field-again $focused find --app $DUPIN --role textfield --first
     press $out open-settings 'cmd+,' | ignore
@@ -401,9 +401,6 @@ export def settings-fullscreen-stage [out: path] {
     if (mentions $preview_before 'Preview') {
         error make {msg: 'Preview was already running; fullscreen state could be stale'}
     }
-    let preview_focused = {|r| $r.ok and (
-        $r.data | any {|window| $window.visible and $window.is_focused }
-    ) }
     let preview_failure = try {
         let opened = (^open -a Preview $preview | complete)
         if $opened.exit_code != 0 {
@@ -412,7 +409,7 @@ export def settings-fullscreen-stage [out: path] {
             }
         }
         wait-frontmost Preview
-        poll $out fullscreen-preview-focused $preview_focused list-windows --app Preview
+        wait-focused-window $out fullscreen-preview-focused Preview
         click-menu-item $out fullscreen-reset Preview View 'Exit Full Screen' --if-enabled | ignore
         wait-full-screen Preview false
         click-menu-item $out fullscreen-enter Preview View 'Enter Full Screen' | ignore
@@ -436,7 +433,7 @@ export def settings-fullscreen-stage [out: path] {
         press $out fullscreen-close-settings cmd+w | ignore
         poll $out settings-closed-in-fullscreen {|r| $r.ok and not ($r.data | any {|window| $window.title == 'Dupin Settings' }) } list-windows --app $DUPIN
         activate-app Preview
-        poll $out fullscreen-preview-focused-before-exit $preview_focused list-windows --app Preview
+        wait-focused-window $out fullscreen-preview-focused-before-exit Preview
         click-menu-item $out fullscreen-exit Preview View 'Exit Full Screen' | ignore
         wait-full-screen Preview false
         null
