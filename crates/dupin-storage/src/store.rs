@@ -497,7 +497,21 @@ impl Storage {
     }
 
     pub fn open(&self, namespace: &str, limits: Limits) -> Result<Store, Error> {
-        self.open_as(namespace, namespace, limits, None)
+        self.open_as(namespace, namespace, limits, None, Recovery::DropDamaged)
+    }
+
+    pub fn open_preserving(
+        &self,
+        namespace: &str,
+        limits: Limits,
+        create: bool,
+    ) -> Result<Option<Store>, Error> {
+        validate_namespace(namespace)?;
+        if !create && !self.dir.join(namespace).try_exists()? {
+            return Ok(None);
+        }
+        self.open_as(namespace, namespace, limits, None, Recovery::RequireAll)
+            .map(Some)
     }
 
     pub fn open_synced(&self, namespace: &str, limits: Limits, vault: &VaultKey) -> Result<Store, Error> {
@@ -522,7 +536,7 @@ impl Storage {
             ));
         }
         validate_namespace(synced_name)?;
-        self.open_as(namespace, synced_name, limits, Some(vault))
+        self.open_as(namespace, synced_name, limits, Some(vault), Recovery::DropDamaged)
     }
 
     fn open_as(
@@ -531,6 +545,7 @@ impl Storage {
         synced_name: &str,
         limits: Limits,
         vault: Option<&VaultKey>,
+        recovery: Recovery,
     ) -> Result<Store, Error> {
         validate_namespace(namespace)?;
         limits.validate()?;
@@ -590,6 +605,11 @@ impl Storage {
 
         let check = dir.join(CHECK);
         let write_check = verify_key(&keys, &check, !found.is_empty(), !unreadable.is_empty())?;
+        if recovery == Recovery::RequireAll
+            && (!unreadable.is_empty() || report.skipped_records != 0 || !foreign.is_empty())
+        {
+            return Err(Error::Unreadable(format!("every record in {namespace}")));
+        }
         let device = self.device(&data_key)?;
         if write_check {
             write_key_check(&keys, &check)?;
@@ -687,6 +707,9 @@ impl Storage {
         };
         for (id, meta) in live {
             if !synced && state.missing_blobs(&meta) {
+                if recovery == Recovery::RequireAll {
+                    return Err(Error::Unreadable(format!("blobs for record {id}")));
+                }
                 report.corrupt_records += 1;
                 remove_if_exists(&paths.records.join(id.file_name()))?;
                 continue;
@@ -708,7 +731,16 @@ impl Storage {
         sync_dir(&paths.blobs)?;
 
         state.total += state.blobs.values().map(|entry| entry.len).sum::<u64>();
+        if recovery == Recovery::RequireAll
+            && (state.records.len() > limits.max_entries || state.total > limits.max_total_bytes)
+        {
+            return Err(Error::QuotaExceeded {
+                entries: state.records.len(),
+                bytes: state.total,
+            });
+        }
         let store = Store {
+            recovery,
             namespace: namespace.to_owned(),
             paths,
             keys,
@@ -1290,7 +1322,14 @@ impl From<&Header> for Meta {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Recovery {
+    DropDamaged,
+    RequireAll,
+}
+
 pub struct Store {
+    recovery: Recovery,
     namespace: String,
     paths: Paths,
     keys: NamespaceKeys,
@@ -1766,6 +1805,9 @@ impl Store {
     fn read_record(&self, state: &mut State, id: &RecordId) -> Result<Record, Error> {
         match self.decode_record(state, id) {
             Err(Error::Corrupt(what)) => {
+                if self.recovery == Recovery::RequireAll {
+                    return Err(Error::Unreadable(what));
+                }
                 self.remove(state, id)?;
                 Err(Error::Corrupt(what))
             }

@@ -2,7 +2,7 @@
 
 `dupin-broker` is the authority model every extension host service goes through (#12, #96, #218). It decides whether an installed package may perform an operation, remembers the user's decisions, and invalidates work when authority is taken away. It performs no OS, network, file, or process operations itself and never prompts. `dupin-extension-bridge` connects it to guest JavaScript, the host services, and Settings; see [The broker bridge](#the-broker-bridge).
 
-It replaces `dupin-plugin-policy`, which had the right invalidation semantics but the wrong shape: an in-memory registry of two unscoped capabilities keyed by opaque handles, with nothing persisted and no notion of a package revision. Its rules carry over: a new installation starts off and ungranted, enablement and grants are separate, OS access never grants extension authority, denied and restricted OS states don't prompt again, granting again never revives old permits, removed declarations lose their grants, and uninstalling forgets everything.
+It replaces `dupin-plugin-policy`, which had the right invalidation semantics but the wrong shape: an in-memory registry of two unscoped capabilities keyed by opaque handles, with nothing persisted and no notion of a package revision. Its rules carry over: a new installation starts off and ungranted, enablement and grants are separate, OS access never grants extension authority, denied and restricted OS states don't prompt again, granting again never revives old permits, removed declarations lose their grants, and uninstalling forgets grants and enablement. Explicit blocks on specific builds survive removal.
 
 ## Declarations
 

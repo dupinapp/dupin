@@ -979,7 +979,12 @@ impl Prefs {
             Some(index) => tx.scroll_into_view(format!("pending-{index}-deny")),
             None => {
                 if let Some((index, _)) = selected(self, &shown(self)) {
-                    tx.scroll_into_view(format!("extension-{index}-enabled"));
+                    let control = if self.access.as_ref().is_some_and(|bridge| bridge.is_blocked(&id)) {
+                        "block"
+                    } else {
+                        "enabled"
+                    };
+                    tx.scroll_into_view(format!("extension-{index}-{control}"));
                 }
             }
         }

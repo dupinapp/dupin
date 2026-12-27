@@ -1223,6 +1223,10 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
         .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
     assert_eq!(world.clipboard.watchers(), 1);
 
+    world.grants.set_unwritable(Some("the disk is full"));
+    assert!(world.bridge.set_blocked(&world.id, &revision(), true).is_err());
+    assert!(world.bridge.is_enabled(&world.id));
+    world.grants.set_unwritable(None);
     world.clipboard.copy("first");
     wait_for(|| delivered.lock().unwrap().len() == 1);
     for index in 0..20 {

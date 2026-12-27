@@ -301,6 +301,15 @@ impl Local {
         true
     }
 
+    pub fn changes_for_removal(
+        &self,
+        id: &PackageId,
+    ) -> Result<Vec<(PackageId, Option<serde_json::Value>)>, StoreError> {
+        let mut next = self.clone();
+        next.forget_grants(id);
+        next.changes(self)
+    }
+
     pub fn record_package(record: &serde_json::Value) -> Option<PackageId> {
         PackageId::new(record.get("package")?.as_str()?).ok()
     }

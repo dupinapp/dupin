@@ -936,6 +936,11 @@ fn a_block_follows_the_build_through_reinstalls_and_leaves_a_different_build_ava
     assert!(broker.is_turned_off(&package));
     broker.set_enabled(&package, true).unwrap();
     assert_eq!(broker.consents(&package)[0].1, ConsentState::Undecided);
+    broker.revoke(&package, &ScopeKey::Dictionary).unwrap();
+    broker.set_blocked(&package, &same, true).unwrap();
+    broker.set_blocked(&package, &same, false).unwrap();
+    broker.set_enabled(&package, true).unwrap();
+    assert_eq!(broker.consents(&package)[0].1, ConsentState::Revoked);
 }
 
 #[test]
