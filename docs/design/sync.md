@@ -86,7 +86,9 @@ A version stamp is `(hlc, device id)`. `hlc` is 64 bits: the upper 48 bits are U
 - **Importing a version:** `last = max(last, imported hlc)`. A device that has seen another's write stamps its next write later, even when its own wall clock is behind.
 - Stamps compare as integers, with the device ID breaking ties, so every device picks the same winner.
 
-**Maximum drift.** A version stamped more than five minutes ahead of the local wall clock is held: it is neither applied nor merged into `last`, and Settings → Sync names the device whose clock is ahead. It is applied once the local wall clock comes within five minutes of it. Without this bound, one far-future stamp would move every device's clock forward for good: every later write everywhere would carry the future time, age limits would stop working on every Mac, and an edit made after it in real time on a Mac that had not yet imported it would lose. Holding confines the damage to the skewed device's own writes. When a device finds its own `last` more than five minutes ahead of its wall clock, because its clock was wrong and has since been corrected, it resets `last` to the wall clock, then re-stamps and re-exports its own versions stamped above it, which replace the held ones on the other Macs.
+**Maximum drift.** A Mac holds a version whose millisecond field is more than five minutes ahead of its wall clock. It leaves `last` unchanged, names the device in Settings → Sync and applies the version when the gap falls to five minutes. This keeps a far-future stamp from advancing every Mac’s clock and disrupting age limits and later edits.
+
+When the local counter carries into the next millisecond, `storage.state` also records the clock value that led to the carry. The marker applies only to the stamp saved with it. This lets the Mac distinguish an edit after a valid import from a wall clock correction, even after a restart. If the underlying clock is more than five minutes ahead, Dupin resets `last` to wall time, re-stamps its own out-of-range versions and exports them again.
 
 ### Why last writer wins
 
