@@ -238,7 +238,9 @@ Dupin sends no cookies or credentials of its own, connects only to the permitted
 
 A files scope's name uses lowercase letters, digits, `-` and `_`. Paths are relative to the scope using `/`; the [files capability](../extension-capabilities.md#files) describes how they are validated.
 
-`"path": "~/src"` names a folder or file (absolute or under your home folder) so allowing the scope binds it there without a picker, and consent displays it: **Allow _Name_ to list the folder ~/src?** While a scope with `path` is undecided and the folder doesn't exist on this Mac, a request fails with `not-found` without prompting, allowing an extension to declare several candidate folders and ask only about those you have. `files.root(scope)` requires the scope's grant and returns where it is bound, so the extension can pass paths to Dupin actions like Reveal or to its programs.
+`"path": "~/src"` names a folder or file (absolute or under your home folder) so allowing the scope binds it there without a picker, and consent displays it: **Allow _Name_ to list the folder ~/src?** Dupin asks before it checks whether a declared location exists. Missing folders and existing ones produce the same request. You may see more requests from an extension that declares several possible locations. `files.root(scope)` requires the scope's grant and returns where it is bound, so the extension can pass paths to Dupin actions like Reveal or to its programs.
+
+The files API hides Dupin's configuration, installed and bundled extensions, and application data even if you allow a parent folder. They are absent from listings. Direct requests return `not-found`. A program or script you separately allow runs with your own user access and can read outside these boundaries.
 
 ```js
 import { files } from 'dupin';

@@ -1,4 +1,4 @@
-use dupin_broker::{ConsentState, FilesAccess, FilesKind, Request, Scope, ScopeKey, ScopeName};
+use dupin_broker::{FilesAccess, FilesKind, Request, Scope, ScopeKey};
 use dupin_host_services::files;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -55,29 +55,9 @@ impl Session {
         }
     }
 
-    fn missing_declared(&self, name: &ScopeName) -> Result<(), Failure> {
-        let key = ScopeKey::Files(name.clone());
-        let declared = self
-            .bridge
-            .lock()
-            .broker
-            .consents(&self.package)
-            .into_iter()
-            .find(|(scope, state)| scope.key() == key && *state == ConsentState::Undecided)
-            .and_then(|(scope, _)| scope.declared_path().cloned());
-        let (Some(declared), Some(home)) = (declared, self.bridge.home()) else {
-            return Ok(());
-        };
-        if declared.resolve(&home).symlink_metadata().is_err() {
-            return Err(Failure::new("not-found", format!("{declared} doesn't exist")));
-        }
-        Ok(())
-    }
-
     fn access(&self, args: FilesArgs, access: FilesAccess, asker: Asker<'_>) -> Result<Value, Failure> {
         let name = scope_name(&args.scope)?;
         bounded(&args.path, "path", MAX_PATH_BYTES)?;
-        self.missing_declared(&name)?;
         let permit = self.permit(
             &Request::Files {
                 scope: name.clone(),
@@ -100,9 +80,11 @@ impl Session {
         let table = self.bridge.files(&self.package);
         let mut table = table.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let table = &mut *table;
-        let table = table.get_or_insert_with(|| (generation, files::Files::new()));
+        let private = &self.bridge.services.private_files;
+        let fresh = || (generation, files::Files::excluding(private.clone()));
+        let table = table.get_or_insert_with(fresh);
         if table.0 != generation {
-            *table = (generation, files::Files::new());
+            *table = fresh();
         }
         let table = &mut table.1;
         let picked = table
@@ -110,6 +92,7 @@ impl Session {
             .find(|scope| scope.name() == name.as_str())
             .is_some_and(|scope| scope.kind() == kind);
         if !picked {
+            private.check(binding).map_err(file_failure)?;
             let scope = files::Scope::pick(name.as_str(), kind, binding).map_err(file_failure)?;
             table.grant(scope);
         }
@@ -161,7 +144,6 @@ impl Session {
 
     fn root(&self, args: RootArgs, asker: Asker<'_>) -> Result<Value, Failure> {
         let name = scope_name(&args.scope)?;
-        self.missing_declared(&name)?;
         let key = ScopeKey::Files(name.clone());
         let access = self
             .bridge
@@ -185,6 +167,11 @@ impl Session {
         let binding = permit
             .binding()
             .ok_or_else(|| Failure::new("failed", "the permit doesn't name a file or folder"))?;
+        self.bridge
+            .services
+            .private_files
+            .check(binding)
+            .map_err(file_failure)?;
         let shown = self
             .bridge
             .shown_roots

@@ -103,6 +103,9 @@ fn world_with(
     let bluetooth = Arc::new(fixture::Bluetooth::default());
     let snippets = fixture::Snippets::default();
     let services = Services {
+        private_files: dupin_host_services::files::PrivatePaths::new([folder
+            .path()
+            .join("home/code/private")]),
         http: Box::new(http.clone()),
         exec: Box::new(exec.clone()),
         storage: Box::new(storage.clone()),
@@ -2431,12 +2434,13 @@ fn a_search_may_read_windows_but_only_a_chosen_action_moves_one() {
 }
 
 #[test]
-fn a_declared_folder_is_bound_without_a_pick_and_a_missing_one_asks_nothing() {
+fn consent_precedes_path_checks_and_a_parent_grant_keeps_private_children_hidden() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
         serde_json::json!({ "files": {
             "code": { "kind": "directory", "access": ["list"], "path": "~/code" },
-            "gone": { "kind": "directory", "access": ["list"], "path": "~/gone" }
+            "gone": { "kind": "directory", "access": ["list"], "path": "~/gone" },
+            "hidden": { "kind": "directory", "access": ["list"], "path": "~/code/private" }
         } }),
         &guest(
             "export async function search() {
@@ -2445,35 +2449,38 @@ fn a_declared_folder_is_bound_without_a_pick_and_a_missing_one_asks_nothing() {
                  report(() => files.list('code').then((entries) => entries.map((entry) => entry.name))),
                  report(() => files.root('gone')),
                  report(() => files.list('gone')),
+                 report(() => files.root('hidden')),
+                 report(() => files.list('code', 'private')),
                ])).join(' | ') }];
              }",
         ),
     );
     let home = world.folder.path().join("home");
     std::fs::create_dir_all(home.join("code/dupin")).unwrap();
+    std::fs::create_dir_all(home.join("code/private/another-extension")).unwrap();
     world.bridge.set_home(Some(home.clone()));
     world.enable();
     assert_eq!(
         world.first(""),
-        "needs-consent | needs-consent | not-found | not-found"
+        "needs-consent | needs-consent | needs-consent | needs-consent | needs-consent | needs-consent"
     );
     let pending = world.bridge.pending(Some(&world.id));
-    assert_eq!(
-        pending.iter().map(ConsentRequest::key).collect::<Vec<_>>(),
-        ["files:code".parse::<ScopeKey>().unwrap()],
-        "a folder the Mac doesn't have is never asked about"
-    );
-    assert!(!pending[0].needs_pick());
-    assert_eq!(pending[0].description, "list the folder ~/code");
-    world
-        .bridge
-        .allow(&world.id, &pending[0].revision, &pending[0].scope, None)
-        .unwrap();
+    assert_eq!(pending.len(), 3);
+    for request in &pending {
+        assert!(!request.needs_pick());
+        if request.key() == "files:code".parse::<ScopeKey>().unwrap() {
+            assert_eq!(request.description, "list the folder ~/code");
+        }
+        world
+            .bridge
+            .allow(&world.id, &request.revision, &request.scope, None)
+            .unwrap();
+    }
     let root = home.join("code");
     assert_eq!(
         world.first(""),
         format!(
-            "ok {} | ok [\"dupin\"] | not-found | not-found",
+            "ok {} | ok [\"dupin\"] | not-found | not-found | not-found | not-found",
             serde_json::Value::from(root.to_str().unwrap())
         )
     );

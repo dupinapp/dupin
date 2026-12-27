@@ -65,6 +65,30 @@ pub struct Platform {
     pub calculator: crate::calculator::Calculator,
 }
 
+pub(super) fn private_files() -> dupin_host_services::files::PrivatePaths {
+    let config = crate::settings::path();
+    let debug_key = std::env::var_os(DEBUG_KEY_FILE_ENV)
+        .filter(|_| cfg!(debug_assertions))
+        .map(PathBuf::from);
+    dupin_host_services::files::PrivatePaths::new(
+        [
+            config
+                .as_ref()
+                .and_then(|path| path.parent().map(std::path::Path::to_owned)),
+            config,
+            base_path(),
+            super::directory(),
+            super::bundled::directory(),
+            crate::store::data_dir(),
+            crate::store::support_dir(),
+            storage_path(),
+            debug_key,
+        ]
+        .into_iter()
+        .flatten(),
+    )
+}
+
 pub fn open(platform: Platform) -> Bridge {
     if cfg!(test) {
         return Bridge::new(
@@ -79,6 +103,7 @@ pub fn open(platform: Platform) -> Bridge {
             return Bridge::new(Broker::new(base, Local::default()), None, fixture.services());
         }
         let services = Services {
+            private_files: private_files(),
             calendar: Box::new(Calendars(calendar::Calendar::new(
                 dupin_mac::EventStore::fixtures(),
             ))),
@@ -98,6 +123,7 @@ pub fn open(platform: Platform) -> Bridge {
         return bridge;
     }
     let services = Services {
+        private_files: private_files(),
         http: Box::new(HttpService::new(HttpConfig {
             limits: Limits {
                 max_response_bytes: MAX_GUEST_RESPONSE_BYTES,
