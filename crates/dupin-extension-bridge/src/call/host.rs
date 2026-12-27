@@ -1,3 +1,5 @@
+mod clipboard;
+
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
