@@ -72,6 +72,8 @@ impl Session {
             "exec" => exec::call(&host, &op),
             "storage" => match method {
                 "put" => storage::put(&host, &op),
+                "delete" => storage::delete(&host, &op),
+                "clear" => storage::clear(&host, &op),
                 _ => self.storage(&op),
             },
             "clipboard" => clipboard::call(&host, &op),

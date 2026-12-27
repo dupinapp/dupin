@@ -110,6 +110,38 @@ pub(super) fn put(host: &impl Handler<Write>, op: &Op<'_>) -> Result<Value, Fail
     Ok(record_json(record))
 }
 
+pub(super) struct DeleteRecord {
+    pub(super) id: dupin_storage::RecordId,
+    pub(super) version: Option<dupin_storage::Cursor>,
+}
+
+impl Effect for DeleteRecord {
+    type Output = Result<bool, Failure>;
+}
+
+pub(super) struct Clear;
+
+impl Effect for Clear {
+    type Output = Result<(), Failure>;
+}
+
+pub(super) fn delete(host: &impl Handler<DeleteRecord>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Delete {
+        id,
+        version: expected,
+    } = op.decode()?;
+    let version = expected.as_deref().map(version).transpose()?;
+    let id = record_id(&id)?;
+    let deleted = host.handle(DeleteRecord { id, version })?;
+    Ok(json!({ "deleted": deleted }))
+}
+
+pub(super) fn clear(host: &impl Handler<Clear>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    host.handle(Clear)?;
+    Ok(Value::Null)
+}
+
 impl Session {
     pub(super) fn storage(&self, op: &Op<'_>) -> Result<Value, Failure> {
         let asker = op.asker;
@@ -157,25 +189,6 @@ impl Session {
                 let bytes = namespace.with(|store| store.read_blob(&handle))?;
                 self.release(&permit, asker)?;
                 Ok(json!({ "data": BASE64.encode(&*bytes) }))
-            }
-            "delete" => {
-                let Delete {
-                    id,
-                    version: expected,
-                } = op.decode()?;
-                let version = expected.as_deref().map(version).transpose()?;
-                let id = record_id(&id)?;
-                let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
-                let deleted = self.perform(&permit, asker, || {
-                    namespace.with(|store| store.delete_if_current(&id, version))
-                })?;
-                Ok(json!({ "deleted": deleted }))
-            }
-            "clear" => {
-                let Nothing {} = op.decode()?;
-                let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
-                self.perform(&permit, asker, || namespace.with(dupin_storage::Store::clear))?;
-                Ok(Value::Null)
             }
             "usage" => {
                 let Nothing {} = op.decode()?;
