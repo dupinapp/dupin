@@ -5,12 +5,13 @@ use rune_kit::{Kit, shortcut_error_message};
 use rune_theme_opencode::icons::CLOSE;
 
 use super::Prefs;
+use crate::hotkey::Trigger;
 
 const ERROR_MAX_W: f32 = 220.0;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct ShortcutState {
-    shortcut: Option<Shortcut>,
+    trigger: Option<Trigger>,
     phase: Phase,
     held: Mods,
     unregistered: bool,
@@ -42,15 +43,19 @@ enum Step {
 }
 
 impl ShortcutState {
-    pub(super) fn new(shortcut: Option<Shortcut>) -> Self {
+    pub(super) fn new(trigger: Option<Trigger>) -> Self {
         Self {
-            shortcut,
+            trigger,
             ..Self::default()
         }
     }
 
+    pub(super) fn trigger(&self) -> Option<&Trigger> {
+        self.trigger.as_ref()
+    }
+
     pub(super) fn shortcut(&self) -> Option<&Shortcut> {
-        self.shortcut.as_ref()
+        self.trigger.as_ref().and_then(Trigger::chord)
     }
 
     pub(super) fn is_recording(&self) -> bool {
@@ -82,7 +87,7 @@ impl ShortcutState {
         } else if self.is_recording() {
             rune::modifier_keycaps(self.held)
         } else {
-            self.shortcut.as_ref().map(Shortcut::keycaps).unwrap_or_default()
+            self.trigger.as_ref().map(Trigger::keycaps).unwrap_or_default()
         }
     }
 
@@ -203,7 +208,7 @@ impl ShortcutState {
     fn finish(&mut self, next: Option<Shortcut>, result: Result<(), ShortcutError>) {
         match result {
             Ok(()) => {
-                self.shortcut = next;
+                self.trigger = next.map(Trigger::Chord);
                 self.unregistered = false;
                 self.cancel();
             }
@@ -234,7 +239,7 @@ type Change = Rc<dyn Fn(&mut Prefs, Option<&Shortcut>) -> Result<(), ShortcutErr
 
 fn propose(s: &mut Prefs, access: &Access, change: &Change, next: Option<Shortcut>) {
     let state = access(s);
-    if state.shortcut == next && !state.unregistered {
+    if state.trigger == next.clone().map(Trigger::Chord) && !state.unregistered {
         state.finish(next, Ok(()));
         return;
     }
@@ -346,7 +351,7 @@ impl<'a> ShortcutKeycap<'a> {
             );
 
         let mut controls = row().gap(4.0).center_y();
-        if state.shortcut().is_some() && !recording && !self.locked {
+        if state.trigger().is_some() && !recording && !self.locked {
             let (access, change) = (access.clone(), change.clone());
             controls = controls.child(
                 row()
@@ -420,7 +425,7 @@ mod tests {
             ctrl: true,
             ..Mods::default()
         };
-        let mut state = ShortcutState::new(Some("ctrl+k".parse().unwrap()));
+        let mut state = ShortcutState::new(Some(Trigger::Chord("ctrl+k".parse().unwrap())));
         assert!(matches!(
             key(&mut state, PhysicalKeyCode::KeyJ, ctrl, true),
             Step::Pass
@@ -450,7 +455,7 @@ mod tests {
 
     #[test]
     fn modifiers_show_in_apple_order_and_escape_keeps_the_shortcut() {
-        let mut state = ShortcutState::new(Some("cmd+space".parse().unwrap()));
+        let mut state = ShortcutState::new(Some(Trigger::Chord("cmd+space".parse().unwrap())));
         state.begin();
         let all = Mods {
             ctrl: true,

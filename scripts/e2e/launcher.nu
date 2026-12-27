@@ -12,7 +12,7 @@ export def launcher-stage [out: path] {
     evidence $out summoned
 }
 
-def close-startup-welcome [out: path] {
+export def close-startup-welcome [out: path] {
     let settings_closed = {|r| $r.ok and not ($r.data | any {|w| $w.title == 'Dupin Settings' }) }
     let windows = ad $out startup-windows list-windows --app $DUPIN
     if not $windows.ok { error make {msg: 'Could not inspect Dupin startup windows'} }

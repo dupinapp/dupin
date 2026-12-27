@@ -16,6 +16,8 @@ export def run-suite [
     suite: closure
     --record
     --recording
+    --hotkey: string = $HOTKEY
+    --selection-hotkey: string = ''
 ] {
     mkdir $out
     let out = $out | path expand
@@ -58,14 +60,18 @@ export def run-suite [
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
     let config_toml = [
-        $'hotkey = "($HOTKEY)"'
+        $'hotkey = "($hotkey)"'
         'backdrop = "flow"'
         'up_key = "ctrl+p"'
         'down_key = "ctrl+n"'
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
-    ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
+    ]
+    | append (
+        if $selection_hotkey == '' { [] } else { [$'selection_hotkey = "($selection_hotkey)"'] }
+    )
+    | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
     $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
@@ -104,7 +110,7 @@ export def run-suite [
     }
 
     let failure = try {
-        wait-for-log $log $'dupin-trace: hotkey ($HOTKEY) registered'
+        wait-for-log $log $'dupin-trace: hotkey ($hotkey) registered'
         evidence $out launched
         let run = {
             (do
@@ -212,6 +218,34 @@ export def summon [out: path, name: string]: nothing -> record {
 export def press [out: path, name: string, ...chords: string]: nothing -> record {
     let result = ^osascript -e (key-script ...$chords) | complete
     system-events-reply $out $name {chords: $chords} $result
+}
+
+const MODIFIER_TAPS = {
+    left_ctrl: {code: 59, flags: 262145}
+    right_ctrl: {code: 62, flags: 270336}
+}
+
+export def tap-twice [out: path, name: string, modifier: string]: nothing -> record {
+    let tap = $MODIFIER_TAPS | get --optional $modifier
+    if $tap == null {
+        error make {msg: $'Unknown modifier `($modifier)`'}
+    }
+    let script = "ObjC.import('CoreGraphics')
+function run(argv) {
+    const [code, flags] = argv.map(Number)
+    for (let tap = 0; tap < 2; tap++) {
+        for (const down of [true, false]) {
+            const event = $.CGEventCreateKeyboardEvent($(), code, down)
+            $.CGEventSetType(event, 12)
+            $.CGEventSetFlags(event, down ? flags : 0)
+            $.CGEventPost(0, event)
+            delay(0.05)
+        }
+        delay(0.1)
+    }
+}"
+    let result = ^osascript -l JavaScript -e $script ($tap.code | into string) ($tap.flags | into string) | complete
+    system-events-reply $out $name {tapped_twice: $modifier} $result
 }
 
 export def click-menu-item [

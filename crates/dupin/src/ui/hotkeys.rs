@@ -10,12 +10,12 @@ use crate::extensions::Extension;
 use super::Ui;
 
 impl Ui {
-    pub fn activate_hotkey(&mut self, shortcut: &rune::Shortcut, tx: &mut Tx) {
+    pub fn activate_hotkey(&mut self, trigger: &crate::hotkey::Trigger, tx: &mut Tx) {
         use crate::hotkey::{LauncherShortcut, Target};
         use dupin_core::config::HotkeyTarget;
-        crate::trace::hotkey(&shortcut.to_string());
+        crate::trace::hotkey(&trigger.to_string());
 
-        match self.configuration.hotkey.target(shortcut) {
+        match self.configuration.hotkey.target(trigger) {
             Some(Target::Launcher(LauncherShortcut::Panel)) => self.toggle(tx),
             Some(Target::Launcher(LauncherShortcut::Selection)) => self.read_selection(tx),
             Some(Target::Configured(HotkeyTarget::App {
@@ -31,20 +31,20 @@ impl Ui {
                 });
             }
             Some(Target::Configured(HotkeyTarget::Command { command })) => {
-                self.run_hotkey_command(shortcut, command, tx);
+                self.run_hotkey_command(trigger, command, tx);
             }
             Some(Target::Configured(HotkeyTarget::Script { script, args })) => {
                 self.run_hotkey_script(&script, args, tx);
             }
             Some(Target::Configured(HotkeyTarget::Dupin { command, query })) => {
-                self.reach_bound(shortcut, command, query.as_deref().unwrap_or_default(), tx);
+                self.reach_bound(trigger, command, query.as_deref().unwrap_or_default(), tx);
             }
             None => (),
         }
     }
 
-    fn reach_bound(&mut self, shortcut: &rune::Shortcut, address: Address, query: &str, tx: &mut Tx) {
-        let keys = shortcut.keycaps().join("");
+    fn reach_bound(&mut self, trigger: &crate::hotkey::Trigger, address: Address, query: &str, tx: &mut Tx) {
+        let keys = trigger.keycaps().join("");
         match address {
             Address::Alias(AliasTarget::Command(name)) => {
                 match crate::features::aliases::command(&name, &self.session.command_ids()) {
@@ -272,9 +272,9 @@ impl Ui {
         }
     }
 
-    fn run_hotkey_command(&mut self, shortcut: &rune::Shortcut, command: String, tx: &mut Tx) {
+    fn run_hotkey_command(&mut self, trigger: &crate::hotkey::Trigger, command: String, tx: &mut Tx) {
         let panel = self.me.clone();
-        let keys = shortcut.keycaps().join("");
+        let keys = trigger.keycaps().join("");
         if let Err(error) = self.runner.start_shell(&command, move |result| {
             if let Err(error) = result {
                 panel.update(move |ui, tx| {
@@ -285,7 +285,7 @@ impl Ui {
             self.show_notice(
                 format!(
                     "Couldn't start the {} command: {error}",
-                    shortcut.keycaps().join("")
+                    trigger.keycaps().join("")
                 ),
                 tx,
             );
