@@ -63,6 +63,7 @@ def measure-displays [
     --only: string
     --implementation: string
 ]: nothing -> list<record> {
+    hide-env --ignore-errors DUPIN_HEADLESS_EXTENSION_FIXTURE
     let measured = display-groups $catalogue.features $implementation | each {|group|
         let display = $group.display
         let features = $group.features
