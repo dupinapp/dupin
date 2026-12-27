@@ -46,6 +46,12 @@ For cross-extension features, keep routing in Dupin. [Filters and actions](../fe
 
 A block is local to this Mac. There is no remote revocation feed or central record of which machines ran a build. If a grant record cannot be authenticated, Dupin preserves it and withholds all extension grants, including bundled ones. A failed write leaves the previous decision in force. See [encrypted storage](../features/storage.md#built-in-namespaces).
 
+### What the proofs cover
+
+The [Verus checks](../development.md#extension-permissions-and-system-commands) run against the broker’s Rust decisions. A change of approval context drops the old local grant. A grant awaiting review cannot satisfy the new declaration. A blocked build stays off even if the configuration enables it, and lifting the block leaves an explicit off choice. The first refusal of a pending macOS permission request invalidates waiting work. Repeating the refusal leaves the generation unchanged.
+
+These proofs take the identity comparisons, scope coverage, review requirement, block status and macOS reports as inputs. Tests still need to check how Dupin derives those inputs, saves the decision and stops the affected work. For example, the proof starts with whether the approval context changed. The source update test above checks that changing the Git commit of a local source actually changes that context.
+
 ## Reviewing the next change
 
 1. Identify the earliest point at which the guest sees data. Try first use, explicit off, reload, restart and a stale result from before an update.
