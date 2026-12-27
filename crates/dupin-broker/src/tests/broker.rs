@@ -892,6 +892,74 @@ bindings = { "files:notes" = "/Users/me/Notes" }
 "#;
 
 #[test]
+fn a_block_follows_the_build_through_reinstalls_and_leaves_a_different_build_available() {
+    let package = id("bookmarks");
+    let other = id("other");
+    let current = Revision::for_package("one", "source").unwrap();
+    let same = Revision::for_package("one", "other").unwrap();
+    let fixed = Revision::for_package("two", "source").unwrap();
+    let caps = caps(json!({ "dictionary": ["lookup"] }));
+    let mut broker = Broker::new(Base::default(), Local::default());
+    let _ = broker.install(package.clone(), current.clone(), caps.clone());
+    broker.set_enabled(&package, true).unwrap();
+    broker.approve(&package, &ScopeKey::Dictionary, None).unwrap();
+    let running = permit(broker.check(&package, &current, &Request::DictionaryLookup, Trigger::Query));
+    broker.set_blocked(&package, &current, true).unwrap();
+    assert!(!broker.validate(&running));
+    assert!(!broker.awaits_activation(&package, current.as_str()));
+    assert!(broker.is_turned_off(&package));
+    assert_eq!(broker.set_enabled(&package, true), Err(BrokerError::Blocked));
+    assert_eq!(
+        broker.approve(&package, &ScopeKey::Dictionary, None),
+        Err(BrokerError::Blocked)
+    );
+    assert!(broker.uninstall(&package));
+
+    let saved = Local::from_records(broker.decisions().records().unwrap()).unwrap();
+    let mut broker = Broker::new(Base::default(), saved);
+    let _ = broker.install(other.clone(), current.clone(), caps.clone());
+    assert!(broker.awaits_activation(&other, current.as_str()));
+    let _ = broker.install(package.clone(), fixed.clone(), caps.clone());
+    assert!(broker.awaits_activation(&package, fixed.as_str()));
+    assert_eq!(
+        broker.set_blocked(&package, &current, true),
+        Err(BrokerError::StaleRevision)
+    );
+    broker.set_enabled(&package, true).unwrap();
+    let _ = broker.install(package.clone(), same.clone(), caps);
+    assert!(broker.is_blocked(&package));
+    assert_eq!(
+        broker.set_blocked(&package, &current, false),
+        Err(BrokerError::StaleRevision)
+    );
+    broker.set_blocked(&package, &same, false).unwrap();
+    assert!(broker.is_turned_off(&package));
+    broker.set_enabled(&package, true).unwrap();
+    assert_eq!(broker.consents(&package)[0].1, ConsentState::Undecided);
+    broker.revoke(&package, &ScopeKey::Dictionary).unwrap();
+    broker.set_blocked(&package, &same, true).unwrap();
+    broker.set_blocked(&package, &same, false).unwrap();
+    broker.set_enabled(&package, true).unwrap();
+    assert_eq!(broker.consents(&package)[0].1, ConsentState::Revoked);
+}
+
+#[test]
+fn a_block_overrides_a_pinned_enable_even_after_grants_are_forgotten() {
+    let mut broker = Broker::new(base(DECLARED), Local::default());
+    let package = id("bookmarks");
+    let _ = broker.install(package.clone(), rev(R1), everything());
+    assert!(broker.is_enabled(&package));
+    broker.set_blocked(&package, &rev(R1), true).unwrap();
+    broker.forget(&package).unwrap();
+    assert!(broker.is_blocked(&package));
+    assert!(!broker.is_enabled(&package));
+    broker.set_blocked(&package, &rev(R1), false).unwrap();
+    assert!(!broker.is_enabled(&package));
+    broker.set_enabled(&package, true).unwrap();
+    assert!(broker.is_enabled(&package));
+}
+
+#[test]
 fn the_declarative_base_grants_its_pinned_revision_and_local_choices_can_only_take_away() {
     let mut broker = Broker::new(base(DECLARED), Local::default());
     let package = id("bookmarks");

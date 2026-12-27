@@ -516,6 +516,14 @@ impl Bridge {
         self.inner.lock().broker.ships_off(id)
     }
 
+    pub fn is_blocked(&self, id: &PackageId) -> bool {
+        self.inner.lock().broker.is_blocked(id)
+    }
+
+    pub fn set_blocked(&self, id: &PackageId, revision: &Revision, blocked: bool) -> Result<(), SaveError> {
+        self.change(id, |broker| broker.set_blocked(id, revision, blocked))
+    }
+
     pub fn is_turned_off(&self, id: &PackageId) -> bool {
         self.inner.lock().broker.is_turned_off(id)
     }
@@ -592,6 +600,9 @@ impl Bridge {
         let key = scope.key();
         let binding = binding.or_else(|| Some(scope.declared_path()?.resolve(self.inner.home().as_deref()?)));
         self.change(id, |broker| {
+            if broker.is_blocked(id) {
+                return Err(BrokerError::Blocked);
+            }
             if !broker.is_enabled(id) {
                 return Err(BrokerError::Disabled);
             }
@@ -788,6 +799,7 @@ impl Bridge {
         }
         let bumped = state.broker.generation(id) != before;
         if !state.broker.is_enabled(id) {
+            state.asked_while_off.remove(id);
             state.pending.retain(|request| request.package != *id);
         }
         drop(state);

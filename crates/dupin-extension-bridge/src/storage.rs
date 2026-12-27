@@ -269,7 +269,9 @@ fn failure(error: Error) -> Failure {
         Error::QuotaExceeded { .. } | Error::TooLarge { .. } => "quota-exceeded",
         Error::TooManyBlobs { .. } => "too-large",
         Error::NotFound | Error::Corrupt(_) => "not-found",
-        Error::Key(_) | Error::WrongKey | Error::NewerFormat | Error::Busy => "unavailable",
+        Error::Key(_) | Error::WrongKey | Error::NewerFormat | Error::Busy | Error::Unreadable(_) => {
+            "unavailable"
+        }
         Error::Io(_) | Error::InvalidNamespace(_) | Error::InvalidLimits(_) | Error::Json(_) => "failed",
     };
     Failure::new(code, error.to_string())

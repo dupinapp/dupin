@@ -1,5 +1,6 @@
 use driver.nu [
     DUPIN
+    ad
     evidence
     extension-query
     poll
@@ -7,7 +8,38 @@ use driver.nu [
     summon
     type-text
 ]
-use ../e2e-state.nu [has-match is-focused-query]
+use ../e2e-state.nu [has-match is-focused-match is-focused-query]
+
+def press-build-button [
+    out: path
+    name: string
+    title: string
+    reveal: string
+] {
+    let selector = [
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        $title
+        --exact
+        --first
+    ]
+    let button = poll $out $'($name)-button' {|r| has-match $r } ...$selector
+    let focus = ad $out $'($name)-focus' focus $button.data.match.ref_id
+    if not $focus.ok {
+        error make {msg: $"Could not focus ($title): ($focus | to json --raw)"}
+    }
+    let control = poll $out $'($name)-focused' {|r| is-focused-match $r } ...$selector
+    if 'offscreen' in $control.data.match.states {
+        press $out $'($name)-reveal' $reveal | ignore
+        let visible = {|r| (is-focused-match $r) and ('offscreen' not-in $r.data.match.states) }
+        poll $out $'($name)-visible' $visible ...$selector | ignore
+    }
+    press $out $name space | ignore
+}
 
 export def source-review-stage [out: path, cli: record] {
     let source = $out | path join source-check
@@ -85,6 +117,13 @@ export def source-review-stage [out: path, cli: record] {
         poll $out sharing-destination $found find --app $DUPIN --name 'GET to https://lookup.example.invalid' --first | ignore
         poll $out sharing-action $found find --app $DUPIN --name 'only when you choose an action' --first | ignore
         evidence $out sharing-settings
+        press-build-button $out build-block 'Block This Build' pagedown
+        poll $out build-blocked $found find --app $DUPIN --name 'Blocked on this Mac' --first | ignore
+        evidence $out build-blocked
+        press-build-button $out build-unblock 'Unblock This Build' home
+        poll $out build-unblocked $found find --app $DUPIN --role button --name 'Block This Build' --exact --first | ignore
+        poll $out build-off $found find --app $DUPIN --name 'From the extensions folder. Off.' --first | ignore
+        evidence $out build-off
         press $out sharing-close-settings cmd+w | ignore
         poll $out sharing-closed {|r| $r.ok and not ($r.data | any {|w| $w.title == 'Dupin Settings' }) } list-windows --app $DUPIN | ignore
         ^$binary ext remove e2e-source-check --json | from json | ignore

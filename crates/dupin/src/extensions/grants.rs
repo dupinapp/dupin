@@ -65,49 +65,38 @@ impl Grants {
                 .storage
                 .as_ref()
                 .ok_or_else(|| Error::Key("extension grants need XDG_DATA_HOME or HOME".into()))?;
-            if !create && !storage.exists(NAMESPACE) {
-                return Ok(None);
-            }
-            let opened = storage.open(NAMESPACE, LIMITS);
+            let opened = storage.open_preserving(NAMESPACE, LIMITS, create);
             if self.reports {
                 let problem = opened.as_ref().err().map(ToString::to_string);
                 crate::stored::report(NAME, problem.as_deref());
             }
 
-            self.store = Some(opened?);
+            self.store = opened?;
         }
         Ok(self.store.as_ref())
     }
 
     pub fn forget(&mut self, package: &PackageId) -> Result<(), Error> {
-        if let Some(store) = self.namespace(false)? {
-            store.delete(&store.key_id(package.as_str()))?;
-        }
-        Ok(())
+        let changes = self
+            .local()?
+            .changes_for_removal(package)
+            .map_err(|error| Error::Unreadable(error.to_string()))?;
+        self.apply(changes)
     }
 
     pub fn local(&mut self) -> Result<Local, Error> {
         let records = match self.namespace(false)? {
-            Some(store) => records(store).map_err(Error::Corrupt)?,
+            Some(store) => records(store)?,
             None => Vec::new(),
         };
-        Local::from_records(records).map_err(|error| Error::Corrupt(error.to_string()))
+        Local::from_records(records).map_err(|error| Error::Unreadable(error.to_string()))
     }
-}
 
-impl LocalStore for Grants {
-    fn read(&mut self) -> Result<Vec<Value>, String> {
-        match self.namespace(false).map_err(|error| error.to_string())? {
-            Some(store) => records(store),
-            None => Ok(Vec::new()),
+    fn apply(&mut self, changes: Vec<(PackageId, Option<Value>)>) -> Result<(), Error> {
+        if changes.is_empty() {
+            return Ok(());
         }
-    }
-
-    fn write(&mut self, changes: Vec<(PackageId, Option<Value>)>) -> Result<(), String> {
-        let store = self
-            .namespace(true)
-            .map_err(|error| error.to_string())?
-            .ok_or("extension grants couldn't be opened")?;
+        let store = self.namespace(true)?.ok_or(Error::NotFound)?;
         for (package, record) in changes {
             match record {
                 Some(data) => store
@@ -120,10 +109,22 @@ impl LocalStore for Grants {
                     )
                     .map(drop),
                 None => store.delete(&store.key_id(package.as_str())).map(drop),
-            }
-            .map_err(|error| error.to_string())?;
+            }?;
         }
         Ok(())
+    }
+}
+
+impl LocalStore for Grants {
+    fn read(&mut self) -> Result<Vec<Value>, String> {
+        match self.namespace(false).map_err(|error| error.to_string())? {
+            Some(store) => records(store).map_err(|error| error.to_string()),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    fn write(&mut self, changes: Vec<(PackageId, Option<Value>)>) -> Result<(), String> {
+        self.apply(changes).map_err(|error| error.to_string())
     }
 }
 
@@ -155,24 +156,15 @@ pub fn answer(bridge: &Bridge, command: &crate::control::Command) -> Result<Valu
     }
 }
 
-fn records(store: &Store) -> Result<Vec<Value>, String> {
-    let report = store.open_report();
-    if report.skipped_records > 0 {
-        return Err("some grants were saved with another key or by a newer Dupin".into());
-    }
-    if report.corrupt_records > 0 {
-        crate::log::warn("extension grants: dropped a record that failed authentication");
-    }
+fn records(store: &Store) -> Result<Vec<Value>, Error> {
     let mut records = Vec::new();
     let mut before = None;
     loop {
-        let page = store
-            .list(before.as_ref(), 200)
-            .map_err(|error| error.to_string())?;
+        let page = store.list(before.as_ref(), 200)?;
         for record in page.records {
             match Local::record_package(&record.data) {
                 Some(package) if store.key_id(package.as_str()) == record.id => records.push(record.data),
-                _ => crate::log::warn("extension grants: left out a record saved under another package"),
+                _ => return Err(Error::Unreadable("grants saved under another package".into())),
             }
         }
         match page.next {
@@ -295,6 +287,26 @@ mod tests {
     }
 
     #[test]
+    fn removing_an_extension_offline_keeps_its_block_on_this_mac() {
+        let root = tempfile::tempdir().unwrap();
+        let key = DataKey::generate().unwrap();
+        let grants = || Grants::new(storage(root.path(), &key));
+        let (bridge, notes) = open_bridge(grants(), true);
+        let revision = bridge.revision(&notes).unwrap();
+        bridge.set_blocked(&notes, &revision, true).unwrap();
+        assert!(!granted(&bridge, &notes));
+        drop(bridge);
+        grants().forget(&notes).unwrap();
+
+        let (reopened, notes) = open_bridge(grants(), false);
+        assert!(reopened.is_blocked(&notes));
+        assert!(reopened.set_enabled(&notes, true).is_err());
+        reopened.set_blocked(&notes, &revision, false).unwrap();
+        assert!(reopened.is_turned_off(&notes));
+        assert!(!granted(&reopened, &notes));
+    }
+
+    #[test]
     fn a_wrong_or_missing_key_fails_closed_and_writes_nothing() {
         let root = tempfile::tempdir().unwrap();
         let key = DataKey::generate().unwrap();
@@ -324,35 +336,50 @@ mod tests {
     }
 
     #[test]
-    fn a_tampered_record_is_dropped_and_a_moved_one_left_out() {
+    fn damaged_blocks_stop_a_pinned_base_grant_across_restarts() {
         let root = tempfile::tempdir().unwrap();
         let key = DataKey::generate().unwrap();
-        let mut grants = Grants::new(storage(root.path(), &key));
-        let record = |package: &str| serde_json::json!({ "package": package, "enabled": true });
-        grants
-            .write(vec![
-                (PackageId::new("one").unwrap(), Some(record("one"))),
-                (PackageId::new("two").unwrap(), Some(record("two"))),
-            ])
-            .unwrap();
-        drop(grants);
-        let records = root.path().join(NAMESPACE).join("records");
-        let mut paths: Vec<_> = std::fs::read_dir(&records)
+        let (bridge, notes) = open_bridge(Grants::new(storage(root.path(), &key)), true);
+        let revision = Revision::new("sha256:notes").unwrap();
+        bridge.set_blocked(&notes, &revision, true).unwrap();
+        drop(bridge);
+        let base = root.path().join("grants.toml");
+        std::fs::write(
+            &base,
+            "version = 1\n[packages.notes]\nenabled = true\nrevision = \"sha256:notes\"\n",
+        )
+        .unwrap();
+        let record = std::fs::read_dir(root.path().join(NAMESPACE).join("records"))
             .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        paths.sort();
-        let mut bytes = std::fs::read(&paths[0]).unwrap();
-        let last = bytes.len() - 1;
-        bytes[last] ^= 1;
-        std::fs::write(&paths[0], bytes).unwrap();
-        assert_eq!(
-            Grants::new(storage(root.path(), &key)).read().unwrap().len(),
-            1,
-            "the tampered record is dropped"
-        );
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let valid = std::fs::read(&record).unwrap();
+        for offset in [valid.len() - 1, 0] {
+            let mut damaged = valid.clone();
+            damaged[offset] ^= 1;
+            std::fs::write(&record, &damaged).unwrap();
+            for _ in 0..2 {
+                let bridge = Bridge::open(
+                    &base,
+                    Box::new(Grants::new(storage(root.path(), &key))),
+                    Services::none(),
+                );
+                bridge.open_grants();
+                bridge.install(&notes, revision.clone(), Capabilities::default());
+                assert!(!bridge.is_enabled(&notes));
+                assert!(!bridge.problems().is_empty());
+                assert_eq!(std::fs::read(&record).unwrap(), damaged);
+            }
+        }
+    }
 
+    #[test]
+    fn a_grant_saved_under_another_package_cannot_hide_a_denial() {
         let root = tempfile::tempdir().unwrap();
+        let key = DataKey::generate().unwrap();
+        let record = |package: &str| serde_json::json!({ "package": package, "enabled": true });
         let storage = storage(root.path(), &key).unwrap();
         {
             let namespace = storage.open(NAMESPACE, LIMITS).unwrap();
@@ -367,8 +394,8 @@ mod tests {
                 .unwrap();
         }
         let mut moved = Grants::new(Some(storage));
-        assert!(moved.read().unwrap().is_empty());
-        assert_eq!(moved.local().unwrap(), Local::default());
+        assert!(moved.read().is_err());
+        assert!(moved.local().is_err());
     }
 
     #[test]
