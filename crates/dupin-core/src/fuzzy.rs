@@ -20,7 +20,7 @@ const RUN_FROM_WORD_START: i32 = 2 * CLASS;
 pub(crate) const EXACT: i32 = 3 * CLASS;
 
 pub fn score(query: &str, name: &str) -> Option<Match> {
-    score_prepared(&Query::new(query)?, &Name::new(name))
+    score_prepared(&Query::new(query)?, &Name::new(name), &mut Scratch::default())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,14 +54,13 @@ impl Name {
     }
 }
 
-pub(crate) fn score_prepared(query: &Query, name: &Name) -> Option<Match> {
-    let mut from = Vec::with_capacity(query.0.len());
-    let (mut j, score) = search(query, name, &mut Scratch::default(), Some(&mut from))?;
+pub(crate) fn score_prepared(query: &Query, name: &Name, scratch: &mut Scratch) -> Option<Match> {
+    let (mut j, score) = search(query, name, scratch, true)?;
     let mut positions = vec![0; query.0.len()];
     for i in (0..query.0.len()).rev() {
         positions[i] = j;
         if i > 0 {
-            j = from[i][j];
+            j = scratch.back[(i - 1) * name.lower.len() + j];
         }
     }
     Some(Match { score, positions })
@@ -75,15 +74,10 @@ pub(crate) struct Scratch {
 }
 
 pub(crate) fn score_only(query: &Query, name: &Name, scratch: &mut Scratch) -> Option<i32> {
-    search(query, name, scratch, None).map(|(_, score)| score)
+    search(query, name, scratch, false).map(|(_, score)| score)
 }
 
-fn search(
-    query: &Query,
-    name: &Name,
-    scratch: &mut Scratch,
-    mut from: Option<&mut Vec<Vec<usize>>>,
-) -> Option<(usize, i32)> {
+fn search(query: &Query, name: &Name, scratch: &mut Scratch, track_positions: bool) -> Option<(usize, i32)> {
     let query = &query.0;
     let (chars, lower) = (&name.chars, &name.lower);
     if !is_subsequence(query, lower) {
@@ -92,15 +86,14 @@ fn search(
 
     let n = lower.len();
     let Scratch { best, next, back } = scratch;
+    if track_positions {
+        back.resize((query.len() - 1).checked_mul(n)?, 0);
+    }
     best.clear();
     best.resize(n, None);
     for (i, &q) in query.iter().enumerate() {
         next.clear();
         next.resize(n, None);
-        if from.is_some() {
-            back.clear();
-            back.resize(n, usize::MAX);
-        }
         let mut gapped: Option<(i32, usize)> = None;
         for j in 0..n {
             if j >= 2
@@ -134,15 +127,12 @@ fn search(
             };
             if let Some((s, k)) = chosen {
                 next[j] = Some(s + bonus);
-                if from.is_some() {
-                    back[j] = k;
+                if track_positions {
+                    back[(i - 1) * n + j] = k;
                 }
             }
         }
         std::mem::swap(best, next);
-        if let Some(from) = from.as_deref_mut() {
-            from.push(back.clone());
-        }
     }
 
     let (j, total) = best
@@ -518,18 +508,32 @@ mod tests {
             ".Karabiner-VirtualHIDDevice-Manager",
             "AirDrop & Continuity",
             "Rightwards squiggle arrow",
+            "s.app",
+            "assssssssssssssssS S",
+            "İstanbul",
+            "Éclair Système",
+            "",
         ];
         let queries = [
             "s", "saf", "ss", "aba", "abab", "ab", "vsc", "ré", "ssi", "ipi", "dupin 2", "aaa", "am", "ams",
-            "agm", "btt", "ipm", "im", "kvm", "kvhm", "sys", "adc", "ac", "rsa", "rwsa",
+            "agm", "btt", "ipm", "im", "kvm", "kvhm", "sys", "adc", "ac", "rsa", "rwsa", " S ", "é", "1",
+            "i", "İ",
         ];
         let mut scratch = Scratch::default();
         for name in names {
             for query in queries {
-                assert_eq!(score(query, name), naive(query, name), "{query:?} in {name:?}");
+                let expected = naive(query, name);
+                assert_eq!(score(query, name), expected, "{query:?} in {name:?}");
+                let query = Query::new(query).unwrap();
+                let name = Name::new(name);
                 assert_eq!(
-                    score_only(&Query::new(query).unwrap(), &Name::new(name), &mut scratch),
-                    naive(query, name).map(|m| m.score),
+                    score_prepared(&query, &name, &mut scratch),
+                    expected,
+                    "{query:?} in {name:?}"
+                );
+                assert_eq!(
+                    score_only(&query, &name, &mut scratch),
+                    expected.map(|m| m.score),
                     "{query:?} in {name:?}"
                 );
             }

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::SystemTime;
 
-use dupin_core::filter::Sorter;
+use dupin_core::filter::{IndexedText, Scorer, Sorter};
 use dupin_core::kind::Kinds;
 use dupin_core::{Item, Provider, ProviderError, Request, View};
 
@@ -25,10 +25,16 @@ const SYSTEM_BUNDLES: &[&str] = &[
     "/System/Library/CoreServices/Applications/Wireless Diagnostics.app",
 ];
 
+struct Bundle {
+    name: String,
+    path: PathBuf,
+    icon: PathBuf,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct App {
-    name: String,
-    aliases: Vec<String>,
+    name: IndexedText,
+    aliases: Vec<IndexedText>,
     path: PathBuf,
     icon: PathBuf,
 }
@@ -117,9 +123,8 @@ impl AppsProvider {
                 let name = path
                     .file_stem()
                     .map_or_else(|| display.clone(), |stem| stem.to_string_lossy().into_owned());
-                App {
+                Bundle {
                     name,
-                    aliases: Vec::new(),
                     icon: path.clone(),
                     path,
                 }
@@ -168,9 +173,9 @@ impl AppsProvider {
         }
         let apps = scan(&self.roots, &self.bundles)
             .into_iter()
-            .map(|app| {
-                let (display, extra) = self.names_of(&app.icon);
-                app.with_names(&display, extra)
+            .map(|bundle| {
+                let (display, extra) = self.names_of(&bundle.icon);
+                bundle.with_names(&display, extra)
             })
             .collect();
         let snapshot = AppIndex::new(apps);
@@ -210,29 +215,35 @@ impl App {
     fn item(&self, kinds: &Kinds, matched: Vec<usize>) -> Item {
         Item {
             icon: Some(dupin_core::Icon::File(self.icon.clone())),
-            ..kinds.app(self.path.clone(), self.name.clone(), matched)
+            ..kinds.app(self.path.clone(), self.name.as_str().to_owned(), matched)
         }
     }
+}
 
+impl Bundle {
     fn with_names(self, display: &str, extra: Vec<String>) -> App {
-        let clean = |n: &str| n.trim().trim_end_matches(".app").trim().to_owned();
+        fn clean(name: &str) -> &str {
+            name.trim().trim_end_matches(".app").trim()
+        }
+
         let display = clean(display);
-        let name = if display.is_empty() {
-            self.name.clone()
-        } else {
-            display
-        };
-        let mut aliases: Vec<String> = Vec::new();
-        for alias in std::iter::once(self.name).chain(extra).map(|n| clean(&n)) {
-            let same = |n: &String| n.to_lowercase() == alias.to_lowercase();
-            if !alias.is_empty() && !same(&name) && !aliases.iter().any(same) {
-                aliases.push(alias);
+        let name = if display.is_empty() { &self.name } else { display };
+        let lower = name.to_lowercase();
+        let mut aliases: Vec<IndexedText> = Vec::new();
+        for alias in std::iter::once(&self.name).chain(&extra).map(|n| clean(n)) {
+            let folded = alias.to_lowercase();
+            if !alias.is_empty()
+                && lower != folded
+                && !aliases.iter().any(|n| n.as_str().to_lowercase() == folded)
+            {
+                aliases.push(alias.into());
             }
         }
         App {
-            name,
+            name: name.into(),
             aliases,
-            ..self
+            path: self.path,
+            icon: self.icon,
         }
     }
 }
@@ -241,18 +252,23 @@ const ALIAS_PENALTY: i32 = 8;
 
 fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
     let stages = rows.filters.current();
-    let matcher = &*stages.matcher;
     let batch = stages.batch_matcher.as_ref().and_then(|_| {
         let texts: Vec<&str> = apps
             .iter()
-            .flat_map(|app| std::iter::once(app.name.as_str()).chain(app.aliases.iter().map(String::as_str)))
+            .flat_map(|app| {
+                std::iter::once(&app.name)
+                    .chain(&app.aliases)
+                    .map(IndexedText::as_str)
+            })
             .collect();
         stages.batch_matches(query, &texts)
     });
-    let mut batched = batch.into_iter().flatten();
-    let mut score = |text: &str| match batched.next() {
-        Some(found) => found,
-        None => matcher.score(query, text),
+    let mut score: Scorer<'_> = match batch {
+        Some(matches) => {
+            let mut matches = matches.into_iter();
+            Box::new(move |_| matches.next().flatten())
+        }
+        None => stages.matcher.scorer(query),
     };
     let mut hits: Vec<(i32, Option<&str>, Vec<usize>, &App)> = apps
         .iter()
@@ -290,11 +306,13 @@ fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
             true
         }
         None if stages.sorter == Sorter::Title => {
-            hits.sort_by_cached_key(|(.., app)| (app.name.to_lowercase(), app.name.clone()));
+            hits.sort_by_cached_key(|(.., app)| (app.name.as_str().to_lowercase(), app.name.as_str()));
             true
         }
         None => {
-            hits.sort_by(|(a, _, _, x), (b, _, _, y)| b.cmp(a).then_with(|| x.name.cmp(&y.name)));
+            hits.sort_by(|(a, _, _, x), (b, _, _, y)| {
+                b.cmp(a).then_with(|| x.name.as_str().cmp(y.name.as_str()))
+            });
             false
         }
     };
@@ -314,7 +332,7 @@ fn rank(apps: &[App], query: &str, limit: usize, rows: &Rows) -> Vec<Item> {
         .collect()
 }
 
-fn scan(roots: &[PathBuf], bundles: &[PathBuf]) -> Vec<App> {
+fn scan(roots: &[PathBuf], bundles: &[PathBuf]) -> Vec<Bundle> {
     let mut found = Vec::new();
     for (root_index, root) in roots.iter().enumerate() {
         walk(root, 0, root_index, &mut found);
@@ -324,7 +342,7 @@ fn scan(roots: &[PathBuf], bundles: &[PathBuf]) -> Vec<App> {
             found.push((roots.len(), path.is_symlink(), app));
         }
     }
-    let real = |app: &App| fs::canonicalize(&app.path).unwrap_or_else(|_| app.path.clone());
+    let real = |bundle: &Bundle| fs::canonicalize(&bundle.path).unwrap_or_else(|_| bundle.path.clone());
     let reals: Vec<PathBuf> = found.iter().map(|(.., app)| real(app)).collect();
     let mut kept: HashMap<&Path, (usize, bool, usize)> = HashMap::new();
     for (index, ((root, linked, _), real)) in found.iter().zip(&reals).enumerate() {
@@ -357,7 +375,7 @@ fn is_bundle(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == "app")
 }
 
-fn walk(dir: &Path, depth: usize, root: usize, out: &mut Vec<(usize, bool, App)>) {
+fn walk(dir: &Path, depth: usize, root: usize, out: &mut Vec<(usize, bool, Bundle)>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     let mut entries: Vec<_> = entries.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
@@ -378,19 +396,14 @@ fn walk(dir: &Path, depth: usize, root: usize, out: &mut Vec<(usize, bool, App)>
     }
 }
 
-fn found_bundle(path: PathBuf, linked: bool) -> Option<App> {
+fn found_bundle(path: PathBuf, linked: bool) -> Option<Bundle> {
     let name = path.file_stem()?.to_str()?.to_owned();
     let icon = if linked {
         fs::canonicalize(&path).unwrap_or_else(|_| path.clone())
     } else {
         path.clone()
     };
-    Some(App {
-        name,
-        aliases: Vec::new(),
-        path,
-        icon,
-    })
+    Some(Bundle { name, path, icon })
 }
 
 #[cfg(test)]
@@ -476,7 +489,7 @@ mod tests {
         bundle
     }
 
-    fn paths(apps: &[App]) -> Vec<PathBuf> {
+    fn paths(apps: &[Bundle]) -> Vec<PathBuf> {
         apps.iter().map(|app| app.path.clone()).collect()
     }
 
@@ -567,7 +580,11 @@ mod tests {
             "listed bundles follow the roots' and a bundle a root already has counts once"
         );
 
-        let found = rank(&apps, "finder", 10);
+        let indexed: Vec<_> = apps
+            .into_iter()
+            .map(|bundle| bundle.with_names("", Vec::new()))
+            .collect();
+        let found = rank(&indexed, "finder", 10);
         assert_eq!(found[0].id, finder.to_string_lossy());
         assert_eq!(found[0].display_title(), "Finder");
         assert_eq!(
@@ -791,10 +808,7 @@ mod tests {
 
     #[test]
     fn names_are_cleaned_and_deduplicated() {
-        let scanned = App {
-            name: "System Settings".into(),
-            ..app("x", &[])
-        };
+        let scanned = found_bundle("/Applications/System Settings.app".into(), false).unwrap();
         let extra = [
             "Settings",
             "System Settings.app",
@@ -805,9 +819,9 @@ mod tests {
         .map(String::from)
         .to_vec();
         let named = scanned.with_names("システム設定.app", extra);
-        assert_eq!(named.name, "システム設定");
+        assert_eq!(named.name.as_str(), "システム設定");
         assert_eq!(
-            named.aliases,
+            named.aliases.iter().map(IndexedText::as_str).collect::<Vec<_>>(),
             ["System Settings", "Settings", "System Preferences"]
         );
     }
@@ -825,7 +839,7 @@ mod tests {
         provider.invalidate();
 
         let after = provider.snapshot();
-        assert_eq!(after.apps[0].name, "New App");
+        assert_eq!(after.apps[0].name.as_str(), "New App");
         assert_eq!(after.get(&path), after.apps.first());
         assert!(before.get(&path).is_none());
         fs::remove_dir_all(root).unwrap();
@@ -853,7 +867,7 @@ mod tests {
                 .snapshot()
                 .apps
                 .iter()
-                .any(|app| app.name == "Watched App")
+                .any(|app| app.name.as_str() == "Watched App")
             {
                 break;
             }
