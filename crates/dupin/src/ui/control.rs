@@ -233,17 +233,19 @@ impl Ui {
         true
     }
 
-    pub(super) fn poll_picker(&mut self, clock: f64, tx: &mut Tx) {
+    pub(super) fn poll_picker(&mut self, clock: f64, tx: &mut Tx) -> bool {
         if self
             .picker
             .as_ref()
             .is_some_and(|p| p.call.cancelled.load(Ordering::Relaxed))
         {
             self.finish_pick(None, tx);
+            return true;
         }
         if self.picker.is_some() {
             tx.wake_at(clock + 0.05);
         }
+        false
     }
 }
 
