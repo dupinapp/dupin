@@ -16,7 +16,8 @@ use serde_json::Value;
 
 use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, contacts, context, reminders, windows};
+use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, windows};
+use crate::services::EventsRead;
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
@@ -238,5 +239,24 @@ impl Handler<contacts::Get> for Host<'_> {
         })?;
         self.session.issue_links(contacts::contact_links(&contact));
         Ok(contact)
+    }
+}
+
+impl Handler<EventsRead<'_>> for Host<'_> {
+    fn handle(&self, read: EventsRead<'_>) -> Result<Value, Failure> {
+        let calendar = &self.session.bridge.services.calendar;
+        let (past_days, future_days) = calendar.window(read.from, read.to)?;
+        let permit = self.session.permit(
+            &Request::CalendarRead {
+                past_days,
+                future_days,
+            },
+            self.asker,
+        )?;
+        let mut events = calendar.events(&read, permit.scope())?;
+        self.session.release(&permit, self.asker)?;
+        calendar::hold_meetings(&mut events, |url| self.session.hold(url));
+        self.session.issue_links(item_links(&events));
+        Ok(events)
     }
 }
