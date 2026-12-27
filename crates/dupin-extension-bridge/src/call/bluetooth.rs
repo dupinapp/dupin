@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use dupin_host_services::bluetooth::Address;
 use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
@@ -23,7 +21,6 @@ impl Effect for Devices {
 pub(super) struct SetConnected {
     pub(super) address: Address,
     pub(super) connect: bool,
-    pub(super) deadline: Instant,
 }
 
 impl Effect for SetConnected {
@@ -44,7 +41,6 @@ pub(super) fn call(
             let change = SetConnected {
                 address: Address::parse(&address)?,
                 connect: method == "connect",
-                deadline: op.deadline,
             };
             Ok(json!({ "outcome": host.handle(change)? }))
         }
