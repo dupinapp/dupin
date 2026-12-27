@@ -19,6 +19,7 @@ use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
 use e2e/clipboard.nu clipboard-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
+use e2e/action-helpers.nu [action-helpers-stage]
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -36,6 +37,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         extension-images-stage $out
         extension-hide-stage $out
         sectioned-list-stage $out
+        action-helpers-stage $out
         audio-stage $out
         reminders-stage $out
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
