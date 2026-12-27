@@ -53,7 +53,7 @@ jobs:
       - uses: ./.github/actions/setup-nix-cache
 
       - name: Build the fixed search control
-        run: nix build ./target/latency-control#dupin-latency --out-link result-latency-control
+        run: nix run --inputs-from . nixpkgs#just -- latency-build ./target/latency-control result-latency-control
 
       - env:
           NATIVE_AT: ${{ inputs.ref && 'target/native-at' || '' }}
