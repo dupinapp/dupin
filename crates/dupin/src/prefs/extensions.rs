@@ -225,7 +225,9 @@ fn list(
         let on = current == Some(index);
         let id = extension.package.clone();
         let waiting = pending.iter().any(|request| request.package == extension.package);
-        let state = if bridge.is_turned_off(&extension.package) || !bridge.is_enabled(&extension.package) {
+        let state = if bridge.is_blocked(&extension.package) {
+            "Blocked"
+        } else if bridge.is_turned_off(&extension.package) || !bridge.is_enabled(&extension.package) {
             "Off"
         } else {
             "On"
@@ -598,7 +600,14 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
     } else {
         status(extension, enabled, runs)
     };
-    let mut rows = vec![setting(k, &icons::PUZZLE, "On", Some(&status), switch)];
+    let blocked = bridge.is_blocked(&extension.package);
+    let mut rows = Vec::new();
+    if !blocked {
+        rows.push(setting(k, &icons::PUZZLE, "On", Some(&status), switch));
+    }
+    if blocked || matches!(extension.kind, Kind::User | Kind::Modified) {
+        rows.push(build_row(k, index, extension, blocked));
+    }
     let scopes = bridge.scopes(&extension.package);
     if scopes.is_empty() {
         rows.push(setting(
@@ -619,6 +628,41 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
         ));
     }
     rows
+}
+
+fn build_row(k: &Kit, index: usize, extension: &Listed, blocked: bool) -> El {
+    let id = extension.package.clone();
+    let revision = extension.revision.clone();
+    let content = revision.content();
+    let digest = content.strip_prefix("blake3:").unwrap_or(content);
+    let (title, detail, action) = if blocked {
+        (
+            "Blocked on this Mac",
+            format!("Build {digest:.12} stays blocked across reinstalls. Unblocking leaves it off."),
+            "Unblock This Build",
+        )
+    } else {
+        (
+            "Installed build",
+            format!(
+                "Blocking {digest:.12} stops this build and clears local permissions. Other builds can still run."
+            ),
+            "Block This Build",
+        )
+    };
+    let button = Button::new(action)
+        .variant(ButtonVariant::Outline)
+        .on_press(move |s: &mut Prefs| {
+            if let Some(bridge) = &s.access {
+                s.extension_problem = bridge
+                    .set_blocked(&id, &revision, !blocked)
+                    .err()
+                    .map(|e| e.to_string());
+            }
+        })
+        .build(k)
+        .key(format!("extension-{index}-block"));
+    setting(k, &icons::INFO, title, Some(&detail), button)
 }
 
 fn allow_label(scope: &Scope) -> &'static str {

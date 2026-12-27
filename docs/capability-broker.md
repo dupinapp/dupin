@@ -75,6 +75,8 @@ Every installed package has a generation, which also stamps its cached results a
 
 ## Grants
 
+A [local build block](./features/extension-distribution.md#blocking-a-build-on-this-mac) takes precedence over every source of enablement, including a pinned base grant. It uses the package ID and content portion of the revision, so a new approval context cannot remove it. Removing grants preserves the blocked digests in the same encrypted record. Blocking advances the generation. Unblocking leaves the extension off until the user turns it on again.
+
 The broker owns grants, keyed by package ID, scope and the approved revision. A revision combines the manifest and module digest with a separate digest of the sandbox profile, approval policy version and [source identity](./features/extension-distribution.md#the-installed-extensions-list). Use `dupin ext revision <folder>` for the current pin. For a managed install, point it at the installed folder so that Dupin can verify its source. Regenerate existing pins after upgrading. Home Manager does so when it rebuilds the declaration.
 
 | Layer   | Where                                                                        | Role                                                                                               |

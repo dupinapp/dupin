@@ -125,6 +125,7 @@ pub enum BrokerError {
     DeniedByBase(ScopeKey),
     DisabledByBase,
     Disabled,
+    Blocked,
     BindingRequired(ScopeKey),
     UnexpectedBinding(ScopeKey),
     RelativeBinding(ScopeKey),
@@ -142,6 +143,7 @@ impl fmt::Display for BrokerError {
             Self::Undeclared(key) => write!(f, "the extension doesn't declare `{key}`"),
             Self::DeniedByBase(key) => write!(f, "`{key}` is denied by your declared configuration"),
             Self::Disabled => f.write_str("turn the extension on before allowing access"),
+            Self::Blocked => f.write_str("unblock this build in Settings before turning it on"),
             Self::DisabledByBase => f.write_str("the extension is turned off by your declared configuration"),
             Self::BindingRequired(key) => write!(f, "`{key}` needs a file, folder or program you pick"),
             Self::UnexpectedBinding(key) => write!(f, "`{key}` isn't bound to a path"),
@@ -346,10 +348,53 @@ impl Broker {
 
     pub fn uninstall(&mut self, id: &PackageId) -> bool {
         let removed = self.unload(id);
-        if let Some(packages) = self.local.packages.as_mut() {
-            packages.remove(id);
-        }
+        self.local.forget_grants(id);
         removed
+    }
+
+    pub fn is_blocked(&self, id: &PackageId) -> bool {
+        self.revision(id).is_some_and(|revision| {
+            self.local
+                .packages
+                .as_ref()
+                .and_then(|packages| packages.get(id))
+                .is_some_and(|package| package.blocked.contains(revision.content()))
+        })
+    }
+
+    pub fn set_blocked(
+        &mut self,
+        id: &PackageId,
+        revision: &Revision,
+        blocked: bool,
+    ) -> Result<(), BrokerError> {
+        if self.revision(id) != Some(revision) {
+            return Err(BrokerError::StaleRevision);
+        }
+        let packages = self
+            .local
+            .packages
+            .as_mut()
+            .ok_or(BrokerError::GrantsUnreadable)?;
+        let package = packages.entry(id.clone()).or_default();
+        if blocked {
+            if !package.blocked.insert(revision.content().to_owned()) {
+                return Ok(());
+            }
+            if package.enabled.as_ref().and_then(Switch::choice) != Some(false) {
+                package.enabled = None;
+            }
+        } else {
+            if !package.blocked.remove(revision.content()) {
+                return Ok(());
+            }
+            package.enabled = Some(Switch::Choice(false));
+        }
+        package
+            .scopes
+            .retain(|_, record| matches!(record, Record::Revoked));
+        self.bump(id);
+        Ok(())
     }
 
     pub fn set_enabled(&mut self, id: &PackageId, enabled: bool) -> Result<(), BrokerError> {
@@ -357,6 +402,9 @@ impl Broker {
         let Some(installed) = self.installed.get(id) else {
             return Err(BrokerError::NotInstalled);
         };
+        if enabled && self.is_blocked(id) {
+            return Err(BrokerError::Blocked);
+        }
         if enabled && self.base_enabled(id, &installed.revision) == Some(false) {
             return Err(BrokerError::DisabledByBase);
         }
@@ -387,9 +435,7 @@ impl Broker {
     }
 
     pub fn awaits_activation(&self, id: &PackageId, revision: &str) -> bool {
-        self.revision(id).map(Revision::as_str) == Some(revision)
-            && !self.is_turned_off(id)
-            && !self.is_enabled(id)
+        self.revision(id).map(Revision::as_str) == Some(revision) && self.enablement(id).is_none()
     }
 
     pub fn ships_off(&self, id: &PackageId) -> bool {
@@ -409,9 +455,11 @@ impl Broker {
         let Some(packages) = &self.local.packages else {
             return Some(false);
         };
-        let local = packages
-            .get(id)
-            .and_then(|package| package.enabled.as_ref()?.choice());
+        let package = packages.get(id);
+        if package.is_some_and(|package| package.blocked.contains(installed.revision.content())) {
+            return Some(false);
+        }
+        let local = package.and_then(|package| package.enabled.as_ref()?.choice());
         let base = self.base_enabled(id, &installed.revision);
         enablement::resolve(local, base, self.bundled_default(id, &installed.revision))
     }
@@ -435,6 +483,9 @@ impl Broker {
         let installed = self.installed.get(id).ok_or(BrokerError::NotInstalled)?;
         if installed.revision != *revision {
             return Err(BrokerError::StaleRevision);
+        }
+        if self.is_blocked(id) {
+            return Err(BrokerError::Blocked);
         }
         let declared = installed
             .capabilities
@@ -728,12 +779,10 @@ impl Broker {
     }
 
     pub fn forget(&mut self, id: &PackageId) -> Result<(), BrokerError> {
-        let packages = self
-            .local
-            .packages
-            .as_mut()
-            .ok_or(BrokerError::GrantsUnreadable)?;
-        if packages.remove(id).is_some() {
+        if self.local.packages.is_none() {
+            return Err(BrokerError::GrantsUnreadable);
+        }
+        if self.local.forget_grants(id) {
             self.bump(id);
         }
         Ok(())

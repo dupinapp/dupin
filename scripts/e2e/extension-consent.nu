@@ -1,5 +1,6 @@
 use driver.nu [
     DUPIN
+    ad
     evidence
     extension-query
     poll
@@ -85,6 +86,15 @@ export def source-review-stage [out: path, cli: record] {
         poll $out sharing-destination $found find --app $DUPIN --name 'GET to https://lookup.example.invalid' --first | ignore
         poll $out sharing-action $found find --app $DUPIN --name 'only when you choose an action' --first | ignore
         evidence $out sharing-settings
+        let block = poll $out build-block-button $found find --app $DUPIN --role button --name 'Block This Build' --exact --first
+        ad $out build-block click $block.data.match.ref_id | ignore
+        poll $out build-blocked $found find --app $DUPIN --name 'Blocked on this Mac' --first | ignore
+        evidence $out build-blocked
+        let unblock = poll $out build-unblock-button $found find --app $DUPIN --role button --name 'Unblock This Build' --exact --first
+        ad $out build-unblock click $unblock.data.match.ref_id | ignore
+        poll $out build-unblocked $found find --app $DUPIN --role button --name 'Block This Build' --exact --first | ignore
+        poll $out build-off $found find --app $DUPIN --name 'From the extensions folder. Off.' --first | ignore
+        evidence $out build-off
         press $out sharing-close-settings cmd+w | ignore
         poll $out sharing-closed {|r| $r.ok and not ($r.data | any {|w| $w.title == 'Dupin Settings' }) } list-windows --app $DUPIN | ignore
         ^$binary ext remove e2e-source-check --json | from json | ignore

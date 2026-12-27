@@ -74,6 +74,12 @@ impl Revision {
         Self::new(format!("blake3:{content}:trust:{context}"))
     }
 
+    pub fn content(&self) -> &str {
+        self.as_str()
+            .split_once(":trust:")
+            .map_or(self.as_str(), |(content, _)| content)
+    }
+
     pub fn context(&self) -> Option<&str> {
         self.as_str().split_once(":trust:").map(|(_, context)| context)
     }

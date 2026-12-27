@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use dupin_extension_bridge::{Bridge, ConsentState, Local, LocalStore, PackageId};
+use dupin_extension_bridge::{Base, Bridge, Broker, ConsentState, Local, LocalStore, PackageId};
 use dupin_storage::{Error, Limits, NewRecord, Storage, Store};
 use serde_json::Value;
 
@@ -80,10 +80,10 @@ impl Grants {
     }
 
     pub fn forget(&mut self, package: &PackageId) -> Result<(), Error> {
-        if let Some(store) = self.namespace(false)? {
-            store.delete(&store.key_id(package.as_str()))?;
-        }
-        Ok(())
+        let mut broker = Broker::new(Base::default(), self.local()?);
+        broker
+            .change_saved(self, |broker| broker.forget(package))
+            .map_err(|error| Error::Corrupt(error.to_string()))
     }
 
     pub fn local(&mut self) -> Result<Local, Error> {
@@ -292,6 +292,26 @@ mod tests {
             Vec::<Value>::new(),
             "no decisions, no record"
         );
+    }
+
+    #[test]
+    fn removing_an_extension_offline_keeps_its_block_on_this_mac() {
+        let root = tempfile::tempdir().unwrap();
+        let key = DataKey::generate().unwrap();
+        let grants = || Grants::new(storage(root.path(), &key));
+        let (bridge, notes) = open_bridge(grants(), true);
+        let revision = bridge.revision(&notes).unwrap();
+        bridge.set_blocked(&notes, &revision, true).unwrap();
+        assert!(!granted(&bridge, &notes));
+        drop(bridge);
+        grants().forget(&notes).unwrap();
+
+        let (reopened, notes) = open_bridge(grants(), false);
+        assert!(reopened.is_blocked(&notes));
+        assert!(reopened.set_enabled(&notes, true).is_err());
+        reopened.set_blocked(&notes, &revision, false).unwrap();
+        assert!(reopened.is_turned_off(&notes));
+        assert!(!granted(&reopened, &notes));
     }
 
     #[test]

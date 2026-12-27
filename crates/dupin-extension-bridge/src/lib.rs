@@ -516,6 +516,16 @@ impl Bridge {
         self.inner.lock().broker.ships_off(id)
     }
 
+    pub fn is_blocked(&self, id: &PackageId) -> bool {
+        self.inner.lock().broker.is_blocked(id)
+    }
+
+    pub fn set_blocked(&self, id: &PackageId, revision: &Revision, blocked: bool) -> Result<(), SaveError> {
+        self.change(id, |broker| broker.set_blocked(id, revision, blocked))?;
+        self.inner.lock().asked_while_off.remove(id);
+        Ok(())
+    }
+
     pub fn is_turned_off(&self, id: &PackageId) -> bool {
         self.inner.lock().broker.is_turned_off(id)
     }

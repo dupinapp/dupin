@@ -122,6 +122,14 @@ The search uses macOS system curl, just like a `github:` install. GitHub allows 
 
 </details>
 
+## Blocking a build on this Mac
+
+If an update looks wrong, open **Settings → Extensions**, choose the installed extension and select **Block This Build**. Dupin stops that build, cancels pending requests and clears its local approvals. Previously sent data and completed actions cannot be recalled. Use **Delete Data** separately to remove saved extension data.
+
+The block follows the package name and the full digest of its manifest and modules. Settings shows the first twelve digits to help you identify it. Changing a tag, moving the source or removing and reinstalling identical files leaves the block in place. Editing the files produces a different build, even if the version number stays the same.
+
+Install a known good build and review its permissions as usual. To use the blocked build again, choose **Unblock This Build** and turn it on separately. Blocking works offline and applies only to this Mac.
+
 ## The installed extensions list
 
 Dupin pins what `dupin ext install` placed in its [encrypted storage](./storage.md#built-in-namespaces), one record per package. `dupin ext list` shows it. At most 256 packages can be installed.

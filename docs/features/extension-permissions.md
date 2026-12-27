@@ -78,6 +78,7 @@ Dupin checks every request against the declaration, the version you allowed and 
 - **Each scope needs its own decision.** A request for a scope you haven't decided on fails with `needs-consent`. The panel shows a request above the extension's results. Use <kbd>↩</kbd> to take the action shown or <kbd>⌘K</kbd> to deny the request.
 - **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or timing out, prompts for nothing, stores nothing and runs nothing, and any prompt the extension never saw is withdrawn.
 - **Check the source when asked to turn an extension on again.** If its [source identity](./extension-distribution.md#the-installed-extensions-list) or Dupin's sandbox policy changes, local approval to run and grants expire. Explicit denials and the off switch stay in force. Existing approvals without this information need a one-off review. Recheck access to stored data before allowing it again.
+- **[Block This Build](./extension-distribution.md#blocking-a-build-on-this-mac)** stops a specific build and remembers the decision across reinstalls on this Mac. Use the switch to turn off the whole extension instead.
 - **Updates can ask again.** A change to `package.json` or any module creates a new revision. It needs fresh approval for commands, scripts, HTTP, local data it can share over HTTP and any wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes and keeps revocations.
 
 </details>
