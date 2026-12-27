@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, snippets, windows};
+use super::{apps, audio, bluetooth, calendar, contacts, context, files, reminders, snippets, windows};
 use crate::services::EventsRead;
 use crate::{Asker, Failure, Services, Session};
 
@@ -277,5 +277,11 @@ impl Change for snippets::Delete {
 
     fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
         services.snippets.delete(&self.0, authority)
+    }
+}
+
+impl Handler<files::Query> for Host<'_> {
+    fn handle(&self, query: files::Query) -> Result<Value, Failure> {
+        self.session.files(query, self.asker)
     }
 }
