@@ -71,7 +71,7 @@ impl Session {
         match service {
             "http" => http::call(&host, &op),
             "files" => self.files(&op),
-            "exec" => self.exec(&op),
+            "exec" => exec::call(&host, &op),
             "storage" => self.storage(&op),
             "clipboard" => clipboard::call(&host, &op),
             "dictionary" => lookup::dictionary(&host, &op),

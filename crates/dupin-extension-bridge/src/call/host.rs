@@ -1,4 +1,5 @@
 mod clipboard;
+mod exec;
 mod http;
 
 use std::cell::Cell;
