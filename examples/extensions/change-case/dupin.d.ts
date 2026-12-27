@@ -405,7 +405,7 @@ declare module 'dupin' {
 	 * the clipboard while it may use its storage.
 	 */
 	export type ClipboardChange = (
-		| { type: 'text'; text: string }
+		| { type: 'text'; text: string; blob?: string; size?: number }
 		| { type: 'url'; url: string }
 		| { type: 'files'; files: CopiedFile[] }
 		| {
@@ -642,7 +642,7 @@ declare module 'dupin' {
 		 */
 		storage?: { quotaBytes: number; retentionDays?: number; sync?: boolean };
 		/** `paste` lets a row's `paste` action paste into the front app; without it, Dupin copies. */
-		clipboard?: ('read' | 'write' | 'watch' | 'paste')[];
+		clipboard?: ('read' | 'write' | 'watch' | 'fulltext' | 'paste')[];
 		dictionary?: ['lookup'];
 		calculator?: ['evaluate'];
 		/**
@@ -799,6 +799,7 @@ declare module 'dupin' {
 
 	/** A record as `storage` returns it. Dupin freezes it, but not `data`. */
 	export interface StoredRecord {
+		readonly version: string;
 		/** Opaque and random; `storage.list` gives the order records were stored in. */
 		readonly id: string;
 		/** ISO 8601, UTC. */
@@ -809,13 +810,21 @@ declare module 'dupin' {
 	}
 
 	export interface StoragePage {
-		/** Newest first. */
+		readonly entries: number;
 		readonly records: readonly StoredRecord[];
 		/** Pass as `before` for the next page; absent once this page reached the oldest. */
 		readonly next?: string;
 	}
 
+	export interface StorageChanges {
+		readonly entries: number;
+		readonly checkpoint: string;
+		readonly records: readonly StoredRecord[];
+		readonly removed: readonly string[];
+	}
+
 	export interface StorageUsage {
+		readonly checkpoint: string;
 		readonly entries: number;
 		/** Each record's JSON plus each distinct blob, counted once however many records share it. */
 		readonly bytes: number;
@@ -838,16 +847,24 @@ declare module 'dupin' {
 		 */
 		put(
 			data: Json,
-			options?: { blobs?: (ArrayBufferView | ArrayBuffer | string)[]; key?: string },
+			options?: {
+				blobs?: (ArrayBufferView | ArrayBuffer | string)[];
+				key?: string;
+				evict?: readonly string[];
+			},
 		): Promise<StoredRecord>;
 		/** `undefined` when no such record is stored. */
 		get(id: string): Promise<StoredRecord | undefined>;
-		/** Up to `limit` records (50 by default, 200 at most) older than `before`, newest first. */
-		list(options?: { before?: string; limit?: number }): Promise<StoragePage>;
+		list(options?: {
+			before?: string;
+			limit?: number;
+			oldestFirst?: boolean;
+		}): Promise<StoragePage>;
+		changes(since: string): Promise<StorageChanges | undefined>;
 		/** Fails with `not-found` once no record carries the blob. */
 		readBlob(handle: string): Promise<Uint8Array>;
 		/** Whether the record was stored. Its blobs go once no other record carries them. */
-		delete(id: string): Promise<boolean>;
+		delete(id: string, options?: { ifVersion?: string }): Promise<boolean>;
 		clear(): Promise<void>;
 		usage(): Promise<StorageUsage>;
 	};
@@ -871,7 +888,7 @@ declare module 'dupin' {
 		write(
 			clip:
 				| { type: 'text'; text: string }
-				| { type: 'image'; blob: string }
+				| { type: 'image' | 'text'; blob: string }
 				| { type: 'files'; files: { path: string; handle: string }[] },
 		): Promise<void>;
 	};
