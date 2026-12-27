@@ -259,6 +259,48 @@ fn a_record_waits_for_its_blob_and_a_forged_blob_is_refused() {
 }
 
 #[test]
+fn a_local_write_budgets_for_records_waiting_for_its_blob() {
+    let image = |name| NewRecord {
+        blobs: vec![b"pixels".to_vec()],
+        ..text(name)
+    };
+    for (max_entries, max_total_bytes) in [(2, 64), (8, 24)] {
+        let (a, b) = (Device::new(), Device::new());
+        let remote = a.open();
+        let limits = Limits {
+            max_entries,
+            max_total_bytes,
+            max_item_bytes: max_total_bytes,
+            ..Limits::default()
+        };
+        let local = b.storage.open_synced("notes", limits, &vault(1)).unwrap();
+        let keep = local.put(text("keep")).unwrap().cursor();
+        let evict = local.put(text("evict")).unwrap().cursor();
+        a.clock.advance(Duration::from_secs(1));
+        let id = remote.put(image("remote")).unwrap().id;
+        let record = remote.raw_record(&id).unwrap();
+        assert_eq!(
+            local.import_record(&id, &record, DRIFT).unwrap(),
+            Imported::Pending
+        );
+        let before = local.checkpoint().unwrap();
+        assert_matches!(
+            local.put_evicting(None, image("local"), &[evict]),
+            Err(Error::QuotaExceeded {
+                entries: 3,
+                bytes: 27
+            })
+        );
+        assert_eq!(local.checkpoint().unwrap(), before);
+        assert_eq!(texts(&local), ["evict", "keep"]);
+        assert_eq!(local.wanted_blobs().len(), 1);
+        local.put_evicting(None, image("local"), &[evict, keep]).unwrap();
+        assert_eq!(texts(&local), ["local", "remote"]);
+        assert_eq!(local.usage().bytes, 21);
+    }
+}
+
+#[test]
 fn equal_blobs_seal_to_equal_bytes_on_every_device() {
     let (a, b) = (Device::new(), Device::new());
     let (sa, sb) = (a.open(), b.open());

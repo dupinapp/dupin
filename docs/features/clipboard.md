@@ -96,7 +96,7 @@ While enabled, Dupin checks the clipboard's change count twice a second on a bac
 
 - **Images** are read from PNG, TIFF, HEIC, HEIF or JPEG clipboard data and stored as PNG; data whose bytes don't match its claimed image format is skipped. Images larger than 4096 pixels on their longest side are scaled down to fit, and any image whose PNG still exceeds `max_image_bytes` is skipped. A PNG that already fits is kept byte for byte. Image data never passes through the extension: Dupin stores it alongside the entry. Images share the history's 64 MB and 10,000-record storage limit with text and files. When a new copy doesn't fit, the oldest images are evicted first; if an image still doesn't fit, it is skipped (text and files are never dropped to make room for images), whereas text or files will evict the oldest entries of any kind.
 - **Files** (including videos) are never copied or read. Dupin records only each file's path, name, folder, size and type, so a file larger than the history is never duplicated. Clipboard history can only restore files that Dupin originally recorded.
-- **Text** larger than `max_entry_bytes` is skipped rather than truncated.
+- **Text** larger than `max_entry_bytes` is skipped. When you raise this limit above 64 KiB, Clipboard History stores the full text of larger copies as encrypted blobs. The default limit stays at 64 KiB.
 
 Turning off `include_images` or `include_files` removes existing entries of that type the next time the history is loaded. Entries older than `retention` are pruned when the history is loaded (immediately when you search after changing the setting, and within the hour otherwise). Once `max_entries` is reached, the oldest entry is removed each time a new copy is recorded.
 
@@ -105,9 +105,9 @@ Turning off `include_images` or `include_files` removes existing entries of that
 <details>
 <summary>Searching</summary>
 
-Text matches anywhere in the entry. Images match `image`, `png`, their dimensions (`1280x720` or `1280×720`), their size (`1.2 mb`) and the name of the source app. Files match their names and full paths.
+Search matches up to the first 64 KiB of each text entry. Copy and Paste use the entire original. Images match `image`, `png`, their dimensions (`1280x720` or `1280×720`), their size (`1.2 mb`) and the name of the source app. Files match their names and full paths.
 
-Dupin keeps at most 8 MB of history text in memory for searching. Beyond that limit, the newest entries remain fully searchable while older entries are indexed by as much of their beginning as fits, and when even that runs short, their first words are shortened.
+Dupin keeps at most 8 MB of history text in memory for searching. Beyond that limit, Dupin shortens the search index for older entries first.
 
 Thumbnails are loaded from encrypted storage (or from the file itself, for copied files) only for entries on screen and one screenful on either side, so a history of thousands of images keeps only a screenful of them in memory. Image data never passes through the extension; it references each image by the handle Dupin provides, as described in [images](./extension-api.md#images).
 
@@ -118,7 +118,7 @@ Thumbnails are loaded from encrypted storage (or from the file itself, for copie
 
 Copies marked concealed, transient or auto-generated ([nspasteboard.org](http://nspasteboard.org) types) are never read. Dupin also skips copies that report an excluded app as their source or arrive while an excluded app is frontmost. Because Dupin checks which app is frontmost at the polls immediately before and after a copy, switching apps several times within half a second can slip past that check; for secrets, rely on the concealed marker set by password managers.
 
-`retention`, `include_images`, `include_files` and `max_entries` are passed to the extension as preferences; `max_entry_bytes`, `max_image_bytes` and app exclusions are enforced by the clipboard service itself and apply to every extension that reads or watches the clipboard.
+`retention`, `include_images`, `include_files` and `max_entries` are passed to the extension as preferences; `max_entry_bytes`, `max_image_bytes` and app exclusions are enforced by the clipboard service itself and apply to every extension that reads or watches the clipboard. An extension also needs [`clipboard:fulltext`](./extension-permissions.md#clipboard) to receive watched text beyond 64 KiB. With that scope denied, Clipboard History skips these larger copies.
 
 </details>
 
