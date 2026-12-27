@@ -14,6 +14,7 @@ use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
 use e2e/audio.nu audio-stage
+use e2e/paste.nu extension-paste-stage
 use e2e/reminders.nu reminders-stage
 use e2e/extension-consent.nu [extension-consent-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
@@ -43,6 +44,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         digit-word-start-stage $out
         action-helpers-stage $out
         audio-stage $out
+        extension-paste-stage $out
         reminders-stage $out
         extension-consent-stage $out
         source-review-stage $out $cli
@@ -66,7 +68,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         launcher-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, pasting from an extension, joining a calendar meeting and fullscreen Settings passed'
 }
 
 def main [] {
