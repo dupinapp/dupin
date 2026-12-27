@@ -56,6 +56,8 @@ Import and regular sweeps use the same [age limit](./features/storage.md). Verus
 
 The [control socket](../crates/dupin/src/control/frame.rs) limits JSON payloads to 512 KiB. Verus checks that a rejected write leaves the buffer intact and that the reader accepts the exact length of every successful write. Socket tests cover the big-endian header and JSON encoding.
 
+For [extension commands](../crates/dupin/src/scripts/runner/bounded.rs), each output stream keeps the first bytes up to its own limit. Verus checks arbitrary pairs of chunks, including empty writes and zero capacity. Once either stream drops a byte, later writes cannot clear the truncation flag.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
