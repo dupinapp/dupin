@@ -10,9 +10,8 @@ use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use dupin_broker::{BluetoothAccess, Request};
+use dupin_broker::{BluetoothAccess, ContextAccess, Request};
 use dupin_host_services::effects::Handler;
-use dupin_host_services::reminders::MAX_REMINDERS;
 use dupin_host_services::{Authority, ServiceError};
 use serde_json::Value;
 
@@ -107,13 +106,13 @@ impl Handler<Evaluate<'_>> for Host<'_> {
 
 impl Handler<context::Frontmost> for Host<'_> {
     fn handle(&self, _: context::Frontmost) -> Result<Value, Failure> {
-        self.read(read::FRONTMOST, |context| context.frontmost())
+        self.read_context(ContextAccess::Frontmost)
     }
 }
 
 impl Handler<context::Document> for Host<'_> {
     fn handle(&self, _: context::Document) -> Result<Value, Failure> {
-        self.read(read::DOCUMENT, |context| context.document())
+        self.read_context(ContextAccess::Document)
     }
 }
 
@@ -128,13 +127,7 @@ impl Handler<windows::Read> for Host<'_> {
 
 impl Handler<reminders::Read> for Host<'_> {
     fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
-        let completed_days = read.completed_days.unwrap_or(0);
-        let listed = self.read(read::reminders(completed_days), |reminders| {
-            let limit = read
-                .limit
-                .map_or(MAX_REMINDERS, |limit| (limit as usize).min(MAX_REMINDERS));
-            reminders.list(read.query.as_deref(), completed_days, limit, &|| self.stopped())
-        })?;
+        let listed = self.read_reminders(read)?;
         self.session.issue_links(item_links(&listed));
         Ok(listed)
     }
