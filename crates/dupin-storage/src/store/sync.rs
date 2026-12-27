@@ -114,9 +114,7 @@ impl Store {
             return Err(Error::InvalidLimits("only a synced namespace imports versions"));
         }
         let now = unix_millis(self.clock.now());
-        let horizon =
-            hlc::from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
-        if meta.stamp.hlc > horizon {
+        if hlc::ahead(meta.stamp.hlc, now, max_drift.as_millis()) {
             return Ok(Imported::Held);
         }
         if state.current(id).is_some_and(|held| held.stamp >= meta.stamp) {
@@ -217,15 +215,14 @@ impl Store {
     pub fn restamp_ahead(&self, max_drift: Duration) -> Result<Vec<RecordId>, Error> {
         let mut state = self.state();
         let now = unix_millis(self.clock.now());
-        let horizon =
-            hlc::from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
+        let max_drift_ms = max_drift.as_millis();
         let me = self.device.id();
         let ahead: Vec<RecordId> = state
             .records
             .iter()
             .chain(&state.pending)
             .chain(&state.dead)
-            .filter(|(_, meta)| meta.stamp.device == me && meta.stamp.hlc > horizon)
+            .filter(|(_, meta)| meta.stamp.device == me && hlc::ahead(meta.stamp.hlc, now, max_drift_ms))
             .map(|(id, _)| *id)
             .collect();
         for id in &ahead {

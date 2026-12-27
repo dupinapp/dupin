@@ -196,9 +196,8 @@ impl Device {
     }
 
     pub fn reset_if_ahead(&self, now_millis: u64, max_drift: std::time::Duration) -> Result<bool, Error> {
-        let drift = u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX);
         let mut state = self.lock();
-        if state.hlc <= hlc::from_millis(now_millis.saturating_add(drift)) {
+        if !hlc::ahead(state.hlc, now_millis, max_drift.as_millis()) {
             return Ok(false);
         }
         let mut next = state.clone();

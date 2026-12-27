@@ -18,6 +18,13 @@ pub fn millis(stamp: u64) -> u64 {
     stamp / TICKS_PER_MILLISECOND
 }
 
+#[cfg_attr(verus_keep_ghost, verus_spec(ahead =>
+    ensures ahead == (stamp / 65_536 > now + max_drift_ms),
+))]
+pub(crate) fn ahead(stamp: u64, now: u64, max_drift_ms: u128) -> bool {
+    millis(stamp).saturating_sub(now) as u128 > max_drift_ms
+}
+
 #[cfg_attr(verus_keep_ghost, verus_spec(stamp =>
     ensures
         last < u64::MAX ==> stamp > last,
@@ -46,5 +53,17 @@ verus! {
         let observed = observe(last, received).unwrap_or(last);
         let stamp = next(observed, now);
         assert(stamp > last && stamp > received);
+    }
+
+    fn edit_at_drift_limit(received: u64, now: u64, max_drift_ms: u128)
+        requires
+            received / 65_536 == now + max_drift_ms,
+            received % 65_536 < 65_535,
+    {
+        let held = ahead(received, now, max_drift_ms);
+        assert(!held);
+        let edit = next(received, now);
+        let reset = ahead(edit, now, max_drift_ms);
+        assert(edit > received && !reset);
     }
 }
