@@ -1,4 +1,4 @@
-use dupin_broker::{ClipboardAccess, Request, StorageOp};
+use dupin_broker::{ClipboardAccess, Request};
 use dupin_host_services::clipboard::Write;
 use dupin_host_services::effects::Handler;
 use serde_json::Value;
@@ -7,16 +7,6 @@ use super::Host;
 use crate::Failure;
 use crate::call::clipboard::{self, BlobKind, Copy, Read};
 use crate::call::storage::{blob_handle, handle_for};
-use crate::storage::Namespace;
-
-impl Host<'_> {
-    fn read_storage<T>(&self, read: impl FnOnce(&Namespace) -> Result<T, Failure>) -> Result<T, Failure> {
-        let (permit, namespace) = self.session.open_storage(StorageOp::Read, self.asker)?;
-        let value = read(&namespace)?;
-        self.session.release(&permit, self.asker)?;
-        Ok(value)
-    }
-}
 
 impl Handler<Read> for Host<'_> {
     fn handle(&self, _: Read) -> Result<Option<Value>, Failure> {
