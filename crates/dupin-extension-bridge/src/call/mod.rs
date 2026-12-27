@@ -84,7 +84,7 @@ impl Session {
             "apps" => apps::call(&host, &op),
             "audio" => audio::call(&host, &op),
             "bluetooth" => bluetooth::call(&host, &op),
-            "context" => self.context(&op),
+            "context" => context::call(&host, &op),
             _ => Err(op.unknown()),
         }
     }
