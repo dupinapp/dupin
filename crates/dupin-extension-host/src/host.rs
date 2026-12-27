@@ -1000,8 +1000,8 @@ impl Helper {
                     tail,
                 )) if done == id => {
                     requests.answered = answered;
-                    if !services.active() {
-                        return Err(RunError::Cancelled);
+                    if is_cancelled() {
+                        return Ok((Answer::Cancelled, Vec::new()));
                     }
                     return Ok((answer, tail));
                 }

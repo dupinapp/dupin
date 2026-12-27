@@ -25,6 +25,8 @@ export def action-helpers-stage [out: path] {
         find --app $DUPIN --role textfield --first
     ) | ignore
     type-text $out action-helpers-query 'e2ehelpers copy' | ignore
+    poll $out action-helpers-enable $ready find --app $DUPIN --name 'Turn on E2E Action Helpers' --first | ignore
+    press $out action-helpers-turn-on return | ignore
     poll $out action-helpers-diagnostic $ready find --app $DUPIN --name 'must be a string, not undefined' --first | ignore
     wait-for-log $log 'dupin: extension e2e-action-helpers: invalid-field'
     let crashed = ad $out action-helpers-not-crashed find --app $DUPIN --name 'the extension host stopped while answering' --first

@@ -663,6 +663,7 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
             controls = controls.child(request_access_button(k, &format!("{key}-request"), permission));
         }
     } else if state != ConsentState::DeniedByBase
+        && bridge.is_enabled(&extension.package)
         && let Some(revision) = bridge.revision(&extension.package)
     {
         let scope_for_allow = scope.clone();
@@ -1128,6 +1129,7 @@ mod tests {
                 serde_json::json!({ "calendar": { "access": ["read"], "pastDays": 1, "futureDays": 1 } }),
             ),
         );
+        bridge.set_enabled(&granted, true).unwrap();
         for entry in bridge.scopes(&granted) {
             bridge.allow(&granted, &revision, &entry.scope, None).unwrap();
         }

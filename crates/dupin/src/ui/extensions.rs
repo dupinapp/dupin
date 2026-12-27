@@ -311,16 +311,11 @@ impl Ui {
                 bridge.unwatch_clipboard(id);
                 continue;
             }
-            let (watcher, bridge_for_watch) = (Arc::downgrade(&extension), bridge.clone());
+            let watcher = Arc::downgrade(&extension);
             let id_for_watch = id.clone();
             let me = self.me.clone();
-            bridge.watch_clipboard(id, move |event| {
+            bridge.watch_clipboard(id, &extension.revision, move |event, call| {
                 let Some(extension) = watcher.upgrade() else {
-                    return;
-                };
-                let Some(call) =
-                    bridge_for_watch.begin(&id_for_watch, &extension.revision, Trigger::Background)
-                else {
                     return;
                 };
                 let deadline = crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE);

@@ -9,8 +9,8 @@ use serde_json::Value;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::Inner;
 use crate::services::Subscription;
+use crate::{Inner, Session};
 
 const MAX_EVENT_TEXT_BYTES: usize = 64 * 1024;
 
@@ -20,7 +20,7 @@ pub(crate) struct Staged {
     pub bytes: Arc<Vec<u8>>,
 }
 
-pub(crate) type Deliver = Arc<dyn Fn(Value) + Send + Sync>;
+pub(crate) type Deliver = Arc<dyn Fn(Value, Session) + Send + Sync>;
 
 #[derive(Default)]
 pub(crate) struct Watches {
@@ -145,7 +145,13 @@ impl Inner {
         Some(event)
     }
 
-    fn prepared(self: &Arc<Self>, permit: &Permit, slot: &Arc<Slot>, mut event: Value) -> Option<Value> {
+    fn prepared(
+        &self,
+        permit: &Permit,
+        slot: &Arc<Slot>,
+        session: &Session,
+        mut event: Value,
+    ) -> Option<Value> {
         let id = permit.package();
         let bytes = if let Some(data) = event.as_object_mut().and_then(|event| event.remove("data")) {
             data.as_str().and_then(|data| BASE64.decode(data).ok())
@@ -176,9 +182,7 @@ impl Inner {
                 clips.remove(id);
             }
         }
-        if let Some(Value::Array(files)) = event.get_mut("files")
-            && let Some(session) = self.session(id, Trigger::Background)
-        {
+        if let Some(Value::Array(files)) = event.get_mut("files") {
             for file in files {
                 if let Some(path) = file.get("path").and_then(Value::as_str)
                     && let Some(handle) = session.file_handle(path)
@@ -228,16 +232,19 @@ fn changed(inner: Weak<Inner>, permit: Permit, slot: Arc<Slot>) -> Box<dyn Fn(Va
                         continue;
                     };
                     let Some(bridge) = inner.upgrade() else { return };
-                    if !bridge.still_holds(&permit) {
+                    let Some(session) = bridge.session(permit.package(), Trigger::Background) else {
+                        continue;
+                    };
+                    if session.generation != permit.generation() || !bridge.still_holds(&permit) {
                         continue;
                     }
-                    let Some(event) = bridge.prepared(&permit, &slot, event) else {
+                    let Some(event) = bridge.prepared(&permit, &slot, &session, event) else {
                         continue;
                     };
                     if bridge.still_holds(&permit)
                         && let Some(deliver) = bridge.watches.handler(&permit, &slot)
                     {
-                        deliver(event);
+                        deliver(event, session);
                     }
                 }
             });

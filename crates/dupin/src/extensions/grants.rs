@@ -227,6 +227,7 @@ mod tests {
         .unwrap();
         bridge.install(&notes, Revision::new("sha256:notes").unwrap(), capabilities);
         if allow {
+            bridge.set_enabled(&notes, true).unwrap();
             let scope = bridge.scopes(&notes).remove(0).scope;
             bridge
                 .allow(
@@ -256,6 +257,7 @@ mod tests {
             !root.path().join(NAMESPACE).exists(),
             "nothing is opened, and no key read, before the first decision"
         );
+        bridge.set_enabled(&notes, true).unwrap();
         let scope = bridge.scopes(&notes).remove(0).scope;
         bridge
             .allow(

@@ -571,11 +571,10 @@ impl Bridge {
         let key = scope.key();
         let binding = binding.or_else(|| Some(scope.declared_path()?.resolve(self.inner.home().as_deref()?)));
         self.change(id, |broker| {
-            broker.consent(id, revision, scope, binding)?;
             if !broker.is_enabled(id) {
-                broker.set_enabled(id, true)?;
+                return Err(BrokerError::Disabled);
             }
-            Ok(())
+            broker.consent(id, revision, scope, binding)
         })?;
         let mut state = self.inner.lock();
         state.asked_while_off.remove(id);
@@ -723,9 +722,18 @@ impl Bridge {
     pub fn watch_clipboard(
         &self,
         id: &PackageId,
-        deliver: impl Fn(serde_json::Value) + Send + Sync + 'static,
+        revision: &Revision,
+        deliver: impl Fn(serde_json::Value, Call) + Send + Sync + 'static,
     ) {
-        self.inner.watches.register(id.clone(), Arc::new(deliver));
+        let revision = revision.clone();
+        self.inner.watches.register(
+            id.clone(),
+            Arc::new(move |event, session| {
+                if session.revision == revision {
+                    deliver(event, session.into_call());
+                }
+            }),
+        );
         self.inner.refresh_watches();
     }
 
@@ -762,6 +770,9 @@ impl Bridge {
             return Err(error);
         }
         let bumped = state.broker.generation(id) != before;
+        if !state.broker.is_enabled(id) {
+            state.pending.retain(|request| request.package != *id);
+        }
         drop(state);
         if bumped {
             self.inner.forget_files(id);

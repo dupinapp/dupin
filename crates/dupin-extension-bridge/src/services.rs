@@ -606,10 +606,12 @@ pub(crate) mod fixture {
         }
     }
 
+    type Watcher = Arc<dyn Fn(Value) + Send + Sync>;
+
     #[derive(Default)]
     pub(crate) struct Clipboard {
         pub(crate) text: Mutex<Option<String>>,
-        watchers: Mutex<Vec<(u64, crate::watch::Deliver)>>,
+        watchers: Mutex<Vec<(u64, Watcher)>>,
         next: AtomicUsize,
     }
 

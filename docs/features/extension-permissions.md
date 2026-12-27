@@ -100,7 +100,7 @@ Dupin checks every request against the declaration, the version you allowed and 
 <details>
 <summary>Allowing, denying and revoking</summary>
 
-Settings → Extensions marks an extension with a pending request as **Waiting**. Open it to see each request and every declared scope. Choosing **Allow** or **Turn On** in the panel repeats the search. After allowing a request in Settings, use the extension again. A [keyboard shortcut](./hotkeys.md#notes) can resume its row if you grant access within two minutes of pressing it. **Deny** cancels the waiting shortcut and revokes that scope until you allow it in Settings.
+Settings → Extensions marks an extension with a pending request as **Waiting**. Open it to see each request and every declared scope. Choosing **Allow** or **Turn On** in the panel repeats the search. Turn an extension on before granting access. Turning it off cancels outstanding requests. After allowing a request in Settings, use the extension again. A [keyboard shortcut](./hotkeys.md#notes) can resume its row if you grant access within two minutes of pressing it. **Deny** cancels the waiting shortcut and revokes that scope until you allow it in Settings.
 
 - **Commands and scripts** run with your full user access. Check the program, arguments and when it can run before allowing it. If the extension leaves the program, file or folder up to you, pick it here.
 - **Data sharing** appears when an extension declares both HTTP and access to local data. Settings shows what the extension could send and where. You decide on each permission separately, in either order.
