@@ -3,26 +3,36 @@ use driver.nu [
     DUPIN
     activate-app
     log-count
+    mentions
     poll
     press
     evidence
     type-text
     wait-condition
+    wait-focused-window
     wait-for-log
 ]
 use ../e2e-state.nu [has-match is-focused-query]
 
 export def extension-paste-stage [out: path] {
-    let found = {|r| has-match $r }
-    let log = $out | path join dupin.log
     let note = $out | path join 'Party plan.txt'
     'Bring: ' | save --force $note
     ^open -a TextEdit $note
+    let failure = try {
+        paste-emoji $out
+        null
+    } catch {|error| $error }
+    ^osascript -e 'tell application "TextEdit" to quit saving no'
+    if $failure != null { error make $failure }
+    wait-condition 'TextEdit quitting' { (^pgrep -x TextEdit | complete).exit_code != 0 }
+}
+
+def paste-emoji [out: path] {
+    let found = {|r| has-match $r }
+    let log = $out | path join dupin.log
     activate-app TextEdit
-    let typed = {||
-        ^osascript -e 'tell application "TextEdit" to get text of document 1' | complete | get stdout | str trim --right --char (char newline)
-    }
-    wait-condition 'TextEdit opening the note' { (do $typed) == 'Bring: ' }
+    wait-focused-window $out paste-note-focused TextEdit
+    wait-note 'Bring: '
     press $out paste-to-end cmd+a right | ignore
 
     summon $out paste-summon | ignore
@@ -36,13 +46,25 @@ export def extension-paste-stage [out: path] {
     poll $out paste-row $found find --app $DUPIN --name '😀 Grinning face' --first | ignore
     press $out paste-actions cmd+k | ignore
     type-text $out paste-filter 'paste' | ignore
-    poll $out paste-action $found find --app $DUPIN --role statictext --name 'Paste' --exact --first | ignore
+    let only_paste = {|r| $r.ok and (mentions $r 'Paste') and not (mentions $r 'Copy') }
+    poll $out paste-action $only_paste snapshot --app $DUPIN | ignore
     evidence $out paste-chosen
     let closed = log-count $log 'dupin-trace: panel closed '
     press $out paste-run return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
-    wait-condition 'the emoji reaching the note' { (do $typed) == 'Bring: 😀' }
+    wait-note 'Bring: 😀'
     evidence $out paste-arrived
     sleep 1sec
-    ^osascript -e 'tell application "TextEdit" to quit saving no'
+}
+
+def wait-note [expected: string] {
+    mut reply = {}
+    for _ in 1..20 {
+        $reply = ^osascript -e 'tell application "TextEdit" to get text of document 1' | complete
+        if $reply.exit_code == 0 and ($reply.stdout | str trim --right --char (char newline)) == $expected { return }
+        sleep 500ms
+    }
+    error make {
+        msg: $"expected the note to read ($expected | to json); saw ($reply | to json --raw)"
+    }
 }
