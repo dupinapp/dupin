@@ -311,17 +311,16 @@ impl Ui {
                 bridge.unwatch_clipboard(id);
                 continue;
             }
-            let (watcher, bridge_for_watch) = (Arc::downgrade(&extension), bridge.clone());
+            let watcher = Arc::downgrade(&extension);
             let id_for_watch = id.clone();
             let me = self.me.clone();
-            bridge.watch_clipboard(id, move |event| {
+            bridge.watch_clipboard(id, &extension.revision, move |event, call| {
                 let Some(extension) = watcher.upgrade() else {
                     return;
                 };
-                let call = bridge_for_watch.call(&id_for_watch, Trigger::Background);
                 let deadline = crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE);
                 match extension.event("clipboard", &event, deadline, &call.services) {
-                    Ok(handled) if handled.invalidated => {
+                    Ok(handled) if handled.invalidated && call.services.active() => {
                         let id = id_for_watch.clone();
                         me.update(move |ui, tx| ui.search_again_if_listed(&id, true, tx));
                     }
@@ -575,10 +574,13 @@ impl Ui {
         let anchor = self.session.anchor();
         let page = self.page_context(&extension);
         let bridge = self.extensions.bridge.clone();
+        let Some(call) = bridge.begin(&extension.package, &extension.revision, Trigger::Activation) else {
+            self.form_answered(&anchor);
+            return;
+        };
         let acting = self.on_acted();
         let busy = Busy::new(self.running.clone());
         std::thread::spawn(move || {
-            let call = bridge.call(&extension.package, Trigger::Activation);
             let result = extension.act(
                 &action,
                 &data,
@@ -586,10 +588,9 @@ impl Ui {
                 crate::extensions::deadline_in(ACTION_DEADLINE),
                 &call.services,
             );
-            let stale = !bridge.is_current(&extension.package, call.generation);
             acting.acted(move |ui, tx| {
                 ui.form_answered(&anchor);
-                if stale {
+                if !call.services.active() {
                     ui.show_notice(
                         format!(
                             "{}'s access changed while it ran, so its result was dropped.",
@@ -782,8 +783,8 @@ impl Ui {
                     None => Ok(String::new()),
                 }
             }
-            ExtensionRequest::TurnOn => bridge
-                .set_enabled(&id, true)
+            ExtensionRequest::TurnOn { revision } => bridge
+                .turn_on(&id, &revision)
                 .map(|()| format!("Turned on {}.", extension.name))
                 .map_err(|error| error.to_string()),
             ExtensionRequest::Review => {
@@ -820,7 +821,10 @@ impl Ui {
 }
 
 fn searches_again(request: &ExtensionRequest) -> bool {
-    matches!(request, ExtensionRequest::TurnOn | ExtensionRequest::Allow { .. })
+    matches!(
+        request,
+        ExtensionRequest::TurnOn { .. } | ExtensionRequest::Allow { .. }
+    )
 }
 
 fn lists_catalogue_of<'a>(
@@ -844,7 +848,12 @@ fn lists_catalogue_of<'a>(
 fn only_turning_on_or_allowing_searches_again() {
     let scope = || "storage".to_owned();
     for (request, again) in [
-        (ExtensionRequest::TurnOn, true),
+        (
+            ExtensionRequest::TurnOn {
+                revision: "one".into(),
+            },
+            true,
+        ),
         (
             ExtensionRequest::Allow {
                 scope: scope(),

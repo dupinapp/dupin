@@ -92,10 +92,17 @@ impl Extension {
     }
 
     pub fn check(&self, deadline: Instant) -> Result<Exports, RunError> {
+        self.check_for(deadline, &Call::none())
+    }
+
+    pub(crate) fn check_for(&self, deadline: Instant, call: &Call) -> Result<Exports, RunError> {
+        if !call.services.active() {
+            return Err(RunError::Cancelled);
+        }
         if let Some(exports) = self.exports.get() {
             return Ok(*exports);
         }
-        let exports = host().check(&self.compiled, deadline, &|| false)?;
+        let exports = host().check(&self.compiled, deadline, &|| !call.services.active())?;
         Ok(*self.exports.get_or_init(|| exports))
     }
 
@@ -115,6 +122,7 @@ impl Extension {
         name: &str,
         input: &dupin_js_runtime::FilterInput,
         deadline: Instant,
+        is_cancelled: &dyn Fn() -> bool,
     ) -> Result<Vec<dupin_js_runtime::FilterHit>, RunError> {
         let services: Arc<dyn Services> = Arc::new(dupin_extension_host::NoServices);
         host().filter(
@@ -123,7 +131,7 @@ impl Extension {
             input,
             &self.preferences(),
             deadline,
-            &|| false,
+            is_cancelled,
             &services,
         )
     }

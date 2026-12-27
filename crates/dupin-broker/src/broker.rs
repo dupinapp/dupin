@@ -122,6 +122,7 @@ pub enum BrokerError {
     Undeclared(ScopeKey),
     DeniedByBase(ScopeKey),
     DisabledByBase,
+    Disabled,
     BindingRequired(ScopeKey),
     UnexpectedBinding(ScopeKey),
     RelativeBinding(ScopeKey),
@@ -138,6 +139,7 @@ impl fmt::Display for BrokerError {
             }
             Self::Undeclared(key) => write!(f, "the extension doesn't declare `{key}`"),
             Self::DeniedByBase(key) => write!(f, "`{key}` is denied by your declared configuration"),
+            Self::Disabled => f.write_str("turn the extension on before allowing access"),
             Self::DisabledByBase => f.write_str("the extension is turned off by your declared configuration"),
             Self::BindingRequired(key) => write!(f, "`{key}` needs a file, folder or program you pick"),
             Self::UnexpectedBinding(key) => write!(f, "`{key}` isn't bound to a path"),
@@ -320,8 +322,12 @@ impl Broker {
         report
     }
 
+    pub fn unload(&mut self, id: &PackageId) -> bool {
+        self.installed.remove(id).is_some()
+    }
+
     pub fn uninstall(&mut self, id: &PackageId) -> bool {
-        let removed = self.installed.remove(id).is_some();
+        let removed = self.unload(id);
         if let Some(packages) = self.local.packages.as_mut() {
             packages.remove(id);
         }
@@ -350,6 +356,12 @@ impl Broker {
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
         self.enablement(id) == Some(true)
+    }
+
+    pub fn awaits_activation(&self, id: &PackageId, revision: &str) -> bool {
+        self.revision(id).map(Revision::as_str) == Some(revision)
+            && !self.is_turned_off(id)
+            && !self.is_enabled(id)
     }
 
     pub fn ships_off(&self, id: &PackageId) -> bool {

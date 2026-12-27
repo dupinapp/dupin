@@ -606,15 +606,21 @@ pub(crate) mod fixture {
         }
     }
 
+    type Watcher = Arc<dyn Fn(Value) + Send + Sync>;
+
     #[derive(Default)]
     pub(crate) struct Clipboard {
         pub(crate) text: Mutex<Option<String>>,
-        watchers: Mutex<Vec<(u64, crate::watch::Deliver)>>,
+        watchers: Mutex<Vec<(u64, Watcher)>>,
         next: AtomicUsize,
     }
 
     impl Clipboard {
         pub(crate) fn copy(&self, text: &str) {
+            self.pending_copy(text)();
+        }
+
+        pub(crate) fn pending_copy(&self, text: &str) -> impl FnOnce() + use<> {
             *self.text.lock().unwrap() = Some(text.into());
             let watchers: Vec<_> = self
                 .watchers
@@ -623,8 +629,11 @@ pub(crate) mod fixture {
                 .iter()
                 .map(|(_, watcher)| watcher.clone())
                 .collect();
-            for watcher in watchers {
-                watcher(serde_json::json!({ "type": "text", "text": text }));
+            let event = serde_json::json!({ "type": "text", "text": text });
+            move || {
+                for watcher in watchers {
+                    watcher(event.clone());
+                }
             }
         }
 

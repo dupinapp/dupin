@@ -94,6 +94,14 @@ pub struct Session {
 }
 
 impl Session {
+    fn into_call(self) -> Call {
+        Call {
+            generation: Some(self.generation),
+            refused: self.refused.clone(),
+            services: Arc::new(self),
+        }
+    }
+
     fn hold(&self, url: String) -> String {
         let link = self
             .bridge
@@ -117,6 +125,12 @@ impl Session {
 }
 
 impl HostServices for Session {
+    fn active(&self) -> bool {
+        let state = self.bridge.lock();
+        state.broker.generation(&self.package) == Some(self.generation)
+            && state.broker.is_enabled(&self.package)
+    }
+
     fn opens(&self, url: &str) -> bool {
         self.links
             .lock()
@@ -412,15 +426,30 @@ impl Bridge {
         report
     }
 
-    pub fn call(&self, id: &PackageId, trigger: Trigger) -> Call {
-        match self.session(id, trigger) {
-            Some(session) => Call {
-                generation: Some(session.generation),
-                refused: session.refused.clone(),
-                services: Arc::new(session),
-            },
-            None => Call::none(),
+    pub fn unload(&self, id: &PackageId) {
+        let mut state = self.inner.lock();
+        if !state.broker.unload(id) {
+            return;
         }
+        state.pending.retain(|request| request.package != *id);
+        state.asked_while_off.remove(id);
+        state.askers.retain(|(package, _), _| package != id);
+        state.os_refused.retain(|(package, _)| package != id);
+        state.origins.remove(id);
+        drop(state);
+        self.unwatch_clipboard(id);
+        self.inner.forget_files(id);
+        self.inner.notify(Notice::Changed(id.clone()));
+    }
+
+    pub fn begin(&self, id: &PackageId, revision: &Revision, trigger: Trigger) -> Option<Call> {
+        let session = self.session(id, trigger)?;
+        (session.revision == *revision && session.active()).then(|| session.into_call())
+    }
+
+    pub fn call(&self, id: &PackageId, trigger: Trigger) -> Call {
+        self.session(id, trigger)
+            .map_or_else(Call::none, Session::into_call)
     }
 
     fn session(&self, id: &PackageId, trigger: Trigger) -> Option<Session> {
@@ -491,6 +520,21 @@ impl Bridge {
         self.inner.lock().broker.is_turned_off(id)
     }
 
+    pub fn awaits_activation(&self, id: &PackageId, revision: &Revision) -> bool {
+        self.inner.lock().broker.awaits_activation(id, revision.as_str())
+    }
+
+    pub fn turn_on(&self, id: &PackageId, revision: &str) -> Result<(), SaveError> {
+        self.change(id, |broker| {
+            if !broker.awaits_activation(id, revision) {
+                return Err(BrokerError::StaleRevision);
+            }
+            broker.set_enabled(id, true)
+        })?;
+        self.inner.lock().asked_while_off.remove(id);
+        Ok(())
+    }
+
     pub fn set_enabled(&self, id: &PackageId, enabled: bool) -> Result<(), SaveError> {
         self.change(id, |broker| broker.set_enabled(id, enabled))?;
         self.inner.lock().asked_while_off.remove(id);
@@ -527,11 +571,10 @@ impl Bridge {
         let key = scope.key();
         let binding = binding.or_else(|| Some(scope.declared_path()?.resolve(self.inner.home().as_deref()?)));
         self.change(id, |broker| {
-            broker.consent(id, revision, scope, binding)?;
             if !broker.is_enabled(id) {
-                broker.set_enabled(id, true)?;
+                return Err(BrokerError::Disabled);
             }
-            Ok(())
+            broker.consent(id, revision, scope, binding)
         })?;
         let mut state = self.inner.lock();
         state.asked_while_off.remove(id);
@@ -679,9 +722,14 @@ impl Bridge {
     pub fn watch_clipboard(
         &self,
         id: &PackageId,
-        deliver: impl Fn(serde_json::Value) + Send + Sync + 'static,
+        revision: &Revision,
+        deliver: impl Fn(serde_json::Value, Call) + Send + Sync + 'static,
     ) {
-        self.inner.watches.register(id.clone(), Arc::new(deliver));
+        self.inner.watches.register(
+            id.clone(),
+            revision.clone(),
+            Arc::new(move |event, session| deliver(event, session.into_call())),
+        );
         self.inner.refresh_watches();
     }
 
@@ -718,6 +766,9 @@ impl Bridge {
             return Err(error);
         }
         let bumped = state.broker.generation(id) != before;
+        if !state.broker.is_enabled(id) {
+            state.pending.retain(|request| request.package != *id);
+        }
         drop(state);
         if bumped {
             self.inner.forget_files(id);

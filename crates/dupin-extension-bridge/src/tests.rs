@@ -261,6 +261,7 @@ fn an_allowed_request_reaches_its_service_and_returns_the_result() {
              }",
         ),
     );
+    world.enable();
     world.grant("http:https://api.github.com");
     assert_eq!(world.first(""), "200 Active repository");
     let requests = world.http.requests.lock().unwrap();
@@ -303,7 +304,8 @@ fn a_disabled_package_gets_nothing() {
             "export async function search() { return [{ title: await report(() => dictionary.lookup('word')) }]; }",
         ),
     );
-    assert_eq!(world.first(""), "disabled");
+    assert_matches!(world.search(""), Err(RunError::Cancelled));
+    assert!(!world.bridge.asked_while_off(&world.id));
 }
 
 #[test]
@@ -323,6 +325,17 @@ fn a_request_without_consent_fails_and_waits_for_the_user_who_runs_nothing_by_gr
     assert_eq!(pending[0].reason, ConsentReason::NotGranted);
     assert_eq!(pending[0].description, "keep up to 1024 bytes of encrypted data");
     assert!(!world.namespace_dir().exists(), "nothing was opened");
+    world.bridge.set_enabled(&world.id, false).unwrap();
+    assert!(world.bridge.pending(None).is_empty());
+    assert_matches!(
+        world
+            .bridge
+            .allow(&world.id, &pending[0].revision, &pending[0].scope, None),
+        Err(SaveError::Refused(BrokerError::Disabled))
+    );
+    assert!(!world.bridge.is_enabled(&world.id));
+    world.enable();
+    assert_eq!(world.first("hello"), "needs-consent");
 
     world
         .bridge
@@ -681,13 +694,8 @@ fn revoking_while_a_request_runs_drops_its_result_and_the_call_is_stale() {
         .revoke(&world.id, &"http:https://api.example.com".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    let rows = searching.join().unwrap().unwrap();
-    assert_eq!(rows[0].title, "revoked");
-    assert_eq!(
-        world.http.finished.load(Ordering::Relaxed),
-        1,
-        "the fetch finished"
-    );
+    assert_matches!(searching.join().unwrap(), Err(RunError::Cancelled));
+    wait_for(|| world.http.finished.load(Ordering::Relaxed) == 1);
     assert!(!world.bridge.is_current(&world.id, call.generation));
 
     world.grant("http:https://api.example.com");
@@ -1179,22 +1187,23 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
     let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
     {
         let (world_for_watch, delivered) = (Arc::downgrade(&world), delivered.clone());
-        world.bridge.watch_clipboard(&world.id, move |event| {
-            let Some(world) = world_for_watch.upgrade() else {
-                return;
-            };
-            let call = world.bridge.call(&world.id, Trigger::Background);
-            let _ = world.host.event(
-                &world.package,
-                "clipboard",
-                &event,
-                &serde_json::json!({}),
-                Instant::now() + Duration::from_secs(5),
-                &|| false,
-                &call.services,
-            );
-            delivered.lock().unwrap().push(event["text"].clone());
-        });
+        world
+            .bridge
+            .watch_clipboard(&world.id, &revision(), move |event, call| {
+                let Some(world) = world_for_watch.upgrade() else {
+                    return;
+                };
+                let _ = world.host.event(
+                    &world.package,
+                    "clipboard",
+                    &event,
+                    &serde_json::json!({}),
+                    Instant::now() + Duration::from_secs(5),
+                    &|| false,
+                    &call.services,
+                );
+                delivered.lock().unwrap().push(event["text"].clone());
+            });
     }
     assert_eq!(world.clipboard.watchers(), 0, "not on, not granted");
     world.enable();
@@ -1218,15 +1227,36 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
     assert_eq!(seen[0], "first");
     assert!(seen.len() < 21, "a burst is coalesced: {seen:?}");
 
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    world
+        .bridge
+        .watch_clipboard(&world.id, &Revision::new("other").unwrap(), |_, _| {});
+    assert_eq!(world.clipboard.watchers(), 0);
+    world
+        .bridge
+        .watch_clipboard(&world.id, &revision(), move |_, call| {
+            send.send(call).unwrap();
+        });
+    world.clipboard.copy("in flight");
+    let in_flight = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(in_flight.services.active());
     world
         .bridge
         .revoke(&world.id, &"clipboard:watch".parse().unwrap())
         .unwrap();
     assert_eq!(world.clipboard.watchers(), 0);
-    let before = delivered.lock().unwrap().len();
+    assert!(!in_flight.services.active());
     world.clipboard.copy("after revoking");
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(delivered.lock().unwrap().len(), before);
+    world.grant("clipboard:watch");
+    assert!(!in_flight.services.active());
+    world.clipboard.copy("new");
+    assert!(
+        receive
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .services
+            .active()
+    );
 }
 
 #[test]
@@ -1258,17 +1288,19 @@ fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     let (resume, paused) = std::sync::mpsc::channel();
     let paused = std::sync::Mutex::new(paused);
     let first = send.clone();
-    world.bridge.watch_clipboard(&world.id, move |event| {
-        let hold = event.get("blob").is_some();
-        first.send(event).unwrap();
-        if hold {
-            paused
-                .lock()
-                .unwrap()
-                .recv_timeout(Duration::from_secs(5))
-                .unwrap();
-        }
-    });
+    world
+        .bridge
+        .watch_clipboard(&world.id, &revision(), move |event, _| {
+            let hold = event.get("blob").is_some();
+            first.send(event).unwrap();
+            if hold {
+                paused
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            }
+        });
     let copy = |text: &str| {
         world.clipboard.copy(text);
         receive.recv_timeout(Duration::from_secs(5)).unwrap()
@@ -1280,7 +1312,10 @@ fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     assert_eq!(preview["truncated"], true);
     assert!(preview.get("blob").is_none());
 
+    let earlier = world.clipboard.pending_copy(&text);
     world.grant("clipboard:fulltext");
+    earlier();
+    assert!(receive.recv_timeout(Duration::from_millis(200)).is_err());
     let full = copy(&text);
     assert_eq!(full["text"].as_str().unwrap().len(), text.len());
     assert!(full.get("truncated").is_none());
@@ -1298,7 +1333,7 @@ fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     };
     world
         .bridge
-        .watch_clipboard(&world.id, move |event| send.send(event).unwrap());
+        .watch_clipboard(&world.id, &revision(), move |event, _| send.send(event).unwrap());
     world.clipboard.copy("short");
     assert!(receive.recv_timeout(Duration::from_millis(200)).is_err());
     store(&full).unwrap();
@@ -1632,6 +1667,7 @@ fn granted(folder: &Path, local: &MemoryLocal) -> (Bridge, PackageId, PackageId,
     bridge.install(&weather, revision(), dictionary);
     bridge.install(&notes, revision(), Capabilities::default());
     let scope = bridge.scopes(&weather).remove(0).scope;
+    bridge.set_enabled(&weather, true).unwrap();
     bridge.allow(&weather, &revision(), &scope, None).unwrap();
     bridge.set_enabled(&notes, true).unwrap();
     assert_eq!(
@@ -2054,12 +2090,7 @@ fn revoking_while_a_change_looks_its_device_up_stops_the_change() {
         .revoke(&world.id, &"audio:control".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    let acted = acting.join().unwrap().unwrap();
-    assert!(
-        matches!(&acted.effect, Some(ActionEffect::Toast { text }) if text == "revoked"),
-        "{:?}",
-        acted.effect
-    );
+    assert_matches!(acting.join().unwrap(), Err(RunError::Cancelled));
     let defaults: Vec<_> = world
         .audio
         .service
@@ -2183,10 +2214,7 @@ fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
         .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    match acting.join().unwrap().unwrap() {
-        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked"),
-        other => panic!("{other:?}"),
-    }
+    assert_matches!(acting.join().unwrap(), Err(RunError::Cancelled));
 }
 
 #[test]
@@ -2232,10 +2260,7 @@ fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() 
         .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    match acting.join().unwrap().unwrap() {
-        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked revoked"),
-        other => panic!("{other:?}"),
-    }
+    assert_matches!(acting.join().unwrap(), Err(RunError::Cancelled));
     let attempts = world.bluetooth.attempts.lock().unwrap().clone();
     assert_eq!(attempts.len(), 1, "the queued request never reached the device");
     let devices = services::Bluetooth::devices(&world.bluetooth).unwrap();

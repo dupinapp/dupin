@@ -86,7 +86,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 
 ## Notes
 
-- Any extension but a bundled one uses nothing it [asks for](./extension-permissions.md#asking-for-more) until you turn it on and allow each scope.
+- Turn on a third-party extension before it can run or see a query. Each [permission](./extension-permissions.md#asking-for-more) needs a separate decision.
 - Installing an extension never runs code from the package, and packages aren't reviewed: install only extensions you trust.
 - Extensions run only on macOS, in a sandboxed helper process.
 
@@ -96,7 +96,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 - Bundled extensions are on from the start, except Running Apps and Contacts.
 - An update needs fresh approval for commands, scripts, combined local data and HTTP access, and any wider scope.
 - Dupin never asks macOS for access on its own.
-- A third-party extension answers its keyword once it loads, but uses nothing it asks for until you turn it on, and each scope then needs your consent.
+- The first time you type a third-party keyword, Dupin offers **Turn On** using only the manifest. Pressing <kbd>↩</kbd> shares the current query with the extension. Turning it off in Settings removes its keyword and stops pending work.
 - Other grants carry over within the new limits. See [Asking for more](./extension-permissions.md#asking-for-more).
 - There is no package manager, install script or build step. What a package can reach is decided by the [capabilities](./extension-permissions.md) you allow, not by a review.
 - Only **Request Access**, or turning on a bundled extension that ships off, asks macOS for access.
@@ -130,7 +130,7 @@ Switch on **Extensions folder** in Settings → Extensions, or set this in `conf
 
 `extensions` runs the third-party folders in `extensions/` beside `config.jsonc`, each answering its own keyword. Dupin then reads `$XDG_CONFIG_HOME/dupin/extensions/` (or `~/.config/dupin/extensions/`); each folder in it holds one extension. Bundled extensions run whether or not this setting is on.
 
-Adding, editing or removing a folder, or any JavaScript file in it, applies while Dupin is running. Settings → Extensions lists the loaded extensions with their keywords and a switch for each, and every folder it skipped with the reason. An extension from the folder answers its keyword once it loads but can use nothing it asks for until you turn it on; turning it off stops it answering. Your choices are kept in Dupin's [encrypted storage](./storage.md#built-in-namespaces), in the `extension-grants` namespace.
+Adding, editing or removing a folder, or any JavaScript file in it, applies while Dupin is running. Settings → Extensions lists the loaded extensions with their keywords and a switch for each, and every folder it skipped with the reason. Dupin can list a package and compile its sources before you turn it on. Its module, searches, actions, filters and event handlers wait for activation. Turning it off discards pending results. A request already sent to a remote service can still finish. Your choices are kept in Dupin's [encrypted storage](./storage.md#built-in-namespaces), in the `extension-grants` namespace.
 
 </details>
 
@@ -332,11 +332,11 @@ dupin ext eject dupin
 
 `dupin ext eject NAME` copies the bundled package called `NAME` with files you can edit, and refuses if that folder exists. A package there with the bundled one's `name` answers in its place: under its keyword and in the main search, or, for a built-in command, under that command's keywords. Every bundled extension follows the same rules, including one that answers a built-in command:
 
-| The copy is…      | It has                                                                                                                                                                     |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unchanged         | The bundled grants and switch. Settings → Extensions marks it as your unchanged copy.                                                                                      |
-| Changed by a byte | Its own grants and switch, as any package in the extensions folder: it answers, but uses nothing it declares until you turn it on, and each capability needs your consent. |
-| Deleted           | The bundled one comes back with its grants and switch as you left them. Turning the extensions folder off does the same.                                                   |
+| The copy is…      | It has                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Unchanged         | The bundled grants and switch. Settings → Extensions marks it as your unchanged copy.                                    |
+| Changed by a byte | Its own switch and permissions. Turn it on before it can answer a query.                                                 |
+| Deleted           | The bundled one comes back with its grants and switch as you left them. Turning the extensions folder off does the same. |
 
 Eject again to start afresh: `dupin ext eject` forgets what an earlier changed copy of the same name was allowed, turned on or stored.
 
@@ -345,7 +345,7 @@ Eject again to start afresh: `dupin ext eject` forgets what an earlier changed c
 <details>
 <summary>Rules for a changed copy</summary>
 
-- Once a byte of its `package.json` or a module differs, none of the bundled grants, consents or choices apply: it has the grants and switch of your own package of that name. A copy you eject and change answers what you type but can use nothing it declares until you turn it on, and each capability then needs your consent. Editing it again is another revision of the same package, so it keeps its switch and follows the [grant rules for updates](./extension-permissions.md#asking-for-more). Settings → Extensions marks it as replacing the bundled one.
+- Once a byte of its `package.json` or a module differs, none of the bundled grants, consents or choices apply: it has the grants and switch of your own package of that name. A changed copy waits for activation and needs consent for each capability. Editing it again is another revision of the same package, so it keeps its switch and follows the [grant rules for updates](./extension-permissions.md#asking-for-more). Settings → Extensions marks it as replacing the bundled one.
 - **Ejecting starts afresh.** `dupin ext eject` forgets what an earlier changed copy of the same name was allowed, turned on or stored, as `dupin ext install` does for a name installed afresh, so a new copy you change waits to be turned on again. If it can't forget them, it removes the copy and says why.
 - **Deleting a copy doesn't forget them**, so a changed folder you put back by hand, without `dupin ext eject`, is that earlier copy edited: it is on if the earlier one was, follows the same grant rules and reads what the earlier one stored. Eject to start afresh, or turn it off and revoke its grants in Settings → Extensions.
 

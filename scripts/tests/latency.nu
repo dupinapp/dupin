@@ -473,6 +473,7 @@ def test-resolve [] {
     assert equal (display-groups $features running-apps) [
         {
             display: ""
+            fixture: null
             features: {
                 search: {
                     running-apps: {
@@ -491,6 +492,11 @@ def test-resolve [] {
         [tall]
     ]
     assert equal (display-groups $features absent) []
+    let groups = display-groups ($features | insert catalogue {
+        extension: {package: catalogue, extensions: catalogue.extensions, fixture: demo.json}
+    })
+    assert equal ($groups | get 0.features | columns) [search]
+    assert equal ($groups | last | get fixture) {name: catalogue, folder: 'catalogue.extensions/catalogue', file: demo.json}
 }
 
 def test-native-at [] {

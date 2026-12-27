@@ -18,17 +18,20 @@ export def display-groups [features: record, implementation?: string]: nothing -
         | where {|label| $implementation == null or $label == $implementation }
         | each {|label|
             let setup = resolve $implementations $label
-            {feature: $feature, label: $label, display: ($setup.display? | default ""), setup: $setup}
+            let fixture = if $setup.fixture? != null {
+                {name: $setup.package, folder: ($setup.extensions | path join $setup.package), file: $setup.fixture}
+            }
+            {feature: $feature, label: $label, display: ($setup.display? | default ""), fixture: $fixture, setup: $setup}
         }
     }
     | flatten
-    $chosen | get display | uniq | each {|display|
+    $chosen | select display fixture | uniq | each {|environment|
         let features = $chosen
-        | where display == $display
+        | where {|it| $it.display == $environment.display and $it.fixture == $environment.fixture }
         | group-by feature
         | items {|feature, group| {$feature: ($group | each {|it| {$it.label: $it.setup} } | into record)} }
         | into record
-        {display: $display, features: $features}
+        $environment | insert features $features
     }
 }
 
@@ -60,6 +63,7 @@ def measure-displays [
     --only: string
     --implementation: string
 ]: nothing -> list<record> {
+    hide-env --ignore-errors DUPIN_HEADLESS_EXTENSION_FIXTURE
     let measured = display-groups $catalogue.features $implementation | each {|group|
         let display = $group.display
         let features = $group.features
@@ -70,7 +74,15 @@ def measure-displays [
             return []
         }
         let simulated = if $display == "" { {} } else { {DUPIN_HEADLESS_DISPLAY: $display} }
-        with-env $simulated {
+        let environment = if $group.fixture == null {
+            $simulated
+        } else {
+            let fixture = $group.fixture
+            let revision = ^$bin ext revision $fixture.folder --json | from json | get revision
+            let handed = {name: $fixture.name, revision: $revision, fixture: ($fixture.file | path expand), events: []}
+            $simulated | insert DUPIN_HEADLESS_EXTENSION_FIXTURE ($handed | to json --raw)
+        }
+        with-env $environment {
             measure-all {features: $features, scenarios: $scenarios} $bin $settings --implementation $implementation
         }
     } | flatten

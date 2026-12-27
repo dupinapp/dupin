@@ -274,6 +274,7 @@ impl BatchStage for GuestFilter {
             return None;
         }
         let bridge = self.guests.bridge.get()?;
+        let call = bridge.begin(&extension.package, &extension.revision, Trigger::Query)?;
         let mut permits = Vec::new();
         for request in self.requests() {
             match bridge.authorize(&extension.package, &request, Trigger::Query) {
@@ -293,6 +294,7 @@ impl BatchStage for GuestFilter {
             &self.filter,
             &input,
             crate::extensions::deadline_in(FILTER_DEADLINE),
+            &|| !call.services.active(),
         ) {
             Ok(hits) => hits,
             Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
@@ -302,7 +304,7 @@ impl BatchStage for GuestFilter {
             }
             Err(dupin_js_runtime::RunError::Cancelled) => return None,
         };
-        let still_permitted = permits.iter().all(|permit| bridge.validate(permit));
+        let still_permitted = call.services.active() && permits.iter().all(|permit| bridge.validate(permit));
         if !still_permitted {
             return None;
         }

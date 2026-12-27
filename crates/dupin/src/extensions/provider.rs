@@ -99,7 +99,7 @@ pub fn answer(
     if let Some(page) = page {
         return page_answer(extension, page, query, deadline, is_cancelled, call);
     }
-    let exports = extension.check(deadline)?;
+    let exports = extension.check_for(deadline, call)?;
     let mut batches = Vec::new();
     if exports.search && (extension.empty_query || !query.trim().is_empty()) {
         let scored = exports.items;
@@ -136,7 +136,7 @@ pub fn catalogue_row(
     deadline: Instant,
     call: &Call,
 ) -> Result<Option<Item>, RunError> {
-    if !extension.check(deadline)?.items {
+    if !extension.check_for(deadline, call)?.items {
         return Ok(None);
     }
     let id = extension.entry_id(row);
@@ -155,7 +155,7 @@ fn main_answer(
     is_cancelled: impl Fn() -> bool + 'static,
     call: &Call,
 ) -> Result<Vec<Batch>, RunError> {
-    if query.trim().is_empty() || !extension.check(deadline)?.search {
+    if query.trim().is_empty() || !extension.check_for(deadline, call)?.search {
         return Ok(Vec::new());
     }
     let rows = extension.query(query, limit, deadline, is_cancelled, &call.services)?;
@@ -171,7 +171,7 @@ pub fn default_answer(
     deadline: Instant,
     call: &Call,
 ) -> Result<Vec<Batch>, RunError> {
-    if query.trim().is_empty() || !extension.check(deadline)?.items {
+    if query.trim().is_empty() || !extension.check_for(deadline, call)?.items {
         return Ok(Vec::new());
     }
     extension.catalogue(query, limit, deadline, call, Role::DefaultSearch, Some(extension))
@@ -654,6 +654,18 @@ impl Provider for ExtensionProvider {
         };
         let deadline = crate::extensions::deadline_in(QUERY_DEADLINE);
         let id = &self.extension.package;
+        let call = match &self.bridge {
+            Some(bridge) => match bridge.begin(id, &self.extension.revision, Trigger::Query) {
+                Some(call) => call,
+                None => {
+                    if role == Role::Keyword && bridge.awaits_activation(id, &self.extension.revision) {
+                        emit(Batch::from(vec![turn_on_row(&self.extension)]));
+                    }
+                    return Ok(());
+                }
+            },
+            None => Call::none(),
+        };
         let seen = if role == Role::MainSearch {
             let Some(bridge) = &self.bridge else {
                 return Ok(());
@@ -664,10 +676,6 @@ impl Provider for ExtensionProvider {
             }
         } else {
             None
-        };
-        let call = match &self.bridge {
-            Some(bridge) => bridge.call(id, Trigger::Query),
-            None => Call::none(),
         };
         let answer = match role {
             Role::Keyword => {
@@ -726,9 +734,6 @@ impl Provider for ExtensionProvider {
                 .iter()
                 .map(|request| consent_row(&self.extension, request))
                 .collect();
-            if bridge.asked_while_off(id) {
-                asking.insert(0, turn_on_row(&self.extension));
-            }
             asked = !asking.is_empty();
             let refused = os_refused_rows(&self.extension, bridge, id);
             refusal_row = !refused.is_empty();
@@ -881,7 +886,7 @@ pub(crate) fn is_answered_consent_row(row: &Item, bridge: &Bridge, id: &PackageI
         return false;
     };
     if row.id == TURN_ON_ROW {
-        return !bridge.asked_while_off(id);
+        return bridge.is_enabled(id) || bridge.is_turned_off(id);
     }
     !bridge
         .pending(Some(id))
@@ -939,10 +944,16 @@ fn turn_on_row(extension: &Extension) -> Item {
     notice_row(
         TURN_ON_ROW.into(),
         format!("Turn on {}?", extension.name),
-        "It asked to use something while it's off. Turning it on lets it ask for each thing it declares."
-            .into(),
+        "Turn on to share this query. Review permissions separately.".into(),
         vec![
-            extension_action(extension, "turn-on", "Turn On", ExtensionRequest::TurnOn),
+            extension_action(
+                extension,
+                "turn-on",
+                "Turn On",
+                ExtensionRequest::TurnOn {
+                    revision: extension.revision.as_str().to_owned(),
+                },
+            ),
             review_action(extension),
         ],
     )
@@ -1413,7 +1424,7 @@ mod tests {
     }
 
     #[test]
-    fn a_request_while_off_offers_to_turn_the_extension_on() {
+    fn only_the_launcher_answers_until_the_extension_is_on() {
         dupin_extension_host::skip_inside_a_sandbox!();
         let (_folder, provider, bridge) = declaring(
             r#"{"storage": {"quotaBytes": 1024}}"#,
@@ -1433,19 +1444,22 @@ mod tests {
             rows[0].action("turn-on"),
             Some(&Action::Extension {
                 extension: "word-count".into(),
-                request: ExtensionRequest::TurnOn
+                request: ExtensionRequest::TurnOn {
+                    revision: provider.extension.revision.as_str().to_owned()
+                }
             })
         );
-        assert_eq!(rows[1].display_title(), "disabled");
+        assert_eq!(rows.len(), 1);
+        assert!(
+            provider.extension.exports.get().is_none(),
+            "the module must not be evaluated"
+        );
 
         let id = provider.extension.package.clone();
         assert!(!is_answered_consent_row(&rows[0], &bridge, &id));
-        bridge.set_enabled(&id, true).unwrap();
+        assert!(bridge.turn_on(&id, "older").is_err());
+        bridge.turn_on(&id, provider.extension.revision.as_str()).unwrap();
         assert!(is_answered_consent_row(&rows[0], &bridge, &id));
-        assert!(
-            !is_answered_consent_row(&rows[1], &bridge, &id),
-            "only questions go"
-        );
         let rows = search(&provider, "x");
         assert_eq!(rows[0].id, "consent:storage");
         assert_eq!(rows[0].primary.as_deref(), Some("allow"), "Enter allows");
@@ -1604,8 +1618,9 @@ mod tests {
     #[test]
     fn a_failure_with_nothing_to_answer_shows_and_opens_settings() {
         dupin_extension_host::skip_inside_a_sandbox!();
-        let (_folder, provider, _bridge) =
+        let (_folder, provider, bridge) =
             declaring("{}", "export function search() { throw new Error('boom'); }");
+        bridge.set_enabled(&provider.extension.package, true).unwrap();
         let rows = search(&provider, "x");
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, PROBLEM_ROW);
@@ -1623,10 +1638,11 @@ mod tests {
     #[test]
     fn rows_offering_actions_run_them_in_their_own_extension() {
         dupin_extension_host::skip_inside_a_sandbox!();
-        let (_folder, provider, _bridge) = declaring(
+        let (_folder, provider, bridge) = declaring(
             "{}",
             "export const search = () => [{ title: 'Note', actions: [{ title: 'Save', run: 'save', data: { id: 7 } }] }];",
         );
+        bridge.set_enabled(&provider.extension.package, true).unwrap();
         let rows = search(&provider, "x");
         assert_eq!(rows[0].primary.as_deref(), Some("action-0"));
         assert_eq!(
