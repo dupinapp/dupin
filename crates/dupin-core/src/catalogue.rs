@@ -597,7 +597,8 @@ fn action_bytes(action: &Action) -> usize {
                     ExtensionRequest::Deny { scope } | ExtensionRequest::RequestAccess { scope } => {
                         scope.len()
                     }
-                    ExtensionRequest::TurnOn | ExtensionRequest::Review => 0,
+                    ExtensionRequest::TurnOn { revision } => revision.len(),
+                    ExtensionRequest::Review => 0,
                     ExtensionRequest::Kind { action, subject } => action.len() + subject.value_bytes(),
                 }
         }

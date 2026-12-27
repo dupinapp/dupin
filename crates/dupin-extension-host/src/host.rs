@@ -39,6 +39,9 @@ pub struct HostRequest {
 }
 
 pub trait Services: Send + Sync {
+    fn active(&self) -> bool {
+        true
+    }
     fn call(
         &self,
         request: HostRequest,
@@ -956,6 +959,10 @@ impl Helper {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<(Answer, Vec<u8>), RunError> {
+        let is_cancelled = || !services.active() || is_cancelled();
+        if is_cancelled() {
+            return Err(RunError::Cancelled);
+        }
         let held = request.package.is_some_and(|name| self.held.run(name).is_some());
         if let Some(name) = request.package.filter(|_| !held) {
             let bytes = request.tail.iter().map(|part| part.len()).sum();
@@ -993,6 +1000,9 @@ impl Helper {
                     tail,
                 )) if done == id => {
                     requests.answered = answered;
+                    if !services.active() {
+                        return Err(RunError::Cancelled);
+                    }
                     return Ok((answer, tail));
                 }
                 Ok((FromHelper::Host { id: asking, call, op }, args)) if asking == id => {

@@ -320,8 +320,12 @@ impl Broker {
         report
     }
 
+    pub fn unload(&mut self, id: &PackageId) -> bool {
+        self.installed.remove(id).is_some()
+    }
+
     pub fn uninstall(&mut self, id: &PackageId) -> bool {
-        let removed = self.installed.remove(id).is_some();
+        let removed = self.unload(id);
         if let Some(packages) = self.local.packages.as_mut() {
             packages.remove(id);
         }
@@ -350,6 +354,12 @@ impl Broker {
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
         self.enablement(id) == Some(true)
+    }
+
+    pub fn awaits_activation(&self, id: &PackageId, revision: &str) -> bool {
+        self.revision(id).map(Revision::as_str) == Some(revision)
+            && !self.is_turned_off(id)
+            && !self.is_enabled(id)
     }
 
     pub fn ships_off(&self, id: &PackageId) -> bool {

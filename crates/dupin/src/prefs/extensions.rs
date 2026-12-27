@@ -598,7 +598,7 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
             k,
             &icons::INFO,
             "Declares nothing",
-            Some("It runs on what you type alone."),
+            Some("Once on, it receives what you type after its keyword."),
             row(),
         ));
     }
@@ -751,9 +751,7 @@ fn status(extension: &Listed, enabled: bool, runs: bool) -> String {
             (true, true, true) => {
                 format!("{origin}. Answers its built-in command; it can use what you allow below.")
             }
-            (true, true, false) => format!(
-                "{origin}. Answers its built-in command; it can use nothing below until you turn it on."
-            ),
+            (true, true, false) => format!("{origin}. Turn it on before it can answer its built-in command."),
         };
     };
     match (runs, extension.registered, enabled) {
@@ -763,7 +761,7 @@ fn status(extension: &Listed, enabled: bool, runs: bool) -> String {
             format!("{origin}. Type {keyword} then Space; it can use what you allow below.")
         }
         (true, true, false) => {
-            format!("{origin}. Type {keyword} then Space; it can use nothing below until you turn it on.")
+            format!("{origin}. Type {keyword} then Space to turn it on before it can see your query.")
         }
     }
 }
@@ -1079,7 +1077,7 @@ mod tests {
         );
         assert_eq!(
             status(&listed(true), false, true),
-            "From the extensions folder. Type help then Space; it can use nothing below until you turn it on."
+            "From the extensions folder. Type help then Space to turn it on before it can see your query."
         );
         assert_eq!(
             status(&listed(false), true, true),
@@ -1178,7 +1176,7 @@ mod tests {
         );
         assert_eq!(
             status(&listed(Kind::Modified, true), false, true),
-            "Replaces a bundled extension of the same name, without its grants. Answers its built-in command; it can use nothing below until you turn it on."
+            "Replaces a bundled extension of the same name, without its grants. Turn it on before it can answer its built-in command."
         );
         assert_eq!(
             status(&listed(Kind::Bundled, true), true, false),

@@ -303,7 +303,8 @@ fn a_disabled_package_gets_nothing() {
             "export async function search() { return [{ title: await report(() => dictionary.lookup('word')) }]; }",
         ),
     );
-    assert_eq!(world.first(""), "disabled");
+    assert_matches!(world.search(""), Err(RunError::Cancelled));
+    assert!(!world.bridge.asked_while_off(&world.id));
 }
 
 #[test]
@@ -681,13 +682,8 @@ fn revoking_while_a_request_runs_drops_its_result_and_the_call_is_stale() {
         .revoke(&world.id, &"http:https://api.example.com".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    let rows = searching.join().unwrap().unwrap();
-    assert_eq!(rows[0].title, "revoked");
-    assert_eq!(
-        world.http.finished.load(Ordering::Relaxed),
-        1,
-        "the fetch finished"
-    );
+    assert_matches!(searching.join().unwrap(), Err(RunError::Cancelled));
+    wait_for(|| world.http.finished.load(Ordering::Relaxed) == 1);
     assert!(!world.bridge.is_current(&world.id, call.generation));
 
     world.grant("http:https://api.example.com");
@@ -2054,12 +2050,7 @@ fn revoking_while_a_change_looks_its_device_up_stops_the_change() {
         .revoke(&world.id, &"audio:control".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    let acted = acting.join().unwrap().unwrap();
-    assert!(
-        matches!(&acted.effect, Some(ActionEffect::Toast { text }) if text == "revoked"),
-        "{:?}",
-        acted.effect
-    );
+    assert_matches!(acting.join().unwrap(), Err(RunError::Cancelled));
     let defaults: Vec<_> = world
         .audio
         .service
@@ -2183,10 +2174,7 @@ fn revoking_while_a_device_connects_denies_the_guest_its_outcome() {
         .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    match acting.join().unwrap().unwrap() {
-        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked"),
-        other => panic!("{other:?}"),
-    }
+    assert_matches!(acting.join().unwrap(), Err(RunError::Cancelled));
 }
 
 #[test]
@@ -2232,10 +2220,7 @@ fn a_connect_queued_behind_another_is_denied_once_revoked_and_changes_nothing() 
         .revoke(&world.id, &"bluetooth:connect".parse().unwrap())
         .unwrap();
     release.send(()).unwrap();
-    match acting.join().unwrap().unwrap() {
-        Some(ActionEffect::Toast { text }) => assert_eq!(text, "revoked revoked"),
-        other => panic!("{other:?}"),
-    }
+    assert_matches!(acting.join().unwrap(), Err(RunError::Cancelled));
     let attempts = world.bluetooth.attempts.lock().unwrap().clone();
     assert_eq!(attempts.len(), 1, "the queued request never reached the device");
     let devices = services::Bluetooth::devices(&world.bluetooth).unwrap();

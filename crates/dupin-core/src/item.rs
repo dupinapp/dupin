@@ -89,7 +89,9 @@ pub enum ExtensionRequest {
     RequestAccess {
         scope: String,
     },
-    TurnOn,
+    TurnOn {
+        revision: String,
+    },
     Review,
     Kind {
         action: String,

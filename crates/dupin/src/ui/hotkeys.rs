@@ -141,25 +141,42 @@ impl Ui {
             self.front.capture();
         }
         let bridge = self.extensions.bridge.clone();
+        let Some(call) = bridge.begin(
+            &extension.package,
+            &extension.revision,
+            dupin_extension_bridge::Trigger::Activation,
+        ) else {
+            return self.show_notice(
+                format!(
+                    "Turn on {} in Settings → Extensions to use {keys}.",
+                    extension.name
+                ),
+                tx,
+            );
+        };
         let me = self.me.clone();
         let busy = super::Busy::new(self.running.clone());
         std::thread::spawn(move || {
-            let call = bridge.call(&extension.package, dupin_extension_bridge::Trigger::Activation);
             let deadline = crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE);
             let found = crate::extensions::catalogue_row(&extension, &row, deadline, &call);
-            me.update(move |ui, tx| match found {
-                Ok(Some(item)) => ui.run_bound_row(extension, item, tx),
-                Ok(None) => ui.show_notice(
-                    format!(
-                        "Couldn't run {keys}'s command: {} lists no row `{row}`.",
-                        extension.name
+            me.update(move |ui, tx| {
+                if !call.services.active() {
+                    return;
+                }
+                match found {
+                    Ok(Some(item)) => ui.run_bound_row(extension, item, tx),
+                    Ok(None) => ui.show_notice(
+                        format!(
+                            "Couldn't run {keys}'s command: {} lists no row `{row}`.",
+                            extension.name
+                        ),
+                        tx,
                     ),
-                    tx,
-                ),
-                Err(dupin_js_runtime::RunError::Cancelled) => {}
-                Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
-                    crate::log::warn(&format!("extension {}: {}", extension.name, diagnostic.for_log()));
-                    ui.show_notice(format!("{} failed: {}", extension.name, diagnostic.message), tx);
+                    Err(dupin_js_runtime::RunError::Cancelled) => {}
+                    Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
+                        crate::log::warn(&format!("extension {}: {}", extension.name, diagnostic.for_log()));
+                        ui.show_notice(format!("{} failed: {}", extension.name, diagnostic.message), tx);
+                    }
                 }
             });
             drop(busy);

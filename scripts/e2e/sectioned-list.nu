@@ -34,6 +34,11 @@ export def sectioned-list-stage [out: path] {
         summon $out $'sectioned-($position)-summon' | ignore
         poll $out $'sectioned-($position)-field' {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
         type-text $out $'sectioned-($position)-keyword' 'sectiontest rows ' | ignore
+        if $position == center {
+            poll $out sectioned-enable $ready find --app $DUPIN --name 'Turn on E2E Sectioned List' --first | ignore
+            evidence $out sectioned-off
+            press $out sectioned-turn-on return | ignore
+        }
         poll $out $'sectioned-($position)-first-row' $ready find --app $DUPIN --name 'Section row 1' --first | ignore
         let direction = if $position == bottom { 'up' } else { 'down' }
         let steps = 1..15 | each { $direction }
