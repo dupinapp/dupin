@@ -35,29 +35,25 @@ impl Effect for Get {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<List> + Handler<Get>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "list" => {
-            let ContactsPage { after, offset, limit } = op.decode()?;
-            if let Some(after) = &after {
-                bounded(after, "after", MAX_ID_BYTES)?;
-            }
-            let start = Start {
-                after,
-                offset: offset.unwrap_or_default() as usize,
-            };
-            host.handle(List {
-                start,
-                limit: limit.map(|limit| limit as usize),
-            })
-        }
-        "get" => {
-            let ContactId { id } = op.decode()?;
-            bounded(&id, "id", MAX_ID_BYTES)?;
-            Ok(json!({ "contact": host.handle(Get(id))? }))
-        }
-        _ => Err(op.unknown()),
+pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Failure> {
+    let ContactsPage { after, offset, limit } = op.decode()?;
+    if let Some(after) = &after {
+        bounded(after, "after", MAX_ID_BYTES)?;
     }
+    let start = Start {
+        after,
+        offset: offset.unwrap_or_default() as usize,
+    };
+    host.handle(List {
+        start,
+        limit: limit.map(|limit| limit as usize),
+    })
+}
+
+pub(super) fn get(host: &impl Handler<Get>, op: &Op<'_>) -> Result<Value, Failure> {
+    let ContactId { id } = op.decode()?;
+    bounded(&id, "id", MAX_ID_BYTES)?;
+    Ok(json!({ "contact": host.handle(Get(id))? }))
 }
 
 pub(super) fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
