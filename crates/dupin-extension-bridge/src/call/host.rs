@@ -1,6 +1,7 @@
 mod clipboard;
 mod exec;
 mod http;
+mod storage;
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
