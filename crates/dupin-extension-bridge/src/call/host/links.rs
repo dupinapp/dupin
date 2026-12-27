@@ -1,6 +1,12 @@
+mod held;
+
+use std::collections::HashSet;
+use std::sync::Mutex;
+
 use dupin_broker::Request;
 use dupin_host_services::calendar::Meeting;
 use dupin_host_services::effects::Handler;
+pub(crate) use held::Held;
 use serde_json::{Value, json};
 
 use super::Host;
@@ -8,10 +14,43 @@ use crate::Failure;
 use crate::call::{contacts, reminders};
 use crate::services::EventsRead;
 
+#[derive(Default)]
+pub(crate) struct IssuedLinks(Mutex<HashSet<String>>);
+
+impl IssuedLinks {
+    pub(crate) fn contains(&self, url: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains(url)
+    }
+
+    fn issue<'a>(&self, links: impl IntoIterator<Item = &'a str>) {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .extend(links.into_iter().map(str::to_owned));
+    }
+}
+
+impl Host<'_> {
+    fn hold(&self, url: String) -> String {
+        let session = self.session;
+        let link = session
+            .bridge
+            .held
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .hold(&session.package, session.generation, url);
+        session.links.issue([link.as_str()]);
+        link
+    }
+}
+
 impl Handler<reminders::Read> for Host<'_> {
     fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
         let listed = self.read_reminders(read)?;
-        self.session.issue_links(item_links(&listed));
+        self.session.links.issue(item_links(&listed));
         Ok(listed)
     }
 }
@@ -23,7 +62,7 @@ impl Handler<contacts::List> for Host<'_> {
             contacts.list(&list.start, list.limit, &stop)
         })?;
         if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
-            self.session.issue_links(listed.iter().flat_map(contact_links));
+            self.session.links.issue(listed.iter().flat_map(contact_links));
         }
         Ok(page)
     }
@@ -32,7 +71,7 @@ impl Handler<contacts::List> for Host<'_> {
 impl Handler<contacts::Get> for Host<'_> {
     fn handle(&self, contacts::Get(id): contacts::Get) -> Result<Value, Failure> {
         let contact = self.read(super::read::CONTACTS, |contacts| contacts.get(&id))?;
-        self.session.issue_links(contact_links(&contact));
+        self.session.links.issue(contact_links(&contact));
         Ok(contact)
     }
 }
@@ -50,8 +89,8 @@ impl Handler<EventsRead<'_>> for Host<'_> {
         )?;
         let mut events = calendar.events(&read, permit.scope())?;
         self.session.release(&permit, self.asker)?;
-        hold_meetings(&mut events, |url| self.session.hold(url));
-        self.session.issue_links(item_links(&events));
+        hold_meetings(&mut events, |url| self.hold(url));
+        self.session.links.issue(item_links(&events));
         Ok(events)
     }
 }

@@ -3,7 +3,7 @@ mod clipboard;
 mod exec;
 mod files;
 mod http;
-mod links;
+pub(super) mod links;
 mod read;
 mod storage;
 
