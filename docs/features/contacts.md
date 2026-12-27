@@ -29,7 +29,7 @@ On a contact's page, type to narrow its rows by address, number or label:
 | A phone number       | Calls it                                    | **Copy**, **FaceTime** |
 | **Open in Contacts** | Shows the contact in Contacts               |                        |
 
-**Copy** keeps the number as it appears on the card. Calls and FaceTime use keypad digits for letters (`1-800-FLOWERS`) and read full-width digits and separators. Dupin skips a trailing extension (`x12`, `ext. 12`, `,12`) and the labels `home`, `work`, `mobile` and `代表` after a space or in brackets. Numbers with unsupported characters such as `*` or `#` are left out.
+**Copy** keeps the number as it appears on the card. Calls and FaceTime use keypad digits for letters (`1-800-FLOWERS`) and read full-width digits and separators. Dupin skips a trailing extension (`x12`, `ext. 12`, `,12`). After at least seven digits, it also skips the labels `home`, `work`, `mobile` and `代表` after a space or in brackets. Numbers with unsupported characters such as `*` or `#` are left out.
 
 In international numbers, Dupin drops an optional `(0)` after a known country code that uses it as a national prefix, as in `+44 (0)20 7946 0000`. It keeps significant zeros, as in `+39 (0)6`.
 

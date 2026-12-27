@@ -171,6 +171,9 @@ fn calls_preserve_vanity_letters_and_significant_zeros() {
         ("03-1234-5678(代表)", "0312345678"),
         ("1-800 FLOWERS", "18003569377"),
         ("1-800 Flowers", "18003569377"),
+        ("1-800 home", "18004663"),
+        ("1-800 (work)", "18009675"),
+        ("1-800 mobile", "1800662453"),
     ] {
         assert_eq!(dialled(number).as_deref(), Some(expected), "{number}");
     }

@@ -16,6 +16,7 @@ pub const MAX_NUMBER_BYTES: usize = 64;
 pub const MAX_ENTRIES: usize = 16;
 pub const MAX_PAGE_TEXT_BYTES: usize = 256 * 1024;
 const MIN_DIGITS: usize = 3;
+const MIN_DIGITS_BEFORE_LABEL: usize = 7;
 const MAX_DIGITS: usize = 20;
 
 const LINK: &str = "addressbook://";
@@ -398,7 +399,7 @@ fn without_phone_suffix(mut number: &str) -> &str {
             return number;
         };
         if !matches!(label.trim(), "home" | "work" | "mobile" | "代表")
-            || main.bytes().filter(u8::is_ascii_digit).count() < MIN_DIGITS
+            || main.bytes().filter(u8::is_ascii_digit).count() < MIN_DIGITS_BEFORE_LABEL
         {
             return number;
         }
