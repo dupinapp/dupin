@@ -339,7 +339,7 @@ fn encoded(address: &str) -> String {
 fn dialled(number: &str) -> Option<String> {
     let number = without_trunk_prefix(halfwidth(number));
     let mut dial = String::new();
-    for ch in without_extension(without_annotation(&number)).chars() {
+    for ch in without_phone_suffix(&number).chars() {
         match ch {
             '0'..='9' => dial.push(ch),
             '+' if dial.is_empty() => dial.push(ch),
@@ -365,58 +365,45 @@ fn halfwidth(number: &str) -> String {
 }
 
 const TRUNK_ZERO_COUNTRIES: &[&str] = &[
-    "20", "27", "31", "32", "33", "40", "41", "43", "44", "46", "48", "49", "51", "53", "54", "55", "58",
-    "60", "61", "62", "63", "64", "66", "81", "82", "84", "86", "90", "91", "92", "94", "98", "212", "213",
-    "216", "234", "254", "353", "358", "359", "370", "380", "385", "386", "421", "880", "886", "962", "966",
-    "971", "972",
+    "20", "27", "31", "32", "33", "40", "41", "43", "44", "46", "49", "51", "53", "54", "55", "58", "60",
+    "61", "62", "63", "64", "66", "81", "82", "84", "86", "90", "91", "92", "94", "98", "212", "213", "234",
+    "254", "353", "358", "359", "370", "380", "385", "386", "421", "880", "886", "962", "966", "971", "972",
 ];
 
 fn without_trunk_prefix(number: String) -> String {
-    let trimmed = number.trim_start();
-    let Some(rest) = trimmed.strip_prefix('+') else {
-        return number;
-    };
-    let code: String = rest.chars().take_while(char::is_ascii_digit).take(3).collect();
-    let Some(code_len) = (1..=code.len())
-        .rev()
-        .find(|&len| TRUNK_ZERO_COUNTRIES.contains(&&code[..len]))
+    let Some((code, subscriber)) = number
+        .trim_start()
+        .strip_prefix('+')
+        .and_then(|rest| rest.split_once("(0)"))
     else {
         return number;
     };
-    let Some(after_zero) = rest[code_len..].trim_start().strip_prefix("(0)") else {
-        return number;
-    };
-    let after_zero = after_zero.trim_start();
-    if !after_zero.starts_with(|ch: char| ch.is_ascii_digit()) {
+    let code = code.trim_end();
+    let subscriber = subscriber.trim_start_matches([' ', '\u{a0}', '-', '.']);
+    if !TRUNK_ZERO_COUNTRIES.contains(&code) || !subscriber.starts_with(|ch: char| ch.is_ascii_digit()) {
         return number;
     }
-    format!("+{}{after_zero}", &code[..code_len])
+    format!("+{code}{subscriber}")
 }
 
-fn without_annotation(number: &str) -> &str {
-    let mut main = number.trim_end();
+fn without_phone_suffix(mut number: &str) -> &str {
     loop {
-        let rest = if main.ends_with(')') {
-            main.rfind('(')
-                .filter(|&open| !main[open..].chars().any(char::is_numeric))
-                .map(|open| &main[..open])
+        number = without_extension(number.trim_end());
+        let labelled = if let Some(inner) = number.strip_suffix(')') {
+            inner.rsplit_once('(')
         } else {
-            main.rsplit_once([' ', '\u{a0}'])
-                .filter(|(_, word)| is_annotation(word))
-                .map(|(rest, _)| rest)
+            number.rsplit_once([' ', '\u{a0}'])
         };
-        match rest.map(str::trim_end) {
-            Some(rest) if !rest.is_empty() => main = rest,
-            _ => return main,
+        let Some((main, label)) = labelled else {
+            return number;
+        };
+        if !matches!(label.trim(), "home" | "work" | "mobile" | "代表")
+            || main.bytes().filter(u8::is_ascii_digit).count() < MIN_DIGITS
+        {
+            return number;
         }
+        number = main;
     }
-}
-
-fn is_annotation(word: &str) -> bool {
-    !word.chars().any(char::is_numeric)
-        && !word
-            .chars()
-            .all(|ch| ch.is_ascii_uppercase() || ch == '-' || ch == '.')
 }
 
 fn without_extension(number: &str) -> &str {

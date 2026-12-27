@@ -155,6 +155,31 @@ fn only_addresses_a_message_can_go_to_are_kept_and_nothing_can_add_to_the_messag
 }
 
 #[test]
+fn calls_preserve_vanity_letters_and_significant_zeros() {
+    for (number, expected) in [
+        ("+44 (0)20 7946 0958", "+442079460958"),
+        ("+81 (0)-90-1234-5678", "+819012345678"),
+        ("(0)20 7946 0958 (work)", "02079460958"),
+        ("+39 (0)6 1234 5678", "+390612345678"),
+        ("+48 (0)123 456", "+480123456"),
+        ("+216 (0)123 456", "+2160123456"),
+        ("555-0100 home", "5550100"),
+        ("555-0100 home x42", "5550100"),
+        ("555-0100 ext. 42 (work)", "5550100"),
+        ("０９０－１２３４－５６７８", "09012345678"),
+        ("090ー1234ー5678", "09012345678"),
+        ("03-1234-5678(代表)", "0312345678"),
+        ("1-800 FLOWERS", "18003569377"),
+        ("1-800 Flowers", "18003569377"),
+    ] {
+        assert_eq!(dialled(number).as_deref(), Some(expected), "{number}");
+    }
+    for number in ["+1 202 555 ٠١٤٢", "+1 202 555 (٠١٤٢)"] {
+        assert_eq!(dialled(number), None, "{number}");
+    }
+}
+
+#[test]
 fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_dial_is_left_out() {
     let contacts = service(
         OsAccess::Allowed,
@@ -171,16 +196,6 @@ fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_di
                 "555 0100,,12",
                 "++44 20",
                 "555*67",
-                "+44 (0)20 7946 0958",
-                "555-0100 home",
-                "\u{ff10}\u{ff19}\u{ff10}\u{ff0d}\u{ff11}\u{ff12}\u{ff13}\u{ff14}\u{ff0d}\u{ff15}\u{ff16}\u{ff17}\u{ff18}",
-                "090\u{30fc}1234\u{30fc}5678",
-                "03-1234-5678(\u{4ee3}\u{8868})",
-                "1-800 FLOWERS",
-                "(0)20 7946 0958 (work)",
-                "+39 (0)6 1234 5678",
-                "+1 202 555 \u{660}\u{661}\u{664}\u{662}",
-                "+1 202 555 (\u{660}\u{661}\u{664}\u{662})",
                 "#31#",
                 "123456789012345678901",
                 &format!("555{}#", "-".repeat(61)),
@@ -212,14 +227,6 @@ fn a_number_dials_all_its_digits_and_letters_but_no_extension_and_one_it_cant_di
             "tel:18003926753",
             "tel:+12025550142",
             "tel:5550100",
-            "tel:+442079460958",
-            "tel:5550100",
-            "tel:09012345678",
-            "tel:09012345678",
-            "tel:0312345678",
-            "tel:18003569377",
-            "tel:02079460958",
-            "tel:+390612345678",
         ]
     );
 }
