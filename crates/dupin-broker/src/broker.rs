@@ -2,26 +2,18 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::Generation;
 use crate::enablement;
 use crate::manifest::Capabilities;
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
 use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError};
+use crate::{Generation, OsAccess};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
     Background,
     Query,
     Activation,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OsAccess {
-    Allowed,
-    NotDetermined,
-    Denied,
-    Restricted,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -497,11 +489,8 @@ impl Broker {
     }
 
     pub fn set_os_access(&mut self, permission: OsPermission, access: OsAccess) {
-        let previous = self
-            .os
-            .insert(permission, access)
-            .unwrap_or(OsAccess::NotDetermined);
-        if previous != OsAccess::Allowed || access == OsAccess::Allowed {
+        let current = self.os.entry(permission).or_insert(OsAccess::NotDetermined);
+        if !current.update(access) {
             return;
         }
         let affected: Vec<_> = self
@@ -616,7 +605,7 @@ impl Broker {
         granted
             && declared
                 .os_permission()
-                .is_none_or(|permission| self.os_access(permission) == OsAccess::Allowed)
+                .is_none_or(|permission| self.os_access(permission).allows())
     }
 
     pub fn consents(&self, id: &PackageId) -> Vec<(Scope, ConsentState)> {
