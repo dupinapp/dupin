@@ -1,13 +1,13 @@
 use std::cell::Cell;
 use std::time::Instant;
 
-use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, ContextAccess, Request};
+use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, ContextAccess, Request, WindowsAccess};
 use dupin_host_services::Authority;
 use dupin_host_services::effects::{Effect, Handler};
 use serde_json::Value;
 
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, context};
+use super::{apps, audio, bluetooth, context, windows};
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
@@ -155,5 +155,22 @@ impl Handler<context::Document> for Host<'_> {
         self.read(Request::Context(ContextAccess::Document), |services| {
             services.context.document()
         })
+    }
+}
+
+impl Handler<windows::Read> for Host<'_> {
+    fn handle(&self, read: windows::Read) -> Result<Value, Failure> {
+        self.read(Request::Windows(WindowsAccess::Read), |services| match read {
+            windows::Read::Displays => services.windows.displays(),
+            windows::Read::Focused => services.windows.focused(),
+        })
+    }
+}
+
+impl Change for windows::SetFrame {
+    const REQUEST: Request = Request::Windows(WindowsAccess::Arrange);
+
+    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
+        services.windows.set_frame(self.0, authority)
     }
 }
