@@ -214,7 +214,17 @@ fn a_private_name_stays_hidden_when_a_save_replaces_its_inode() {
         scope.walk(&names, false, &hidden).err(),
         Some(FileError::NotFound)
     );
-    let directory = scope.walk(&components("notes").unwrap(), true, &hidden).unwrap();
+    let parent = if fixture.root.join("NOTES/A.TXT").exists() {
+        let alias = components("NOTES/A.TXT").unwrap();
+        assert_matches!(
+            scope.walk(&alias, false, &hidden).err(),
+            Some(FileError::NotFound)
+        );
+        "NOTES"
+    } else {
+        "notes"
+    };
+    let directory = scope.walk(&components(parent).unwrap(), true, &hidden).unwrap();
     let (children, truncated) = read_directory(&directory, 1, &hidden).unwrap();
     assert!(!truncated);
     assert_eq!(children.len(), 1);

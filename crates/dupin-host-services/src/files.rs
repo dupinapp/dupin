@@ -336,6 +336,13 @@ impl Scope {
             }
             chain.push(next);
         }
+        if !hidden.paths.is_empty() {
+            let resolved = std::fs::canonicalize(&path)?;
+            hidden.check(&resolved)?;
+            if directory {
+                path = resolved;
+            }
+        }
         Ok(Walk { chain, path })
     }
 }
