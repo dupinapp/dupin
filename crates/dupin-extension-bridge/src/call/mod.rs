@@ -83,7 +83,7 @@ impl Session {
             "windows" => self.windows(&op),
             "apps" => apps::call(&host, &op),
             "audio" => audio::call(&host, &op),
-            "bluetooth" => self.bluetooth(&op),
+            "bluetooth" => bluetooth::call(&host, &op),
             "context" => self.context(&op),
             _ => Err(op.unknown()),
         }
