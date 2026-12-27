@@ -70,7 +70,10 @@ impl Session {
             "http" => http::call(&host, &op),
             "files" => self.files(&op),
             "exec" => exec::call(&host, &op),
-            "storage" => self.storage(&op),
+            "storage" => match method {
+                "put" => storage::put(&host, &op),
+                _ => self.storage(&op),
+            },
             "clipboard" => clipboard::call(&host, &op),
             "dictionary" => lookup::dictionary(&host, &op),
             "calculator" => lookup::calculator(&host, &op),

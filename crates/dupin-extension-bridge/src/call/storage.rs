@@ -3,6 +3,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{Permit, Request, Scope, StorageOp};
+use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -31,7 +32,7 @@ struct Put {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum BlobArg {
+pub(super) enum BlobArg {
     Bytes(String),
     Clip { clip: String },
 }
@@ -70,36 +71,49 @@ struct Handle {
     handle: String,
 }
 
+pub(super) struct Write {
+    pub(super) key: Option<String>,
+    pub(super) data: Value,
+    pub(super) blobs: Vec<BlobArg>,
+    pub(super) candidates: Vec<dupin_storage::Cursor>,
+}
+
+impl Effect for Write {
+    type Output = Result<dupin_storage::Record, Failure>;
+}
+
+pub(super) fn put(host: &impl Handler<Write>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Put {
+        data,
+        blobs,
+        key,
+        evict,
+    } = op.decode()?;
+    if let Some(key) = &key
+        && (key.is_empty() || key.len() > MAX_KEY_BYTES)
+    {
+        return Err(Failure::invalid(format!("a key is 1–{MAX_KEY_BYTES} bytes")));
+    }
+    if evict.len() > crate::storage::MAX_ENTRIES {
+        return Err(Failure::invalid("too many eviction candidates"));
+    }
+    let candidates = evict
+        .iter()
+        .map(|value| version(value))
+        .collect::<Result<Vec<_>, _>>()?;
+    let record = host.handle(Write {
+        key,
+        data,
+        blobs,
+        candidates,
+    })?;
+    Ok(record_json(record))
+}
+
 impl Session {
     pub(super) fn storage(&self, op: &Op<'_>) -> Result<Value, Failure> {
         let asker = op.asker;
         match op.method {
-            "put" => {
-                let Put {
-                    data,
-                    blobs,
-                    key,
-                    evict,
-                } = op.decode()?;
-                if let Some(key) = &key
-                    && (key.is_empty() || key.len() > MAX_KEY_BYTES)
-                {
-                    return Err(Failure::invalid(format!("a key is 1–{MAX_KEY_BYTES} bytes")));
-                }
-                if evict.len() > crate::storage::MAX_ENTRIES {
-                    return Err(Failure::invalid("too many eviction candidates"));
-                }
-                let candidates = evict
-                    .iter()
-                    .map(|value| version(value))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let record = new_record(data, blobs, |token| self.clip(token))?;
-                let (permit, namespace) = self.open_storage(StorageOp::Write, asker)?;
-                let record = self.perform(&permit, asker, || {
-                    namespace.with(|store| store.put_evicting(key.as_deref(), record, &candidates))
-                })?;
-                Ok(record_json(record))
-            }
             "get" => {
                 let Id { id } = op.decode()?;
                 let id = record_id(&id)?;
@@ -280,7 +294,7 @@ pub(super) fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_sto
     text.parse().map_err(|_| Failure::invalid(invalid))
 }
 
-fn new_record(
+pub(super) fn new_record(
     data: Value,
     blobs: Vec<BlobArg>,
     clip: impl Fn(&str) -> Result<Arc<Vec<u8>>, Failure>,
