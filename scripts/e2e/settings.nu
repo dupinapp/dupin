@@ -135,6 +135,9 @@ export def settings-stage [out: path, cli: record] {
     )
     ad $out start-clipboard-shortcut click $recorder.data.match.ref_id | ignore
     poll $out clipboard-shortcut-capture-focused $focused find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let hint = 'If nothing happens, macOS or another app may use these keys. Check System Settings → Keyboard → Keyboard Shortcuts or try other keys.'
+    poll $out shortcut-recording-hint $found find --app $DUPIN --name $hint --exact --first
+    evidence $out shortcut-recording-hint
     press $out record-clipboard-shortcut cmd+shift+h | ignore
     let recorded = {|r| $r.ok and $r.data?.match?.value? == '⇧⌘H' }
     poll $out clipboard-shortcut-recorded $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
