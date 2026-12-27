@@ -1,5 +1,6 @@
 mod broker;
 mod calendar;
+mod exec;
 mod manifest;
 mod request;
 mod scope;
@@ -14,6 +15,7 @@ pub use broker::{
     GrantSource, OsAccess, OsConsumer, Permit, Reconciliation, SaveError, Trigger,
 };
 pub use calendar::CalendarBounds;
+pub use exec::{EXEC_OUTPUT_BYTES, MAX_EXEC_OUTPUT_BYTES};
 pub use manifest::{Capabilities, Diagnostic};
 pub use request::Request;
 pub use scope::{

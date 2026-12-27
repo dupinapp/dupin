@@ -3,10 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::MAX_EXEC_OUTPUT_BYTES;
 use crate::scope::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, DeclaredPath,
-    FilesAccess, FilesKind, MAX_EXEC_OUTPUT_BYTES, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey,
-    ScopeName, WindowsAccess,
+    FilesAccess, FilesKind, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey, ScopeName,
+    WindowsAccess,
 };
 use crate::storage::{MAX_QUOTA_BYTES, MAX_RETENTION_DAYS};
 
