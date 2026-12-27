@@ -25,7 +25,7 @@ const SYSTEM_BUNDLES: &[&str] = &[
     "/System/Library/CoreServices/Applications/Wireless Diagnostics.app",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 struct App {
     name: String,
     aliases: Vec<String>,
@@ -36,7 +36,7 @@ struct App {
 pub struct AppsProvider {
     roots: Vec<PathBuf>,
     bundles: Vec<PathBuf>,
-    index: Mutex<Option<(u64, Vec<App>)>>,
+    index: Mutex<Option<(u64, Arc<[App]>)>>,
     revision: AtomicU64,
     names: Mutex<HashMap<PathBuf, (Option<SystemTime>, Names)>>,
     pinned: RwLock<Vec<PathBuf>>,
@@ -130,12 +130,12 @@ impl AppsProvider {
 
     pub(crate) fn catalog_items(&self) -> HashMap<PathBuf, Item> {
         self.apps()
-            .into_iter()
+            .iter()
             .map(|app| (app.path.clone(), app.item(&self.rows.kinds, Vec::new())))
             .collect()
     }
 
-    fn apps(&self) -> Vec<App> {
+    fn apps(&self) -> Arc<[App]> {
         let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
         let revision = self.revision.load(Ordering::Acquire);
         if let Some((cached_revision, apps)) = &*index
@@ -143,7 +143,7 @@ impl AppsProvider {
         {
             return apps.clone();
         }
-        let apps: Vec<App> = scan(&self.roots, &self.bundles)
+        let apps: Arc<[App]> = scan(&self.roots, &self.bundles)
             .into_iter()
             .map(|app| {
                 let (display, extra) = self.names_of(&app.icon);
