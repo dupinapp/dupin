@@ -1,23 +1,31 @@
 use std::cell::Cell;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, ContextAccess, Request, WindowsAccess};
-use dupin_host_services::Authority;
 use dupin_host_services::effects::{Effect, Handler};
+use dupin_host_services::reminders::MAX_REMINDERS;
+use dupin_host_services::{Authority, ServiceError};
 use serde_json::Value;
 
+use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, context, windows};
+use super::{apps, audio, bluetooth, context, reminders, windows};
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
     session: &'a Session,
     asker: Asker<'a>,
+    deadline: Instant,
 }
 
 impl<'a> Host<'a> {
-    pub(super) fn new(session: &'a Session, asker: Asker<'a>) -> Self {
-        Self { session, asker }
+    pub(super) fn new(session: &'a Session, asker: Asker<'a>, deadline: Instant) -> Self {
+        Self {
+            session,
+            asker,
+            deadline,
+        }
     }
 
     fn read<T>(
@@ -103,9 +111,9 @@ impl Handler<bluetooth::SetConnected> for Host<'_> {
         let timed_out = Cell::new(false);
         let outcome = self.session.effect(&permit, self.asker, |authority| {
             let check = || {
-                if Instant::now() >= change.deadline {
+                if Instant::now() >= self.deadline {
                     timed_out.set(true);
-                    Err(dupin_host_services::ServiceError::Withdrawn)
+                    Err(ServiceError::Withdrawn)
                 } else {
                     authority.check()
                 }
@@ -172,5 +180,31 @@ impl Change for windows::SetFrame {
 
     fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
         services.windows.set_frame(self.0, authority)
+    }
+}
+
+impl Handler<reminders::Read> for Host<'_> {
+    fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
+        let completed_days = read.completed_days.unwrap_or(0);
+        let listed = self.read(Request::RemindersRead { completed_days }, |services| {
+            let limit = read
+                .limit
+                .map_or(MAX_REMINDERS, |limit| (limit as usize).min(MAX_REMINDERS));
+            services
+                .reminders
+                .list(read.query.as_deref(), completed_days, limit, &|| {
+                    self.asker.ended.load(Ordering::Relaxed) || Instant::now() >= self.deadline
+                })
+        })?;
+        self.session.issue_links(item_links(&listed));
+        Ok(listed)
+    }
+}
+
+impl Change for reminders::Complete {
+    const REQUEST: Request = Request::RemindersComplete;
+
+    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
+        services.reminders.complete(&self.0, authority)
     }
 }

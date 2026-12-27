@@ -67,7 +67,7 @@ impl Session {
             deadline,
             asker,
         };
-        let host = host::Host::new(self, asker);
+        let host = host::Host::new(self, asker, deadline);
         match service {
             "http" => self.http(&op),
             "files" => self.files(&op),
@@ -79,7 +79,7 @@ impl Session {
             "snippets" => self.snippets(&op),
             "calendar" => self.calendar(&op),
             "contacts" => self.contacts(&op),
-            "reminders" => self.reminders(&op),
+            "reminders" => reminders::call(&host, &op),
             "windows" => windows::call(&host, &op),
             "apps" => apps::call(&host, &op),
             "audio" => audio::call(&host, &op),
