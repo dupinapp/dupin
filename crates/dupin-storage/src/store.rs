@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::crypto::{ID_LEN, KEY_TAG_LEN, KeySource, NONCE_LEN, NamespaceKeys, StateKeys, TAG_LEN, VERSION};
-use crate::device::{COUNTER_BITS, Device, DeviceId, Stamp, hardware_hash};
+use crate::device::{Device, DeviceId, Stamp, hardware_hash};
 use crate::fs::{Staged, create_private_dir, remove_if_exists, sync_dir};
 use crate::key::{DataKey, KeyProvider};
-use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, secret, unhex, validate_namespace};
+use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, hlc, secret, unhex, validate_namespace};
 
 mod journal;
 mod sync;
@@ -1734,7 +1734,7 @@ impl Store {
 
     fn age_start(state: &State, meta: &Meta) -> u64 {
         match state.synced {
-            true => meta.stamp.hlc >> COUNTER_BITS,
+            true => hlc::millis(meta.stamp.hlc),
             false => meta.created_at,
         }
     }

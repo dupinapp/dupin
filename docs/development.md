@@ -48,6 +48,8 @@ The [row calculations](../crates/dupin/src/view/results/window.rs) map each vali
 
 The [refresh state](../crates/dupin/src/extensions/catalogue/refresh.rs) permits only one outstanding refresh and rejects superseded answers. The [storage journal](../crates/dupin-storage/src/store/journal.rs) keeps a bounded suffix of changed IDs. A read returns exactly the requested suffix or asks for a reload if it cannot cover the interval. Tests exercise the surrounding locks, storage operations and clipboard extension.
 
+The [hybrid logical clock](../crates/dupin-storage/src/hlc.rs) orders writes even when the wall clock goes backwards. Verus checks how milliseconds and the 16-bit counter share a stamp, including saturation. After observing another device's stamp, the next local stamp exceeds both previous values unless one is already at `u64::MAX`. Storage tests cover saving and reloading the clock.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
