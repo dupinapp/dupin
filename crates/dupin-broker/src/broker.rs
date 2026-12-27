@@ -3,6 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::Generation;
+use crate::enablement;
 use crate::manifest::Capabilities;
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
@@ -354,41 +355,29 @@ impl Broker {
     }
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
-        let Some(installed) = self.installed.get(id) else {
-            return false;
-        };
-        let Some(packages) = &self.local.packages else {
-            return false;
-        };
-        let local = packages.get(id).and_then(|package| package.enabled);
-        let base = self.base_enabled(id, &installed.revision);
-        match (local, base) {
-            (Some(false), _) | (_, Some(false)) => false,
-            (Some(true), _) | (_, Some(true)) => true,
-            (None, None) => self.pristine(id, &installed.revision) && !self.off_until_chosen(id),
-        }
+        self.enablement(id) == Some(true)
     }
 
     pub fn ships_off(&self, id: &PackageId) -> bool {
         self.installed
             .get(id)
-            .is_some_and(|installed| self.pristine(id, &installed.revision) && self.off_until_chosen(id))
+            .is_some_and(|installed| self.bundled_default(id, &installed.revision) == Some(false))
     }
 
     pub fn is_turned_off(&self, id: &PackageId) -> bool {
+        self.enablement(id) == Some(false)
+    }
+
+    fn enablement(&self, id: &PackageId) -> Option<bool> {
         let Some(installed) = self.installed.get(id) else {
-            return true;
+            return Some(false);
         };
         let Some(packages) = &self.local.packages else {
-            return true;
+            return Some(false);
         };
         let local = packages.get(id).and_then(|package| package.enabled);
         let base = self.base_enabled(id, &installed.revision);
-        match (local, base) {
-            (Some(false), _) | (_, Some(false)) => true,
-            (Some(true), _) | (_, Some(true)) => false,
-            (None, None) => self.pristine(id, &installed.revision) && self.off_until_chosen(id),
-        }
+        enablement::resolve(local, base, self.bundled_default(id, &installed.revision))
     }
 
     pub fn revision(&self, id: &PackageId) -> Option<&Revision> {
@@ -720,14 +709,11 @@ impl Broker {
             .unwrap_or(OsAccess::NotDetermined)
     }
 
-    fn pristine(&self, id: &PackageId, revision: &Revision) -> bool {
+    fn bundled_default(&self, id: &PackageId, revision: &Revision) -> Option<bool> {
         self.bundled
             .get(id)
-            .is_some_and(|bundled| bundled.revision == *revision)
-    }
-
-    fn off_until_chosen(&self, id: &PackageId) -> bool {
-        self.bundled.get(id).is_some_and(|bundled| !bundled.on)
+            .filter(|bundled| bundled.revision == *revision)
+            .map(|bundled| bundled.on)
     }
 
     fn base_packages<'a>(&'a self, id: &'a PackageId) -> impl Iterator<Item = &'a BasePackage> + 'a {
@@ -745,19 +731,15 @@ impl Broker {
     }
 
     fn base_enabled(&self, id: &PackageId, revision: &Revision) -> Option<bool> {
-        if self.base_rejects(id)
-            || self
-                .base_packages(id)
-                .any(|package| package.enabled == Some(false))
-        {
+        if self.base_rejects(id) {
             return Some(false);
         }
-        let enables = |base: &Base| {
-            base.package(id).is_some_and(|package| {
-                package.enabled == Some(true) && package.revision.as_ref().is_none_or(|r| r == revision)
-            })
+        let choice = |base: &Base| {
+            let package = base.package(id)?;
+            let matches = package.revision.as_ref().is_none_or(|r| r == revision);
+            enablement::for_revision(package.enabled, matches)
         };
-        (enables(&self.base) && enables(&self.launch_ceiling)).then_some(true)
+        enablement::base_choice(choice(&self.launch_ceiling), choice(&self.base))
     }
 
     fn base_grant(&self, id: &PackageId, revision: &Revision, key: &ScopeKey) -> Option<Option<PathBuf>> {
@@ -810,7 +792,10 @@ impl Broker {
                 binding,
             };
         }
-        if self.pristine(id, &installed.revision) && !declared.needs_binding() && !self.base.is_unusable() {
+        if self.bundled_default(id, &installed.revision).is_some()
+            && !declared.needs_binding()
+            && !self.base.is_unusable()
+        {
             return Effective::Granted {
                 source: GrantSource::Bundled,
                 binding: None,
