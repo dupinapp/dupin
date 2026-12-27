@@ -80,7 +80,7 @@ impl Session {
             "calendar" => self.calendar(&op),
             "contacts" => self.contacts(&op),
             "reminders" => self.reminders(&op),
-            "windows" => self.windows(&op),
+            "windows" => windows::call(&host, &op),
             "apps" => apps::call(&host, &op),
             "audio" => audio::call(&host, &op),
             "bluetooth" => bluetooth::call(&host, &op),

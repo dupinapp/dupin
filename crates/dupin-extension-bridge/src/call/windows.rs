@@ -1,10 +1,9 @@
-use dupin_broker::{Request, WindowsAccess};
+use dupin_host_services::effects::{Effect, Handler};
 use dupin_host_services::windows::Frame;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Nothing, Op};
-use crate::Session;
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -16,33 +15,36 @@ struct FrameArgs {
     height: f64,
 }
 
-impl Session {
-    pub(super) fn windows(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        let windows = &self.bridge.services.windows;
-        match op.method {
-            "displays" => {
-                let Nothing {} = op.decode()?;
-                let permit = self.permit(&Request::Windows(WindowsAccess::Read), op.asker)?;
-                let displays = windows.displays()?;
-                self.release(&permit, op.asker)?;
-                Ok(json!({ "displays": displays }))
-            }
-            "focused" => {
-                let Nothing {} = op.decode()?;
-                let permit = self.permit(&Request::Windows(WindowsAccess::Read), op.asker)?;
-                let window = windows.focused()?;
-                self.release(&permit, op.asker)?;
-                Ok(json!({ "window": window }))
-            }
-            "setFrame" => {
-                let FrameArgs { x, y, width, height } = op.decode()?;
-                let permit = self.permit(&Request::Windows(WindowsAccess::Arrange), op.asker)?;
-                let frame = self.effect(&permit, op.asker, |authority| {
-                    windows.set_frame(Frame::new(x, y, width, height), authority)
-                })?;
-                Ok(json!({ "frame": frame }))
-            }
-            _ => Err(op.unknown()),
+pub(super) enum Read {
+    Displays,
+    Focused,
+}
+
+impl Effect for Read {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) struct SetFrame(pub(super) Frame);
+
+impl Effect for SetFrame {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) fn call(host: &(impl Handler<Read> + Handler<SetFrame>), op: &Op<'_>) -> Result<Value, Failure> {
+    match op.method {
+        "displays" => {
+            let Nothing {} = op.decode()?;
+            Ok(json!({ "displays": host.handle(Read::Displays)? }))
         }
+        "focused" => {
+            let Nothing {} = op.decode()?;
+            Ok(json!({ "window": host.handle(Read::Focused)? }))
+        }
+        "setFrame" => {
+            let FrameArgs { x, y, width, height } = op.decode()?;
+            let frame = host.handle(SetFrame(Frame::new(x, y, width, height)))?;
+            Ok(json!({ "frame": frame }))
+        }
+        _ => Err(op.unknown()),
     }
 }
