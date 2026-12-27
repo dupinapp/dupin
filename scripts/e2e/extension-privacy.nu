@@ -1,14 +1,14 @@
 use driver.nu [
     DUPIN
     evidence
+    extension-query
     log-count
     poll
     press
     summon
-    type-text
     wait-for-log
 ]
-use ../e2e-state.nu [has-match is-focused-query]
+use ../e2e-state.nu has-match
 
 export def extension-privacy-stage [out: path, cli: record] {
     let source = $out | path join folder-check
@@ -46,8 +46,7 @@ export def extension-privacy-stage [out: path, cli: record] {
         ^$binary ext install $source --json | from json | ignore
         let found = {|r| has-match $r }
         summon $out folder-summon | ignore
-        poll $out folder-field {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
-        type-text $out folder-query 'foldercheck list' | ignore
+        extension-query $out folder-query foldercheck list
         poll $out folder-enable $found find --app $DUPIN --name 'Turn on Folder Check' --first | ignore
         press $out folder-turn-on return | ignore
         poll $out folder-request $found find --app $DUPIN --name 'Allow Folder Check to list' --first | ignore
