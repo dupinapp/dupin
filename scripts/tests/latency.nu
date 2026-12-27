@@ -302,8 +302,9 @@ def test-baseline-command [] {
         (do $native s1 $CONTROL 2.2)
         (do $native s2 $CONTROL 2.6)
     ]
-    $first | to json | save ($tmp | path join first.json)
-    $second | to json | save ($tmp | path join second.json)
+    $first | to json | save ($tmp | path join unfixed.json)
+    $first | update results { attach-control $in $second.results } | to json | save ($tmp | path join first.json)
+    $second | update results { attach-control $in $first.results } | to json | save ($tmp | path join second.json)
     let script = $env.FILE_PWD | path dirname | path join latency.nu
     let out = $tmp | path join baseline.json
     ^$nu.current-exe $script baseline b ($tmp | path join first.json) ($tmp | path join second.json) --out $out
@@ -316,14 +317,18 @@ def test-baseline-command [] {
         ]
         p95_ms: 2.3
     }
-    let pinned = $first | update results { attach-control $in $second.results }
-    $pinned | to json | save ($tmp | path join pinned.json)
-    ^$nu.current-exe $script baseline b ($tmp | path join pinned.json) --out $out
+    ^$nu.current-exe $script baseline b ($tmp | path join first.json) --out $out
     let entry = open $out | get results.0
     assert equal $entry.p95_ms 1.5
     assert equal ($entry.control.scenarios | get p95_ms) [2.2 2.6]
+    let unfixed = do {
+        ^$nu.current-exe $script baseline b ($tmp | path join unfixed.json) --out $out
+    } | complete
+    assert not equal $unfixed.exit_code 0
+    assert ($unfixed.stderr | str contains "--control-bin")
+    assert equal (open $out | get results.0) $entry
     let mixed = do {
-        ^$nu.current-exe $script baseline b ($tmp | path join pinned.json) ($tmp | path join second.json) --out $out
+        ^$nu.current-exe $script baseline b ($tmp | path join first.json) ($tmp | path join unfixed.json) --out $out
     } | complete
     assert not equal $mixed.exit_code 0
     $first | update results { where feature != $CONTROL } | to json | save ($tmp | path join bare.json)
@@ -672,6 +677,7 @@ def pull-request-report [] {
     assert equal (against-main $calibrated $calibrated $tolerance $floor | get scale) 1.0
     assert equal (against-main (do $run 1.0 3.2 1.5) $calibrated $tolerance $floor | get scale) 1.0
     assert error { $calibrated | update 0.control_p95_ms "3.0" | checked-results }
+    assert error { $calibrated | update 0.control_p95_ms NaN | checked-results }
 
     let slower_pr = against-main (do $run 3.0 4.3 2.9) $main $tolerance $floor
     let x = $slower_pr.rows | where id == x.k | first
