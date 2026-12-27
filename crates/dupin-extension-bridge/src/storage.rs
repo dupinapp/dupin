@@ -7,6 +7,7 @@ use dupin_storage::{Error, Limits, Store, Sweeper};
 use sha2::{Digest, Sha256};
 
 use crate::services::Failure;
+use crate::watch::WatchedFile;
 
 const NAMESPACE_PREFIX: &str = "ext-";
 pub(crate) const MAX_ENTRIES: usize = 10_000;
@@ -123,7 +124,11 @@ impl Namespace {
         Reader(self)
     }
 
-    pub(crate) fn file_handle(&self, path: &str) -> Result<String, Failure> {
+    pub(crate) fn issue_file_handle(&self, file: WatchedFile<'_>) -> Result<String, Failure> {
+        self.file_handle(file.path())
+    }
+
+    fn file_handle(&self, path: &str) -> Result<String, Failure> {
         self.with(|store| Ok(store.host_tag("clipboard file", path)))
     }
 

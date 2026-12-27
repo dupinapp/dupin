@@ -8,6 +8,7 @@ use crate::call::blob_handle;
 use crate::call::host::Host;
 use crate::call::storage::{Clear, DeleteRecord, Usage};
 use crate::storage::{Namespace, Reader};
+use crate::watch::WatchedFile;
 use crate::{Asker, Failure, PackageAccess, failure_for};
 
 impl Host<'_> {
@@ -82,9 +83,14 @@ impl PackageAccess {
         storage.open(&self.namespace, storage_limits(permit)?, synced.as_deref())
     }
 
-    pub(crate) fn file_handle(&self, path: &str) -> Option<String> {
+    pub(crate) fn file_handle(&self, file: WatchedFile<'_>) -> Option<String> {
         let permit = {
             let state = self.bridge.lock();
+            if file.watch().package() != &self.package
+                || !state.broker.validate_for(file.watch(), self.generation)
+            {
+                return None;
+            }
             match state.broker.check(
                 &self.package,
                 &self.revision,
@@ -96,7 +102,7 @@ impl PackageAccess {
             }
         };
         let namespace = self.open_namespace(&permit).ok()?;
-        namespace.file_handle(path).ok()
+        namespace.issue_file_handle(file).ok()
     }
 
     pub(crate) fn read_image<R>(
