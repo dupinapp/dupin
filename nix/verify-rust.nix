@@ -53,6 +53,7 @@ runCommand "dupin-verify-rust"
     verify ${../crates/dupin-broker/src/calendar.rs} CalendarBounds::new CalendarBounds::from_offsets CalendarBounds::covers approved_days
     verify ${../crates/dupin-broker/src/exec.rs} EXEC_OUTPUT_BYTES MAX_EXEC_OUTPUT_BYTES ExecAccess::limit \
       ExecAccess::covers repeated_edits_stay_within_grant
+    verify ${../crates/dupin-broker/src/generation.rs} successor Generation::accepts stale_authority_stays_invalid
     verify ${../crates/dupin-broker/src/storage.rs} MAX_QUOTA_BYTES MAX_RETENTION_DAYS StorageBounds::covers \
       StorageBounds::clamped narrower_storage_stays_covered
     verify ${../crates/dupin/src/view/results/window.rs} icon_ranges result_range result_index

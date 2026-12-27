@@ -97,7 +97,7 @@ impl Session {
         if asker.has_ended(&state) {
             return Err(call_ended());
         }
-        if permit.generation() != self.generation || !state.broker.validate(permit) {
+        if !state.broker.validate_for(permit, self.generation) {
             return Err(revoked());
         }
         Ok(())
