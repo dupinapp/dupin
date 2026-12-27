@@ -384,9 +384,6 @@ impl Broker {
             if !package.blocked.insert(revision.content().to_owned()) {
                 return Ok(());
             }
-            if package.enabled.as_ref().and_then(Switch::choice) != Some(false) {
-                package.enabled = None;
-            }
             package
         } else {
             let Some(package) = packages.get_mut(id) else {
@@ -395,9 +392,10 @@ impl Broker {
             if !package.blocked.remove(revision.content()) {
                 return Ok(());
             }
-            package.enabled = Some(Switch::Choice(false));
             package
         };
+        let local = package.enabled.as_ref().and_then(Switch::choice);
+        package.enabled = enablement::after_block_change(local, blocked).map(Switch::Choice);
         package
             .scopes
             .retain(|_, record| matches!(record, Record::Revoked));
@@ -464,12 +462,15 @@ impl Broker {
             return Some(false);
         };
         let package = packages.get(id);
-        if package.is_some_and(|package| package.blocked.contains(installed.revision.content())) {
-            return Some(false);
-        }
+        let blocked = package.is_some_and(|package| package.blocked.contains(installed.revision.content()));
         let local = package.and_then(|package| package.enabled.as_ref()?.choice());
         let base = self.base_enabled(id, &installed.revision);
-        enablement::resolve(local, base, self.bundled_default(id, &installed.revision))
+        enablement::resolve(
+            local,
+            base,
+            self.bundled_default(id, &installed.revision),
+            blocked,
+        )
     }
 
     pub fn revision(&self, id: &PackageId) -> Option<&Revision> {

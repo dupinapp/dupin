@@ -51,7 +51,8 @@ runCommand "dupin-verify-rust"
       ' "$@" < result.json
     }
     verify ${../crates/dupin-broker/src/calendar.rs} CalendarBounds::new CalendarBounds::from_offsets CalendarBounds::covers approved_days
-    verify ${../crates/dupin-broker/src/enablement.rs} for_revision base_choice resolve reload_respects_launch_choice
+    verify ${../crates/dupin-broker/src/enablement.rs} for_revision base_choice after_block_change resolve \
+      reload_respects_launch_choice unblocking_never_reactivates
     verify ${../crates/dupin-broker/src/exec.rs} EXEC_OUTPUT_BYTES MAX_EXEC_OUTPUT_BYTES ExecAccess::limit \
       ExecAccess::covers repeated_edits_stay_within_grant
     verify ${../crates/dupin-broker/src/generation.rs} successor Generation::accepts stale_authority_stays_invalid
