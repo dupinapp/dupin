@@ -3,6 +3,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::{Permit, Request, Scope, StorageOp};
+use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -15,7 +16,7 @@ const MAX_KEY_BYTES: usize = 256;
 const MAX_BLOBS: usize = 16;
 const DEFAULT_PAGE: usize = 50;
 const MAX_PAGE: usize = 200;
-const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
 const FILE_HANDLE_PURPOSE: &str = "clipboard file";
 
 #[derive(Deserialize)]
@@ -31,7 +32,7 @@ struct Put {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum BlobArg {
+pub(super) enum BlobArg {
     Bytes(String),
     Clip { clip: String },
 }
@@ -53,8 +54,8 @@ struct ListArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Since {
-    since: String,
+pub(super) struct Since {
+    pub(super) since: String,
 }
 
 #[derive(Deserialize)]
@@ -70,117 +71,166 @@ struct Handle {
     handle: String,
 }
 
-impl Session {
-    pub(super) fn storage(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        let asker = op.asker;
-        match op.method {
-            "put" => {
-                let Put {
-                    data,
-                    blobs,
-                    key,
-                    evict,
-                } = op.decode()?;
-                if let Some(key) = &key
-                    && (key.is_empty() || key.len() > MAX_KEY_BYTES)
-                {
-                    return Err(Failure::invalid(format!("a key is 1–{MAX_KEY_BYTES} bytes")));
-                }
-                if evict.len() > crate::storage::MAX_ENTRIES {
-                    return Err(Failure::invalid("too many eviction candidates"));
-                }
-                let candidates = evict
-                    .iter()
-                    .map(|value| version(value))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let record = new_record(data, blobs, |token| self.clip(token))?;
-                let (permit, namespace) = self.open_storage(StorageOp::Write, asker)?;
-                let record = self.perform(&permit, asker, || {
-                    namespace.with(|store| store.put_evicting(key.as_deref(), record, &candidates))
-                })?;
-                Ok(record_json(record))
-            }
-            "get" => {
-                let Id { id } = op.decode()?;
-                let id = record_id(&id)?;
-                let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let record = namespace.with(|store| store.get(&id))?;
-                self.release(&permit, asker)?;
-                Ok(record.map_or(Value::Null, record_json))
-            }
-            "list" => {
-                let ListArgs {
-                    before,
-                    limit,
-                    oldest_first,
-                } = op.decode()?;
-                let before = before.as_deref().map(cursor).transpose()?;
-                let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
-                let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let page =
-                    namespace.with(|store| store.list_ordered(before.as_ref(), limit, oldest_first))?;
-                self.release(&permit, asker)?;
-                Ok(page_json(page))
-            }
-            "changes" => {
-                let Since { since } = op.decode()?;
-                let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let changes = namespace.with(|store| store.changes(&since, MAX_PAGE_BYTES))?;
-                self.release(&permit, asker)?;
-                Ok(changes.map_or(Value::Null, |changes| {
-                    json!({
-                        "checkpoint": changes.checkpoint,
-                        "entries": changes.entries,
-                        "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
-                        "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                    })
-                }))
-            }
-            "readBlob" => {
-                let Handle { handle } = op.decode()?;
-                let handle = blob_handle(&handle, "not a blob handle")?;
-                let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let bytes = namespace.with(|store| store.read_blob(&handle))?;
-                self.release(&permit, asker)?;
-                Ok(json!({ "data": BASE64.encode(&*bytes) }))
-            }
-            "delete" => {
-                let Delete {
-                    id,
-                    version: expected,
-                } = op.decode()?;
-                let version = expected.as_deref().map(version).transpose()?;
-                let id = record_id(&id)?;
-                let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
-                let deleted = self.perform(&permit, asker, || {
-                    namespace.with(|store| store.delete_if_current(&id, version))
-                })?;
-                Ok(json!({ "deleted": deleted }))
-            }
-            "clear" => {
-                let Nothing {} = op.decode()?;
-                let (permit, namespace) = self.open_storage(StorageOp::Delete, asker)?;
-                self.perform(&permit, asker, || namespace.with(dupin_storage::Store::clear))?;
-                Ok(Value::Null)
-            }
-            "usage" => {
-                let Nothing {} = op.decode()?;
-                let (permit, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let (checkpoint, usage) = namespace.with(dupin_storage::Store::checkpoint)?;
-                self.release(&permit, asker)?;
-                let limits = storage_limits(&permit)?;
-                Ok(json!({
-                    "checkpoint": checkpoint,
-                    "entries": usage.entries,
-                    "bytes": usage.bytes,
-                    "quotaBytes": limits.max_total_bytes,
-                    "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
-                }))
-            }
-            _ => Err(op.unknown()),
-        }
-    }
+pub(super) struct Write {
+    pub(super) key: Option<String>,
+    pub(super) data: Value,
+    pub(super) blobs: Vec<BlobArg>,
+    pub(super) candidates: Vec<dupin_storage::Cursor>,
+}
 
+impl Effect for Write {
+    type Output = Result<dupin_storage::Record, Failure>;
+}
+
+pub(super) fn put(host: &impl Handler<Write>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Put {
+        data,
+        blobs,
+        key,
+        evict,
+    } = op.decode()?;
+    if let Some(key) = &key
+        && (key.is_empty() || key.len() > MAX_KEY_BYTES)
+    {
+        return Err(Failure::invalid(format!("a key is 1–{MAX_KEY_BYTES} bytes")));
+    }
+    if evict.len() > crate::storage::MAX_ENTRIES {
+        return Err(Failure::invalid("too many eviction candidates"));
+    }
+    let candidates = evict
+        .iter()
+        .map(|value| version(value))
+        .collect::<Result<Vec<_>, _>>()?;
+    let record = host.handle(Write {
+        key,
+        data,
+        blobs,
+        candidates,
+    })?;
+    Ok(record_json(record))
+}
+
+pub(super) struct DeleteRecord {
+    pub(super) id: dupin_storage::RecordId,
+    pub(super) version: Option<dupin_storage::Cursor>,
+}
+
+impl Effect for DeleteRecord {
+    type Output = Result<bool, Failure>;
+}
+
+pub(super) struct Clear;
+
+impl Effect for Clear {
+    type Output = Result<(), Failure>;
+}
+
+pub(super) fn delete(host: &impl Handler<DeleteRecord>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Delete {
+        id,
+        version: expected,
+    } = op.decode()?;
+    let version = expected.as_deref().map(version).transpose()?;
+    let id = record_id(&id)?;
+    let deleted = host.handle(DeleteRecord { id, version })?;
+    Ok(json!({ "deleted": deleted }))
+}
+
+pub(super) fn clear(host: &impl Handler<Clear>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    host.handle(Clear)?;
+    Ok(Value::Null)
+}
+
+pub(super) struct Get(pub(super) dupin_storage::RecordId);
+
+impl Effect for Get {
+    type Output = Result<Option<dupin_storage::Record>, Failure>;
+}
+
+pub(super) struct List {
+    pub(super) before: Option<dupin_storage::Cursor>,
+    pub(super) limit: usize,
+    pub(super) oldest_first: bool,
+}
+
+impl Effect for List {
+    type Output = Result<dupin_storage::Page, Failure>;
+}
+
+impl Effect for Since {
+    type Output = Result<Option<dupin_storage::Changes>, Failure>;
+}
+
+pub(super) struct ReadBlob(pub(super) dupin_storage::BlobHandle);
+
+impl Effect for ReadBlob {
+    type Output = Result<String, Failure>;
+}
+
+pub(super) struct Usage;
+
+impl Effect for Usage {
+    type Output = Result<(String, dupin_storage::Usage, dupin_storage::Limits), Failure>;
+}
+
+pub(super) fn read(
+    host: &(impl Handler<Get> + Handler<List> + Handler<Since> + Handler<ReadBlob> + Handler<Usage>),
+    op: &Op<'_>,
+) -> Result<Value, Failure> {
+    match op.method {
+        "get" => {
+            let Id { id } = op.decode()?;
+            let record = host.handle(Get(record_id(&id)?))?;
+            Ok(record.map_or(Value::Null, record_json))
+        }
+        "list" => {
+            let ListArgs {
+                before,
+                limit,
+                oldest_first,
+            } = op.decode()?;
+            let before = before.as_deref().map(cursor).transpose()?;
+            let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
+            let page = host.handle(List {
+                before,
+                limit,
+                oldest_first,
+            })?;
+            Ok(page_json(page))
+        }
+        "changes" => {
+            let changes = host.handle(op.decode::<Since>()?)?;
+            Ok(changes.map_or(Value::Null, |changes| {
+                json!({
+                    "checkpoint": changes.checkpoint,
+                    "entries": changes.entries,
+                    "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
+                    "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                })
+            }))
+        }
+        "readBlob" => {
+            let Handle { handle } = op.decode()?;
+            let handle = blob_handle(&handle, "not a blob handle")?;
+            Ok(json!({ "data": host.handle(ReadBlob(handle))? }))
+        }
+        "usage" => {
+            let Nothing {} = op.decode()?;
+            let (checkpoint, usage, limits) = host.handle(Usage)?;
+            Ok(json!({
+                "checkpoint": checkpoint,
+                "entries": usage.entries,
+                "bytes": usage.bytes,
+                "quotaBytes": limits.max_total_bytes,
+                "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
+            }))
+        }
+        _ => Err(op.unknown()),
+    }
+}
+
+impl Session {
     pub(super) fn open_storage(
         &self,
         op: StorageOp,
@@ -280,7 +330,7 @@ pub(super) fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_sto
     text.parse().map_err(|_| Failure::invalid(invalid))
 }
 
-fn new_record(
+pub(super) fn new_record(
     data: Value,
     blobs: Vec<BlobArg>,
     clip: impl Fn(&str) -> Result<Arc<Vec<u8>>, Failure>,
@@ -320,7 +370,7 @@ fn new_record(
     Ok(dupin_storage::NewRecord { data, blobs })
 }
 
-fn storage_limits(permit: &Permit) -> Result<dupin_storage::Limits, Failure> {
+pub(super) fn storage_limits(permit: &Permit) -> Result<dupin_storage::Limits, Failure> {
     match permit.scope() {
         Scope::Storage {
             quota_bytes,

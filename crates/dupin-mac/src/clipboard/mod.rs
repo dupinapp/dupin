@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dupin_core::{Action, Item, ItemAction, View};
 use dupin_host_services::clipboard::{self as service, Limits, Pasteboard, Peek, SOURCE_TYPE, Watch, Write};
-use dupin_host_services::{OsAccess, ServiceError};
+use dupin_host_services::{Authority, OsAccess, ServiceError};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::sel;
@@ -341,33 +341,46 @@ fn describe(path: PathBuf) -> service::FileRef {
 }
 
 pub fn copy_files(paths: &[PathBuf]) -> Result<(), String> {
-    autoreleasepool(|_| write_files(&NSPasteboard::generalPasteboard(), paths))
-        .ok_or_else(|| "Couldn't copy the files.".to_owned())
+    autoreleasepool(|_| write_files(&NSPasteboard::generalPasteboard(), paths, Authority::granted()))
+        .map_err(|_| "Couldn't copy the files.".to_owned())
 }
 
-fn write_files(board: &NSPasteboard, paths: &[PathBuf]) -> Option<()> {
+fn failed_copy() -> ServiceError {
+    ServiceError::Failed("Couldn't copy to the clipboard.".into())
+}
+
+fn write_files(
+    board: &NSPasteboard,
+    paths: &[PathBuf],
+    authority: Authority<'_>,
+) -> Result<(), ServiceError> {
     let urls = paths
         .iter()
         .map(|path| match path.is_dir() {
             true => NSURL::from_directory_path(path),
             false => NSURL::from_file_path(path),
         })
-        .collect::<Option<_>>()?;
-    write_urls(board, urls)
+        .collect::<Option<_>>()
+        .ok_or_else(failed_copy)?;
+    write_urls(board, urls, authority)
 }
 
-fn write_urls(board: &NSPasteboard, urls: Vec<Retained<NSURL>>) -> Option<()> {
+fn write_urls(
+    board: &NSPasteboard,
+    urls: Vec<Retained<NSURL>>,
+    authority: Authority<'_>,
+) -> Result<(), ServiceError> {
     let objects: Vec<_> = urls
         .into_iter()
         .map(ProtocolObject::<dyn NSPasteboardWriting>::from_retained)
         .collect();
     if objects.is_empty() {
-        return None;
+        return Err(failed_copy());
     }
+    let objects = NSArray::from_retained_slice(&objects);
+    authority.check()?;
     board.clearContents();
-    board
-        .writeObjects(&NSArray::from_retained_slice(&objects))
-        .then_some(())
+    board.writeObjects(&objects).then_some(()).ok_or_else(failed_copy)
 }
 
 pub struct GeneralPasteboard {
@@ -421,34 +434,37 @@ impl Pasteboard for GeneralPasteboard {
         })
     }
 
-    fn write(&self, content: &Write) -> Result<(), ServiceError> {
-        let failed = || ServiceError::Failed("Couldn't copy to the clipboard.".into());
-        match content {
-            Write::Text(text) => autoreleasepool(|_| {
-                let board = NSPasteboard::generalPasteboard();
-                board.clearContents();
-                board
-                    .setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
-                    .then_some(())
-                    .ok_or_else(failed)
-            }),
-            Write::Url(url) => autoreleasepool(|_| {
-                let url = NSURL::URLWithString(&NSString::from_str(url))?;
-                write_urls(&NSPasteboard::generalPasteboard(), vec![url])
-            })
-            .ok_or_else(failed),
-            Write::Image(image) => autoreleasepool(|_| {
-                let board = NSPasteboard::generalPasteboard();
-                board.clearContents();
-                let pasteboard_type = NSString::from_str(image.format.pasteboard_type());
-                board
-                    .setData_forType(Some(&NSData::with_bytes(&image.bytes)), &pasteboard_type)
-                    .then_some(())
-                    .ok_or_else(failed)
-            }),
-            Write::Files(files) => copy_files(files.paths()).map_err(ServiceError::Failed),
-            Write::CopiedFiles(paths) => copy_files(paths).map_err(ServiceError::Failed),
-        }
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError> {
+        autoreleasepool(|_| {
+            let board = NSPasteboard::generalPasteboard();
+            match content {
+                Write::Text(text) => {
+                    let text = NSString::from_str(text);
+                    authority.check()?;
+                    board.clearContents();
+                    board
+                        .setString_forType(&text, unsafe { NSPasteboardTypeString })
+                        .then_some(())
+                        .ok_or_else(failed_copy)
+                }
+                Write::Url(url) => {
+                    let url = NSURL::URLWithString(&NSString::from_str(url)).ok_or_else(failed_copy)?;
+                    write_urls(&board, vec![url], authority)
+                }
+                Write::Image(image) => {
+                    let pasteboard_type = NSString::from_str(image.format.pasteboard_type());
+                    let bytes = NSData::with_bytes(&image.bytes);
+                    authority.check()?;
+                    board.clearContents();
+                    board
+                        .setData_forType(Some(&bytes), &pasteboard_type)
+                        .then_some(())
+                        .ok_or_else(failed_copy)
+                }
+                Write::Files(files) => write_files(&board, files.paths(), authority),
+                Write::CopiedFiles(paths) => write_files(&board, paths, authority),
+            }
+        })
     }
 
     fn watch(&self, changed: Box<dyn Fn(Peek) + Send + Sync>) -> Result<Watch, ServiceError> {

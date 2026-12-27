@@ -269,7 +269,7 @@ impl Ui {
             .name("dupin-snippets".into())
             .spawn(|| crate::snippets::library().load())
             .expect("spawn the snippets reader");
-        let apps_watcher = watch_and_scan_apps(&apps_provider, &me);
+        let apps_watcher = watch_apps(&apps_provider, &me);
 
         let backdrop = backdrop_source(&config.backdrop);
         let searchers = registration
@@ -391,25 +391,22 @@ impl Ui {
 
     pub fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
         crate::extensions::play_headless_copies(clock);
-        self.poll_picker(clock, tx);
+        let picker_closed = self.poll_picker(clock, tx);
         let notice_expired = self.notices.expire(clock);
-        self.poll_searches(clock, tx) || notice_expired
+        self.poll_searches(clock, tx) || notice_expired || picker_closed
     }
 }
 
-fn watch_and_scan_apps(apps: &Arc<AppsProvider>, me: &AppHandle<Ui>) -> Option<AppsWatcher> {
+fn watch_apps(apps: &Arc<AppsProvider>, me: &AppHandle<Ui>) -> Option<AppsWatcher> {
     let watcher = apps.watch({
         let me = me.clone();
         move || me.update(|s, tx| s.refresh_default(tx))
     });
-    let watcher = match watcher {
+    match watcher {
         Ok(watcher) => Some(watcher),
         Err(error) => {
             crate::log::warn(&format!("couldn't watch installed apps: {error}"));
             None
         }
-    };
-    let warm = apps.clone();
-    std::thread::spawn(move || warm.warm());
-    watcher
+    }
 }

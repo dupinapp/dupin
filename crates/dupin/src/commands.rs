@@ -424,10 +424,14 @@ mod tests {
             let [Effect::Run(Action::System(picked)), ..] = effects.as_slice() else {
                 panic!("expected a system command, got {effects:?}");
             };
-            system_commands::execute(*picked, true, |picked| {
-                assert_eq!(picked, command);
-                Ok(())
-            })
+            system_commands::execute(
+                *picked,
+                config.system_automation,
+                |picked: system_commands::CheckedCommand| {
+                    assert_eq!(picked.into_command(), command);
+                    Ok(())
+                },
+            )
             .unwrap();
             assert!(effects.contains(&Effect::SaveHistory), "{title}");
         }

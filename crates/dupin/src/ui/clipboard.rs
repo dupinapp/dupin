@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dupin_extension_bridge::{ClipboardAccess, OsAccess, OsPermission, Request, Trigger};
 use rune::Tx;
 
-use super::snippets::RowText;
+use super::snippets::{Delivery, RowText};
 use super::{Busy, PendingPaste, Ui};
 use crate::extensions::Extension;
 
@@ -31,15 +31,14 @@ impl Ui {
         toggled
     }
 
-    pub(super) fn paste_clipboard(&self, permit: &dupin_extension_bridge::Permit) {
-        if !self.extensions.bridge.validate(permit) {
-            return;
-        }
+    pub(super) fn post_paste(&self, text: Option<String>, permit: Option<dupin_extension_bridge::Permit>) {
         let me = self.me.clone();
+        let bridge = self.extensions.bridge.clone();
         let busy = Busy::new(self.running.clone());
         let key = dupin_mac::paste::key_code();
         std::thread::spawn(move || {
-            if let Err(error) = dupin_mac::paste::press(key) {
+            let allowed = || permit.as_ref().is_none_or(|permit| bridge.validate(permit));
+            if let Err(error) = dupin_mac::paste::paste(key, text.as_deref(), allowed) {
                 me.update(move |ui, tx| ui.show_notice(error, tx));
             }
             drop(busy);
@@ -68,7 +67,7 @@ impl Ui {
         let text = RowText::new(text, template);
         if let Some(notice) = crate::features::paste_notice(&extension.package) {
             if rune::tooling::is_headless() || !self.may_paste(notice) {
-                return self.hand_over(text, false, tx);
+                return self.hand_over(text, Delivery::Copy, tx);
             }
             self.extensions
                 .bridge
@@ -83,9 +82,9 @@ impl Ui {
             Ok(permit) if !rune::tooling::is_headless() && self.may_paste(PASTE_ACCESS_NOTICE) => {
                 self.paste_after_close = Some(PendingPaste::Extension { text, permit });
             }
-            Ok(_) => self.hand_over(text, false, tx),
+            Ok(_) => self.hand_over(text, Delivery::Copy, tx),
             Err(refused) => {
-                self.hand_over(text, false, tx);
+                self.hand_over(text, Delivery::Copy, tx);
                 self.notice_after_close = Some(format!("Copied instead. {refused}"));
             }
         }

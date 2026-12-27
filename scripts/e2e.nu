@@ -20,6 +20,7 @@ use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
 use e2e/clipboard.nu clipboard-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
+use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
@@ -38,6 +39,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         extension-images-stage $out
         extension-hide-stage $out
         sectioned-list-stage $out
+        digit-word-start-stage $out
         action-helpers-stage $out
         audio-stage $out
         reminders-stage $out

@@ -45,6 +45,7 @@ pub(crate) fn run() {
     let app = App::new(spec)
         .windowless()
         .accessory()
+        .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
         .fit_content_height()
         .srgb_blend(true)
         .compositor(backdrop::compositor());

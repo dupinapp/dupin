@@ -4,6 +4,9 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::exec::ExecAccess;
+use crate::{CalendarBounds, StorageBounds};
+
 macro_rules! string_type {
     ($name:ident, $check:expr) => {
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -497,13 +500,6 @@ impl OsPermission {
     }
 }
 
-pub const EXEC_OUTPUT_BYTES: u32 = 64 * 1024;
-pub const MAX_EXEC_OUTPUT_BYTES: u32 = 1024 * 1024;
-
-fn output_limit(declared: Option<u32>) -> u32 {
-    declared.unwrap_or(EXEC_OUTPUT_BYTES)
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Scope {
@@ -579,6 +575,18 @@ pub enum Scope {
     Query,
 }
 
+impl CalendarBounds {
+    pub fn of(scope: &Scope) -> Option<Self> {
+        match *scope {
+            Scope::Calendar {
+                past_days,
+                future_days,
+            } => Some(Self::new(past_days, future_days)),
+            _ => None,
+        }
+    }
+}
+
 impl Scope {
     pub fn key(&self) -> ScopeKey {
         match self {
@@ -640,22 +648,30 @@ impl Scope {
                     output_bytes,
                 },
                 Self::Exec {
-                    name: n,
-                    args: a,
-                    output: o,
-                    program: p,
-                    background: b,
-                    ssh_agent: s,
-                    output_bytes: m,
+                    name: new_name,
+                    args: new_args,
+                    output: new_output,
+                    program: new_program,
+                    background: new_background,
+                    ssh_agent: new_ssh_agent,
+                    output_bytes: new_output_bytes,
                 },
             ) => {
-                name == n
-                    && args == a
-                    && (*output || !o)
-                    && program == p
-                    && (*background || !b)
-                    && (*ssh_agent || !s)
-                    && output_limit(*output_bytes) >= output_limit(*m)
+                name == new_name
+                    && args == new_args
+                    && program == new_program
+                    && ExecAccess {
+                        output: *output,
+                        background: *background,
+                        ssh_agent: *ssh_agent,
+                        output_bytes: *output_bytes,
+                    }
+                    .covers(&ExecAccess {
+                        output: *new_output,
+                        background: *new_background,
+                        ssh_agent: *new_ssh_agent,
+                        output_bytes: *new_output_bytes,
+                    })
             }
             (Self::Script { name, output }, Self::Script { name: n, output: o }) => {
                 name == n && (*output || !o)
@@ -669,14 +685,14 @@ impl Scope {
                     quota_bytes: q,
                     retention_days: r,
                 },
-            ) => {
-                quota_bytes >= q
-                    && match (retention_days, r) {
-                        (None, _) => true,
-                        (Some(_), None) => false,
-                        (Some(approved), Some(declared)) => approved >= declared,
-                    }
+            ) => StorageBounds {
+                quota_bytes: *quota_bytes,
+                retention_days: *retention_days,
             }
+            .covers(&StorageBounds {
+                quota_bytes: *q,
+                retention_days: *r,
+            }),
             (Self::Clipboard { access }, Self::Clipboard { access: a }) => access == a,
             (Self::Dictionary, Self::Dictionary)
             | (Self::StorageSync, Self::StorageSync)
@@ -692,7 +708,7 @@ impl Scope {
                     past_days: p,
                     future_days: f,
                 },
-            ) => past_days >= p && future_days >= f,
+            ) => CalendarBounds::new(*past_days, *future_days).covers(&CalendarBounds::new(*p, *f)),
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,

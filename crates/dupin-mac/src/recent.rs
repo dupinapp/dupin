@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -28,8 +27,9 @@ impl Provider for RecentProvider {
         if ids.is_empty() {
             return Ok(());
         }
-        let apps = self.apps.catalog_items();
-        let items = collect_items(&self.kinds, &ids, &apps, request.limit, || request.is_cancelled());
+        let items = collect_items(&self.kinds, &ids, self.apps.app_lookup(), request.limit, || {
+            request.is_cancelled()
+        });
         if !items.is_empty() && !request.is_cancelled() {
             emit(items);
         }
@@ -49,7 +49,7 @@ fn pinned_first(pinned: Vec<PathBuf>, ranked: Vec<String>) -> Vec<String> {
 fn collect_items(
     kinds: &Kinds,
     ids: &[String],
-    apps: &HashMap<PathBuf, Item>,
+    app_item: impl Fn(&Path) -> Option<Item>,
     limit: usize,
     cancelled: impl Fn() -> bool,
 ) -> Vec<Item> {
@@ -60,8 +60,8 @@ fn collect_items(
             if !path.is_absolute() || !path.exists() {
                 return None;
             }
-            if let Some(item) = apps.get(path) {
-                return Some(item.clone());
+            if let Some(item) = app_item(path) {
+                return Some(item);
             }
             if path.is_dir() && path.extension().is_some_and(|extension| extension == "app") {
                 let title = path.file_stem()?.to_string_lossy().into_owned();
@@ -89,22 +89,26 @@ mod tests {
         let file = root.join("report.txt");
         std::fs::create_dir_all(&app).unwrap();
         std::fs::write(&file, "fixture").unwrap();
+        let rows = crate::kinds::Rows::native();
+        let kinds = rows.kinds.clone();
+        let apps = AppsProvider::fixed([(app.clone(), "Display name".into(), Vec::new())], rows);
         let expected = Item {
-            icon: Some(dupin_core::Icon::File(root.join("resolved-icon.app"))),
-            ..Item::path(app.clone(), "Localized name".into(), Vec::new())
+            icon: Some(dupin_core::Icon::File(app.clone())),
+            ..kinds.app(app.clone(), "Display name".into(), Vec::new())
         };
-        let apps = HashMap::from([(app.clone(), expected.clone())]);
         let ids = [root.join("missing"), app, file.clone()].map(|p| p.to_string_lossy().into_owned());
-        let kinds = crate::kinds::native();
-        let items = collect_items(&kinds, &ids, &apps, 2, || false);
+        let items = collect_items(&kinds, &ids, apps.app_lookup(), 2, || false);
         assert_eq!(items[0], expected);
         assert_eq!(items[1].id, file.to_string_lossy());
         assert_eq!(
             items[1],
             crate::kinds::file(&kinds, file, "report.txt".into(), Vec::new())
         );
-        assert_eq!(collect_items(&kinds, &ids, &apps, 1, || false).len(), 1);
-        assert!(collect_items(&kinds, &ids, &apps, 2, || true).is_empty());
+        assert_eq!(
+            collect_items(&kinds, &ids, apps.app_lookup(), 1, || false).len(),
+            1
+        );
+        assert!(collect_items(&kinds, &ids, apps.app_lookup(), 2, || true).is_empty());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -115,7 +119,7 @@ mod tests {
         std::fs::create_dir_all(&app).unwrap();
         let kinds = crate::kinds::native();
         let ids = [app.to_string_lossy().into_owned()];
-        let items = collect_items(&kinds, &ids, &HashMap::new(), 1, || false);
+        let items = collect_items(&kinds, &ids, |_| None, 1, || false);
         assert_eq!(items[0].display_title(), "Downloaded");
         assert!(items[0].item_action("unpin").is_some(), "{:?}", items[0].actions);
         std::fs::remove_dir_all(root).unwrap();

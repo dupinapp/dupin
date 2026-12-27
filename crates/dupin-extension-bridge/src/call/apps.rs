@@ -1,10 +1,9 @@
-use dupin_broker::{AppsAccess, Request};
 use dupin_host_services::apps::Target;
+use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Nothing, Op, bounded};
-use crate::Session;
 use crate::services::Failure;
 
 const MAX_APP_PATH_BYTES: usize = 4096;
@@ -34,27 +33,38 @@ impl AppArgs {
     }
 }
 
-impl Session {
-    pub(super) fn apps(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        let apps = &self.bridge.services.apps;
-        match op.method {
-            "running" => {
-                let Nothing {} = op.decode()?;
-                let permit = self.permit(&Request::Apps(AppsAccess::Read), op.asker)?;
-                let running = apps.running()?;
-                self.release(&permit, op.asker)?;
-                Ok(json!({ "apps": running }))
-            }
-            method @ ("hide" | "quit" | "forceQuit") => {
-                let target = op.decode::<AppArgs>()?.target()?;
-                let permit = self.permit(&Request::Apps(AppsAccess::Control), op.asker)?;
-                let outcome = self.effect(&permit, op.asker, |authority| match method {
-                    "hide" => apps.hide(&target, authority),
-                    _ => apps.quit(&target, method == "forceQuit", authority),
-                })?;
-                Ok(json!({ "outcome": outcome }))
-            }
-            _ => Err(op.unknown()),
+pub(super) struct Running;
+
+impl Effect for Running {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) enum Control {
+    Hide(Target),
+    Quit { target: Target, force: bool },
+}
+
+impl Effect for Control {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) fn call(host: &(impl Handler<Running> + Handler<Control>), op: &Op<'_>) -> Result<Value, Failure> {
+    match op.method {
+        "running" => {
+            let Nothing {} = op.decode()?;
+            Ok(json!({ "apps": host.handle(Running)? }))
         }
+        method @ ("hide" | "quit" | "forceQuit") => {
+            let target = op.decode::<AppArgs>()?.target()?;
+            let action = match method {
+                "hide" => Control::Hide(target),
+                _ => Control::Quit {
+                    target,
+                    force: method == "forceQuit",
+                },
+            };
+            Ok(json!({ "outcome": host.handle(action)? }))
+        }
+        _ => Err(op.unknown()),
     }
 }

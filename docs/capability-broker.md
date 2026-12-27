@@ -65,7 +65,9 @@ An effect the host performs itself on a package's behalf goes through the same c
 
 A service acts only within its permit: the HTTP service connects to the permit's origin, and the files service opens paths beneath the permit's binding, so its parsing can't disagree with the broker's. Redirects, resolved addresses, and symlinks are still the service's to check.
 
-Before releasing a result or performing an effect, the service calls `Broker::validate(permit)`. A service that looks its target up before an effect—such as moving the focused window, hiding or quitting an app, or changing a sound device—takes the check as an `Authority` and validates it once the target is found, immediately before the OS call that changes anything, so a scope revoked during lookup can't let the change through. A change made by several OS calls checks before each, so one revoked between them, as between a window's resize and its move, leaves the first in place. A permit holds only while the package keeps the same revision and generation, is enabled, and still holds the scope with the same binding and OS access.
+Before a session releases a result or performs an effect, it calls `Broker::validate_for(permit, session_generation)`. The installed package, permit and session must all have the same generation. Clipboard watches have no session and call `Broker::validate(permit)` to check the permit against the installation.
+
+A service that looks its target up before an effect—such as moving the focused window, hiding or quitting an app, or changing a sound device—takes the check as an `Authority` and validates it once the target is found, immediately before the OS call that changes anything, so a scope revoked during lookup can't let the change through. A change made by several OS calls checks before each, so one revoked between them, as between a window's resize and its move, leaves the first in place. A permit holds only while the package keeps the same revision and generation, is enabled, and still holds the scope with the same binding and OS access.
 
 ## Generations
 
@@ -151,7 +153,7 @@ For each request the session:
 1. decodes the arguments strictly (unknown fields, wrong types, and oversized values are `invalid` before the broker sees them);
 2. builds the broker `Request` and calls `Broker::check`; a call whose generation has moved on is `revoked`;
 3. runs the service only within the permit (the HTTP origin it names, the files root and the program the user picked, the package's own storage namespace with its quota and retention—checked against stored data in the same step as each write—the calendar window, the windows of the app the panel opened over, and what `context` noted as it opened);
-4. calls `Broker::validate` again before an effect (through the `Authority` passed to a service that changes something, which checks immediately before the OS call) and before releasing the result, dropping the result if the permit no longer holds or the call ended.
+4. calls `Broker::validate_for` again before an effect (through the `Authority` passed to a service that changes something, which checks immediately before the OS call) and before releasing the result, dropping the result if the permit no longer holds or the call ended.
 
 A calendar event's `link` and a contact's `link`, `url`, and `facetime` are links a reply issues. The extension host fails an answer with `invalid-url` when a row opens anything but a web URL, a Dictionary word, or a link one of that call's own replies gave, so only a package that read an event or a contact can open it, and a catalogue, which outlives the call that made it, can open none.
 

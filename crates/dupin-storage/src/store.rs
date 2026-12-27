@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::crypto::{ID_LEN, KEY_TAG_LEN, KeySource, NONCE_LEN, NamespaceKeys, StateKeys, TAG_LEN, VERSION};
-use crate::device::{COUNTER_BITS, Device, DeviceId, Stamp, hardware_hash};
+use crate::device::{Device, DeviceId, Stamp, hardware_hash};
 use crate::fs::{Staged, create_private_dir, remove_if_exists, sync_dir};
 use crate::key::{DataKey, KeyProvider};
-use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, secret, unhex, validate_namespace};
+use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, hlc, secret, unhex, validate_namespace};
 
 mod journal;
 mod sync;
@@ -1732,21 +1732,14 @@ impl Store {
         self.enforce(&mut state)
     }
 
-    fn age_start(state: &State, meta: &Meta) -> u64 {
-        match state.synced {
-            true => meta.stamp.hlc >> COUNTER_BITS,
-            false => meta.created_at,
-        }
-    }
-
     fn enforce(&self, state: &mut State) -> Result<usize, Error> {
         let mut removed = 0;
-        if let Some(cutoff) = self.age_cutoff(state) {
+        if let Some(limit) = self.age_limit(state) {
             let expired: Vec<RecordId> = state
                 .records
                 .iter()
                 .chain(&state.pending)
-                .filter(|(_, meta)| Self::age_start(state, meta) < cutoff)
+                .filter(|(_, meta)| limit.expired(meta.created_at, meta.stamp.hlc))
                 .map(|(id, _)| *id)
                 .collect();
             for id in expired {
@@ -1764,10 +1757,10 @@ impl Store {
         Ok(removed)
     }
 
-    fn age_cutoff(&self, state: &State) -> Option<u64> {
+    fn age_limit(&self, state: &State) -> Option<hlc::AgeLimit> {
         let max_age = state.limits.max_age?;
         let now = unix_millis(self.clock.now());
-        Some(now.saturating_sub(u64::try_from(max_age.as_millis()).unwrap_or(u64::MAX)))
+        Some(hlc::AgeLimit::new(state.synced, now, max_age.as_millis()))
     }
 
     fn read_record(&self, state: &mut State, id: &RecordId) -> Result<Record, Error> {

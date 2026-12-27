@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use dupin_broker::OsAccess;
 
 use super::{Content, FileRef, Limits, MAX_URL_BYTES, Pasteboard, Peek, SOURCE_TYPE, Watch, Write};
-use crate::service::ServiceError;
+use crate::service::{Authority, ServiceError};
 
 type Watcher = Arc<dyn Fn(Peek) + Send + Sync>;
 
@@ -115,8 +115,9 @@ impl Pasteboard for Fixture {
         fits.then_some(content)
     }
 
-    fn write(&self, content: &Write) -> Result<(), ServiceError> {
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError> {
         let mut state = self.state.lock().unwrap();
+        authority.check()?;
         state.written.push(content.clone());
         state.peek = Peek {
             change: state.peek.change + 1,

@@ -366,17 +366,20 @@ fn calendar_reads_stay_within_their_window_and_need_os_access() {
     let before = broker.generation(&package).unwrap();
     broker.set_os_access(OsPermission::Calendars, OsAccess::Denied);
     assert!(!broker.validate(&granted));
-    assert!(broker.generation(&package).unwrap() > before);
+    let revoked = broker.generation(&package).unwrap();
+    assert!(revoked > before);
     assert_eq!(
         denial(check(&broker, &package, &read(0, 1), Trigger::Activation)),
         Denial::OsDenied(OsPermission::Calendars)
     );
     broker.set_os_access(OsPermission::Calendars, OsAccess::Restricted);
+    assert_eq!(broker.generation(&package), Some(revoked));
     assert_eq!(
         denial(check(&broker, &package, &read(0, 1), Trigger::Activation)),
         Denial::OsRestricted(OsPermission::Calendars)
     );
     broker.set_os_access(OsPermission::Calendars, OsAccess::Allowed);
+    assert_eq!(broker.generation(&package), Some(revoked));
     assert!(
         !broker.validate(&granted),
         "access granted again doesn't revive old permits"
@@ -441,6 +444,9 @@ fn revoking_moves_the_package_to_a_new_generation_that_regranting_cannot_undo() 
     let fresh = permit(check(&broker, &package, &get(API), Trigger::Query));
     assert!(broker.validate(&fresh));
     assert!(fresh.generation() >= after);
+    assert!(!broker.validate_for(&fresh, before));
+    assert!(!broker.validate_for(&in_flight, fresh.generation()));
+    assert!(broker.validate_for(&fresh, fresh.generation()));
 }
 
 #[test]

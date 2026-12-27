@@ -1,3 +1,5 @@
+mod window;
+
 use dupin_core::{Item, Position, Rows, View};
 pub use dupin_panel::row_key;
 pub(crate) use dupin_panel::visible_rows;
@@ -9,6 +11,7 @@ use rune::{Align, Color, El, GrowthSpec, ScrollSpec, TextStyle, col, el, row, te
 use crate::ui::{ICON_SIZE, Ui};
 
 use super::theme::ResolvedTheme;
+use window::{icon_ranges, result_index, result_range};
 
 pub const DEFAULT_LIST_BUDGET: f32 = 416.0;
 const MAX_LIST_BUDGET: f32 = 2.0 * DEFAULT_LIST_BUDGET;
@@ -108,57 +111,54 @@ fn only_selected_shows_detail(s: &Ui, items: &[Item]) -> bool {
     (0..items.len()).all(|index| index == selected || s.session.detail(index).is_none())
 }
 
-pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> Vec<usize> {
+pub fn wanted_rows(s: &Ui, in_view: std::ops::Range<usize>) -> impl Iterator<Item = usize> + Clone + use<> {
     let items = s.session.items();
     if !matches!(layout(s, items), Layout::Windowed | Layout::WindowedCard) {
-        return (0..items.len()).collect();
+        return (0..items.len()).chain(0..0);
     }
     let screen = visible_rows(s.list_fit.budget, s.theme.row_height as f32);
-    let around = |range: std::ops::Range<usize>| {
-        range.start.saturating_sub(screen)..range.end.saturating_add(screen).min(items.len())
-    };
-    let selected = s.session.selected();
-    let mut rows: Vec<usize> = around(in_view).chain(around(selected..selected + 1)).collect();
-    rows.sort_unstable();
-    rows.dedup();
-    rows
+    let (first, second) = icon_ranges(items.len(), in_view, s.session.selected(), screen);
+    first.chain(second)
 }
 
 pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) -> El {
     let gutter = items.iter().any(|item| item.icon.is_some());
     let layout = layout(s, items);
-    if layout == Layout::WindowedCard {
-        let selected = s.session.selected();
-        let rows: Vec<El> = items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                let on = index == selected;
-                let row = match s.session.detail(index) {
-                    Some(detail) => super::detail::detail_card(s, item, detail, index, on, t, accent),
-                    None => result_row(s, item, index, on, gutter, t),
-                };
-                row.key(row_key(&s.session.layout_key(index)))
-            })
-            .collect();
-        let list = col()
-            .key("rows")
-            .w_full()
-            .growth(GrowthSpec::default())
-            .no_scroll_anchor()
-            .virtualize(s.theme.row_height as f32)
-            .on_visible_rows(rows_in_view(s, rows.len()))
-            .children(list_order(rows, s.grows_up()));
-        return results_box(&s.session).child(
-            col()
-                .key("scroll")
-                .w_full()
-                .h(s.list_fit.budget + CARDS_EXTRA_H)
-                .shrink()
-                .scroll(list_scroll(s.grows_up()))
-                .on_scroll_offset(report_offset(s))
-                .instant_changes()
-                .child(list),
+    let row_height = s.theme.row_height as f32;
+    if matches!(layout, Layout::Windowed | Layout::WindowedCard) {
+        let count = items.len();
+        let grows_up = s.grows_up();
+        let height = if layout == Layout::WindowedCard {
+            s.list_fit.budget + CARDS_EXTRA_H
+        } else {
+            count.min(visible_rows(s.list_fit.budget, row_height)) as f32 * row_height
+        };
+        let row_fraction = row_height / height;
+        let index = move |slot| result_index(slot, count, grows_up);
+        let t = t.clone();
+        return windowed_results(
+            &s.session,
+            height,
+            grows_up,
+            |list| {
+                list.virtual_rows(
+                    count,
+                    row_height,
+                    move |s: &Ui, slot| row_key(&s.session.layout_key(index(slot))).into(),
+                    move |s: &Ui, slot| {
+                        let i = index(slot);
+                        let item = &s.session.items()[i];
+                        let on = i == s.session.selected();
+                        match s.session.detail(i) {
+                            Some(detail) => super::detail::detail_card(s, item, detail, i, on, &t, accent),
+                            None => result_row(s, item, i, on, gutter, &t),
+                        }
+                    },
+                )
+                .virtual_overscan(1.5 * row_fraction, 0.5 * row_fraction)
+                .on_visible_rows(rows_in_view(s, count))
+            },
+            |scroll| scroll.on_scroll_offset(report_offset(s)),
         );
     }
     if layout == Layout::Cards {
@@ -195,27 +195,7 @@ pub(super) fn results(s: &Ui, items: &[Item], t: &ResolvedTheme, accent: Color) 
                 .child(content),
         );
     }
-    let row_height = s.theme.row_height as f32;
     let selected = s.session.selected();
-    if layout == Layout::Windowed {
-        let rows = items
-            .iter()
-            .enumerate()
-            .map(|(i, item)| {
-                result_row(s, item, i, i == selected, gutter, t).key(row_key(&s.session.layout_key(i)))
-            })
-            .collect();
-        let visible = rows_in_view(s, items.len());
-        return windowed_results(
-            &s.session,
-            s.list_fit.budget,
-            row_height,
-            s.grows_up(),
-            rows,
-            |list| list.on_visible_rows(visible),
-            |scroll| scroll.on_scroll_offset(report_offset(s)),
-        );
-    }
     let rows = items
         .iter()
         .enumerate()
@@ -278,14 +258,6 @@ fn list_scroll(grows_up: bool) -> ScrollSpec {
 fn rows_in_view(s: &Ui, len: usize) -> impl Fn(&mut Ui, std::ops::Range<usize>) -> bool + 'static {
     let grows_up = s.grows_up();
     move |s, shown| s.rows_in_view(result_range(shown, len, grows_up))
-}
-
-fn result_range(shown: std::ops::Range<usize>, len: usize, grows_up: bool) -> std::ops::Range<usize> {
-    if grows_up {
-        len.saturating_sub(shown.end)..len.saturating_sub(shown.start)
-    } else {
-        shown
-    }
 }
 
 fn report_offset(s: &Ui) -> impl Fn(rune::ScrollPos) + 'static {
@@ -368,7 +340,7 @@ fn content_card(s: &Ui, item: &Item, index: usize, on: bool, t: &ResolvedTheme, 
             .child(
                 text("→")
                     .font(t.font(TextStyle::new(28.0, 400.0)))
-                    .color(t.text_secondary),
+                    .color(t.card_secondary),
             )
             .child(pair_value(
                 &s.session.layout_key(index),
@@ -409,7 +381,7 @@ pub(super) fn card(
         Some(title) => header.child(
             text(title)
                 .font(t.font(TextStyle::new(24.0, 600.0)))
-                .color(t.text)
+                .color(t.card_text)
                 .grow(1.0)
                 .min_w(0.0)
                 .wrap(),
@@ -433,6 +405,12 @@ pub(super) fn card(
 }
 
 fn pair_value(id: &str, part: &str, value: &str, label: &str, t: &ResolvedTheme) -> El {
+    const LARGE_VALUE_CHARS: usize = 64;
+    let style = if value.chars().nth(LARGE_VALUE_CHARS).is_some() {
+        TextStyle::new(18.0, 600.0).lh(24.0)
+    } else {
+        TextStyle::new(28.0, 600.0).lh(36.0)
+    };
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -441,19 +419,33 @@ fn pair_value(id: &str, part: &str, value: &str, label: &str, t: &ResolvedTheme)
             text(value)
                 .key(format!("{}-{part}", row_key(id)))
                 .w_full()
-                .font(t.font(TextStyle::new(28.0, 600.0).lh(36.0)))
-                .color(t.text)
+                .font(t.font(style))
+                .color(t.card_text)
                 .align(Align::Center)
-                .wrap()
+                .wrap_anywhere()
+                .no_wrap_ranges(digit_groups(value))
                 .selectable(true),
         )
         .child(
             text(label)
                 .w_full()
                 .font(t.font(type_::LABEL))
-                .color(t.text_secondary)
+                .color(t.card_secondary)
                 .align(Align::Center),
         )
+}
+
+fn digit_groups(value: &str) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+    let bytes = value.as_bytes();
+    value.match_indices(',').filter_map(move |(comma, _)| {
+        let start = comma + 1;
+        let end = start + 3;
+        if !bytes[..comma].last()?.is_ascii_digit() || !bytes.get(start..end)?.iter().all(u8::is_ascii_digit)
+        {
+            return None;
+        }
+        Some(start..end + usize::from(bytes.get(end) == Some(&b',')))
+    })
 }
 
 fn detail_body(id: &str, body: &str, t: &ResolvedTheme) -> El {
@@ -479,7 +471,7 @@ fn detail_body(id: &str, body: &str, t: &ResolvedTheme) -> El {
                         .key(format!("{}-paragraph-{index}", row_key(id)))
                         .w_full()
                         .font(t.font(TextStyle::new(16.0, 400.0).lh(25.0)))
-                        .color(t.text)
+                        .color(t.card_text)
                         .wrap()
                         .selectable(true)
                 }),

@@ -281,23 +281,9 @@ impl services::Clipboard for Pasteboard {
         clip.map(|clip| encoded(clip.content)).transpose()
     }
 
-    fn write_text(&self, text: &str) -> Result<(), Failure> {
-        let content = clipboard::Write::text(text.to_owned()).map_err(Failure::from)?;
+    fn write(&self, content: clipboard::Write, authority: Authority<'_>) -> Result<(), Failure> {
         self.service()
-            .write(Trigger::Activation, &content)
-            .map_err(Failure::from)
-    }
-
-    fn write_image(&self, image: clipboard::Image) -> Result<(), Failure> {
-        self.service()
-            .write(Trigger::Activation, &clipboard::Write::Image(image))
-            .map_err(Failure::from)
-    }
-
-    fn write_files(&self, paths: &[PathBuf]) -> Result<(), Failure> {
-        let content = clipboard::Write::copied_files(paths.to_vec()).map_err(Failure::from)?;
-        self.service()
-            .write(Trigger::Activation, &content)
+            .write(Trigger::Activation, &content, authority)
             .map_err(Failure::from)
     }
 
@@ -431,9 +417,9 @@ impl services::Bluetooth for PairedDevices {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(self.0.set_connected(address, connect, proceed)?)
+        encoded(self.0.set_connected(address, connect, authority)?)
     }
 }
 
@@ -469,8 +455,16 @@ impl services::Exec for Programs {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         cancel: &AtomicBool,
+        authority: Authority<'_>,
     ) -> Result<exec::Outcome, exec::ExecError> {
-        exec::run(profile, values, &Lookup(&self.scripts), &self.runner, cancel)
+        exec::run_authorized(
+            profile,
+            values,
+            &Lookup(&self.scripts),
+            &self.runner,
+            cancel,
+            authority,
+        )
     }
 }
 

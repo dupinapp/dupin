@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
-use dupin_broker::{ClipboardAccess, Request, StorageOp};
-use dupin_host_services::clipboard::{MAX_TEXT_BYTES, Write};
+use dupin_host_services::clipboard::MAX_TEXT_BYTES;
+use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::storage::{blob_handle, handle_for};
 use super::{Nothing, Op, bounded};
+use crate::Session;
 use crate::services::Failure;
-use crate::{Asker, Session};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,90 +21,70 @@ struct ClipWrite {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FileWrite {
-    path: String,
-    handle: String,
+pub(super) struct FileWrite {
+    pub(super) path: String,
+    pub(super) handle: String,
 }
 
-impl Session {
-    pub(super) fn clipboard(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        match op.method {
-            "read" => {
-                let Nothing {} = op.decode()?;
-                let permit = self.permit(&Request::Clipboard(ClipboardAccess::Read), op.asker)?;
-                let clip = self.bridge.services.clipboard.read()?;
-                self.release(&permit, op.asker)?;
-                Ok(clip.unwrap_or(Value::Null))
-            }
-            "write" => {
-                self.write_clipboard(op.decode()?, op.asker)?;
-                Ok(Value::Null)
-            }
-            _ => Err(op.unknown()),
-        }
-    }
+pub(super) struct Read;
 
-    fn write_clipboard(&self, write: ClipWrite, asker: Asker<'_>) -> Result<(), Failure> {
-        let clipboard = &self.bridge.services.clipboard;
+impl Effect for Read {
+    type Output = Result<Option<Value>, Failure>;
+}
+
+pub(super) enum BlobKind {
+    Text,
+    Image,
+}
+
+pub(super) enum Copy {
+    Text(String),
+    Blob(BlobKind, String),
+    Files(Vec<FileWrite>),
+}
+
+impl Effect for Copy {
+    type Output = Result<(), Failure>;
+}
+
+pub(super) fn call(host: &(impl Handler<Read> + Handler<Copy>), op: &Op<'_>) -> Result<Value, Failure> {
+    match op.method {
+        "read" => {
+            let Nothing {} = op.decode()?;
+            Ok(host.handle(Read)?.unwrap_or(Value::Null))
+        }
+        "write" => {
+            host.handle(op.decode::<ClipWrite>()?.validate()?)?;
+            Ok(Value::Null)
+        }
+        _ => Err(op.unknown()),
+    }
+}
+
+impl ClipWrite {
+    fn validate(self) -> Result<Copy, Failure> {
         let shape = |kind: &str| {
             Failure::invalid(format!(
                 "a `{kind}` copy takes only what `clipboard.write` documents for it"
             ))
         };
-        match (write.kind.as_deref(), write.text, write.blob, write.files) {
+        match (self.kind.as_deref(), self.text, self.blob, self.files) {
             (None | Some("text"), Some(text), None, None) => {
                 check_text(&text)?;
-                let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
-                self.perform(&permit, asker, || clipboard.write_text(&text))
+                Ok(Copy::Text(text))
             }
-            (Some(kind @ ("image" | "text")), None, Some(blob), None) => {
-                let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
-                let handle = blob_handle(&blob, "`blob` is a stored blob's handle")?;
-                let (read, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let data = namespace.with(|store| store.read_blob(&handle))?;
-                self.release(&read, asker)?;
-                if kind == "text" {
-                    let text =
-                        std::str::from_utf8(&data).map_err(|_| Failure::invalid("text must be UTF-8"))?;
-                    check_text(text)?;
-                    return self.perform(&permit, asker, || clipboard.write_text(text));
-                }
-                let image = Write::image(data.to_vec()).map_err(Failure::from)?;
-                let Write::Image(image) = image else {
-                    unreachable!("`Write::image` makes an image");
-                };
-                self.perform(&permit, asker, || clipboard.write_image(image))
-            }
-            (Some("files"), None, None, Some(files)) => {
-                let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
-                let (read, namespace) = self.open_storage(StorageOp::Read, asker)?;
-                let paths = files
-                    .iter()
-                    .map(|file| {
-                        let expected = namespace.with(|store| Ok(handle_for(store, &file.path)))?;
-                        if expected != file.handle {
-                            return Err(Failure::new(
-                                "out-of-scope",
-                                "only files a clipboard watch delivered, with their handles, can be copied",
-                            ));
-                        }
-                        Ok(std::path::PathBuf::from(&file.path))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                let write = Write::copied_files(paths).map_err(Failure::from)?;
-                self.release(&read, asker)?;
-                let Write::CopiedFiles(paths) = write else {
-                    unreachable!("`Write::copied_files` makes files");
-                };
-                self.perform(&permit, asker, || clipboard.write_files(&paths))
-            }
+            (Some("text"), None, Some(blob), None) => Ok(Copy::Blob(BlobKind::Text, blob)),
+            (Some("image"), None, Some(blob), None) => Ok(Copy::Blob(BlobKind::Image, blob)),
+            (Some("files"), None, None, Some(files)) => Ok(Copy::Files(files)),
             (Some(kind @ ("text" | "image" | "files")), ..) => Err(shape(kind)),
             _ => Err(Failure::invalid(
                 "write text, a stored text or image blob, or files with their handles",
             )),
         }
     }
+}
 
+impl Session {
     pub(super) fn clip(&self, token: &str) -> Result<Arc<Vec<u8>>, Failure> {
         self.bridge
             .clips
@@ -118,7 +97,7 @@ impl Session {
     }
 }
 
-fn check_text(text: &str) -> Result<(), Failure> {
+pub(super) fn check_text(text: &str) -> Result<(), Failure> {
     bounded(text, "text", MAX_TEXT_BYTES)?;
     if text.is_empty() {
         return Err(Failure::invalid("the text is empty"));

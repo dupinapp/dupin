@@ -8,6 +8,7 @@ mod contacts;
 mod context;
 mod exec;
 mod files;
+mod host;
 mod http;
 mod lookup;
 mod reminders;
@@ -30,8 +31,6 @@ struct Op<'a> {
     name: &'a str,
     method: &'a str,
     args: &'a [u8],
-    deadline: Instant,
-    asker: Asker<'a>,
 }
 
 impl<'a> Op<'a> {
@@ -63,26 +62,30 @@ impl Session {
             name: op,
             method,
             args,
-            deadline,
-            asker,
         };
+        let host = host::Host::new(self, asker, deadline);
         match service {
-            "http" => self.http(&op),
-            "files" => self.files(&op),
-            "exec" => self.exec(&op),
-            "storage" => self.storage(&op),
-            "clipboard" => self.clipboard(&op),
-            "dictionary" => self.dictionary(&op),
-            "calculator" => self.calculator(&op),
-            "snippets" => self.snippets(&op),
-            "calendar" => self.calendar(&op),
-            "contacts" => self.contacts(&op),
-            "reminders" => self.reminders(&op),
-            "windows" => self.windows(&op),
-            "apps" => self.apps(&op),
-            "audio" => self.audio(&op),
-            "bluetooth" => self.bluetooth(&op),
-            "context" => self.context(&op),
+            "http" => http::call(&host, &op),
+            "files" => files::call(&host, &op),
+            "exec" => exec::call(&host, &op),
+            "storage" => match method {
+                "put" => storage::put(&host, &op),
+                "delete" => storage::delete(&host, &op),
+                "clear" => storage::clear(&host, &op),
+                _ => storage::read(&host, &op),
+            },
+            "clipboard" => clipboard::call(&host, &op),
+            "dictionary" => lookup::dictionary(&host, &op),
+            "calculator" => lookup::calculator(&host, &op),
+            "snippets" => snippets::call(&host, &op),
+            "calendar" => calendar::call(&host, &op),
+            "contacts" => contacts::call(&host, &op),
+            "reminders" => reminders::call(&host, &op),
+            "windows" => windows::call(&host, &op),
+            "apps" => apps::call(&host, &op),
+            "audio" => audio::call(&host, &op),
+            "bluetooth" => bluetooth::call(&host, &op),
+            "context" => context::call(&host, &op),
             _ => Err(op.unknown()),
         }
     }

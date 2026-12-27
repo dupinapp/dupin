@@ -3,18 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::MAX_EXEC_OUTPUT_BYTES;
 use crate::scope::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, DeclaredPath,
-    FilesAccess, FilesKind, MAX_EXEC_OUTPUT_BYTES, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey,
-    ScopeName, WindowsAccess,
+    FilesAccess, FilesKind, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey, ScopeName,
+    WindowsAccess,
 };
+use crate::storage::{MAX_QUOTA_BYTES, MAX_RETENTION_DAYS};
 
 const MAX_HTTP: usize = 32;
 const MAX_NAMED: usize = 16;
 const MAX_ARGS: usize = 32;
 const MAX_ARG_BYTES: usize = 1024;
-const MAX_QUOTA_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_RETENTION_DAYS: u64 = 3650;
 const MAX_CALENDAR_DAYS: u64 = 366;
 const MAX_COMPLETED_REMINDER_DAYS: u64 = 366;
 const SCRIPT_PREFIX: &str = "@script:";
@@ -606,7 +606,11 @@ impl Parser {
         let retention = match object.get("retentionDays") {
             None => Some(None),
             Some(days) => self
-                .integer(days, &format!("{field}.retentionDays"), 1..=MAX_RETENTION_DAYS)
+                .integer(
+                    days,
+                    &format!("{field}.retentionDays"),
+                    1..=u64::from(MAX_RETENTION_DAYS),
+                )
                 .map(|days| Some(days as u32)),
         };
         match (quota, retention) {

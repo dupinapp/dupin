@@ -104,6 +104,7 @@ fn run(
     current: &Arc<AtomicU64>,
     deliver: &dyn Fn(Delivery),
 ) {
+    provider.warm();
     loop {
         let job = {
             let mut mailbox = rx.0.lock().unwrap();

@@ -1,38 +1,19 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::enablement;
 use crate::manifest::Capabilities;
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
 use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError};
+use crate::{Generation, OsAccess};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
     Background,
     Query,
     Activation,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OsAccess {
-    Allowed,
-    NotDetermined,
-    Denied,
-    Restricted,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Generation(u64);
-
-impl Generation {
-    fn next() -> Self {
-        static LAST: AtomicU64 = AtomicU64::new(0);
-        LAST.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| last.checked_add(1))
-            .map(|last| Self(last + 1))
-            .expect("generations exhausted")
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -368,41 +349,29 @@ impl Broker {
     }
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
-        let Some(installed) = self.installed.get(id) else {
-            return false;
-        };
-        let Some(packages) = &self.local.packages else {
-            return false;
-        };
-        let local = packages.get(id).and_then(|package| package.enabled);
-        let base = self.base_enabled(id, &installed.revision);
-        match (local, base) {
-            (Some(false), _) | (_, Some(false)) => false,
-            (Some(true), _) | (_, Some(true)) => true,
-            (None, None) => self.pristine(id, &installed.revision) && !self.off_until_chosen(id),
-        }
+        self.enablement(id) == Some(true)
     }
 
     pub fn ships_off(&self, id: &PackageId) -> bool {
         self.installed
             .get(id)
-            .is_some_and(|installed| self.pristine(id, &installed.revision) && self.off_until_chosen(id))
+            .is_some_and(|installed| self.bundled_default(id, &installed.revision) == Some(false))
     }
 
     pub fn is_turned_off(&self, id: &PackageId) -> bool {
+        self.enablement(id) == Some(false)
+    }
+
+    fn enablement(&self, id: &PackageId) -> Option<bool> {
         let Some(installed) = self.installed.get(id) else {
-            return true;
+            return Some(false);
         };
         let Some(packages) = &self.local.packages else {
-            return true;
+            return Some(false);
         };
         let local = packages.get(id).and_then(|package| package.enabled);
         let base = self.base_enabled(id, &installed.revision);
-        match (local, base) {
-            (Some(false), _) | (_, Some(false)) => true,
-            (Some(true), _) | (_, Some(true)) => false,
-            (None, None) => self.pristine(id, &installed.revision) && self.off_until_chosen(id),
-        }
+        enablement::resolve(local, base, self.bundled_default(id, &installed.revision))
     }
 
     pub fn revision(&self, id: &PackageId) -> Option<&Revision> {
@@ -526,11 +495,8 @@ impl Broker {
     }
 
     pub fn set_os_access(&mut self, permission: OsPermission, access: OsAccess) {
-        let previous = self
-            .os
-            .insert(permission, access)
-            .unwrap_or(OsAccess::NotDetermined);
-        if previous == access || access == OsAccess::Allowed {
+        let current = self.os.entry(permission).or_insert(OsAccess::NotDetermined);
+        if !current.update(access) {
             return;
         }
         let affected: Vec<_> = self
@@ -620,11 +586,16 @@ impl Broker {
 
     #[must_use]
     pub fn validate(&self, permit: &Permit) -> bool {
+        self.validate_for(permit, permit.generation)
+    }
+
+    #[must_use]
+    pub fn validate_for(&self, permit: &Permit, session: Generation) -> bool {
         let Some(installed) = self.installed.get(&permit.package) else {
             return false;
         };
         if installed.revision != permit.revision
-            || installed.generation != permit.generation
+            || !installed.generation.accepts(&permit.generation, &session)
             || !self.is_enabled(&permit.package)
         {
             return false;
@@ -640,7 +611,7 @@ impl Broker {
         granted
             && declared
                 .os_permission()
-                .is_none_or(|permission| self.os_access(permission) == OsAccess::Allowed)
+                .is_none_or(|permission| self.os_access(permission).allows())
     }
 
     pub fn consents(&self, id: &PackageId) -> Vec<(Scope, ConsentState)> {
@@ -733,14 +704,11 @@ impl Broker {
             .unwrap_or(OsAccess::NotDetermined)
     }
 
-    fn pristine(&self, id: &PackageId, revision: &Revision) -> bool {
+    fn bundled_default(&self, id: &PackageId, revision: &Revision) -> Option<bool> {
         self.bundled
             .get(id)
-            .is_some_and(|bundled| bundled.revision == *revision)
-    }
-
-    fn off_until_chosen(&self, id: &PackageId) -> bool {
-        self.bundled.get(id).is_some_and(|bundled| !bundled.on)
+            .filter(|bundled| bundled.revision == *revision)
+            .map(|bundled| bundled.on)
     }
 
     fn base_packages<'a>(&'a self, id: &'a PackageId) -> impl Iterator<Item = &'a BasePackage> + 'a {
@@ -758,19 +726,15 @@ impl Broker {
     }
 
     fn base_enabled(&self, id: &PackageId, revision: &Revision) -> Option<bool> {
-        if self.base_rejects(id)
-            || self
-                .base_packages(id)
-                .any(|package| package.enabled == Some(false))
-        {
+        if self.base_rejects(id) {
             return Some(false);
         }
-        let enables = |base: &Base| {
-            base.package(id).is_some_and(|package| {
-                package.enabled == Some(true) && package.revision.as_ref().is_none_or(|r| r == revision)
-            })
+        let choice = |base: &Base| {
+            let package = base.package(id)?;
+            let matches = package.revision.as_ref().is_none_or(|r| r == revision);
+            enablement::for_revision(package.enabled, matches)
         };
-        (enables(&self.base) && enables(&self.launch_ceiling)).then_some(true)
+        enablement::base_choice(choice(&self.launch_ceiling), choice(&self.base))
     }
 
     fn base_grant(&self, id: &PackageId, revision: &Revision, key: &ScopeKey) -> Option<Option<PathBuf>> {
@@ -823,7 +787,10 @@ impl Broker {
                 binding,
             };
         }
-        if self.pristine(id, &installed.revision) && !declared.needs_binding() && !self.base.is_unusable() {
+        if self.bundled_default(id, &installed.revision).is_some()
+            && !declared.needs_binding()
+            && !self.base.is_unusable()
+        {
             return Effective::Granted {
                 source: GrantSource::Bundled,
                 binding: None,
