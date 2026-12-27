@@ -58,6 +58,8 @@ runCommand "dupin-verify-rust"
       AgeLimit::new AgeLimit::expired retention_by_age
     verify ${../crates/dupin/src/control/frame.rs} MAX_FRAME append payload_len wire_len accepted_length_round_trips
     verify ${../crates/dupin/src/scripts/runner/bounded.rs} append split_writes_retain_exact_prefix
+    verify ${../crates/dupin-core/src/script/decoder.rs} MAX_LINE_BYTES LineDecoder::default LineDecoder::push_byte \
+      LineDecoder::clear_line split_crlf_ends_one_line
     rg -0l --hidden --word-regexp verus_keep_ghost ${sources} | xargs -0 sha256sum > marked
     cut -d ' ' -f1 marked | sort > expected
     cut -d ' ' -f1 verified | sort > actual
