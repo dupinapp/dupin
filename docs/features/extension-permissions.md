@@ -852,6 +852,8 @@ Files are described, never read, and Finder's names for them are never read as t
 
 ## Security model
 
+[Extension security](../design/extension-security.md) explains why these checks exist, which risks remain and how to respond to a bad release.
+
 Extension code runs in a sandboxed helper process that can't open files, use the network, connect to other processes or start programs; everything it reaches goes through the capabilities above. Install only extensions you trust.
 
 <details>

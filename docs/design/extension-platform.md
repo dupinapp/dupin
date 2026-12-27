@@ -6,6 +6,8 @@ Before this design, Dupin had three ways to add features. Native features regist
 
 Give authors Raycast-style typed views, hot reload and useful diagnostics with a small native launcher footprint. Keep typing independent of extension work. A new extension starts with a query and a list. Built-ins remain complete with an empty config, and advanced users can combine them with extensions. Dupin renders every view and brokers access to the system. [Current extensions](../features/extensions.md) · [Script commands](../features/scripts.md) · [Raycast developer docs](https://developers.raycast.com/)
 
+For the evidence behind the runtime, activation and permission model, see [Extension security](./extension-security.md).
+
 ## Decision summary
 
 - **QuickJS-ng via `rquickjs` is the single guest runtime.** A package is a directory with a `package.json` whose `dupin` key is the manifest, a JavaScript ES module and optional local assets. The default entry is `main.js`. The loader resolves relative package imports and the host's `dupin` module. A name, a version, a keyword and `search(query)` are sufficient.
