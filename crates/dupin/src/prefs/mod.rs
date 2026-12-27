@@ -1797,7 +1797,13 @@ mod tests {
             "{labels:?}"
         );
 
-        let (x, y) = runtime.find("extension-0-scope-0-revoke").unwrap();
+        let revoke = "extension-0-scope-0-revoke";
+        runtime.update(|_, tx| {
+            tx.instant();
+            tx.scroll_into_view(revoke);
+        });
+        runtime.frame(0.0);
+        let (x, y) = runtime.find(revoke).unwrap();
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         runtime.frame(0.0);
