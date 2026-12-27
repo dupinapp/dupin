@@ -72,6 +72,8 @@ export def run-suite [
     ] | append (
         if $recording {
             [
+                'show_recent = true'
+                'pinned_apps = ["/System/Applications/Calendar.app"]'
                 ""
                 "[calendar]"
                 "enabled = true"

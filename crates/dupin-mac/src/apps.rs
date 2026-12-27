@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::SystemTime;
 
 use dupin_core::filter::Sorter;
@@ -33,10 +33,35 @@ struct App {
     icon: PathBuf,
 }
 
+struct AppIndex {
+    apps: Vec<App>,
+    by_path: OnceLock<HashMap<PathBuf, usize>>,
+}
+
+impl AppIndex {
+    fn new(apps: Vec<App>) -> Arc<Self> {
+        Arc::new(Self {
+            apps,
+            by_path: OnceLock::new(),
+        })
+    }
+
+    fn get(&self, path: &Path) -> Option<&App> {
+        let paths = self.by_path.get_or_init(|| {
+            self.apps
+                .iter()
+                .enumerate()
+                .map(|(i, app)| (app.path.clone(), i))
+                .collect()
+        });
+        paths.get(path).map(|&i| &self.apps[i])
+    }
+}
+
 pub struct AppsProvider {
     roots: Vec<PathBuf>,
     bundles: Vec<PathBuf>,
-    index: Mutex<Option<(u64, Arc<[App]>)>>,
+    index: Mutex<Option<(u64, Arc<AppIndex>)>>,
     revision: AtomicU64,
     names: Mutex<HashMap<PathBuf, (Option<SystemTime>, Names)>>,
     pinned: RwLock<Vec<PathBuf>>,
@@ -102,7 +127,7 @@ impl AppsProvider {
             })
             .collect();
         let provider = Self::with_roots(Vec::new(), rows);
-        *provider.index.lock().unwrap_or_else(|e| e.into_inner()) = Some((0, apps));
+        *provider.index.lock().unwrap_or_else(|e| e.into_inner()) = Some((0, AppIndex::new(apps)));
         provider
     }
 
@@ -125,17 +150,15 @@ impl AppsProvider {
     }
 
     pub fn warm(&self) {
-        drop(self.apps());
+        drop(self.snapshot());
     }
 
-    pub(crate) fn catalog_items(&self) -> HashMap<PathBuf, Item> {
-        self.apps()
-            .iter()
-            .map(|app| (app.path.clone(), app.item(&self.rows.kinds, Vec::new())))
-            .collect()
+    pub(crate) fn app_lookup(&self) -> impl Fn(&Path) -> Option<Item> + '_ {
+        let index = self.snapshot();
+        move |path| index.get(path).map(|app| app.item(&self.rows.kinds, Vec::new()))
     }
 
-    fn apps(&self) -> Arc<[App]> {
+    fn snapshot(&self) -> Arc<AppIndex> {
         let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
         let revision = self.revision.load(Ordering::Acquire);
         if let Some((cached_revision, apps)) = &*index
@@ -143,15 +166,16 @@ impl AppsProvider {
         {
             return apps.clone();
         }
-        let apps: Arc<[App]> = scan(&self.roots, &self.bundles)
+        let apps = scan(&self.roots, &self.bundles)
             .into_iter()
             .map(|app| {
                 let (display, extra) = self.names_of(&app.icon);
                 app.with_names(&display, extra)
             })
             .collect();
-        *index = Some((revision, apps.clone()));
-        apps
+        let snapshot = AppIndex::new(apps);
+        *index = Some((revision, snapshot.clone()));
+        snapshot
     }
 }
 
@@ -172,7 +196,12 @@ impl AppsProvider {
 
 impl Provider for AppsProvider {
     fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
-        emit(rank(&self.apps(), &request.query, request.limit, &self.rows));
+        emit(rank(
+            &self.snapshot().apps,
+            &request.query,
+            request.limit,
+            &self.rows,
+        ));
         Ok(())
     }
 }
@@ -787,12 +816,18 @@ mod tests {
     fn invalidating_the_index_picks_up_new_bundles() {
         let root = tree(&[]);
         let provider = AppsProvider::with_roots(vec![root.clone()], rows());
-        assert!(provider.apps().is_empty());
+        let path = root.join("New App.app");
+        let before = provider.snapshot();
+        assert!(before.apps.is_empty());
+        assert!(before.get(&path).is_none());
 
-        fs::create_dir_all(root.join("New App.app")).unwrap();
+        fs::create_dir_all(&path).unwrap();
         provider.invalidate();
 
-        assert_eq!(provider.apps()[0].name, "New App");
+        let after = provider.snapshot();
+        assert_eq!(after.apps[0].name, "New App");
+        assert_eq!(after.get(&path), after.apps.first());
+        assert!(before.get(&path).is_none());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -801,7 +836,7 @@ mod tests {
         let root = tree(&[]);
         let missing = root.join("Applications");
         let provider = Arc::new(AppsProvider::with_roots(vec![missing.clone()], rows()));
-        assert!(provider.apps().is_empty());
+        assert!(provider.snapshot().apps.is_empty());
         let (changed, event) = std::sync::mpsc::channel();
         let watcher = provider
             .watch(move || changed.send(()).unwrap())
@@ -814,7 +849,12 @@ mod tests {
             event
                 .recv_timeout(remaining)
                 .expect("the watcher should invalidate the index after a bundle is added");
-            if provider.apps().iter().any(|app| app.name == "Watched App") {
+            if provider
+                .snapshot()
+                .apps
+                .iter()
+                .any(|app| app.name == "Watched App")
+            {
                 break;
             }
         }
