@@ -38,21 +38,33 @@ impl Target {
     }
 }
 
-pub(super) enum Query {
-    Read(Target),
-    List(Target),
-    Root(ScopeName),
-}
+pub(super) struct Read(pub(super) Target);
 
-impl Effect for Query {
+impl Effect for Read {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(host: &impl Handler<Query>, op: &Op<'_>) -> Result<Value, Failure> {
-    host.handle(match op.method {
-        "read" => Query::Read(Target::decode(op)?),
-        "list" => Query::List(Target::decode(op)?),
-        "root" => Query::Root(scope_name(&op.decode::<RootArgs>()?.scope)?),
-        _ => return Err(op.unknown()),
-    })
+pub(super) struct List(pub(super) Target);
+
+impl Effect for List {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) struct Root(pub(super) ScopeName);
+
+impl Effect for Root {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>) -> Result<Value, Failure> {
+    host.handle(Read(Target::decode(op)?))
+}
+
+pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Failure> {
+    host.handle(List(Target::decode(op)?))
+}
+
+pub(super) fn root(host: &impl Handler<Root>, op: &Op<'_>) -> Result<Value, Failure> {
+    let RootArgs { scope } = op.decode()?;
+    host.handle(Root(scope_name(&scope)?))
 }

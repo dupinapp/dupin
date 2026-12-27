@@ -1,22 +1,24 @@
-use dupin_broker::{FilesAccess, FilesKind, Request, Scope, ScopeKey, ScopeName};
+use dupin_broker::{FilesAccess, FilesKind, Request, Scope, ScopeKey};
 use dupin_host_services::effects::Handler;
 use dupin_host_services::files;
 use serde_json::{Value, json};
 
 use super::Host;
-use crate::call::files::{Query, Target};
+use crate::call::files::{List, Read, Root, Target};
 use crate::services::Failure;
 
 const DEFAULT_READ_BYTES: usize = 256 * 1024;
 const MAX_READ_BYTES: usize = 2 * 1024 * 1024;
 
-impl Handler<Query> for Host<'_> {
-    fn handle(&self, query: Query) -> Result<Value, Failure> {
-        match query {
-            Query::Read(args) => self.file_access(args, FilesAccess::Read),
-            Query::List(args) => self.file_access(args, FilesAccess::List),
-            Query::Root(name) => self.root(name),
-        }
+impl Handler<Read> for Host<'_> {
+    fn handle(&self, Read(target): Read) -> Result<Value, Failure> {
+        self.file_access(target, FilesAccess::Read)
+    }
+}
+
+impl Handler<List> for Host<'_> {
+    fn handle(&self, List(target): List) -> Result<Value, Failure> {
+        self.file_access(target, FilesAccess::List)
     }
 }
 
@@ -106,8 +108,10 @@ impl Host<'_> {
         self.session.release(&permit, self.asker)?;
         Ok(value)
     }
+}
 
-    fn root(&self, name: ScopeName) -> Result<Value, Failure> {
+impl Handler<Root> for Host<'_> {
+    fn handle(&self, Root(name): Root) -> Result<Value, Failure> {
         let key = ScopeKey::Files(name.clone());
         let access = self
             .session
