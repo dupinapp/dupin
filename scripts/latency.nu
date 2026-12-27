@@ -94,14 +94,18 @@ export def attach-control [results: list<record>, fixed: list<record>]: nothing 
     }
 }
 
-def for-scaling []: list<record> -> list<record> {
+def valid-ms [value]: nothing -> bool {
+    ($value | describe) in [int float] and $value >= 0 and $value <= 60000
+}
+
+def for-scaling [--require-fixed]: list<record> -> list<record> {
     let rows = $in
-    if not ($rows | any {|row| $row.control_p95_ms? != null }) {
+    if not $require_fixed and not ($rows | any {|row| $row.control_p95_ms? != null }) {
         return $rows
     }
-    if ($rows | any {|row| ($row.control_p95_ms? | default 0) <= 0 }) {
+    if not ($rows | all {|row| (valid-ms $row.control_p95_ms?) and $row.control_p95_ms > 0 }) {
         error make {
-            msg: "every search scenario needs a positive p95 from the fixed control"
+            msg: "measure every search scenario with run --control-bin to supply a positive p95 from the fixed build"
         }
     }
     $rows | update p95_ms {|row| $row.control_p95_ms }
@@ -382,7 +386,7 @@ def "main baseline" [
             msg: $"every result must measure the same native ($CONTROL) scenarios; `parity` scales the baseline by them"
         }
     }
-    let control_scenarios = $controls | flatten | for-scaling | group-by id | items {|id, rows|
+    let control_scenarios = $controls | flatten | for-scaling --require-fixed | group-by id | items {|id, rows|
         {
             id: $id
             benchmark: (do $benchmark_of $id $rows)
@@ -481,7 +485,7 @@ def judge [
     let rows = verdicts $pairs $tolerance $floor
     print ($rows | table)
     if $summary != null {
-        $"## ($title)\n\np95 keypress-to-results latency; a regression is more than ($tolerance)% or ($floor), whichever is larger. A baseline recorded at an earlier commit is first multiplied by `scale`, this run's native ($CONTROL) p95 over the one recorded with it; `limit_ms` is the most the candidate may take.\n\n($rows | to md)\n\n"
+        $"## ($title)\n\nA regression raises p95 keypress-to-results latency by more than ($tolerance)% or ($floor), whichever is larger. For an earlier baseline, `scale` divides this run's median ($CONTROL) control p95 by the recorded one. CI measures the control on a fixed build. `limit_ms` is the most the candidate may take.\n\n($rows | to md)\n\n"
         | save --append $summary
     }
     let regressed = $rows | where verdict == "regressed"
@@ -563,7 +567,7 @@ export def checked-results []: any -> list<record> {
         error make {msg: "the results are not a list"}
     }
     let ms = {|value, what: string|
-        if ($value | describe) not-in [int float] or $value < 0 or $value > 60000 {
+        if not (valid-ms $value) {
             error make {msg: $"($what) is not a time in milliseconds"}
         }
         $value | into float
