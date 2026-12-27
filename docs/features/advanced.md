@@ -105,10 +105,10 @@ Every built-in search is a composition: sources produce items, filters match and
 
 `advanced.sources.<source>` sets the `matcher` and `sorter` of `apps` (installed apps) or `folder` ([folder browsing](./folder-browsing.md)).
 
-| Key       | Default             | Values                                                                                   |
-| --------- | ------------------- | ---------------------------------------------------------------------------------------- |
-| `matcher` | `builtin.fuzzy`     | `builtin.fuzzy`, `builtin.prefix`, or a [package's](#extensions) `<package>/<filter>`    |
-| `sorter`  | `builtin.relevance` | `builtin.relevance`, `builtin.title`, or a [package's](#extensions) `<package>/<filter>` |
+| Key       | Default             | Values                                                                                                |
+| --------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `matcher` | `builtin.fuzzy`     | `builtin.fuzzy`, `builtin.prefix`, `builtin.kana`, or a [package's](#extensions) `<package>/<filter>` |
+| `sorter`  | `builtin.relevance` | `builtin.relevance`, `builtin.title`, or a [package's](#extensions) `<package>/<filter>`              |
 
 <details>
 <summary>Every source, and what the built-ins do</summary>
@@ -127,12 +127,21 @@ Only `apps` and `folder` match their own candidates; Spotlight and recent items 
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `builtin.fuzzy`     | Finds the query's letters in order, prioritizing prefixes, word starts, and consecutive runs, and ranking any name or word starting with the query above all other matches regardless of usage frequency. |
 | `builtin.prefix`    | Finds only names, or words in them, that start with the query, ignoring case.                                                                                                                             |
+| `builtin.kana`      | Adds Japanese readings and a limited typo fallback to fuzzy matching.                                                                                                                                     |
 | `builtin.relevance` | Shows the best matches first, and usage history moves what you pick up.                                                                                                                                   |
 | `builtin.title`     | Orders the matches by name, ignoring case, and usage history leaves that order alone.                                                                                                                     |
 
 A browsed folder keeps its folders first under either sorter.
 
 </details>
+
+### Japanese matching
+
+Set `advanced.sources.apps.matcher` or `advanced.sources.folder.matcher` to `"builtin.kana"`. For example, `かめら`, `カメラ`, `kamera` and `かmeラ` all find `カメラ`. The highlights stay on the original title. Matching runs locally and needs no extension permissions.
+
+The matcher looks for a continuous reading in either direction. It uses common spellings such as `shi`, `chi` and `tsu`, combines small kana (`キャット` → `kyatto`) and repeats the vowel for a long mark (`メール` → `meeru`). Other romanisations, such as `si` or `tu`, and half-width katakana are not converted. It leaves kanji as written and does not infer their readings.
+
+If neither the original nor the reading matches a title, the matcher also accepts one substitution or adjacent swap after the first letter of a whole name, such as `safrai` for `Safari`. Both spellings must contain only ASCII letters and be 5 to 32 letters long after conversion. These results get a lower score than normal matches and have no highlights.
 
 ## The main search
 
