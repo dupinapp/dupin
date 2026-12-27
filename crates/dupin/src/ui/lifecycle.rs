@@ -3,6 +3,7 @@ use dupin_mac::{accessibility, quick_look::Previewer, window::DisplayNotice};
 use rune::Tx;
 use rune::raw_window_handle::RawWindowHandle;
 
+use super::snippets::{Delivery, RowText};
 use super::{PendingPaste, Ui, selection::SelectionRequest};
 
 impl Ui {
@@ -142,15 +143,12 @@ impl Ui {
             });
         }
         match self.paste_after_close.take() {
-            Some(PendingPaste::Snippet(snippet)) => self.deliver_snippet(snippet, true, tx),
-
-            Some(PendingPaste::Clipboard { permit }) => self.paste_clipboard(&permit),
+            Some(PendingPaste::Snippet(snippet)) => {
+                self.hand_over(RowText::Template(snippet), Delivery::Paste, tx);
+            }
+            Some(PendingPaste::Clipboard { permit }) => self.post_paste(None, Some(permit)),
             Some(PendingPaste::Extension { text, permit }) => {
-                if self.extensions.bridge.validate(&permit) {
-                    self.hand_over_authorized(text, permit, tx);
-                } else {
-                    self.hand_over(text, false, tx);
-                }
+                self.hand_over(text, Delivery::Extension(permit), tx);
             }
             None => {}
         }

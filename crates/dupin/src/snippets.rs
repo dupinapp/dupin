@@ -180,7 +180,7 @@ impl Library {
         authority: Authority<'_>,
     ) -> Result<Problems, Denied> {
         let draft = draft.normalized();
-        {
+        let rename = {
             let mut opened = lock(&self.store);
             let store = self.open(&mut opened)?;
             let declared = read(&self.declared).snippets.clone();
@@ -189,20 +189,26 @@ impl Library {
             if !problems.is_empty() {
                 return Ok(problems);
             }
+            let record = record(&draft)?;
             authority.check().map_err(|_| Denied::Revoked)?;
-            put(store, &draft, replaces)?;
-            let mut next: Vec<Snippet> = stored
-                .iter()
-                .filter(|snippet| {
-                    Some(snippet.keyword.as_str()) != replaces && snippet.keyword != draft.keyword
-                })
-                .cloned()
-                .collect();
+            store
+                .upsert_within_limits(&draft.keyword, record)
+                .map_err(|error| error.to_string())?;
+            let mut next = stored.as_ref().clone();
+            next.retain(|snippet| snippet.keyword != draft.keyword);
+            let rename = match replaces.filter(|old| *old != draft.keyword) {
+                Some(old) => {
+                    remove(store, old, authority).map(|_| next.retain(|snippet| snippet.keyword != old))
+                }
+                None => Ok(()),
+            };
             next.push(draft);
             next.sort_by(|a, b| a.keyword.cmp(&b.keyword));
             *write(&self.stored) = Arc::new(next);
-        }
+            rename
+        };
         self.changed();
+        rename?;
         Ok(Problems::default())
     }
 
@@ -215,10 +221,7 @@ impl Library {
         let deleted = {
             let mut opened = lock(&self.store);
             let store = self.open(&mut opened)?;
-            authority.check().map_err(|_| Denied::Revoked)?;
-            let deleted = store
-                .delete(&store.key_id(keyword))
-                .map_err(|error| error.to_string())?;
+            let deleted = remove(store, keyword, authority)?;
             let next: Vec<Snippet> = self
                 .stored()
                 .iter()
@@ -302,16 +305,12 @@ impl Library {
     }
 }
 
-fn put(store: &Store, draft: &Snippet, replaces: Option<&str>) -> Result<(), String> {
+fn remove(store: &Store, keyword: &str, authority: Authority<'_>) -> Result<bool, Denied> {
+    let id = store.key_id(keyword);
+    authority.check().map_err(|_| Denied::Revoked)?;
     store
-        .upsert_within_limits(&draft.keyword, record(draft)?)
-        .map_err(|error| error.to_string())?;
-    if let Some(old) = replaces.filter(|old| *old != draft.keyword) {
-        store
-            .delete(&store.key_id(old))
-            .map_err(|error| error.to_string())?;
-    }
-    Ok(())
+        .delete(&id)
+        .map_err(|error| Denied::Failed(error.to_string()))
 }
 
 fn record(snippet: &Snippet) -> Result<NewRecord, String> {
@@ -406,6 +405,46 @@ mod tests {
             .iter()
             .map(|snippet| snippet.keyword.clone())
             .collect()
+    }
+
+    #[test]
+    fn revoking_after_open_or_during_a_rename_stops_the_remaining_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let key = dupin_storage::DataKey::generate().unwrap();
+        let original = snippet("old", None, "original");
+        library(root.path(), &key).save(original.clone(), None).unwrap();
+        let editing = library(root.path(), &key);
+        let revoked = || {
+            assert_eq!(editing.stored().as_slice(), std::slice::from_ref(&original));
+            Err(dupin_host_services::ServiceError::Withdrawn)
+        };
+        let draft = snippet("new", None, "replacement");
+        assert!(matches!(
+            editing.save_authorized(draft.clone(), Some("old"), Authority::new(&revoked)),
+            Err(Denied::Revoked)
+        ));
+        assert!(matches!(
+            editing.delete_authorized("old", Authority::new(&revoked)),
+            Err(Denied::Revoked)
+        ));
+        assert_eq!(keywords(&editing), ["old"]);
+        let first = std::cell::Cell::new(true);
+        let during_rename = || {
+            if first.replace(false) {
+                Ok(())
+            } else {
+                Err(dupin_host_services::ServiceError::Withdrawn)
+            }
+        };
+        assert!(matches!(
+            editing.save_authorized(draft, Some("old"), Authority::new(&during_rename)),
+            Err(Denied::Revoked)
+        ));
+        assert_eq!(keywords(&editing), ["new", "old"]);
+        drop(editing);
+        let reopened = library(root.path(), &key);
+        reopened.load();
+        assert_eq!(keywords(&reopened), ["new", "old"]);
     }
 
     #[test]

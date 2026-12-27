@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use dupin_broker::displayable;
 
+use crate::Authority;
+
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 pub const DEFAULT_OUTPUT_BYTES: usize = 64 * 1024;
@@ -469,7 +471,7 @@ pub fn run(
     spawner: &impl Spawn,
     cancel: &AtomicBool,
 ) -> Result<Outcome, ExecError> {
-    run_authorized(profile, values, scripts, spawner, cancel, || true)
+    run_authorized(profile, values, scripts, spawner, cancel, Authority::granted())
 }
 
 pub fn run_authorized(
@@ -478,12 +480,10 @@ pub fn run_authorized(
     scripts: &impl Scripts,
     spawner: &impl Spawn,
     cancel: &AtomicBool,
-    authorize: impl Fn() -> bool,
+    authority: Authority<'_>,
 ) -> Result<Outcome, ExecError> {
     let launch = profile.prepare(values, scripts)?;
-    if !authorize() {
-        return Err(ExecError::Revoked);
-    }
+    authority.check().map_err(|_| ExecError::Revoked)?;
     let completion = spawner.spawn(&launch, cancel).map_err(ExecError::Failed)?;
     let output = profile.options.return_output.then(|| {
         let limit = launch.output_bytes;

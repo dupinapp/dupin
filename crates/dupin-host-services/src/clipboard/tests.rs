@@ -188,11 +188,11 @@ fn writing_needs_an_activation_but_no_os_permission() {
     let (board, clipboard) = clipboard(OsAccess::Denied);
     let url = Write::url("https://example.com/a?b#c".into()).unwrap();
     assert_eq!(
-        clipboard.write(Trigger::Query, &url),
+        clipboard.write(Trigger::Query, &url, Authority::granted()),
         Err(ServiceError::NeedsActivation)
     );
     assert_eq!(
-        clipboard.write(Trigger::Background, &url),
+        clipboard.write(Trigger::Background, &url, Authority::granted()),
         Err(ServiceError::NeedsActivation)
     );
     assert!(board.written().is_empty());
@@ -200,7 +200,9 @@ fn writing_needs_an_activation_but_no_os_permission() {
     let (_folder, files, handle) = scoped_file();
     let files = Write::files(&files, &[handle]).unwrap();
     for content in [Write::text("hi".into()).unwrap(), url, files] {
-        clipboard.write(Trigger::Activation, &content).unwrap();
+        clipboard
+            .write(Trigger::Activation, &content, Authority::granted())
+            .unwrap();
     }
     assert_eq!(board.written().len(), 3);
 }

@@ -652,7 +652,7 @@ impl services::Http for Shared {
         request: http::Request,
         _scope: &http::HttpScope,
         _cancel: &http::CancelToken,
-        _authorize: &dyn Fn() -> bool,
+        authority: Authority<'_>,
     ) -> Result<http::Response, http::HttpError> {
         let method = request.method.as_str();
         let reply = self
@@ -666,6 +666,7 @@ impl services::Http for Shared {
             .ok_or_else(|| {
                 http::HttpError::Network(format!("the fixture has no reply for {method} {}", request.url))
             })?;
+        authority.check().map_err(|_| http::HttpError::Revoked)?;
         Ok(http::Response {
             status: reply.response.status,
             url: request.url,
@@ -687,7 +688,7 @@ impl services::Exec for Shared {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         _cancel: &AtomicBool,
-        _authorize: &dyn Fn() -> bool,
+        authority: Authority<'_>,
     ) -> Result<exec::Outcome, exec::ExecError> {
         let args = profile.bind(values)?;
         let names = match profile.target() {
@@ -708,6 +709,7 @@ impl services::Exec for Shared {
                     profile.name()
                 ))
             })?;
+        authority.check().map_err(|_| exec::ExecError::Revoked)?;
         Ok(exec::Outcome {
             exit: exec::Exit::Code(reply.status),
             output: profile.options().return_output.then(|| exec::Output {
@@ -766,8 +768,21 @@ impl services::Clipboard for Shared {
         }
     }
 
-    fn write_text(&self, text: &str) -> Result<(), Failure> {
-        lock(&self.0.effects).clipboard.push(text.into());
+    fn write(
+        &self,
+        content: dupin_host_services::clipboard::Write,
+        authority: Authority<'_>,
+    ) -> Result<(), Failure> {
+        use dupin_host_services::clipboard::Write;
+
+        let text = match content {
+            Write::Text(text) => text,
+            Write::Image(_) => return Err(Failure::new("unavailable", "images can't be copied here")),
+            _ => return Err(Failure::new("unavailable", "files can't be copied here")),
+        };
+        let mut effects = lock(&self.0.effects);
+        authority.check()?;
+        effects.clipboard.push(text);
         Ok(())
     }
 
@@ -809,9 +824,8 @@ impl services::Snippets for Shared {
         &self,
         draft: services::SnippetDraft,
         replaces: Option<&str>,
-        authority: dupin_host_services::Authority<'_>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure> {
-        authority.check()?;
         let draft = dupin_core::snippets::Snippet {
             keyword: draft.keyword,
             name: draft.name,
@@ -822,6 +836,7 @@ impl services::Snippets for Shared {
         let problems =
             dupin_core::snippets::check_save(&snippets.declared, &snippets.stored, &draft, replaces);
         if problems.is_empty() {
+            authority.check()?;
             snippets.stored.retain(|snippet| {
                 Some(snippet.keyword.as_str()) != replaces && snippet.keyword != draft.keyword
             });
@@ -832,9 +847,9 @@ impl services::Snippets for Shared {
         serde_json::to_value(problems).map_err(|error| Failure::new("failed", error.to_string()))
     }
 
-    fn delete(&self, keyword: &str, authority: dupin_host_services::Authority<'_>) -> Result<bool, Failure> {
-        authority.check()?;
+    fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure> {
         let mut snippets = lock(&self.0.snippets);
+        authority.check()?;
         let before = snippets.stored.len();
         snippets.stored.retain(|snippet| snippet.keyword != keyword);
         let deleted = snippets.stored.len() != before;
@@ -990,12 +1005,9 @@ impl services::Bluetooth for Shared {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        authority: dupin_host_services::Authority<'_>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(
-            self.bluetooth()?
-                .set_connected(address, connect, || authority.check())?,
-        )
+        encoded(self.bluetooth()?.set_connected(address, connect, authority)?)
     }
 }
 

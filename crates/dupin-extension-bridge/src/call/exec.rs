@@ -60,18 +60,13 @@ impl Session {
             ));
         }
         let profile = profile(&permit, script, timeout)?;
-        let outcome = self.perform(&permit, asker, || {
+        let outcome = self.effect(&permit, asker, |authority| {
             self.bridge
                 .services
                 .exec
-                .run(&profile, &values, asker.ended, &|| {
-                    self.release(&permit, asker).is_ok()
-                })
+                .run(&profile, &values, asker.ended, authority)
                 .map_err(|error| match error {
-                    exec::ExecError::Revoked => Failure::new(
-                        "revoked",
-                        "The extension's access changed while the command was prepared.",
-                    ),
+                    exec::ExecError::Revoked => super::authority::revoked(),
                     exec::ExecError::InvalidInput { .. }
                     | exec::ExecError::UnknownInput(_)
                     | exec::ExecError::InvalidProfile(_) => Failure::invalid(error.to_string()),
@@ -79,7 +74,6 @@ impl Session {
                     exec::ExecError::Failed(_) => Failure::new("failed", error.to_string()),
                 })
         })?;
-        self.release(&permit, asker)?;
         let (code, signal, timed_out) = match outcome.exit {
             exec::Exit::Code(code) => (Some(code), false, false),
             exec::Exit::Signal => (None, true, false),
