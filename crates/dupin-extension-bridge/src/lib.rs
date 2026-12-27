@@ -725,14 +725,10 @@ impl Bridge {
         revision: &Revision,
         deliver: impl Fn(serde_json::Value, Call) + Send + Sync + 'static,
     ) {
-        let revision = revision.clone();
         self.inner.watches.register(
             id.clone(),
-            Arc::new(move |event, session| {
-                if session.revision == revision {
-                    deliver(event, session.into_call());
-                }
-            }),
+            revision.clone(),
+            Arc::new(move |event, session| deliver(event, session.into_call())),
         );
         self.inner.refresh_watches();
     }

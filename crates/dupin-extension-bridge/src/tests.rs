@@ -1230,6 +1230,10 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
     let (send, receive) = std::sync::mpsc::sync_channel(1);
     world
         .bridge
+        .watch_clipboard(&world.id, &Revision::new("other").unwrap(), |_, _| {});
+    assert_eq!(world.clipboard.watchers(), 0);
+    world
+        .bridge
         .watch_clipboard(&world.id, &revision(), move |_, call| {
             send.send(call).unwrap();
         });
@@ -1308,7 +1312,10 @@ fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     assert_eq!(preview["truncated"], true);
     assert!(preview.get("blob").is_none());
 
+    let earlier = world.clipboard.pending_copy(&text);
     world.grant("clipboard:fulltext");
+    earlier();
+    assert!(receive.recv_timeout(Duration::from_millis(200)).is_err());
     let full = copy(&text);
     assert_eq!(full["text"].as_str().unwrap().len(), text.len());
     assert!(full.get("truncated").is_none());

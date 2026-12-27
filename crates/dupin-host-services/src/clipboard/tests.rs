@@ -327,6 +327,31 @@ fn a_watch_follows_apps_ignored_after_it_was_subscribed() {
 }
 
 #[test]
+fn a_watch_cannot_receive_a_copy_already_being_read() {
+    let board = Arc::new(Fixture::new(OsAccess::Allowed));
+    let (started, capturing) = mpsc::channel();
+    let (release, pause) = mpsc::channel();
+    let pause = Mutex::new(Some(pause));
+    let clipboard = Clipboard::new(board.clone(), move || {
+        if let Some(pause) = pause.lock().unwrap().take() {
+            started.send(()).unwrap();
+            pause.recv_timeout(WAIT).unwrap();
+        }
+        Policy::default()
+    });
+    let (_retained, copies) = watching(&clipboard);
+    let (old, _) = watching(&clipboard);
+    board.copy(text("before"), &[], None, None);
+    capturing.recv_timeout(WAIT).unwrap();
+    drop(old);
+    let (_new, fresh) = watching(&clipboard);
+    release.send(()).unwrap();
+    assert_eq!(copies.recv_timeout(WAIT).unwrap().content, text("before"));
+    board.copy(text("after"), &[], None, None);
+    assert_eq!(fresh.recv_timeout(WAIT).unwrap().content, text("after"));
+}
+
+#[test]
 fn watches_share_one_read_of_each_copy_and_are_capped() {
     let (board, clipboard) = clipboard(OsAccess::Allowed);
     let watches = Vec::from_fn(MAX_WATCHES, |_| watching(&clipboard));

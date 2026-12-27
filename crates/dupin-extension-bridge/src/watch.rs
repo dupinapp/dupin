@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
-use dupin_broker::{ClipboardAccess, Decision, Generation, PackageId, Permit, Request, Trigger};
+use dupin_broker::{ClipboardAccess, Decision, Generation, PackageId, Permit, Request, Revision, Trigger};
 use dupin_host_services::clipboard::MAX_TEXT_BYTES;
 use serde_json::Value;
 
@@ -28,28 +28,38 @@ pub(crate) struct Watches {
     next_blob: AtomicU64,
 }
 
+#[derive(PartialEq, Eq)]
+struct Access {
+    permit: Permit,
+    fulltext: bool,
+}
+
 struct Watch {
+    revision: Revision,
     deliver: Deliver,
-    active: Option<(Permit, Subscription)>,
+    active: Option<(Arc<Access>, Subscription)>,
     slot: Arc<Slot>,
 }
 
 #[derive(Default)]
 struct Slot {
-    latest: Mutex<Option<(Permit, Value)>>,
+    latest: Mutex<Option<(Arc<Access>, Value)>>,
     busy: AtomicBool,
 }
 
 impl Watches {
-    pub(crate) fn register(&self, id: PackageId, deliver: Deliver) {
+    pub(crate) fn register(&self, id: PackageId, revision: Revision, deliver: Deliver) {
         let mut entries = self.lock();
-        if let Some(watch) = entries.get_mut(&id) {
+        if let Some(watch) = entries.get_mut(&id)
+            && watch.revision == revision
+        {
             watch.deliver = deliver;
             return;
         }
         entries.insert(
             id,
             Watch {
+                revision,
                 deliver,
                 active: None,
                 slot: Arc::default(),
@@ -61,10 +71,10 @@ impl Watches {
         self.lock().remove(id);
     }
 
-    fn handler(&self, permit: &Permit, slot: &Arc<Slot>) -> Option<Deliver> {
+    fn handler(&self, access: &Arc<Access>) -> Option<Deliver> {
         let entries = self.lock();
-        let watch = entries.get(permit.package())?;
-        (Arc::ptr_eq(slot, &watch.slot) && watch.active.as_ref()?.0 == *permit).then(|| watch.deliver.clone())
+        let watch = entries.get(access.permit.package())?;
+        Arc::ptr_eq(&watch.active.as_ref()?.0, access).then(|| watch.deliver.clone())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PackageId, Watch>> {
@@ -76,36 +86,41 @@ impl Watches {
 
 impl Inner {
     pub(crate) fn refresh_watches(self: &Arc<Self>) {
-        let ids: Vec<_> = self.watches.lock().keys().cloned().collect();
-        for id in ids {
-            let permit = {
+        let registered: Vec<_> = self
+            .watches
+            .lock()
+            .iter()
+            .map(|(id, watch)| (id.clone(), watch.revision.clone()))
+            .collect();
+        for (id, revision) in registered {
+            let access = {
                 let state = self.lock();
-                state.broker.revision(&id).and_then(|revision| {
-                    match state.broker.check(
-                        &id,
-                        revision,
-                        &Request::Clipboard(ClipboardAccess::Watch),
-                        Trigger::Background,
-                    ) {
-                        Decision::Allow(permit) => Some(permit),
-                        _ => None,
-                    }
-                })
+                let check = |access| {
+                    state
+                        .broker
+                        .check(&id, &revision, &Request::Clipboard(access), Trigger::Background)
+                };
+                match check(ClipboardAccess::Watch) {
+                    Decision::Allow(permit) => Some(Access {
+                        permit,
+                        fulltext: matches!(check(ClipboardAccess::FullText), Decision::Allow(_)),
+                    }),
+                    _ => None,
+                }
             };
             let mut entries = self.watches.lock();
-            let Some(watch) = entries.get_mut(&id) else {
+            let Some(watch) = entries.get_mut(&id).filter(|watch| watch.revision == revision) else {
                 continue;
             };
-            match permit {
-                None => watch.active = None,
-                Some(permit) if watch.active.as_ref().is_some_and(|(held, _)| *held == permit) => {}
-                Some(permit) => {
-                    watch.active = None;
-                    let changed = changed(Arc::downgrade(self), permit.clone(), watch.slot.clone());
-                    match self.services.clipboard.watch(changed) {
-                        Ok(subscription) => watch.active = Some((permit, subscription)),
-                        Err(_) => watch.active = None,
-                    }
+            if watch.active.as_ref().map(|(held, _)| held.as_ref()) == access.as_ref() {
+                continue;
+            }
+            watch.active = None;
+            if let Some(access) = access {
+                let access = Arc::new(access);
+                let changed = changed(Arc::downgrade(self), access.clone(), watch.slot.clone());
+                if let Ok(subscription) = self.services.clipboard.watch(changed) {
+                    watch.active = Some((access, subscription));
                 }
             }
         }
@@ -116,42 +131,22 @@ impl Inner {
         self.lock().broker.validate(permit)
     }
 
-    fn captured(self: &Arc<Self>, permit: &Permit, mut event: Value) -> Option<Value> {
-        self.sync();
-        let state = self.lock();
-        if !state.broker.validate(permit) {
+    fn captured(self: &Arc<Self>, access: &Access, mut event: Value) -> Option<Value> {
+        if !self.still_holds(&access.permit) {
             return None;
         }
         if let Some(Value::String(text)) = event.get_mut("text")
             && text.len() > MAX_EVENT_TEXT_BYTES
+            && (text.len() > MAX_TEXT_BYTES || !access.fulltext)
         {
-            let id = permit.package();
-            let revision = state.broker.revision(id)?;
-            if text.len() > MAX_TEXT_BYTES
-                || !matches!(
-                    state.broker.check(
-                        id,
-                        revision,
-                        &Request::Clipboard(ClipboardAccess::FullText),
-                        Trigger::Background
-                    ),
-                    Decision::Allow(_)
-                )
-            {
-                text.truncate(text.floor_char_boundary(MAX_EVENT_TEXT_BYTES));
-                event["truncated"] = true.into();
-            }
+            text.truncate(text.floor_char_boundary(MAX_EVENT_TEXT_BYTES));
+            event["truncated"] = true.into();
         }
         Some(event)
     }
 
-    fn prepared(
-        &self,
-        permit: &Permit,
-        slot: &Arc<Slot>,
-        session: &Session,
-        mut event: Value,
-    ) -> Option<Value> {
+    fn prepared(&self, access: &Arc<Access>, session: &Session, mut event: Value) -> Option<Value> {
+        let permit = &access.permit;
         let id = permit.package();
         let bytes = if let Some(data) = event.as_object_mut().and_then(|event| event.remove("data")) {
             data.as_str().and_then(|data| BASE64.decode(data).ok())
@@ -164,7 +159,7 @@ impl Inner {
         };
         {
             let mut clips = self.clips.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            self.watches.handler(permit, slot)?;
+            self.watches.handler(access)?;
             if let Some(bytes) = bytes {
                 let serial = self.watches.next_blob.fetch_add(1, Ordering::Relaxed);
                 let token = format!("clip:{serial}");
@@ -195,16 +190,22 @@ impl Inner {
     }
 }
 
-fn changed(inner: Weak<Inner>, permit: Permit, slot: Arc<Slot>) -> Box<dyn Fn(Value) + Send + Sync> {
+fn changed(inner: Weak<Inner>, access: Arc<Access>, slot: Arc<Slot>) -> Box<dyn Fn(Value) + Send + Sync> {
     Box::new(move |event| {
         let Some(bridge) = inner.upgrade() else { return };
-        let Some(event) = bridge.captured(&permit, event) else {
+        let Some(event) = bridge.captured(&access, event) else {
             return;
         };
-        *slot
-            .latest
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((permit.clone(), event));
+        {
+            let mut latest = slot
+                .latest
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if bridge.watches.handler(&access).is_none() {
+                return;
+            }
+            *latest = Some((access.clone(), event));
+        }
         if slot.busy.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -219,7 +220,7 @@ fn changed(inner: Weak<Inner>, permit: Permit, slot: Arc<Slot>) -> Box<dyn Fn(Va
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .take();
-                    let Some((permit, event)) = next else {
+                    let Some((access, event)) = next else {
                         slot.busy.store(false, Ordering::Release);
                         let landed_meanwhile = slot
                             .latest
@@ -232,17 +233,18 @@ fn changed(inner: Weak<Inner>, permit: Permit, slot: Arc<Slot>) -> Box<dyn Fn(Va
                         continue;
                     };
                     let Some(bridge) = inner.upgrade() else { return };
+                    let permit = &access.permit;
                     let Some(session) = bridge.session(permit.package(), Trigger::Background) else {
                         continue;
                     };
-                    if session.generation != permit.generation() || !bridge.still_holds(&permit) {
+                    if session.generation != permit.generation() || !bridge.still_holds(permit) {
                         continue;
                     }
-                    let Some(event) = bridge.prepared(&permit, &slot, &session, event) else {
+                    let Some(event) = bridge.prepared(&access, &session, event) else {
                         continue;
                     };
-                    if bridge.still_holds(&permit)
-                        && let Some(deliver) = bridge.watches.handler(&permit, &slot)
+                    if bridge.still_holds(permit)
+                        && let Some(deliver) = bridge.watches.handler(&access)
                     {
                         deliver(event, session);
                     }
