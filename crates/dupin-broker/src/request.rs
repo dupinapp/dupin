@@ -97,7 +97,7 @@ impl Request {
             Self::Http { method, .. } => method.mutates(),
             Self::Exec { .. } => !matches!(declared, Scope::Exec { background: true, .. }),
             Self::Script { .. } | Self::SnippetsWrite | Self::RemindersComplete => true,
-            Self::Clipboard(access) => *access != ClipboardAccess::Watch,
+            Self::Clipboard(access) => !matches!(access, ClipboardAccess::Watch | ClipboardAccess::FullText),
             Self::Windows(access) => *access == WindowsAccess::Arrange,
             Self::Apps(access) => *access == AppsAccess::Control,
             Self::Audio(access) => *access == AudioAccess::Control,

@@ -94,7 +94,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "d1309ee8952a58d33039a1b2223a0908"
+										"id": "d1309ee8952a58d33039a1b2223a0908",
+										"version": "01a20cc88e80000500000000000000000000000000000000d1309ee8952a58d33039a1b2223a0908"
 									}
 								},
 								"title": "Delete from History"
@@ -135,7 +136,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "7a2599b77f957fb56a2501cae14025ba"
+										"id": "7a2599b77f957fb56a2501cae14025ba",
+										"version": "01a20cc88e800004000000000000000000000000000000007a2599b77f957fb56a2501cae14025ba"
 									}
 								},
 								"title": "Delete from History"
@@ -176,7 +178,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "d6a86af622b5348287866401f2032223"
+										"id": "d6a86af622b5348287866401f2032223",
+										"version": "01a20cc88e80000300000000000000000000000000000000d6a86af622b5348287866401f2032223"
 									}
 								},
 								"title": "Delete from History"
@@ -221,7 +224,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "b005e92b98f329c0aa535670cc6d3231"
+										"id": "b005e92b98f329c0aa535670cc6d3231",
+										"version": "01a20cc88e80000200000000000000000000000000000000b005e92b98f329c0aa535670cc6d3231"
 									}
 								},
 								"title": "Delete from History"
@@ -286,7 +290,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "b86f653c790ac5d4bd77ed12543d3c73"
+										"id": "b86f653c790ac5d4bd77ed12543d3c73",
+										"version": "01a20cc88e80000100000000000000000000000000000000b86f653c790ac5d4bd77ed12543d3c73"
 									}
 								},
 								"title": "Delete from History"
@@ -327,7 +332,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "2d8bae68f8f55f5b1287186cd48f16d2"
+										"id": "2d8bae68f8f55f5b1287186cd48f16d2",
+										"version": "01a20cc88e800000000000000000000000000000000000002d8bae68f8f55f5b1287186cd48f16d2"
 									}
 								},
 								"title": "Delete from History"
@@ -376,7 +382,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "d6a86af622b5348287866401f2032223"
+										"id": "d6a86af622b5348287866401f2032223",
+										"version": "01a20cc88e80000300000000000000000000000000000000d6a86af622b5348287866401f2032223"
 									}
 								},
 								"title": "Delete from History"
@@ -425,7 +432,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "7a2599b77f957fb56a2501cae14025ba"
+										"id": "7a2599b77f957fb56a2501cae14025ba",
+										"version": "01a20cc88e800004000000000000000000000000000000007a2599b77f957fb56a2501cae14025ba"
 									}
 								},
 								"title": "Delete from History"
@@ -478,7 +486,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "b005e92b98f329c0aa535670cc6d3231"
+										"id": "b005e92b98f329c0aa535670cc6d3231",
+										"version": "01a20cc88e80000200000000000000000000000000000000b005e92b98f329c0aa535670cc6d3231"
 									}
 								},
 								"title": "Delete from History"
@@ -543,7 +552,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "b86f653c790ac5d4bd77ed12543d3c73"
+										"id": "b86f653c790ac5d4bd77ed12543d3c73",
+										"version": "01a20cc88e80000100000000000000000000000000000000b86f653c790ac5d4bd77ed12543d3c73"
 									}
 								},
 								"title": "Delete from History"
@@ -592,7 +602,8 @@
 								"run": {
 									"action": "remove",
 									"data": {
-										"id": "d1309ee8952a58d33039a1b2223a0908"
+										"id": "d1309ee8952a58d33039a1b2223a0908",
+										"version": "01a20cc88e80000500000000000000000000000000000000d1309ee8952a58d33039a1b2223a0908"
 									}
 								},
 								"title": "Delete from History"
