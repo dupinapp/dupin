@@ -11,7 +11,7 @@ use crate::services::Failure;
 const NAMESPACE_PREFIX: &str = "ext-";
 const MAX_QUOTA_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RETENTION_DAYS: u32 = 3650;
-const MAX_ENTRIES: usize = 10_000;
+pub(crate) const MAX_ENTRIES: usize = 10_000;
 pub(crate) const MAX_ITEM_BYTES: u64 = 1024 * 1024;
 const MAX_STORED_ITEM_BYTES: u64 =
     MAX_ITEM_BYTES + dupin_host_services::clipboard::MAX_WATCHED_IMAGE_BYTES as u64;

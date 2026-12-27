@@ -625,25 +625,31 @@ impl Parser {
     }
 
     fn clipboard(&mut self, value: &Value, field: &str) -> Vec<Scope> {
-        self.set(value, field, |parser, text, field| match text {
-            "read" => Some(ClipboardAccess::Read),
-            "write" => Some(ClipboardAccess::Write),
-            "watch" => Some(ClipboardAccess::Watch),
-            "paste" => Some(ClipboardAccess::Paste),
-            _ => {
-                parser.report(
-                    "invalid-value",
-                    field,
-                    format!("`{text}` isn't a clipboard access"),
-                    Some("Use read, write, watch or paste."),
-                );
-                None
-            }
-        })
-        .into_iter()
-        .flatten()
-        .map(|access| Scope::Clipboard { access })
-        .collect()
+        let access = self
+            .set(value, field, |parser, text, field| match text {
+                "read" => Some(ClipboardAccess::Read),
+                "write" => Some(ClipboardAccess::Write),
+                "watch" => Some(ClipboardAccess::Watch),
+                "fulltext" => Some(ClipboardAccess::FullText),
+                "paste" => Some(ClipboardAccess::Paste),
+                _ => {
+                    parser.report(
+                        "invalid-value",
+                        field,
+                        format!("`{text}` isn't a clipboard access"),
+                        Some("Use read, write, watch, fulltext or paste."),
+                    );
+                    None
+                }
+            })
+            .unwrap_or_default();
+        if access.contains(&ClipboardAccess::FullText) && !access.contains(&ClipboardAccess::Watch) {
+            self.report("invalid-value", field, "`fulltext` requires `watch`", None);
+        }
+        access
+            .into_iter()
+            .map(|access| Scope::Clipboard { access })
+            .collect()
     }
 
     fn rows(&mut self, value: &Value, field: &str) -> Vec<Scope> {

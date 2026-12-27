@@ -297,6 +297,10 @@ fn storage_clipboard_dictionary_and_calendar_are_bounded() {
         ("invalid-value", "capabilities.clipboard[0]".into())
     );
     assert_eq!(
+        problem(json!({ "clipboard": ["fulltext"] })),
+        ("invalid-value", "capabilities.clipboard".into())
+    );
+    assert_eq!(
         problem(json!({ "dictionary": ["define"] })),
         ("invalid-value", "capabilities.dictionary[0]".into())
     );

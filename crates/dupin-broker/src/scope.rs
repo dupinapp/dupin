@@ -261,6 +261,7 @@ pub enum ClipboardAccess {
     Read,
     Write,
     Watch,
+    FullText,
     Paste,
 }
 
@@ -270,6 +271,7 @@ impl ClipboardAccess {
             Self::Read => "read",
             Self::Write => "write",
             Self::Watch => "watch",
+            Self::FullText => "fulltext",
             Self::Paste => "paste",
         }
     }
@@ -714,7 +716,7 @@ impl Scope {
             Self::Contacts { .. } => Some(OsPermission::Contacts),
             Self::Reminders { .. } | Self::RemindersComplete => Some(OsPermission::Reminders),
             Self::Clipboard {
-                access: ClipboardAccess::Read | ClipboardAccess::Watch,
+                access: ClipboardAccess::Read | ClipboardAccess::Watch | ClipboardAccess::FullText,
             } => Some(OsPermission::Pasteboard),
             Self::Clipboard {
                 access: ClipboardAccess::Paste,
@@ -863,6 +865,9 @@ impl fmt::Display for Scope {
                 ClipboardAccess::Read => f.write_str("read the clipboard"),
                 ClipboardAccess::Write => f.write_str("write to the clipboard"),
                 ClipboardAccess::Watch => f.write_str("see each new clipboard entry"),
+                ClipboardAccess::FullText => {
+                    f.write_str("receive watched text past 64 KiB up to your clipboard limit")
+                }
                 ClipboardAccess::Paste => f.write_str("paste into the app you were using"),
             },
             Self::Dictionary => f.write_str("look words up in the system dictionaries"),
@@ -1001,6 +1006,7 @@ impl FromStr for ScopeKey {
             Some(("clipboard", "read")) => Self::Clipboard(ClipboardAccess::Read),
             Some(("clipboard", "write")) => Self::Clipboard(ClipboardAccess::Write),
             Some(("clipboard", "watch")) => Self::Clipboard(ClipboardAccess::Watch),
+            Some(("clipboard", "fulltext")) => Self::Clipboard(ClipboardAccess::FullText),
             Some(("clipboard", "paste")) => Self::Clipboard(ClipboardAccess::Paste),
             Some(("windows", "read")) => Self::Windows(WindowsAccess::Read),
             Some(("windows", "arrange")) => Self::Windows(WindowsAccess::Arrange),

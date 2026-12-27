@@ -3,6 +3,7 @@ use ../e2e-script-fixtures.nu [prepare-scripts cleanup-scripts]
 use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -59,15 +60,30 @@ export def run-suite [
         cp ($example | path join package.json) ($example | path join main.ts) $target
     }
     prepare-sectioned-list-extension $out
+    prepare-action-helpers-extension $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'
         'up_key = "ctrl+p"'
         'down_key = "ctrl+n"'
+        'list_keys_stop_at_ends = true'
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
-    ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
+    ] | append (
+        if $recording {
+            [
+                ""
+                "[calendar]"
+                "enabled = true"
+                ""
+                "[clipboard]"
+                "enabled = true"
+            ]
+        } else {
+            []
+        }
+    )
     $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
@@ -85,8 +101,17 @@ export def run-suite [
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home
+        let clipboard = $out | path join clipboard.json
+        [
+            {text: "Keep this copy", age: 60}
+            {
+                text: ("Long single line " | fill -a l -c x -w 1000000)
+                age: 5
+            }
+        ] | to json | save --force $clipboard
         {
             DUPIN_RECORDING: '1'
+            DUPIN_HEADLESS_CLIPBOARD: $clipboard
             HOME: $home
             DUPIN_HEADLESS_APPS: '/System/Applications'
         }
@@ -349,6 +374,13 @@ export def wait-frontmost [app: string, --tries: int = 20] {
         sleep 500ms
     }
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
+}
+
+export def wait-focused-window [out: path, name: string, app: string] {
+    let focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    poll $out $name $focused list-windows --app $app | ignore
 }
 
 export def activate-app [app: string] {

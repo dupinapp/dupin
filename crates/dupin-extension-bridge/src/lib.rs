@@ -686,12 +686,13 @@ impl Bridge {
     }
 
     pub fn unwatch_clipboard(&self, id: &PackageId) {
-        self.inner.watches.unregister(id);
-        self.inner
+        let mut clips = self
+            .inner
             .clips
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.inner.watches.unregister(id);
+        clips.remove(id);
     }
 
     fn change(
