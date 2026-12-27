@@ -6,7 +6,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, Op};
+use super::{Nothing, decode};
 use crate::services::Failure;
 
 const MAX_KEY_BYTES: usize = 256;
@@ -78,13 +78,13 @@ impl Effect for Write {
     type Output = Result<dupin_storage::Record, Failure>;
 }
 
-pub(super) fn put(host: &impl Handler<Write>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn put(host: &impl Handler<Write>, args: &[u8]) -> Result<Value, Failure> {
     let Put {
         data,
         blobs,
         key,
         evict,
-    } = op.decode()?;
+    } = decode(args)?;
     if let Some(key) = &key
         && (key.is_empty() || key.len() > MAX_KEY_BYTES)
     {
@@ -121,19 +121,19 @@ impl Effect for Clear {
     type Output = Result<(), Failure>;
 }
 
-pub(super) fn delete(host: &impl Handler<DeleteRecord>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn delete(host: &impl Handler<DeleteRecord>, args: &[u8]) -> Result<Value, Failure> {
     let Delete {
         id,
         version: expected,
-    } = op.decode()?;
+    } = decode(args)?;
     let version = expected.as_deref().map(version).transpose()?;
     let id = record_id(&id)?;
     let deleted = host.handle(DeleteRecord { id, version })?;
     Ok(json!({ "deleted": deleted }))
 }
 
-pub(super) fn clear(host: &impl Handler<Clear>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn clear(host: &impl Handler<Clear>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     host.handle(Clear)?;
     Ok(Value::Null)
 }
@@ -170,18 +170,18 @@ impl Effect for Usage {
     type Output = Result<(String, dupin_storage::Usage, dupin_storage::Limits), Failure>;
 }
 
-pub(super) fn get(host: &impl Handler<Get>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Id { id } = op.decode()?;
+pub(super) fn get(host: &impl Handler<Get>, args: &[u8]) -> Result<Value, Failure> {
+    let Id { id } = decode(args)?;
     let record = host.handle(Get(record_id(&id)?))?;
     Ok(record.map_or(Value::Null, record_json))
 }
 
-pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn list(host: &impl Handler<List>, args: &[u8]) -> Result<Value, Failure> {
     let ListArgs {
         before,
         limit,
         oldest_first,
-    } = op.decode()?;
+    } = decode(args)?;
     let before = before.as_deref().map(cursor).transpose()?;
     let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
     let page = host.handle(List {
@@ -192,8 +192,8 @@ pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Fail
     Ok(page_json(page))
 }
 
-pub(super) fn changes(host: &impl Handler<Since>, op: &Op<'_>) -> Result<Value, Failure> {
-    let changes = host.handle(op.decode::<Since>()?)?;
+pub(super) fn changes(host: &impl Handler<Since>, args: &[u8]) -> Result<Value, Failure> {
+    let changes = host.handle(decode::<Since>(args)?)?;
     Ok(changes.map_or(Value::Null, |changes| {
         json!({
             "checkpoint": changes.checkpoint,
@@ -204,14 +204,14 @@ pub(super) fn changes(host: &impl Handler<Since>, op: &Op<'_>) -> Result<Value, 
     }))
 }
 
-pub(super) fn read_blob(host: &impl Handler<ReadBlob>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Handle { handle } = op.decode()?;
+pub(super) fn read_blob(host: &impl Handler<ReadBlob>, args: &[u8]) -> Result<Value, Failure> {
+    let Handle { handle } = decode(args)?;
     let handle = blob_handle(&handle, "not a blob handle")?;
     Ok(json!({ "data": host.handle(ReadBlob(handle))? }))
 }
 
-pub(super) fn usage(host: &impl Handler<Usage>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn usage(host: &impl Handler<Usage>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     let (checkpoint, usage, limits) = host.handle(Usage)?;
     Ok(json!({
         "checkpoint": checkpoint,

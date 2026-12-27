@@ -5,7 +5,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::Failure;
 
 const MAX_URL_BYTES: usize = 8 * 1024;
@@ -35,8 +35,8 @@ impl Effect for FetchRequest {
     type Output = Result<http::Response, Failure>;
 }
 
-pub(super) fn call(host: &impl Handler<FetchRequest>, op: &Op<'_>) -> Result<Value, Failure> {
-    let args: Fetch = op.decode()?;
+pub(super) fn call(host: &impl Handler<FetchRequest>, args: &[u8]) -> Result<Value, Failure> {
+    let args: Fetch = decode(args)?;
     bounded(&args.url, "url", MAX_URL_BYTES)?;
     let method = match args.method.to_ascii_uppercase().as_str() {
         "GET" => http::Method::Get,

@@ -2,7 +2,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::{Failure, SnippetDraft};
 
 const MAX_FIELD_BYTES: usize = 1024;
@@ -38,13 +38,13 @@ impl Effect for Delete {
     type Output = Result<bool, Failure>;
 }
 
-pub(super) fn save(host: &impl Handler<Save>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn save(host: &impl Handler<Save>, args: &[u8]) -> Result<Value, Failure> {
     let SnippetArgs {
         keyword,
         name,
         text,
         replaces,
-    } = op.decode()?;
+    } = decode(args)?;
     bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
     bounded(name.as_deref().unwrap_or_default(), "name", MAX_FIELD_BYTES)?;
     bounded(&text, "text", MAX_TEXT_BYTES)?;
@@ -59,8 +59,8 @@ pub(super) fn save(host: &impl Handler<Save>, op: &Op<'_>) -> Result<Value, Fail
     })
 }
 
-pub(super) fn delete(host: &impl Handler<Delete>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Keyword { keyword } = op.decode()?;
+pub(super) fn delete(host: &impl Handler<Delete>, args: &[u8]) -> Result<Value, Failure> {
+    let Keyword { keyword } = decode(args)?;
     bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
     Ok(json!({ "deleted": host.handle(Delete(keyword))? }))
 }

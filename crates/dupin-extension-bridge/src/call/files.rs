@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Op, bounded, scope_name};
+use super::{bounded, decode, scope_name};
 use crate::services::Failure;
 
 const MAX_PATH_BYTES: usize = 4096;
@@ -30,8 +30,8 @@ pub(super) struct Target {
 }
 
 impl Target {
-    fn decode(op: &Op<'_>) -> Result<Self, Failure> {
-        let FilesArgs { scope, path, limit } = op.decode()?;
+    fn decode(args: &[u8]) -> Result<Self, Failure> {
+        let FilesArgs { scope, path, limit } = decode(args)?;
         let scope = scope_name(&scope)?;
         bounded(&path, "path", MAX_PATH_BYTES)?;
         Ok(Self { scope, path, limit })
@@ -56,15 +56,15 @@ impl Effect for Root {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>) -> Result<Value, Failure> {
-    host.handle(Read(Target::decode(op)?))
+pub(super) fn read(host: &impl Handler<Read>, args: &[u8]) -> Result<Value, Failure> {
+    host.handle(Read(Target::decode(args)?))
 }
 
-pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Failure> {
-    host.handle(List(Target::decode(op)?))
+pub(super) fn list(host: &impl Handler<List>, args: &[u8]) -> Result<Value, Failure> {
+    host.handle(List(Target::decode(args)?))
 }
 
-pub(super) fn root(host: &impl Handler<Root>, op: &Op<'_>) -> Result<Value, Failure> {
-    let RootArgs { scope } = op.decode()?;
+pub(super) fn root(host: &impl Handler<Root>, args: &[u8]) -> Result<Value, Failure> {
+    let RootArgs { scope } = decode(args)?;
     host.handle(Root(scope_name(&scope)?))
 }

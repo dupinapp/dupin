@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Nothing, Op, bounded};
+use super::{Nothing, bounded, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -44,13 +44,13 @@ impl Effect for Copy {
     type Output = Result<(), Failure>;
 }
 
-pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn read(host: &impl Handler<Read>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     Ok(host.handle(Read)?.unwrap_or(Value::Null))
 }
 
-pub(super) fn write(host: &impl Handler<Copy>, op: &Op<'_>) -> Result<Value, Failure> {
-    host.handle(op.decode::<ClipWrite>()?.validate()?)?;
+pub(super) fn write(host: &impl Handler<Copy>, args: &[u8]) -> Result<Value, Failure> {
+    host.handle(decode::<ClipWrite>(args)?.validate()?)?;
     Ok(Value::Null)
 }
 
