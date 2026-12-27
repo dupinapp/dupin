@@ -5,6 +5,7 @@ mod exec;
 mod generation;
 mod manifest;
 mod os_access;
+mod renewal;
 mod request;
 mod scope;
 mod storage;

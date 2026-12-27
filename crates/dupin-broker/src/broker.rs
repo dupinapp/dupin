@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::enablement;
 use crate::manifest::Capabilities;
+use crate::renewal::{GrantMatch, Renewal};
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
 use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError, Switch};
@@ -314,18 +315,23 @@ impl Broker {
                     ..
                 } = record
                 {
-                    if approved_at.context() != revision.context() {
-                        report.dropped.push(key.clone());
-                        return false;
-                    }
-                    if approved.covers(declared)
-                        && (approved_at == revision || !capabilities.requires_review(declared))
-                    {
-                        *approved_at = revision.clone();
-                        *approved = declared.clone();
-                        report.kept.push(key.clone());
-                    } else {
-                        report.changed.push(key.clone());
+                    let same_context = approved_at.context() == revision.context();
+                    let grant = GrantMatch {
+                        same_revision: approved_at == revision,
+                        covered: approved.covers(declared),
+                    };
+                    let requires_review = !grant.same_revision && capabilities.requires_review(declared);
+                    match grant.renewal(same_context, requires_review) {
+                        Renewal::Drop => {
+                            report.dropped.push(key.clone());
+                            return false;
+                        }
+                        Renewal::Review => report.changed.push(key.clone()),
+                        Renewal::Keep => {
+                            *approved_at = revision.clone();
+                            *approved = declared.clone();
+                            report.kept.push(key.clone());
+                        }
                     }
                 }
                 true
@@ -767,10 +773,10 @@ impl Broker {
         }
         let choice = |base: &Base| {
             let package = base.package(id)?;
-            let matches = package
-                .revision
-                .as_ref()
-                .map_or_else(|| self.bundled_default(id, revision).is_some(), |pin| pin == revision);
+            let matches = package.revision.as_ref().map_or_else(
+                || self.bundled_default(id, revision).is_some(),
+                |pin| pin == revision,
+            );
             enablement::for_revision(package.enabled, matches)
         };
         enablement::base_choice(choice(&self.launch_ceiling), choice(&self.base))
@@ -812,7 +818,11 @@ impl Broker {
             binding,
         }) = record
         {
-            if *revision == installed.revision && approved.covers(declared) {
+            let grant = GrantMatch {
+                same_revision: *revision == installed.revision,
+                covered: approved.covers(declared),
+            };
+            if grant.applies() {
                 return Effective::Granted {
                     source: GrantSource::Local,
                     binding: binding.clone(),
