@@ -1,6 +1,7 @@
 use driver.nu [
     DUPIN
     evidence
+    extension-query
     poll
     press
     summon
@@ -41,19 +42,17 @@ export def source-review-stage [out: path, cli: record] {
         }
         let found = {|r| has-match $r }
         summon $out source-summon | ignore
-        poll $out source-field {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
-        type-text $out source-keyword 'sourcecheck test' | ignore
+        extension-query $out source-keyword sourcecheck test
         poll $out source-enable $found find --app $DUPIN --name 'Turn on Source Check' --first | ignore
         press $out source-turn-on return | ignore
         poll $out source-result $found find --app $DUPIN --name 'Source accepted' --first | ignore
         evidence $out source-enabled
-        press $out source-clear cmd+a backspace | ignore
         do $commit
         let next = ^$binary ext update e2e-source-check --json | from json | get packages.0
         if $first.commit == $next.commit or $first.content_hash != $next.content_hash {
             error make {msg: 'The source fixture must change commit without changing any package bytes'}
         }
-        type-text $out source-updated 'sourcecheck test' | ignore
+        extension-query $out source-updated sourcecheck test
         poll $out source-review $found find --app $DUPIN --name 'Turn on Source Check' --first | ignore
         evidence $out source-requires-review
         press $out source-approve return | ignore
