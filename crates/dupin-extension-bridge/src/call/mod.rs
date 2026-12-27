@@ -78,7 +78,7 @@ impl Session {
             "calculator" => lookup::calculator(&host, &op),
             "snippets" => self.snippets(&op),
             "calendar" => self.calendar(&op),
-            "contacts" => self.contacts(&op),
+            "contacts" => contacts::call(&host, &op),
             "reminders" => reminders::call(&host, &op),
             "windows" => windows::call(&host, &op),
             "apps" => apps::call(&host, &op),
