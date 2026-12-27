@@ -69,7 +69,7 @@ impl Session {
         };
         let host = host::Host::new(self, asker, deadline);
         match service {
-            "http" => self.http(&op),
+            "http" => http::call(&host, &op),
             "files" => self.files(&op),
             "exec" => self.exec(&op),
             "storage" => self.storage(&op),
