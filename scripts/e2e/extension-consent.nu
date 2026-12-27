@@ -8,9 +8,14 @@ use driver.nu [
     summon
     type-text
 ]
-use ../e2e-state.nu [has-match is-focused-query]
+use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-def click-build-button [out: path, name: string, title: string] {
+def press-build-button [
+    out: path
+    name: string
+    title: string
+    reveal: string
+] {
     let selector = [
         find
         --app
@@ -23,15 +28,17 @@ def click-build-button [out: path, name: string, title: string] {
         --first
     ]
     let button = poll $out $'($name)-button' {|r| has-match $r } ...$selector
-    let target = if 'offscreen' in $button.data.match.states {
-        ad $out $'($name)-scroll' scroll-to $button.data.match.ref_id | ignore
-        let visible = {|r| (has-match $r) and ('offscreen' not-in $r.data.match.states) }
-        poll $out $'($name)-visible' $visible ...$selector
-    } else {
-        $button
+    let focus = ad $out $'($name)-focus' focus $button.data.match.ref_id
+    if not $focus.ok {
+        error make {msg: $"Could not focus ($title): ($focus | to json --raw)"}
     }
-    let result = ad $out $name click $target.data.match.ref_id
-    if not $result.ok { error make {msg: $"Could not activate ($title): ($result | to json --raw)"} }
+    let control = poll $out $'($name)-focused' {|r| is-focused-match $r } ...$selector
+    if 'offscreen' in $control.data.match.states {
+        press $out $'($name)-reveal' $reveal | ignore
+        let visible = {|r| (is-focused-match $r) and ('offscreen' not-in $r.data.match.states) }
+        poll $out $'($name)-visible' $visible ...$selector | ignore
+    }
+    press $out $name space | ignore
 }
 
 export def source-review-stage [out: path, cli: record] {
@@ -110,10 +117,10 @@ export def source-review-stage [out: path, cli: record] {
         poll $out sharing-destination $found find --app $DUPIN --name 'GET to https://lookup.example.invalid' --first | ignore
         poll $out sharing-action $found find --app $DUPIN --name 'only when you choose an action' --first | ignore
         evidence $out sharing-settings
-        click-build-button $out build-block 'Block This Build'
+        press-build-button $out build-block 'Block This Build' pagedown
         poll $out build-blocked $found find --app $DUPIN --name 'Blocked on this Mac' --first | ignore
         evidence $out build-blocked
-        click-build-button $out build-unblock 'Unblock This Build'
+        press-build-button $out build-unblock 'Unblock This Build' home
         poll $out build-unblocked $found find --app $DUPIN --role button --name 'Block This Build' --exact --first | ignore
         poll $out build-off $found find --app $DUPIN --name 'From the extensions folder. Off.' --first | ignore
         evidence $out build-off
