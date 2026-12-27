@@ -381,6 +381,7 @@ export def settings-stage [out: path, cli: record] {
     | last
     let count = $result_line | parse --regex 'items=(?<items>[0-9]+)' | get items.0 | into int
     if $count < 2 { error make {msg: 'The E2E navigation query needs at least two results'} }
+    press $out navigation-custom-previous-at-first ctrl+p | ignore
     let moved_before = log-count $log 'dupin-trace: navigation down moved selection 0->1'
     press $out navigation-custom-next ctrl+n | ignore
     wait-for-log --after $moved_before $log 'dupin-trace: navigation down moved selection 0->1'

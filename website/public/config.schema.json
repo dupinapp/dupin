@@ -819,6 +819,11 @@
       "default": "ascii",
       "description": "The keyboard input source while the panel shows: \"ascii\" switches to one that types ASCII, \"keep\" leaves it alone, or an input source identifier such as \"com.apple.keylayout.ABC\"."
     },
+    "list_keys_stop_at_ends": {
+      "default": false,
+      "description": "Whether up_key and down_key stop at the first and last result of the main results list, without wrapping or bringing back a previous query. The arrow keys, and the keys elsewhere, keep their usual behavior.",
+      "type": "boolean"
+    },
     "pinned_apps": {
       "default": [],
       "description": "Paths of the apps pinned to lead the recent items shown before you type.",
