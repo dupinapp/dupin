@@ -102,6 +102,28 @@ export def calculator-stage [out: path] {
         '96'
         '96'
     )
+    currency-answer $out calculator-cent '1.11 USD' '≈ €1.01' '1.01'
+    (currency-answer
+        $out
+        calculator-half-cent
+        '-0.005 EUR'
+        '≈ €-0.01'
+        '-0.01'
+    )
+    (currency-answer
+        $out
+        calculator-long-fraction
+        '1000 USD * 1.01^73 to EUR'
+        '≈ €1,879.61'
+        '1879.61'
+    )
+    (currency-answer
+        $out
+        calculator-negative-fraction
+        '-0.003 USD * 1.01^73 to EUR'
+        '≈ €-0.01'
+        '-0.01'
+    )
 }
 
 def currency-answer [
