@@ -10,6 +10,30 @@ use driver.nu [
 ]
 use ../e2e-state.nu [has-match is-focused-query]
 
+def click-build-button [out: path, name: string, title: string] {
+    let selector = [
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        $title
+        --exact
+        --first
+    ]
+    let button = poll $out $'($name)-button' {|r| has-match $r } ...$selector
+    let target = if 'offscreen' in $button.data.match.states {
+        ad $out $'($name)-scroll' scroll-to $button.data.match.ref_id | ignore
+        let visible = {|r| (has-match $r) and ('offscreen' not-in $r.data.match.states) }
+        poll $out $'($name)-visible' $visible ...$selector
+    } else {
+        $button
+    }
+    let result = ad $out $name click $target.data.match.ref_id
+    if not $result.ok { error make {msg: $"Could not activate ($title): ($result | to json --raw)"} }
+}
+
 export def source-review-stage [out: path, cli: record] {
     let source = $out | path join source-check
     let binary = $cli.binary
@@ -86,12 +110,10 @@ export def source-review-stage [out: path, cli: record] {
         poll $out sharing-destination $found find --app $DUPIN --name 'GET to https://lookup.example.invalid' --first | ignore
         poll $out sharing-action $found find --app $DUPIN --name 'only when you choose an action' --first | ignore
         evidence $out sharing-settings
-        let block = poll $out build-block-button $found find --app $DUPIN --role button --name 'Block This Build' --exact --first
-        ad $out build-block click $block.data.match.ref_id | ignore
+        click-build-button $out build-block 'Block This Build'
         poll $out build-blocked $found find --app $DUPIN --name 'Blocked on this Mac' --first | ignore
         evidence $out build-blocked
-        let unblock = poll $out build-unblock-button $found find --app $DUPIN --role button --name 'Unblock This Build' --exact --first
-        ad $out build-unblock click $unblock.data.match.ref_id | ignore
+        click-build-button $out build-unblock 'Unblock This Build'
         poll $out build-unblocked $found find --app $DUPIN --role button --name 'Block This Build' --exact --first | ignore
         poll $out build-off $found find --app $DUPIN --name 'From the extensions folder. Off.' --first | ignore
         evidence $out build-off
