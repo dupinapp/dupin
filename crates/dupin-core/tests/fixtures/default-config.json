@@ -19,6 +19,7 @@
 	"input_source": "ascii",
 	"up_key": "",
 	"down_key": "",
+	"list_keys_stop_at_ends": false,
 	"auto_update": true,
 	"telemetry": true,
 	"system_automation": false,

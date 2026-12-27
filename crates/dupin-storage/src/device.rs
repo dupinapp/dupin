@@ -113,6 +113,15 @@ pub(crate) struct Device {
 }
 
 impl Device {
+    pub fn seed_fixture(path: &Path, keys: StateKeys) -> Result<(), Error> {
+        let state = StateFile {
+            device_id: DeviceId([0; ID_LEN]),
+            ..StateFile::fresh(None, None, 0)?
+        };
+        create_new_private(path, &encode(&keys, &state)?)?;
+        Ok(())
+    }
+
     pub fn load(
         path: PathBuf,
         keys: StateKeys,
