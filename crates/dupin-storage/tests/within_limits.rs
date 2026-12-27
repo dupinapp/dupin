@@ -68,6 +68,33 @@ fn a_record_with_no_room_is_refused_and_nothing_older_goes() {
 }
 
 #[test]
+fn discarded_reads_and_stale_deletes_cannot_hide_a_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::new(dir.path(), MemoryKey::random());
+    let store = storage.open("ext-u-a", limits(10, 1024)).unwrap();
+    let old = store.upsert("a", record("old", &[])).unwrap();
+    let other = store.put(record("b", &[])).unwrap();
+    let (start, _) = store.checkpoint().unwrap();
+    store.delete(&old.id).unwrap();
+    let discarded = store.changes(&start, 1024).unwrap().unwrap();
+    assert_eq!(discarded.removed, [old.id]);
+    let new = store.upsert("a", record("new", &[])).unwrap();
+    assert!(!store.delete_if_current(&old.id, Some(old.cursor())).unwrap());
+    store.delete(&other.id).unwrap();
+    for cursor in [&start, &discarded.checkpoint] {
+        assert!(store.changes(cursor, 1).unwrap().is_none());
+        let delta = store.changes(cursor, 1024).unwrap().unwrap();
+        assert_eq!(delta.records, std::slice::from_ref(&new));
+        assert_eq!(delta.removed, [other.id]);
+    }
+    let (cursor, _) = store.checkpoint().unwrap();
+    drop(store);
+    let store = storage.open("ext-u-a", limits(10, 1024)).unwrap();
+    store.checkpoint().unwrap();
+    assert!(store.changes(&cursor, 1024).unwrap().is_none());
+}
+
+#[test]
 fn records_past_their_age_make_room_first() {
     let dir = tempfile::tempdir().unwrap();
     let clock = FakeClock(Arc::new(AtomicU64::new(1_700_000_000_000)));

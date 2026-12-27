@@ -116,6 +116,10 @@ pub struct Config {
     )]
     pub down_key: String,
     #[schemars(
+        description = "Whether up_key and down_key stop at the first and last result of the main results list, without wrapping or bringing back a previous query. The arrow keys, and the keys elsewhere, keep their usual behavior."
+    )]
+    pub list_keys_stop_at_ends: bool,
+    #[schemars(
         description = "Whether a release build checks for and installs its channel's updates by itself."
     )]
     pub auto_update: bool,
@@ -179,6 +183,7 @@ impl Default for Config {
             input_source: InputSource::default(),
             up_key: String::new(),
             down_key: String::new(),
+            list_keys_stop_at_ends: false,
             auto_update: updates::DEFAULT_ENABLED,
             telemetry: telemetry::DEFAULT_ENABLED,
             system_automation: false,

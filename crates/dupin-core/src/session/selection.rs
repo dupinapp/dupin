@@ -31,16 +31,29 @@ impl Session {
     }
 
     pub(super) fn move_selection(&mut self, intent: Intent) -> Vec<Effect> {
+        self.navigate_selection(intent == Intent::Down, true)
+    }
+
+    pub fn step_selection(&mut self, forward: bool) -> Vec<Effect> {
+        if self.renaming.is_some() {
+            return Vec::new();
+        }
+        self.navigate_selection(forward, false)
+    }
+
+    fn navigate_selection(&mut self, forward: bool, wrap: bool) -> Vec<Effect> {
         self.search.refresh_selection = None;
         let n = self.search.items.len();
         if n == 0 {
             return Vec::new();
         }
         self.search.selection_held = !self.actionable_items().is_empty();
-        self.search.selected = if intent == Intent::Down {
-            (self.search.selected + 1) % n
-        } else {
-            (self.search.selected + n - 1) % n
+        let selected = self.search.selected;
+        self.search.selected = match (forward, wrap) {
+            (true, true) => (selected + 1) % n,
+            (false, true) => (selected + n - 1) % n,
+            (true, false) => (selected + 1).min(n - 1),
+            (false, false) => selected.saturating_sub(1),
         };
         vec![Effect::RevealSelection]
     }

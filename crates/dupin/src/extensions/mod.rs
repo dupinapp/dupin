@@ -209,9 +209,9 @@ impl Extension {
             role,
         };
         if let Some(refresher) = refresher
-            && self.catalogue.stale(asking) == Some(true)
+            && let Some(reservation) = self.catalogue.reserve_refresh(asking)
         {
-            refresher.refresh_in_background(settings.clone(), call);
+            refresher.refresh_in_background(reservation, settings.clone(), call);
         }
         let never = || false;
         let fetching = match role {
@@ -254,7 +254,12 @@ impl Extension {
         }
     }
 
-    fn refresh_in_background(self: &Arc<Self>, settings: Arc<Preferences>, call: &Call) {
+    fn refresh_in_background(
+        self: &Arc<Self>,
+        reservation: catalogue::Reservation,
+        settings: Arc<Preferences>,
+        call: &Call,
+    ) {
         let extension = Arc::clone(self);
         let services = call.services.clone();
         let generation = call.generation;
@@ -264,6 +269,7 @@ impl Extension {
                 let never = || false;
                 let deadline = crate::extensions::deadline_in(QUERY_DEADLINE);
                 let refreshed = extension.catalogue.refresh_stale(
+                    reservation,
                     &settings,
                     generation,
                     &mut extension.fetch(host(), Fetching::Alone, deadline, &never, &services),
@@ -278,7 +284,6 @@ impl Extension {
                 "extension {}: couldn't refresh its catalogue: {error}",
                 self.id
             ));
-            self.catalogue.forget();
         }
     }
 

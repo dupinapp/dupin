@@ -239,6 +239,12 @@ fn lists_newest_first_in_pages() {
     let third = store.list(second.next.as_ref(), 2).unwrap();
     assert_eq!(names(&third), ["0"]);
     assert_eq!(third.next, None);
+    let oldest = store.list_ordered(None, 2, true).unwrap();
+    assert_eq!(oldest.entries, 5);
+    assert_eq!(names(&oldest), ["0", "1"]);
+    let rest = store.list_ordered(oldest.next.as_ref(), 3, true).unwrap();
+    assert_eq!(names(&rest), ["2", "3", "4"]);
+    assert_eq!(rest.next, None);
     assert_eq!(store.list(None, 0).unwrap().records.len(), 1);
     assert_eq!(store.list(None, usize::MAX).unwrap().records.len(), 5);
 }
@@ -1220,6 +1226,39 @@ fn a_data_directory_moved_to_other_hardware_writes_as_a_new_device() {
     assert_ne!(store.device_id(), here);
     assert_eq!(store.get(&written.id).unwrap().unwrap().device(), here);
     assert_eq!(store.put(text("y")).unwrap().device(), store.device_id());
+}
+
+#[test]
+fn eviction_checks_versions_and_shared_bytes_before_removing_anything() {
+    let fixture = Fixture::new();
+    let store = fixture.open(Limits {
+        max_total_bytes: 256,
+        max_item_bytes: 256,
+        ..Limits::default()
+    });
+    let shared = |name| NewRecord {
+        blobs: vec![vec![1; 100]],
+        ..text(name)
+    };
+    let first = store.put(shared("first")).unwrap().cursor();
+    let old = store.upsert("key", shared("old")).unwrap().cursor();
+    let current = store.upsert("key", shared("current")).unwrap().cursor();
+    let keep = store.put(text("keep")).unwrap().cursor();
+    let incoming = || NewRecord {
+        blobs: vec![vec![2; 135]],
+        ..text("new")
+    };
+    let before = store.checkpoint().unwrap();
+    assert_matches!(
+        store.put_evicting(None, incoming(), &[first, first, old]),
+        Err(Error::QuotaExceeded { .. })
+    );
+    assert_eq!(store.checkpoint().unwrap(), before);
+    assert_eq!(texts(&store), ["keep", "current", "first"]);
+    store
+        .put_evicting(None, incoming(), &[first, current, keep])
+        .unwrap();
+    assert_eq!(texts(&store), ["new", "keep"]);
 }
 
 #[test]
