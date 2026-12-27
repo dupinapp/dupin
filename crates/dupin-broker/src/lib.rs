@@ -1,5 +1,6 @@
 mod broker;
 mod calendar;
+mod enablement;
 mod exec;
 mod generation;
 mod manifest;
