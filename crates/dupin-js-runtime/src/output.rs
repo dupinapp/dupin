@@ -1917,18 +1917,9 @@ impl<'a> Reader<'a> {
         key: &str,
         cap: usize,
     ) -> Result<String, Failure> {
-        if let Some(string) = self.string(action, field, key, cap)? {
-            return Ok(string);
-        }
-        let value: Value = action.get(key)?;
-        Err(self
-            .invalid(
-                "invalid-field",
-                field,
-                format!("must be a string, not {}", describe(&value)),
-            )
-            .hint("Convert values with `String(value)`.")
-            .into())
+        let string = self.string_value(&action.get(key)?, field, key)?;
+        self.count(field, &string, cap)?;
+        Ok(string)
     }
 
     fn uncounted(
@@ -1942,12 +1933,18 @@ impl<'a> Reader<'a> {
         if value.is_undefined() || value.is_null() {
             return Ok(None);
         }
+        let string = self.string_value(&value, field, key)?;
+        self.capped(field, &string, cap)?;
+        Ok(Some(string))
+    }
+
+    fn string_value(&self, value: &Value<'_>, field: &str, key: &str) -> Result<String, Failure> {
         let Some(string) = value.as_string() else {
             return Err(self
                 .invalid(
                     "invalid-field",
                     field,
-                    format!("must be a string, not {}", describe(&value)),
+                    format!("must be a string, not {}", describe(value)),
                 )
                 .hint("Convert values with `String(value)`.")
                 .into());
@@ -1959,8 +1956,7 @@ impl<'a> Reader<'a> {
                 .hint(format!("Leave `{key}` out instead of giving an empty string."))
                 .into());
         }
-        self.capped(field, &string, cap)?;
-        Ok(Some(string))
+        Ok(string)
     }
 
     fn count(&mut self, field: &str, string: &str, cap: usize) -> Result<(), Failure> {

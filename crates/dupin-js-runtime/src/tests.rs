@@ -532,7 +532,7 @@ fn package_and_result_problems_carry_codes_fields_and_hints() {
             Some("items[0].actions[0]"),
         ),
         (
-            "export function search() { return [{ title: 'a', actions: [{ title: 'x', copy: undefined }] }]; }",
+            "export function search() { let read = false; return [{ title: 'a', actions: [{ title: 'x', get copy() { if (read) throw Error('second read'); read = true; } }] }]; }",
             "invalid-field",
             Some("items[0].actions[0].copy"),
         ),
