@@ -16,6 +16,39 @@ use ../e2e-state.nu [has-match is-focused-query]
 
 export def calculator-stage [out: path] {
     let log = $out | path join dupin.log
+    let searched = 'dupin-trace: results done query="1,5 + 2"'
+    let previous = log-count $log $searched
+    type-text $out decimal-comma '1,5 + 2' | ignore
+    wait-for-log --after $previous $log $searched
+    let results = (poll
+        $out decimal-comma-results
+        {|r| $r.ok and (mentions $r '1,5 + 2') }
+        snapshot --app $DUPIN
+    )
+    if (mentions $results 'Result') {
+        error make {msg: 'The calculator answered 1,5 + 2 despite the ambiguous comma'}
+    }
+    evidence $out decimal-comma
+    press $out select-decimal-comma cmd+a | ignore
+    type-text $out grouped-integer '2^100 + 1,001' | ignore
+    let answer = (poll
+        $out grouped-integer-answer {|r| has-match $r }
+        find --app $DUPIN --role statictext --text '1,267,650,600,228,229,401,496,703,206,377' --exact --first
+    )
+    evidence $out grouped-integer
+    if $answer.data.match.bounds.height <= 36 {
+        error make {msg: 'The long answer overflowed a single line'}
+    }
+    let closed = log-count $log 'dupin-trace: panel closed '
+    'Dupin E2E clipboard baseline' | ^pbcopy
+    press $out copy-grouped-integer return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    let copied = ^pbpaste
+    if $copied != '1267650600228229401496703206377' {
+        error make {msg: 'Copy number must keep the exact digits without commas'}
+    }
+    summon $out calculator-summon | ignore
+    poll $out calculator-ready {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
     type-text $out type-calculator calculator | ignore
     evidence $out typed
     let fully_typed = {|r| $r.ok and $r.data?.match?.value? == 'calculator' }

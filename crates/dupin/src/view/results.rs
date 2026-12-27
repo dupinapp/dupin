@@ -368,7 +368,7 @@ fn content_card(s: &Ui, item: &Item, index: usize, on: bool, t: &ResolvedTheme, 
             .child(
                 text("→")
                     .font(t.font(TextStyle::new(28.0, 400.0)))
-                    .color(t.text_secondary),
+                    .color(t.card_secondary),
             )
             .child(pair_value(
                 &s.session.layout_key(index),
@@ -409,7 +409,7 @@ pub(super) fn card(
         Some(title) => header.child(
             text(title)
                 .font(t.font(TextStyle::new(24.0, 600.0)))
-                .color(t.text)
+                .color(t.card_text)
                 .grow(1.0)
                 .min_w(0.0)
                 .wrap(),
@@ -433,6 +433,12 @@ pub(super) fn card(
 }
 
 fn pair_value(id: &str, part: &str, value: &str, label: &str, t: &ResolvedTheme) -> El {
+    const LARGE_VALUE_CHARS: usize = 64;
+    let style = if value.chars().nth(LARGE_VALUE_CHARS).is_some() {
+        TextStyle::new(18.0, 600.0).lh(24.0)
+    } else {
+        TextStyle::new(28.0, 600.0).lh(36.0)
+    };
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -441,19 +447,33 @@ fn pair_value(id: &str, part: &str, value: &str, label: &str, t: &ResolvedTheme)
             text(value)
                 .key(format!("{}-{part}", row_key(id)))
                 .w_full()
-                .font(t.font(TextStyle::new(28.0, 600.0).lh(36.0)))
-                .color(t.text)
+                .font(t.font(style))
+                .color(t.card_text)
                 .align(Align::Center)
-                .wrap()
+                .wrap_anywhere()
+                .no_wrap_ranges(digit_groups(value))
                 .selectable(true),
         )
         .child(
             text(label)
                 .w_full()
                 .font(t.font(type_::LABEL))
-                .color(t.text_secondary)
+                .color(t.card_secondary)
                 .align(Align::Center),
         )
+}
+
+fn digit_groups(value: &str) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+    let bytes = value.as_bytes();
+    value.match_indices(',').filter_map(move |(comma, _)| {
+        let start = comma + 1;
+        let end = start + 3;
+        if !bytes[..comma].last()?.is_ascii_digit() || !bytes.get(start..end)?.iter().all(u8::is_ascii_digit)
+        {
+            return None;
+        }
+        Some(start..end + usize::from(bytes.get(end) == Some(&b',')))
+    })
 }
 
 fn detail_body(id: &str, body: &str, t: &ResolvedTheme) -> El {
@@ -479,7 +499,7 @@ fn detail_body(id: &str, body: &str, t: &ResolvedTheme) -> El {
                         .key(format!("{}-paragraph-{index}", row_key(id)))
                         .w_full()
                         .font(t.font(TextStyle::new(16.0, 400.0).lh(25.0)))
-                        .color(t.text)
+                        .color(t.card_text)
                         .wrap()
                         .selectable(true)
                 }),

@@ -14,7 +14,7 @@ Type a calculation in app search.
 
 ## What you see
 
-- The answer, shown above app results.
+- The answer above app results, with commas every three digits in the whole part of a decimal number (`1,073.741824 MB`).
 - For currencies, the exchange rates' observation date, marked as cached if they have not been refreshed in the past 12 hours.
 
 <picture>
@@ -36,7 +36,7 @@ Type a calculation in app search.
 
 | Key / action | What it does                                                          |
 | ------------ | --------------------------------------------------------------------- |
-| <kbd>↩</kbd> | Copy the displayed number, without units or the approximation label   |
+| <kbd>↩</kbd> | Copy the number without commas, units or the approximation label      |
 | **Send to…** | Pass the copyable number to another feature ([Send to](./send-to.md)) |
 
 Other keys: [Keys](../usage.md#keys).
@@ -45,6 +45,7 @@ Other keys: [Keys](../usage.md#keys).
 
 - Currency conversion is off by default. When on, Dupin downloads exchange rates in the background; the request contains no search text.
 - Only input containing a digit reaches the calculator, so names and words never do.
+- A comma is a thousands separator only in groups of three (`1,000 + 1`); a decimal comma (`1,5 + 2`) is not evaluated.
 
 ## Configuration
 

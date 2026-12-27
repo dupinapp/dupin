@@ -160,7 +160,56 @@ fn admissible(expression: &str) -> bool {
             _ => return false,
         }
     }
-    depth == 0
+    depth == 0 && commas_are_thousands_separators(expression)
+}
+
+fn commas_are_thousands_separators(expression: &str) -> bool {
+    if !expression.contains(',') {
+        return true;
+    }
+    let expression = expression.replace('_', "");
+    expression.match_indices(',').all(|(index, _)| {
+        let left = &expression[..index];
+        let right = &expression[index + 1..];
+        let hex = in_hex_literal(left);
+        let digit = |ch: char| {
+            if hex {
+                ch.is_ascii_hexdigit()
+            } else {
+                ch.is_ascii_digit()
+            }
+        };
+        let prefix = left.trim_end_matches(digit);
+        (1..=3).contains(&(left.len() - prefix.len()))
+            && right.len() - right.trim_start_matches(digit).len() == 3
+            && !in_fraction_or_exponent(prefix)
+    })
+}
+
+fn in_hex_literal(prefix: &str) -> bool {
+    prefix
+        .trim_end_matches(|ch: char| ch.is_ascii_hexdigit() || matches!(ch, ',' | '.'))
+        .ends_with("0x")
+}
+
+fn in_fraction_or_exponent(prefix: &str) -> bool {
+    let recurring = |s: &str| {
+        let digit = |ch: char| ch.is_ascii_hexdigit();
+        s.trim_end_matches(digit)
+            .strip_suffix('(')
+            .is_some_and(|s| s.trim_end_matches(digit).ends_with('.'))
+    };
+    if prefix.ends_with('.') || recurring(prefix) {
+        return true;
+    }
+    let unsigned = prefix.strip_suffix(['+', '-', '−']).unwrap_or(prefix);
+    let Some(base) = unsigned.strip_suffix(['e', 'E']) else {
+        return false;
+    };
+    if let Some(digits) = base.strip_suffix(')') {
+        return recurring(digits);
+    }
+    base.ends_with(|c: char| c.is_ascii_digit() || c == '.') && !in_hex_literal(base)
 }
 
 struct RateLookup {
@@ -214,6 +263,17 @@ mod tests {
             ("1 GiB in MB", "1073.741824 MB"),
             ("2 m^2 in cm^2", "20000 cm^2"),
             ("30*(60+1)km/h in m/s", "approx. 508.3333333333 m / s"),
+            ("1,000 + 1", "1001"),
+            ("1,234,567 + 1", "1234568"),
+            ("1,000.5 + 1", "1001.5"),
+            ("1,000 km to mi", "approx. 621.3711922373 mi"),
+            ("0x1e+1,000", "0x406"),
+            ("0x1e + 1,000", "0x406"),
+            ("0x1E+1,000", "0x406"),
+            ("0x1_1e+1,000", "0x506"),
+            ("0x1,00e + 1", "0x100f"),
+            ("0x1,00e+1,000", "0x13f6"),
+            ("0x1,a00,b00 + 1", "0x1a00b01"),
         ] {
             assert_eq!(result(expression).as_deref(), Some(expected), "{expression}");
         }
@@ -238,6 +298,21 @@ mod tests {
             "λx.x",
             "1/0",
             "2^1000",
+            "1,5 + 2",
+            "1.234,5 + 1",
+            "1,00 + 1",
+            "1234,567 + 1",
+            "1,0000 + 1",
+            "1e+1,000 + 1",
+            "1.234,567 + 1",
+            "1.2_34,567 + 1",
+            "1e-0,001",
+            "1e−0,001",
+            "0x1.abc,def + 1",
+            "0x1.2(a12,345) + 1",
+            "0x1,000e+1,000",
+            "0.1(2,345) + 1",
+            "1.2(3)e-0,001",
         ] {
             assert_eq!(result(expression), None, "{expression}");
         }
