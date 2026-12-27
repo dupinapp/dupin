@@ -73,7 +73,7 @@ impl Session {
             "files" => self.files(&op),
             "exec" => self.exec(&op),
             "storage" => self.storage(&op),
-            "clipboard" => self.clipboard(&op),
+            "clipboard" => clipboard::call(&host, &op),
             "dictionary" => lookup::dictionary(&host, &op),
             "calculator" => lookup::calculator(&host, &op),
             "snippets" => self.snippets(&op),
