@@ -6,6 +6,7 @@ use dupin_host_services::Authority;
 use dupin_host_services::effects::{Effect, Handler};
 use serde_json::Value;
 
+use super::lookup::{Evaluate, Lookup};
 use super::{apps, audio, bluetooth};
 use crate::{Asker, Failure, Services, Session};
 
@@ -122,5 +123,21 @@ impl Handler<bluetooth::SetConnected> for Host<'_> {
             ));
         }
         outcome
+    }
+}
+
+impl Handler<Lookup<'_>> for Host<'_> {
+    fn handle(&self, Lookup(word): Lookup<'_>) -> Result<Value, Failure> {
+        self.read(Request::DictionaryLookup, |services| {
+            services.dictionary.lookup(word)
+        })
+    }
+}
+
+impl Handler<Evaluate<'_>> for Host<'_> {
+    fn handle(&self, Evaluate(expression): Evaluate<'_>) -> Result<Value, Failure> {
+        self.read(Request::CalculatorEvaluate, |services| {
+            services.calculator.evaluate(expression, self.asker.ended)
+        })
     }
 }
