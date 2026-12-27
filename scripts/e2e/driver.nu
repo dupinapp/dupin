@@ -6,6 +6,7 @@ use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
+use ../e2e-state.nu [is-focused-match is-focused-query]
 
 export const DUPIN = 'app.dupin.Dupin'
 const HOTKEY = 'alt+space'
@@ -296,6 +297,32 @@ export def click-menu-item [
         $result
     )
     $reply | merge {stdout: ($result.stdout | str trim)}
+}
+
+export def extension-query [
+    out: path
+    name: string
+    keyword: string
+    argument: string
+] {
+    let field = [
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --first
+    ]
+    poll $out $'($name)-focus' {|r| is-focused-match $r } ...$field | ignore
+    press $out $'($name)-clear' cmd+a backspace backspace | ignore
+    poll $out $'($name)-empty' {|r| is-focused-query $r '' } ...$field | ignore
+    type-text $out $name $'($keyword) ($argument)' | ignore
+    (poll
+        $out
+        $'($name)-argument'
+        {|r| is-focused-query $r $argument }
+        ...$field
+    ) | ignore
 }
 
 export def type-text [out: path, name: string, text: string]: nothing -> record {

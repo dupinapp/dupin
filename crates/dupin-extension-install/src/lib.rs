@@ -20,9 +20,9 @@ pub use discover::{Found, Manifest, Repository, TOPIC};
 pub use error::Error;
 pub use git::Git;
 pub use github::GitHub;
-pub use hash::content_hash;
+pub use hash::{FileIdentity, PackageHash, content_hash, package_hash};
 pub use integrity::Integrity;
-pub use lock::{Entry, Lock, LockStore, MAX_PACKAGES, MemoryLock, guard_path};
+pub use lock::{Entry, GitHubPublisher, Lock, LockStore, MAX_PACKAGES, MemoryLock, guard_path};
 use manifest::Package;
 use source::Source;
 
@@ -55,7 +55,10 @@ pub struct Change {
 impl Change {
     pub fn unchanged(&self) -> bool {
         self.previous.as_ref().is_some_and(|previous| {
-            previous.content_hash == self.entry.content_hash && previous.commit == self.entry.commit
+            previous.content_hash == self.entry.content_hash
+                && previous.commit == self.entry.commit
+                && previous.source == self.entry.source
+                && previous.github == self.entry.github
         })
     }
 }
@@ -225,10 +228,10 @@ impl Installer {
     fn place(&self, target: Target<'_>, taken: Taken<'_>) -> Result<Change, Error> {
         let stage = Stage::new(&self.extensions, "install")?;
         let on = target.locked.and_then(|locked| locked.rev.as_deref());
-        let fetched = match &target.source {
+        let (fetched, github) = match &target.source {
             Source::Path(folder) => {
                 copy_folder(folder, &stage)?;
-                None
+                (None, None)
             }
             Source::GitHub { owner, repo, rev } => {
                 let scratch = Stage::outside_extensions()?;
@@ -237,16 +240,26 @@ impl Installer {
                     name: repo,
                     scratch: &scratch.root,
                 };
-                let fetched = self.github.resolve(&repo, rev.as_deref(), on)?;
-                self.github.export(&repo, &fetched.commit, &stage)?;
-                Some(fetched)
+                let (fetched, publisher) = self.github.fetch(&repo, rev.as_deref(), on, &stage)?;
+                if target
+                    .locked
+                    .and_then(|locked| locked.github.as_ref())
+                    .is_some_and(|locked| *locked != publisher)
+                {
+                    return Err(Error::new(
+                        "source-changed",
+                        "the repository or its owner no longer matches the installed extension",
+                    )
+                    .hint("Review the new source before updating the extension."));
+                }
+                (Some(fetched), Some(publisher))
             }
             Source::Git { url, rev } => {
                 let scratch = Stage::outside_extensions()?;
                 let repo = scratch.root.join("repo.git");
                 let fetched = self.git.resolve(&repo, url, rev.as_deref(), on)?;
                 self.git.export(&repo, &fetched.commit, &stage)?;
-                Some(fetched)
+                (Some(fetched), None)
             }
         };
         let staged = stage.package();
@@ -328,7 +341,7 @@ impl Installer {
         self.check_keyword(&package, taken)?;
 
         let (mut entry, added, removed) =
-            next_entry(&target.source, fetched, &package, hash, previous.as_ref());
+            next_entry(&target.source, fetched, github, &package, hash, previous.as_ref());
         if let Some(locked) = target.locked {
             entry.rev.clone_from(&locked.rev);
         }
@@ -342,7 +355,6 @@ impl Installer {
         };
         if let Some(previous) = &previous
             && change.unchanged()
-            && previous.source == change.entry.source
             && content_hash(&destination).is_ok_and(|installed| installed == previous.content_hash)
         {
             return Ok(Change {
@@ -397,6 +409,7 @@ fn not_installed(name: &str) -> Error {
 fn next_entry(
     source: &Source,
     fetched: Option<git::Fetched>,
+    github: Option<GitHubPublisher>,
     package: &Package,
     content_hash: String,
     previous: Option<&Entry>,
@@ -418,6 +431,7 @@ fn next_entry(
     };
     let entry = Entry {
         source: source.locator(),
+        github,
         rev,
         commit,
         content_hash,

@@ -162,9 +162,35 @@ pub struct Local {
 #[serde(deny_unknown_fields)]
 pub(crate) struct LocalPackage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
+    pub enabled: Option<Switch>,
     #[serde(default)]
     pub scopes: BTreeMap<ScopeKey, Record>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Switch {
+    Approved(String),
+    Review,
+    #[serde(untagged)]
+    Choice(bool),
+}
+
+impl Switch {
+    pub fn for_revision(enabled: bool, revision: &Revision) -> Self {
+        match (enabled, revision.context()) {
+            (true, Some(context)) => Self::Approved(context.to_owned()),
+            _ => Self::Choice(enabled),
+        }
+    }
+
+    pub fn choice(&self) -> Option<bool> {
+        match self {
+            Self::Approved(_) => Some(true),
+            Self::Review => None,
+            Self::Choice(enabled) => Some(*enabled),
+        }
+    }
 }
 
 impl LocalPackage {
@@ -190,7 +216,7 @@ pub(crate) enum Record {
 struct LocalRecord {
     package: PackageId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    enabled: Option<bool>,
+    enabled: Option<Switch>,
     #[serde(default)]
     scopes: BTreeMap<ScopeKey, Record>,
 }
@@ -266,7 +292,7 @@ impl Local {
     fn record(id: &PackageId, package: &LocalPackage) -> Result<serde_json::Value, StoreError> {
         serde_json::to_value(LocalRecord {
             package: id.clone(),
-            enabled: package.enabled,
+            enabled: package.enabled.clone(),
             scopes: package.scopes.clone(),
         })
         .map_err(|error| StoreError::Invalid(format!("couldn't encode grants: {error}")))

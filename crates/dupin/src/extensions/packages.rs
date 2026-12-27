@@ -16,6 +16,7 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub package: PackageId,
+    pub revision: dupin_extension_bridge::Revision,
     pub title: String,
     pub keyword: Option<String>,
     pub icon: Option<dupin_core::Icon>,
@@ -118,6 +119,7 @@ impl Packages {
             .into_iter()
             .map(|(kind, extension)| Listed {
                 package: extension.package.clone(),
+                revision: extension.revision.clone(),
                 title: extension.name.clone(),
                 keyword: extension.keyword.clone(),
                 icon: extension.icon.clone(),

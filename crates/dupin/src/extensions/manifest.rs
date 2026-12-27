@@ -330,11 +330,19 @@ impl Stamps {
 }
 
 pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
-    let package = stamps
+    read_with_bytes(stamps).map(|(manifest, _)| manifest)
+}
+
+pub(super) fn read_with_bytes(stamps: &Stamps) -> Result<(Manifest, Vec<u8>), Diagnostic> {
+    let bytes = stamps
         .package
         .as_ref()
-        .map(|package| parse_package(&package.path))
+        .map(|package| {
+            read_capped(&package.path, MAX_PACKAGE_JSON_BYTES)
+                .map_err(|error| Diagnostic::new("invalid-manifest", error).file(PACKAGE_JSON))
+        })
         .transpose()?;
+    let package = bytes.as_deref().map(parse_package).transpose()?;
     let declares_dupin = package
         .as_ref()
         .and_then(|package| package.get("dupin"))
@@ -349,7 +357,7 @@ pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
             "Describe the extension in package.json, with `name`, `version` and a `dupin` key holding {DUPIN_KEYS}, export `search` from main.js and delete extension.toml. `dupin ext new` writes a starting point."
         )));
     }
-    let Some(package) = package else {
+    let (Some(package), Some(bytes)) = (package, bytes) else {
         return Err(Diagnostic::new("missing-manifest", "is missing")
             .file(PACKAGE_JSON)
             .hint(
@@ -357,7 +365,7 @@ pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
             ));
     };
     match package.get("dupin") {
-        Some(dupin) => javascript(&package, dupin),
+        Some(dupin) => javascript(&package, dupin).map(|manifest| (manifest, bytes)),
         None => Err(Diagnostic::new("missing-manifest", "has no `dupin` key")
             .file(PACKAGE_JSON)
             .field("dupin")
@@ -367,10 +375,9 @@ pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
     }
 }
 
-fn parse_package(path: &Path) -> Result<Map<String, Value>, Diagnostic> {
+fn parse_package(bytes: &[u8]) -> Result<Map<String, Value>, Diagnostic> {
     let invalid = |message: String| Diagnostic::new("invalid-manifest", message).file(PACKAGE_JSON);
-    let bytes = read_capped(path, MAX_PACKAGE_JSON_BYTES).map_err(invalid)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|error| {
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
         let message = error.to_string();
         let message = message.split(" at line ").next().unwrap_or(&message).to_owned();
         let diagnostic = invalid(message).hint("package.json must be valid JSON, without comments.");

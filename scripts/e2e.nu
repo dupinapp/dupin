@@ -15,7 +15,7 @@ use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
 use e2e/audio.nu audio-stage
 use e2e/reminders.nu reminders-stage
-use e2e/extension-consent.nu extension-consent-stage
+use e2e/extension-consent.nu [extension-consent-stage source-review-stage]
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
 use e2e/clipboard.nu clipboard-stage
@@ -44,6 +44,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         audio-stage $out
         reminders-stage $out
         extension-consent-stage $out
+        source-review-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
     }

@@ -208,7 +208,7 @@ deny = ["clipboard:read"]
 bindings = { "files:notes" = "/Users/me/Notes" }
 ```
 
-A grant applies only to the `revision` it names: `dupin ext revision DIR` prints it, and Home Manager runs it on `src` when the configuration builds, so changing `src` needs the new revision and nothing in an edited copy is granted. The base applies to each package by its `package.json` name, whatever `name` calls its folder, and two packages with the same name fail the build.
+Both `enabled = true` and grants for your own packages require a matching `revision`. Denials and `enabled = false` still apply without a pin. Run `dupin ext revision DIR` on the installed folder to include its source. Home Manager runs it on `src` when the configuration builds, so changing `src` needs a new revision. The base applies to each package by its `package.json` name, whatever `name` calls its folder, and two packages with the same name fail the build.
 
 </details>
 

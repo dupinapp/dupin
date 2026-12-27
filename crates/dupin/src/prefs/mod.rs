@@ -1369,6 +1369,7 @@ mod tests {
         state.reflect_extensions(
             vec![crate::extensions::packages::Listed {
                 package: PackageId::new("bundled:dictionary").unwrap(),
+                revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
                 title: "Dictionary".into(),
                 keyword: Some("define".into()),
                 icon: None,
@@ -1489,9 +1490,10 @@ mod tests {
         let revision = Revision::new("blake3:fixture").unwrap();
         bridge.set_bundled(&dupin, revision.clone(), true);
         bridge.install(&dupin, revision.clone(), Capabilities::default());
-        bridge.install(&words, revision, Capabilities::default());
+        bridge.install(&words, revision.clone(), Capabilities::default());
         bridge.set_enabled(&words, false).unwrap();
         let listed = |package: &PackageId, title: &str, kind| Listed {
+            revision: revision.clone(),
             package: package.clone(),
             title: title.into(),
             keyword: Some(title.to_lowercase()),
@@ -1602,6 +1604,7 @@ mod tests {
             bridge.install(&package, revision.clone(), Capabilities::default());
             bridge.set_enabled(&package, true).unwrap();
             narrow_listed.push(Listed {
+                revision: revision.clone(),
                 package: package.clone(),
                 title,
                 keyword: None,
@@ -1751,6 +1754,7 @@ mod tests {
             vec![crate::extensions::packages::Listed {
                 package: id.clone(),
                 title: "Weather".into(),
+                revision: revision.clone(),
                 keyword: Some("wx".into()),
                 icon: None,
                 kind: crate::extensions::packages::Kind::User,

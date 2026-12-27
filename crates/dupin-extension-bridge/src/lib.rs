@@ -409,7 +409,7 @@ impl Bridge {
             state.pending.retain(|request| request.package != *id);
             state.os_refused.retain(|(package, _)| package != id);
         }
-        if !report.dropped.is_empty() || !report.changed.is_empty() || !report.kept.is_empty() {
+        if report != Reconciliation::default() {
             save(
                 grants.as_mut().and_then(|grants| grants.as_deref_mut()),
                 &mut state,
@@ -520,6 +520,10 @@ impl Bridge {
         self.inner.lock().broker.is_turned_off(id)
     }
 
+    pub fn needs_reactivation(&self, id: &PackageId) -> bool {
+        self.inner.lock().broker.needs_reactivation(id)
+    }
+
     pub fn awaits_activation(&self, id: &PackageId, revision: &Revision) -> bool {
         self.inner.lock().broker.awaits_activation(id, revision.as_str())
     }
@@ -536,7 +540,24 @@ impl Bridge {
     }
 
     pub fn set_enabled(&self, id: &PackageId, enabled: bool) -> Result<(), SaveError> {
-        self.change(id, |broker| broker.set_enabled(id, enabled))?;
+        let revision = self
+            .revision(id)
+            .ok_or(SaveError::Refused(BrokerError::NotInstalled))?;
+        self.set_enabled_for(id, &revision, enabled)
+    }
+
+    pub fn set_enabled_for(
+        &self,
+        id: &PackageId,
+        revision: &Revision,
+        enabled: bool,
+    ) -> Result<(), SaveError> {
+        self.change(id, |broker| {
+            if broker.revision(id) != Some(revision) {
+                return Err(BrokerError::StaleRevision);
+            }
+            broker.set_enabled(id, enabled)
+        })?;
         self.inner.lock().asked_while_off.remove(id);
         Ok(())
     }
