@@ -283,7 +283,11 @@ pub(super) fn spawn_searcher(me: AppHandle<Ui>, origin: CommandId, provider: Arc
         }
         me.update_if(move |s, tx| {
             let changed = s.poll(tx.clock(), tx);
-            s.deliver(origin, d, sent, tx) || changed
+            let delivered = s.deliver(origin, d, sent, tx);
+            if delivered && s.shown && s.session.results() == dupin_core::session::Results::Done {
+                tx.request_urgent_frame();
+            }
+            delivered || changed
         });
     })
 }
