@@ -95,7 +95,9 @@ export def attach-control [results: list<record>, fixed: list<record>]: nothing 
 }
 
 def valid-ms [value]: nothing -> bool {
-    ($value | describe) in [int float] and $value >= 0 and $value <= 60000
+    if ($value | describe) not-in [int float] { return false }
+    let finite = ($value - $value) == 0
+    $finite and $value >= 0 and $value <= 60000
 }
 
 def for-scaling [--require-fixed]: list<record> -> list<record> {
