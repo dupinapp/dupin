@@ -89,7 +89,7 @@ pub struct Session {
     trigger: Trigger,
     namespace: String,
     links: call::IssuedLinks,
-    refused: Arc<Mutex<HashSet<OsPermission>>>,
+    refused: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -122,7 +122,10 @@ impl HostServices for Session {
         cancelled: &AtomicBool,
     ) -> Vec<u8> {
         let asker = Asker {
-            request: Some(request),
+            guest: Some(GuestRequest {
+                request,
+                refused: &self.refused,
+            }),
             ended: cancelled,
         };
         let reply = match self.dispatch(op, args, deadline, asker) {
@@ -146,8 +149,14 @@ impl HostServices for Session {
 }
 
 #[derive(Clone, Copy)]
+struct GuestRequest<'a> {
+    request: HostRequest,
+    refused: &'a AtomicBool,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct Asker<'a> {
-    request: Option<HostRequest>,
+    guest: Option<GuestRequest<'a>>,
     ended: &'a AtomicBool,
 }
 
@@ -161,7 +170,7 @@ impl Asker<'static> {
     fn dupin() -> Self {
         static NEVER: AtomicBool = AtomicBool::new(false);
         Self {
-            request: None,
+            guest: None,
             ended: &NEVER,
         }
     }
@@ -182,7 +191,7 @@ struct Askers {
 pub struct Call {
     pub services: Arc<dyn HostServices>,
     pub generation: Option<Generation>,
-    refused: Arc<Mutex<HashSet<OsPermission>>>,
+    refused: Arc<AtomicBool>,
 }
 
 impl Call {
@@ -195,11 +204,7 @@ impl Call {
     }
 
     pub fn met_refusal(&self) -> bool {
-        !self
-            .refused
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .is_empty()
+        self.refused.load(Ordering::Relaxed)
     }
 }
 
