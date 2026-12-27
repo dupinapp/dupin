@@ -170,60 +170,56 @@ impl Effect for Usage {
     type Output = Result<(String, dupin_storage::Usage, dupin_storage::Limits), Failure>;
 }
 
-pub(super) fn read(
-    host: &(impl Handler<Get> + Handler<List> + Handler<Since> + Handler<ReadBlob> + Handler<Usage>),
-    op: &Op<'_>,
-) -> Result<Value, Failure> {
-    match op.method {
-        "get" => {
-            let Id { id } = op.decode()?;
-            let record = host.handle(Get(record_id(&id)?))?;
-            Ok(record.map_or(Value::Null, record_json))
-        }
-        "list" => {
-            let ListArgs {
-                before,
-                limit,
-                oldest_first,
-            } = op.decode()?;
-            let before = before.as_deref().map(cursor).transpose()?;
-            let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
-            let page = host.handle(List {
-                before,
-                limit,
-                oldest_first,
-            })?;
-            Ok(page_json(page))
-        }
-        "changes" => {
-            let changes = host.handle(op.decode::<Since>()?)?;
-            Ok(changes.map_or(Value::Null, |changes| {
-                json!({
-                    "checkpoint": changes.checkpoint,
-                    "entries": changes.entries,
-                    "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
-                    "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                })
-            }))
-        }
-        "readBlob" => {
-            let Handle { handle } = op.decode()?;
-            let handle = blob_handle(&handle, "not a blob handle")?;
-            Ok(json!({ "data": host.handle(ReadBlob(handle))? }))
-        }
-        "usage" => {
-            let Nothing {} = op.decode()?;
-            let (checkpoint, usage, limits) = host.handle(Usage)?;
-            Ok(json!({
-                "checkpoint": checkpoint,
-                "entries": usage.entries,
-                "bytes": usage.bytes,
-                "quotaBytes": limits.max_total_bytes,
-                "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
-            }))
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn get(host: &impl Handler<Get>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Id { id } = op.decode()?;
+    let record = host.handle(Get(record_id(&id)?))?;
+    Ok(record.map_or(Value::Null, record_json))
+}
+
+pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Failure> {
+    let ListArgs {
+        before,
+        limit,
+        oldest_first,
+    } = op.decode()?;
+    let before = before.as_deref().map(cursor).transpose()?;
+    let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
+    let page = host.handle(List {
+        before,
+        limit,
+        oldest_first,
+    })?;
+    Ok(page_json(page))
+}
+
+pub(super) fn changes(host: &impl Handler<Since>, op: &Op<'_>) -> Result<Value, Failure> {
+    let changes = host.handle(op.decode::<Since>()?)?;
+    Ok(changes.map_or(Value::Null, |changes| {
+        json!({
+            "checkpoint": changes.checkpoint,
+            "entries": changes.entries,
+            "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
+            "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        })
+    }))
+}
+
+pub(super) fn read_blob(host: &impl Handler<ReadBlob>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Handle { handle } = op.decode()?;
+    let handle = blob_handle(&handle, "not a blob handle")?;
+    Ok(json!({ "data": host.handle(ReadBlob(handle))? }))
+}
+
+pub(super) fn usage(host: &impl Handler<Usage>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    let (checkpoint, usage, limits) = host.handle(Usage)?;
+    Ok(json!({
+        "checkpoint": checkpoint,
+        "entries": usage.entries,
+        "bytes": usage.bytes,
+        "quotaBytes": limits.max_total_bytes,
+        "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
+    }))
 }
 
 pub(super) fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_storage::BlobHandle, Failure> {
