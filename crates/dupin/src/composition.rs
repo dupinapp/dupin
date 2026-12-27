@@ -799,7 +799,7 @@ export const filters = {
         for (source, expected) in [
             (
                 r#"{ "advanced": { "sources": { "aps": { "matcher": "builtin.prefix" } } } }"#,
-                "advanced.sources.aps names `aps`, which isn't a source Dupin has (files, files.contents, folder, apps, recent)",
+                "advanced.sources.aps names `aps`, which isn't a source Dupin has (files, files.contents, folder, apps, recent, recent.folders)",
             ),
             (
                 r#"{ "advanced": { "sources": { "files": { "matcher": "builtin.prefix" } } } }"#,

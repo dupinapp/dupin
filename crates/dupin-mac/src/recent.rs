@@ -6,6 +6,44 @@ use dupin_core::{Item, Provider, ProviderError, Request, session::RecentHistory}
 
 use crate::AppsProvider;
 
+pub struct RecentFolders {
+    pub history: RecentHistory,
+    pub kinds: Kinds,
+}
+
+impl Provider for RecentFolders {
+    fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
+        if request.limit == 0 || request.is_cancelled() {
+            return Ok(());
+        }
+        let query = request.query.trim().to_lowercase();
+        let items: Vec<_> = self
+            .history
+            .ranked_ids()
+            .iter()
+            .take_while(|_| !request.is_cancelled())
+            .filter_map(|id| recent_folder(&self.kinds, Path::new(id), &query))
+            .take(request.limit)
+            .collect();
+        if !items.is_empty() && !request.is_cancelled() {
+            emit(items);
+        }
+        Ok(())
+    }
+}
+
+fn recent_folder(kinds: &Kinds, path: &Path, query: &str) -> Option<Item> {
+    let title = path.file_name()?.to_string_lossy();
+    if !path.is_absolute()
+        || !title.to_lowercase().contains(query)
+        || !path.is_dir()
+        || crate::folder::is_package(path)
+    {
+        return None;
+    }
+    Some(kinds.file(path.to_owned(), title.into_owned(), Vec::new(), true))
+}
+
 pub struct RecentProvider {
     apps: Arc<AppsProvider>,
     history: RecentHistory,
@@ -91,6 +129,10 @@ mod tests {
         std::fs::write(&file, "fixture").unwrap();
         let rows = crate::kinds::Rows::native();
         let kinds = rows.kinds.clone();
+        assert!(recent_folder(&kinds, &root, "dupin").is_some());
+        assert!(recent_folder(&kinds, &root, "other").is_none());
+        assert!(recent_folder(&kinds, &app, "").is_none());
+        assert!(recent_folder(&kinds, &file, "").is_none());
         let apps = AppsProvider::fixed([(app.clone(), "Display name".into(), Vec::new())], rows);
         let expected = Item {
             icon: Some(dupin_core::Icon::File(app.clone())),

@@ -65,6 +65,23 @@ pub(super) struct Configure {
 }
 
 impl Configure {
+    pub fn default_keyword(
+        &mut self,
+        command: &CommandId,
+        keyword: &str,
+        title: &str,
+    ) -> Result<(), CommandError> {
+        match self.registry.add_keyword(command, keyword) {
+            Err(CommandError::KeywordConflict { .. }) => {
+                self.notices.push(format!(
+                    "{title} has no keyword: `{keyword}` already reaches another command."
+                ));
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
     pub fn add_keywords(&mut self, command: &CommandId, keywords: &[String], setting: &str) {
         let rejected: Vec<_> = keywords
             .iter()
@@ -266,6 +283,7 @@ mod tests {
                 "files.browse",
                 "files.contents",
                 "files.names",
+                "recent.folders",
                 "recent.items",
                 "scripts.search",
                 "settings.search",
@@ -277,6 +295,7 @@ mod tests {
             ]
         );
         for (keyword, expected) in [
+            ("folders", Some("recent.folders")),
             ("in", Some("files.contents")),
             ("clip", Some("clipboard.history")),
             ("cal", Some("calendar.events")),
@@ -359,6 +378,7 @@ mod tests {
                 ("folder", "files.browse", Some("builtin.fuzzy")),
                 ("apps", "apps.search", Some("builtin.fuzzy")),
                 ("recent", "recent.items", None),
+                ("recent.folders", "recent.folders", None),
             ]
         );
     }
@@ -1023,7 +1043,8 @@ mod tests {
         use dupin_core::{Effect, Session};
 
         let config = Config {
-            snippet_keywords: vec!["s".into(), "in".into()],
+            snippet_keywords: vec!["s".into(), "in".into(), "folders".into()],
+            show_recent: true,
             snippets: [(
                 "sig".into(),
                 Snippet {
@@ -1041,11 +1062,13 @@ mod tests {
         };
         let configured = configured(&config).unwrap();
         assert_eq!(configured.registry.keyword("s"), Some(&id(SNIPPETS)));
+        assert_eq!(configured.registry.keyword("folders"), Some(&id(SNIPPETS)));
         assert_eq!(configured.registry.keyword("in"), Some(&id(CONTENTS)));
         assert_eq!(configured.registry.keyword("snip"), None);
         let notice = configured.notice.unwrap();
         assert!(notice.contains("snippet_keywords"));
         assert!(notice.contains("web searches"));
+        assert!(notice.contains("Recent folders has no keyword"));
         assert_eq!(configured.snippets["snippets"].as_array().unwrap().len(), 1);
         let mut session = Session::new(History::default(), configured.registry).unwrap();
         assert_matches!(

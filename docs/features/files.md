@@ -91,3 +91,7 @@ In `file_demotions`, absolute paths and `~/` paths match directory prefixes; rel
 </details>
 
 [Folder browsing](./folder-browsing.md) · [File actions](./file-actions.md)
+
+## Recent folders
+
+With **Show recent items** enabled, type `folders` and press <kbd>Space</kbd> to filter folders you have opened in Dupin. The list uses the same ranking and history as Recent Items and skips missing folders and app bundles.
