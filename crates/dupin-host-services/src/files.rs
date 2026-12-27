@@ -186,7 +186,14 @@ impl PrivatePaths {
     pub fn check(&self, binding: &Path) -> Result<(), FileError> {
         let hidden = self.resolve();
         hidden.check(binding)?;
-        hidden.check(&std::fs::canonicalize(binding)?)
+        let path = std::fs::canonicalize(binding)?;
+        hidden.check(&path)?;
+        let name =
+            CString::new(path.as_os_str().as_bytes()).map_err(|_| FileError::InvalidPath("contains NUL"))?;
+        if hidden.contains(&stat_at(libc::AT_FDCWD, &name)?) {
+            return Err(FileError::NotFound);
+        }
+        Ok(())
     }
 
     fn resolve(&self) -> Hidden {
@@ -312,7 +319,10 @@ impl Scope {
             return Err(FileError::NotFound);
         }
         let mut chain = vec![self.open_anchor()?];
+        let mut path = self.anchor_path.clone();
         for (index, name) in names.iter().enumerate() {
+            path.push(OsStr::from_bytes(name.as_bytes()));
+            hidden.check(&path)?;
             let last = index + 1 == names.len();
             let flags = if !last || directory { libc::O_DIRECTORY } else { 0 };
             let parent = chain[index].as_raw_fd();
@@ -326,12 +336,13 @@ impl Scope {
             }
             chain.push(next);
         }
-        Ok(Walk { chain })
+        Ok(Walk { chain, path })
     }
 }
 
 struct Walk {
     chain: Vec<OwnedFd>,
+    path: PathBuf,
 }
 
 impl Walk {
@@ -477,8 +488,7 @@ impl Files {
         if kind(&stat) != EntryKind::Directory {
             return Err(FileError::NotADirectory);
         }
-        let directory = walk.target();
-        let (children, truncated) = read_directory(directory, limit, &hidden)?;
+        let (children, truncated) = read_directory(&walk, limit, &hidden)?;
         let scope = scope.name.clone();
         let handle = self.issue(&scope, names.clone(), Identity::of(&stat));
         let mut entries = Vec::with_capacity(children.len());
@@ -539,11 +549,7 @@ impl Files {
         if expected.is_some_and(|identity| identity != Identity::of(&stat)) {
             return Err(FileError::StaleHandle);
         }
-        let mut path = scope.anchor_path.clone();
-        for name in &names {
-            path.push(OsStr::from_bytes(name.as_bytes()));
-        }
-        let mut chain = walk.chain;
+        let Walk { mut chain, path } = walk;
         Ok(Opened {
             descriptor: chain.pop().unwrap(),
             kind: kind(&stat),
@@ -611,7 +617,8 @@ impl Files {
 
 type Children = Vec<(CString, libc::stat)>;
 
-fn read_directory(directory: &OwnedFd, limit: usize, hidden: &Hidden) -> io::Result<(Children, bool)> {
+fn read_directory(walk: &Walk, limit: usize, hidden: &Hidden) -> io::Result<(Children, bool)> {
+    let directory = walk.target();
     let copy = owned(unsafe { libc::fcntl(directory.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) })?;
     let stream = unsafe { libc::fdopendir(copy.as_raw_fd()) };
     if stream.is_null() {
@@ -633,7 +640,11 @@ fn read_directory(directory: &OwnedFd, limit: usize, hidden: &Hidden) -> io::Res
         let Ok(stat) = stat_at(directory.as_raw_fd(), name) else {
             continue;
         };
-        if hidden.contains(&stat) {
+        if hidden.contains(&stat)
+            || hidden
+                .paths
+                .contains(&walk.path.join(OsStr::from_bytes(name.to_bytes())))
+        {
             continue;
         }
         if names.len() == limit {

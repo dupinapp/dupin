@@ -190,9 +190,35 @@ fn private_entries_are_absent_from_paths_handles_and_listing_limits() {
     files.private = PrivatePaths::new([link.clone()]);
     assert_eq!(files.read(Target::Handle(file), 32).unwrap().bytes, b"inside");
     symlink(&target, &link).unwrap();
+    let hard_link = fixture.outside.join("another-name");
+    fs::hard_link(&target, &hard_link).unwrap();
+    assert_matches!(files.private.check(&hard_link), Err(FileError::NotFound));
+    assert!(files.private.check(&fixture.outside.join("secret.txt")).is_ok());
     assert_matches!(files.open(file), Err(FileError::NotFound));
     assert_matches!(files.read(Target::Handle(file), 32), Err(FileError::NotFound));
     assert_eq!(files.list(path("notes"), 1).unwrap().entries[0].name, "deep");
+}
+
+#[test]
+fn a_private_name_stays_hidden_when_a_save_replaces_its_inode() {
+    let fixture = fixture();
+    let target = fixture.root.join("notes/a.txt");
+    let config = fixture.outside.join("config.toml");
+    symlink(&target, &config).unwrap();
+    let scope = Scope::pick("parent", ScopeKind::Directory, &fixture.root).unwrap();
+    let hidden = PrivatePaths::new([config]).resolve();
+    fs::rename(fixture.outside.join("secret.txt"), &target).unwrap();
+
+    let names = components("notes/a.txt").unwrap();
+    assert_matches!(
+        scope.walk(&names, false, &hidden).err(),
+        Some(FileError::NotFound)
+    );
+    let directory = scope.walk(&components("notes").unwrap(), true, &hidden).unwrap();
+    let (children, truncated) = read_directory(&directory, 1, &hidden).unwrap();
+    assert!(!truncated);
+    assert_eq!(children.len(), 1);
+    assert_eq!(children[0].0.as_c_str(), c"deep");
 }
 
 #[test]
