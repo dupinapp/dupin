@@ -1,5 +1,6 @@
 use std::path::{Component, Path};
 
+use crate::CalendarBounds;
 use crate::scope::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, FilesAccess,
     Method, Origin, RemindersAccess, RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess,
@@ -150,8 +151,9 @@ impl Request {
                     past_days: past,
                     future_days: future,
                 },
-            ) => (past_days > past || future_days > future)
-                .then(|| format!("calendar reads are limited to {past} days back and {future} days ahead")),
+            ) => (!CalendarBounds::new(*past, *future)
+                .covers(&CalendarBounds::new(*past_days, *future_days)))
+            .then(|| format!("calendar reads are limited to {past} days back and {future} days ahead")),
             (
                 Self::RemindersRead { completed_days },
                 Scope::Reminders {

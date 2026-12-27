@@ -1,10 +1,11 @@
-use dupin_broker::{OsAccess, OsPermission, Scope};
+use dupin_broker::{OsAccess, OsPermission};
 use serde::{Deserialize, Serialize};
 
 use crate::service::{ServiceError, bounded, one_line};
 
 mod meeting;
 
+pub use dupin_broker::CalendarBounds as Bounds;
 pub use meeting::{Meeting, NOTES_END_BYTES, Provider};
 
 pub const DEFAULT_EVENTS: usize = 100;
@@ -127,27 +128,6 @@ impl Query {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Bounds {
-    pub past_days: u32,
-    pub future_days: u32,
-}
-
-impl Bounds {
-    pub fn of(scope: &Scope) -> Option<Self> {
-        match *scope {
-            Scope::Calendar {
-                past_days,
-                future_days,
-            } => Some(Self {
-                past_days,
-                future_days,
-            }),
-            _ => None,
-        }
-    }
-}
-
 pub trait Calendars: Send + Sync {
     fn access(&self) -> OsAccess;
     fn day_offset(&self, at: Millis) -> Result<i64, ServiceError>;
@@ -172,13 +152,13 @@ impl<C: Calendars> Calendar<C> {
     pub fn days(&self, query: &Query) -> Result<Bounds, ServiceError> {
         let first = self.backend.day_offset(query.start)?;
         let last = self.backend.day_offset(query.end - 1)?;
-        let days = |offset: i64| {
-            u32::try_from(offset.max(0))
-                .map_err(|_| ServiceError::OutOfScope("the range is too far from today".into()))
-        };
-        Ok(Bounds {
-            past_days: days(-first)?,
-            future_days: days(last)?,
+        Bounds::from_offsets(first, last).ok_or_else(|| {
+            let message = if first > last {
+                "the range ends before it starts"
+            } else {
+                "the range is too far from today"
+            };
+            ServiceError::OutOfScope(message.into())
         })
     }
 
@@ -187,7 +167,7 @@ impl<C: Calendars> Calendar<C> {
             return Err(error);
         }
         let reach = self.days(query)?;
-        if reach.past_days > bounds.past_days || reach.future_days > bounds.future_days {
+        if !bounds.covers(&reach) {
             return Err(ServiceError::OutOfScope(format!(
                 "calendar reads are limited to {} days back and {} days ahead",
                 bounds.past_days, bounds.future_days
