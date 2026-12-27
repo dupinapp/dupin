@@ -28,18 +28,21 @@ export def calculator-stage [out: path] {
     }
     evidence $out decimal-comma
     press $out select-decimal-comma cmd+a | ignore
-    type-text $out grouped-integer '9,007,199,254,740,992 + 1' | ignore
-    (poll
+    type-text $out grouped-integer '2^100 + 1,001' | ignore
+    let answer = (poll
         $out grouped-integer-answer {|r| has-match $r }
-        find --app $DUPIN --role statictext --text '9,007,199,254,740,993' --exact --first
-    ) | ignore
+        find --app $DUPIN --role statictext --text '1,267,650,600,228,229,401,496,703,206,377' --exact --first
+    )
     evidence $out grouped-integer
+    if $answer.data.match.bounds.height <= 36 {
+        error make {msg: 'The long answer overflowed a single line'}
+    }
     let closed = log-count $log 'dupin-trace: panel closed '
     'Dupin E2E clipboard baseline' | ^pbcopy
     press $out copy-grouped-integer return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
     let copied = ^pbpaste
-    if $copied != '9007199254740993' {
+    if $copied != '1267650600228229401496703206377' {
         error make {msg: 'Copy number must keep the exact digits without commas'}
     }
     summon $out calculator-summon | ignore
