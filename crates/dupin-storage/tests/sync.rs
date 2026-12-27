@@ -420,22 +420,29 @@ fn a_synced_item_limit_is_at_most_64_mib() {
 }
 
 #[test]
-fn an_imported_version_past_the_age_limit_is_never_shown() {
+fn import_and_sweep_measure_age_from_the_latest_version() {
     let (a, b) = (Device::new(), Device::new());
     let sa = a.open();
-    sa.put(text("old")).unwrap();
-    b.clock.advance(Duration::from_hours(10 * 24));
+    let day = Duration::from_hours(24);
+    sa.upsert("k", text("old")).unwrap();
+    a.clock.advance(day);
+    sa.upsert("k", text("updated")).unwrap();
+    b.clock.advance(day * 2);
     let sb = b
         .storage
         .open_synced(
             "notes",
             Limits {
-                max_age: Some(Duration::from_hours(24)),
+                max_age: Some(day),
                 ..Limits::default()
             },
             &vault(1),
         )
         .unwrap();
+    assert_eq!(ship(&sa, &sb), [Imported::Applied]);
+    assert_eq!(texts(&sb), ["updated"]);
+    b.clock.advance(Duration::from_millis(1));
+    assert_eq!(sb.sweep().unwrap(), 1);
     assert_eq!(ship(&sa, &sb), [Imported::Expired]);
     assert!(sb.versions().is_empty());
 }

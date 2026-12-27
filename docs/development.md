@@ -50,6 +50,8 @@ The [hybrid logical clock](../crates/dupin-storage/src/hlc.rs) orders writes eve
 
 Only the millisecond part of an incoming stamp counts towards [clock drift](./design/sync.md#hybrid-logical-clock). Verus checks that writing cannot change whether the local clock needs correction, even when the counter carries at the five-minute limit. Tests cover the correction after a restart and an edit reaching the other Mac.
 
+Import and regular sweeps use the same [age limit](./features/storage.md). Verus checks that local records age from creation and synced records from the winning version. Expiry starts strictly after the limit. A duration longer than the timestamp range cannot expire a record.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
