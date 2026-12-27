@@ -12,7 +12,7 @@ import type {
 } from 'dupin';
 import { decode, encode } from './cursor.ts';
 import type { Cursor } from './cursor.ts';
-import { clip, cyrb53, finderSize, line, lines, plural, utf8 } from './text.ts';
+import { clip, cyrb53, finderSize, lengthLabel, line, plural, utf8 } from './text.ts';
 
 interface Preferences {
 	retention: '1d' | '7d' | '30d' | '90d' | 'forever';
@@ -30,7 +30,7 @@ type CopiedFile = {
 };
 
 type Stored = (
-	| { kind: 'text'; text: string; source?: string }
+	| { kind: 'text'; text: string; label?: string; source?: string }
 	| { kind: 'image'; width: number; height: number; size: number; source?: string }
 	| { kind: 'files'; files: CopiedFile[]; source?: string }
 	| { kind: 'removed'; ids: string[] }
@@ -65,8 +65,8 @@ const LOAD_BYTES = 6.5 * 1024 * 1024;
 const PAGE = 200;
 const PART_ROWS = 500;
 const MAX_DELETES_PER_CALL = 150;
+const MAX_HOST_CALLS = 256;
 const MAX_TRIM = 100;
-const MAX_EVICTIONS = 32;
 const RETENTION_RECHECK_SECONDS = 3600;
 
 function preferences(context: { preferences: Readonly<Record<string, unknown>> }): Preferences {
@@ -108,13 +108,9 @@ const PICTURE = /\.(png|jpe?g|heic|heif|tiff?)$/iu;
 function view(record: StoredRecord, copy: Copy): View {
 	switch (copy.kind) {
 		case 'text': {
-			const count = lines(copy.text);
 			return {
 				title: line(copy.text, TITLE_CHARS),
-				subtitle:
-					count > 1
-						? plural(count, 'line', 'lines')
-						: plural(Array.from(copy.text).length, 'character', 'characters'),
+				subtitle: copy.label ?? lengthLabel(copy.text),
 				match: copy.text,
 			};
 		}
@@ -232,7 +228,11 @@ function row(record: StoredRecord, copy: Copy, shown: View, room: number): Catal
 	];
 	if (shown.file) actions.push({ title: 'Reveal in Finder', reveal: shown.file });
 	actions.push(
-		{ title: 'Delete from History', run: 'remove', data: ref },
+		{
+			title: 'Delete from History',
+			run: 'remove',
+			data: { id: record.id, version: record.version },
+		},
 		{ title: 'Clear History', run: 'clear', confirm: 'Clear the whole clipboard history?' },
 	);
 	return {
@@ -250,25 +250,17 @@ function row(record: StoredRecord, copy: Copy, shown: View, room: number): Catal
 	};
 }
 
-function seqOf(record: StoredRecord): number {
-	return data(record).seq ?? 0;
-}
-
-async function deleteKeepingNewestSeq(
-	record: StoredRecord,
-	stored: Stored,
-	newest: string | undefined,
-): Promise<void> {
-	await storage.delete(record.id);
-	if (record.id !== newest) return;
-	await storage.put({ kind: 'removed', ids: [], copiedAt: Date.now(), seq: stored.seq ?? 0 });
+function discard(record: Victim) {
+	return storage.delete(record.id, { ifVersion: record.version });
 }
 
 async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResult> {
 	const cutoff = cutoffOf(prefs);
-	const expected =
-		from?.expectedRows ?? Math.min(prefs.maxEntries, (await storage.usage()).entries);
-	let seq = from?.newestSeq ?? 0;
+	const { checkpoint, entries } =
+		from?.expectedRows !== undefined
+			? { checkpoint: from.checkpoint, entries: from.expectedRows }
+			: await storage.usage();
+	const expected = Math.min(prefs.maxEntries, entries);
 	let oldest = from?.oldestKept ?? Number.MAX_SAFE_INTEGER;
 	let bytes = from?.rowBytes ?? 0;
 	let listed = from?.listedRows ?? 0;
@@ -277,8 +269,9 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 	const rows: CatalogueItem[] = [];
 	let partBytes = 0;
 	let deletes = 0;
+	let calls = from ? 0 : 2;
 	let done = false;
-	listing: for (;;) {
+	listing: while (calls < MAX_HOST_CALLS) {
 		const limit = Math.min(
 			PAGE,
 			PART_ROWS - rows.length,
@@ -286,16 +279,16 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 		);
 		if (limit <= 0) break;
 		const page = await storage.list({ before, limit });
-		const newest = before === undefined ? page.records[0]?.id : undefined;
+		calls++;
 		const shown: { record: StoredRecord; copy: Copy; view: View; min: number }[] = [];
 		for (const record of page.records) {
 			const stored = data(record);
-			seq = Math.max(seq, stored.seq ?? 0);
 			if (kept(stored, prefs, cutoff) && listed + shown.length < prefs.maxEntries) {
 				const copyView = view(record, stored);
 				shown.push({ record, copy: stored, view: copyView, min: minCost(copyView) });
-			} else if (deletes < MAX_DELETES_PER_CALL && (isCopy(stored) || record.id !== newest)) {
-				await deleteKeepingNewestSeq(record, stored, newest);
+			} else if (deletes < MAX_DELETES_PER_CALL && calls < MAX_HOST_CALLS) {
+				await discard(record);
+				calls++;
 				deletes++;
 			}
 		}
@@ -327,9 +320,9 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 		}
 	}
 	const cursor: Cursor = done
-		? { newestSeq: seq, oldestKept: oldest, rowBytes: bytes }
+		? { checkpoint, oldestKept: oldest, rowBytes: bytes }
 		: {
-				newestSeq: seq,
+				checkpoint,
 				oldestKept: oldest,
 				rowBytes: bytes,
 				expectedRows: expected,
@@ -342,38 +335,19 @@ async function load(from: Cursor | null, prefs: Preferences): Promise<ItemsResul
 }
 
 async function changes(cursor: Cursor, prefs: Preferences): Promise<ItemsResult | null> {
-	const page = await storage.list({ limit: PAGE });
-	if (page.records.length === 0) {
-		return {
-			items: [],
-			cursor: encode({ newestSeq: 0, oldestKept: Number.MAX_SAFE_INTEGER, rowBytes: 0 }),
-			ttl: RETENTION_RECHECK_SECONDS,
-		};
-	}
-	const fresh = page.records.filter((record) => seqOf(record) > cursor.newestSeq);
-	if (fresh.length === page.records.length && page.next) return null;
+	const delta = await storage.changes(cursor.checkpoint);
+	if (!delta || delta.entries > prefs.maxEntries) return null;
 	const cutoff = cutoffOf(prefs);
 	const shown: { record: StoredRecord; copy: Copy; view: View; min: number }[] = [];
-	const remove: string[] = [];
-	const notes: string[] = [];
-	let seq = cursor.newestSeq;
-	for (const record of fresh) {
+	const removed = [...delta.removed];
+	for (const record of delta.records) {
+		removed.push(record.id);
 		const stored = data(record);
-		seq = Math.max(seq, stored.seq ?? 0);
-		if (stored.kind === 'cleared') return null;
-		if (stored.kind === 'removed') {
-			remove.push(...stored.ids);
-			notes.push(record.id);
-			continue;
-		}
-		remove.push(record.id);
 		if (kept(stored, prefs, cutoff)) {
 			const copyView = view(record, stored);
 			shown.push({ record, copy: stored, view: copyView, min: minCost(copyView) });
 		}
 	}
-	const removed = [...new Set(remove)];
-	if (removed.length > PART_ROWS || shown.length > PART_ROWS) return null;
 	const prepend: CatalogueItem[] = [];
 	let reserve = shown.reduce((sum, entry) => sum + entry.min, 0);
 	let used = 0;
@@ -387,8 +361,11 @@ async function changes(cursor: Cursor, prefs: Preferences): Promise<ItemsResult 
 		prepend.push(item);
 		oldest = Math.min(oldest, entry.copy.copiedAt);
 	}
-	for (const id of notes) if (id !== page.records[0].id) await storage.delete(id);
-	const next: Cursor = { newestSeq: seq, oldestKept: oldest, rowBytes: cursor.rowBytes + used };
+	const next: Cursor = {
+		checkpoint: delta.checkpoint,
+		oldestKept: oldest,
+		rowBytes: cursor.rowBytes + used,
+	};
 	return {
 		type: 'update',
 		prepend,
@@ -402,7 +379,7 @@ export async function items(ctx: ItemsContext): Promise<ItemsResult> {
 	const prefs = preferences(ctx);
 	const cursor = decode(ctx.cursor);
 	if (ctx.reason === 'more' && cursor) return load(cursor, prefs);
-	if (ctx.reason === 'invalidated' && cursor) {
+	if (ctx.reason === 'invalidated' && cursor && cursor.oldestKept >= cutoffOf(prefs)) {
 		const update = await changes(cursor, prefs);
 		if (update) return update;
 	}
@@ -423,9 +400,17 @@ function stored(
 		case 'url': {
 			const text = change.type === 'text' ? change.text : change.url;
 			if (!text.trim() || change.truncated) return null;
+			const blob = change.type === 'text' ? change.blob : undefined;
 			return {
-				data: { kind: 'text', text, copiedAt, source },
+				data: {
+					kind: 'text',
+					text: blob ? clip(text.trimStart(), MATCH_BYTES) : text,
+					...(blob ? { label: lengthLabel(text) } : {}),
+					copiedAt,
+					source,
+				},
 				key: `text:${text.length}:${cyrb53(text)}`,
+				blob,
 			};
 		}
 		case 'image': {
@@ -458,62 +443,58 @@ function stored(
 	}
 }
 
-async function everything(): Promise<StoredRecord[]> {
-	const records: StoredRecord[] = [];
+type Victim = Pick<StoredRecord, 'id' | 'version'>;
+
+async function trim(maxEntries: number, remaining: number) {
+	if (remaining < 3) return;
+	const extra = (await storage.usage()).entries - maxEntries;
+	if (extra <= 0) return;
+	const limit = Math.min(MAX_TRIM, extra, remaining - 2);
+	const oldest = await storage.list({ oldestFirst: true, limit });
+	if (oldest.records.every((record) => isCopy(data(record)) && data(record).seq === undefined)) {
+		for (const record of oldest.records.slice(0, Math.max(0, oldest.entries - maxEntries)))
+			await discard(record);
+		return;
+	}
 	let before: string | undefined;
+	remaining -= 2;
+	let copies = 0;
+	let deletes = 0;
 	do {
+		if (remaining < 2) return;
 		const page = await storage.list({ before, limit: PAGE });
-		records.push(...page.records);
+		remaining--;
+		for (const record of page.records) {
+			if (isCopy(data(record)) && ++copies <= maxEntries) continue;
+			await discard(record);
+			if (++deletes === MAX_TRIM || --remaining === 0) return;
+		}
 		before = page.next;
 	} while (before);
-	return records;
 }
 
-async function newestSeq(): Promise<number> {
-	const [newest] = (await storage.list({ limit: 1 })).records;
-	return newest ? seqOf(newest) : 0;
-}
-
-function evictable(records: StoredRecord[], kind: Copy['kind']): StoredRecord[] {
-	const oldestFirst = [...records].reverse().filter((record) => isCopy(data(record)));
-	const images = oldestFirst.filter((record) => data(record).kind === 'image');
-	if (kind === 'image') return images;
-	return [...images, ...oldestFirst.filter((record) => data(record).kind !== 'image')];
-}
-
-async function trim(records: StoredRecord[], prefs: Preferences): Promise<string[]> {
-	const extra = records
-		.filter((record) => isCopy(data(record)))
-		.slice(prefs.maxEntries, prefs.maxEntries + MAX_TRIM);
-	for (const record of extra) await storage.delete(record.id);
-	return extra.map((record) => record.id);
-}
-
-interface Room {
-	kind: Copy['kind'];
-	gone: Set<string>;
-	records?: StoredRecord[];
-	victims?: StoredRecord[];
+async function evictable(kind: Copy['kind'], budget: { remaining: number }): Promise<string[]> {
+	const markers: string[] = [];
+	const images: string[] = [];
+	const others: string[] = [];
+	let before: string | undefined;
+	do {
+		if (budget.remaining < 2) return [];
+		const page = await storage.list({ before, limit: PAGE, oldestFirst: true });
+		budget.remaining--;
+		for (const record of page.records) {
+			const stored = data(record);
+			if (!isCopy(stored)) markers.push(record.version);
+			else if (stored.kind === 'image') images.push(record.version);
+			else if (kind !== 'image') others.push(record.version);
+		}
+		before = page.next;
+	} while (before);
+	return [...markers, ...images, ...others];
 }
 
 function quotaExceeded(error: unknown): boolean {
-	return (error as { code?: string }).code === 'quota-exceeded';
-}
-
-async function withRoom<T>(room: Room, write: () => Promise<T>): Promise<T> {
-	for (;;) {
-		try {
-			return await write();
-		} catch (error) {
-			if (!quotaExceeded(error) || room.gone.size >= MAX_EVICTIONS) throw error;
-			room.records ??= await everything();
-			room.victims ??= evictable(room.records, room.kind);
-			const victim = room.victims.shift();
-			if (!victim) throw error;
-			await storage.delete(victim.id);
-			room.gone.add(victim.id);
-		}
-	}
+	return error instanceof Error && 'code' in error && error.code === 'quota-exceeded';
 }
 
 export const events = {
@@ -524,35 +505,22 @@ export const events = {
 		const prefs = preferences(ctx);
 		const copy = stored(change, prefs);
 		if (!copy) return;
-		let seq = (await newestSeq()) + 1;
-		const room: Room = { kind: copy.data.kind, gone: new Set() };
+		const budget = { remaining: MAX_HOST_CALLS - 1 };
+		const options = { key: copy.key, blobs: copy.blob ? [copy.blob] : [] };
 		try {
-			let added: StoredRecord;
 			try {
-				added = await withRoom(room, () =>
-					storage.put(
-						{ ...copy.data, seq },
-						{ key: copy.key, blobs: copy.blob ? [copy.blob] : [] },
-					),
-				);
+				await storage.put(copy.data, options);
 			} catch (error) {
-				if (copy.data.kind === 'image' && quotaExceeded(error)) return;
-				throw error;
+				if (!quotaExceeded(error)) throw error;
+				const evict = await evictable(copy.data.kind, budget);
+				if (!evict.length) throw error;
+				budget.remaining--;
+				await storage.put(copy.data, { ...options, evict });
 			}
-			seq++;
-			let records = room.records && [
-				added,
-				...room.records.filter((record) => record.id !== added.id && !room.gone.has(record.id)),
-			];
-			if (!records && (await storage.usage()).entries > prefs.maxEntries)
-				records = await everything();
-			if (records) for (const id of await trim(records, prefs)) room.gone.add(id);
+			await trim(prefs.maxEntries, budget.remaining);
+		} catch (error) {
+			if (copy.data.kind !== 'image' || !quotaExceeded(error)) throw error;
 		} finally {
-			if (room.gone.size > 0) {
-				await withRoom(room, () =>
-					storage.put({ kind: 'removed', ids: [...room.gone], copiedAt: Date.now(), seq }),
-				);
-			}
 			catalogue.invalidate();
 		}
 	},
@@ -565,7 +533,9 @@ async function putBack(id: string): Promise<ActionEffect | null> {
 		return { type: 'toast', text: 'That copy is no longer in the clipboard history.' };
 	switch (copy.kind) {
 		case 'text':
-			await clipboard.write({ type: 'text', text: copy.text });
+			if (record.blobs.length)
+				await clipboard.write({ type: 'text', blob: record.blobs[0].handle });
+			else await clipboard.write({ type: 'text', text: copy.text });
 			break;
 		case 'image':
 			await clipboard.write({ type: 'image', blob: record.blobs[0].handle });
@@ -587,16 +557,12 @@ export const actions = {
 	async paste({ id }: { id: string }): Promise<ActionEffect> {
 		return (await putBack(id)) ?? { type: 'paste' };
 	},
-	async remove({ id }: { id: string }): Promise<void> {
-		const seq = (await newestSeq()) + 1;
-		await storage.delete(id);
-		await storage.put({ kind: 'removed', ids: [id], copiedAt: Date.now(), seq });
+	async remove(victim: Victim): Promise<void> {
+		await discard(victim);
 		catalogue.invalidate();
 	},
 	async clear(): Promise<ActionEffect> {
-		const seq = (await newestSeq()) + 1;
 		await storage.clear();
-		await storage.put({ kind: 'cleared', copiedAt: Date.now(), seq });
 		catalogue.invalidate();
 		return { type: 'toast', text: 'Cleared the clipboard history' };
 	},

@@ -11,6 +11,7 @@ use driver.nu [
     evidence
     type-text
     wait-condition
+    wait-focused-window
     wait-for-log
     wait-full-screen
     wait-frontmost
@@ -20,7 +21,6 @@ use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 export def settings-stage [out: path, cli: record] {
     let focused = {|r| is-focused-match $r }
     let found = {|r| has-match $r }
-    activate-app Calculator
     summon $out press-hotkey-again | ignore
     poll $out field-again $focused find --app $DUPIN --role textfield --first
     press $out open-settings 'cmd+,' | ignore
@@ -135,10 +135,14 @@ export def settings-stage [out: path, cli: record] {
     )
     ad $out start-clipboard-shortcut click $recorder.data.match.ref_id | ignore
     poll $out clipboard-shortcut-capture-focused $focused find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let hint = 'If nothing happens, macOS or another app may use these keys. Check System Settings → Keyboard → Keyboard Shortcuts or try other keys.'
+    poll $out shortcut-recording-hint $found find --app $DUPIN --name $hint --exact --first
+    evidence $out shortcut-recording-hint
     press $out record-clipboard-shortcut cmd+shift+h | ignore
     let recorded = {|r| $r.ok and $r.data?.match?.value? == '⇧⌘H' }
     poll $out clipboard-shortcut-recorded $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
     evidence $out clipboard-shortcut-recorded
+    let config = $out | path join config dupin config.jsonc
     let keywords = poll $out keywords $page find --app $DUPIN --name Keywords --exact --first
     ad $out open-keywords click $keywords.data.match.ref_id | ignore
     let shared = poll $out clipboard-shortcut-shared $recorded find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
@@ -147,6 +151,47 @@ export def settings-stage [out: path, cli: record] {
     press $out remove-clipboard-shortcut backspace | ignore
     let unset = {|r| $r.ok and $r.data?.match?.value? == 'Not set' }
     poll $out clipboard-shortcut-cleared $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
+    let dictionary = (poll
+        $out
+        dictionary-keywords-field
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --value
+        'define d'
+        --exact
+        --first
+    )
+    ad $out dictionary-keywords-set set-value $dictionary.data.match.ref_id 'lookup　define、d' | ignore
+    let dictionary_typed = {|r| $r.ok and $r.data?.match?.value? == 'lookup　define、d' }
+    poll $out dictionary-keywords-typed $dictionary_typed find --app $DUPIN --role textfield --value 'lookup　define、d' --exact --first
+    let snippets = (poll
+        $out
+        snippet-keywords-field
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --value
+        'snip'
+        --exact
+        --first
+    )
+    ad $out snippet-keywords-set set-value $snippets.data.match.ref_id 'snip，template　t' | ignore
+    let snippet_typed = {|r| $r.ok and $r.data?.match?.value? == 'snip，template　t' }
+    poll $out snippet-keywords-typed $snippet_typed find --app $DUPIN --role textfield --value 'snip，template　t' --exact --first
+    let save_keywords = poll $out save-keywords $found find --app $DUPIN --role button --name 'Save Keywords' --exact --first
+    ad $out save-keywords-click click $save_keywords.data.match.ref_id | ignore
+    wait-condition 'the keyword lists save' {
+        let saved = open --raw $config | from json
+        $saved.dictionary_keywords == ['lookup', 'define', 'd'] and $saved.snippet_keywords == ['snip', 'template', 't']
+    }
+    evidence $out keywords-saved
     let search = poll $out return-search $page find --app $DUPIN --name Search --exact --first
     ad $out reopen-search click $search.data.match.ref_id | ignore
     poll $out clipboard-shortcut-cleared-in-search $unset find --app $DUPIN --role button --name 'Open Clipboard History' --exact --first
@@ -179,7 +224,6 @@ export def settings-stage [out: path, cli: record] {
     )
     poll $out settings-window-again $settings list-windows --app $DUPIN
     evidence $out settings-appearance
-    let config = $out | path join config dupin config.jsonc
     if ($out | path join config dupin config.toml | path exists) {
         error make {msg: 'The migrated config.toml was not removed'}
     }
@@ -381,6 +425,7 @@ export def settings-stage [out: path, cli: record] {
     | last
     let count = $result_line | parse --regex 'items=(?<items>[0-9]+)' | get items.0 | into int
     if $count < 2 { error make {msg: 'The E2E navigation query needs at least two results'} }
+    press $out navigation-custom-previous-at-first ctrl+p | ignore
     let moved_before = log-count $log 'dupin-trace: navigation down moved selection 0->1'
     press $out navigation-custom-next ctrl+n | ignore
     wait-for-log --after $moved_before $log 'dupin-trace: navigation down moved selection 0->1'
@@ -401,9 +446,6 @@ export def settings-fullscreen-stage [out: path] {
     if (mentions $preview_before 'Preview') {
         error make {msg: 'Preview was already running; fullscreen state could be stale'}
     }
-    let preview_focused = {|r| $r.ok and (
-        $r.data | any {|window| $window.visible and $window.is_focused }
-    ) }
     let preview_failure = try {
         let opened = (^open -a Preview $preview | complete)
         if $opened.exit_code != 0 {
@@ -412,7 +454,7 @@ export def settings-fullscreen-stage [out: path] {
             }
         }
         wait-frontmost Preview
-        poll $out fullscreen-preview-focused $preview_focused list-windows --app Preview
+        wait-focused-window $out fullscreen-preview-focused Preview
         click-menu-item $out fullscreen-reset Preview View 'Exit Full Screen' --if-enabled | ignore
         wait-full-screen Preview false
         click-menu-item $out fullscreen-enter Preview View 'Enter Full Screen' | ignore
@@ -436,7 +478,7 @@ export def settings-fullscreen-stage [out: path] {
         press $out fullscreen-close-settings cmd+w | ignore
         poll $out settings-closed-in-fullscreen {|r| $r.ok and not ($r.data | any {|window| $window.title == 'Dupin Settings' }) } list-windows --app $DUPIN
         activate-app Preview
-        poll $out fullscreen-preview-focused-before-exit $preview_focused list-windows --app Preview
+        wait-focused-window $out fullscreen-preview-focused-before-exit Preview
         click-menu-item $out fullscreen-exit Preview View 'Exit Full Screen' | ignore
         wait-full-screen Preview false
         null

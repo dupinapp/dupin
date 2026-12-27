@@ -45,6 +45,7 @@
 			},
 			"clipboard": [
 				"watch",
+				"fulltext",
 				"write",
 				"paste"
 			]

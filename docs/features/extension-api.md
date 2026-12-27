@@ -703,7 +703,8 @@ export const events = {
 
 `change` is frozen and shaped like the copy returned by `clipboard.read()`, plus `source`, the name of the app it came from when Dupin knows it. The handler's second argument is a frozen `ctx` holding `preferences`. When a handler calls `items.invalidate()`, Dupin reloads `items` with its cursor and `reason` `"invalidated"`, and if the panel is currently displaying that catalogue under its keyword or in the main search, re-runs the current query so the update appears immediately.
 
-- Text is truncated to 64 KiB, with `truncated: true` when truncated.
+- A watch receives up to 64 KiB of text, with `truncated: true` if a longer copy was cut at a UTF-8 boundary. With the additional `clipboard:fulltext` grant, it receives the whole text up to the user’s `clipboard.max_entry_bytes` limit. Copies over that limit are skipped for every watch.
+- For text over 64 KiB delivered in full, `change.blob` is a token for the original UTF-8 bytes and `change.size` is the byte count. Store the token with `storage.put(data, { blobs: [change.blob] })` while handling the change. In an action, `clipboard.write({ type: "text", blob: record.blobs[0].handle })` copies those bytes back.
 - An image's PNG stays with Dupin: `change` carries its `width`, `height`, `size` and a `blob` token that `storage.put(data, { blobs: [change.blob] })` can store while the change is the package's latest (up to 32 MiB) without the bytes crossing into the extension.
 - Each copied file carries its `folder`, `size` and `kind` (its uniform type), plus, while the package has `storage` access, a `handle` that lets `clipboard.write` put it back. Only Dupin can produce a handle: it is a keyed hash in the package's storage namespace that no record ID can match regardless of the key it is stored under.
 

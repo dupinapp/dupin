@@ -1205,6 +1205,98 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
 }
 
 #[test]
+fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "clipboard": ["watch", "fulltext", "write"], "storage": { "quotaBytes": 2097152 } }),
+        &guest(
+            "export const search = () => [];
+             export const events = {
+               async clipboard(change) { await storage.put({ size: change.text.length }, { blobs: [change.blob] }); }
+             };
+             export const actions = {
+               async copy() {
+                 const [record] = (await storage.list()).records;
+                 await clipboard.write({ type: 'text', blob: record.blobs[0].handle });
+               },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("clipboard:watch");
+    world.grant("clipboard:write");
+    world.grant("storage");
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
+    let (send, receive) = std::sync::mpsc::channel();
+    let (resume, paused) = std::sync::mpsc::channel();
+    let paused = std::sync::Mutex::new(paused);
+    let first = send.clone();
+    world.bridge.watch_clipboard(&world.id, move |event| {
+        let hold = event.get("blob").is_some();
+        first.send(event).unwrap();
+        if hold {
+            paused
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+        }
+    });
+    let copy = |text: &str| {
+        world.clipboard.copy(text);
+        receive.recv_timeout(Duration::from_secs(5)).unwrap()
+    };
+    let prefix = "x".repeat(65535);
+    let text = format!("{prefix}界{}", "z".repeat(1024 * 1024 - prefix.len() - 3));
+    let preview = copy(&text);
+    assert_eq!(preview["text"], prefix);
+    assert_eq!(preview["truncated"], true);
+    assert!(preview.get("blob").is_none());
+
+    world.grant("clipboard:fulltext");
+    let full = copy(&text);
+    assert_eq!(full["text"].as_str().unwrap().len(), text.len());
+    assert!(full.get("truncated").is_none());
+    let store = |event: &serde_json::Value| {
+        let call = world.bridge.call(&world.id, Trigger::Background);
+        world.host.event(
+            &world.package,
+            "clipboard",
+            event,
+            &serde_json::json!({}),
+            Instant::now() + Duration::from_secs(5),
+            &|| false,
+            &call.services,
+        )
+    };
+    world
+        .bridge
+        .watch_clipboard(&world.id, move |event| send.send(event).unwrap());
+    world.clipboard.copy("short");
+    assert!(receive.recv_timeout(Duration::from_millis(200)).is_err());
+    store(&full).unwrap();
+    resume.send(()).unwrap();
+    assert_eq!(
+        receive.recv_timeout(Duration::from_secs(5)).unwrap()["text"],
+        "short"
+    );
+    assert!(store(&full).is_err());
+    *world.clipboard.text.lock().unwrap() = None;
+    world.act("copy", serde_json::Value::Null).unwrap();
+    assert!(world.clipboard.text.lock().unwrap().as_deref() == Some(text.as_str()));
+    let next = copy(&text);
+    assert_ne!(next["blob"], full["blob"]);
+    world
+        .bridge
+        .revoke(&world.id, &"clipboard:fulltext".parse().unwrap())
+        .unwrap();
+    assert!(store(&next).is_err());
+    assert_eq!(copy(&text), preview);
+}
+
+#[test]
 fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
