@@ -8,6 +8,10 @@ use dupin_storage::{Limits, NewRecord, Storage, Store};
 use dupin_telemetry::{Channel, Ping, PingEvent};
 use serde::{Deserialize, Serialize};
 
+mod policy;
+pub use policy::Off;
+use policy::{Plan, decide};
+
 const ENDPOINT: Option<&str> = option_env!("DUPIN_TELEMETRY_ENDPOINT");
 pub const DOCS_URL: &str = "https://dupin.app/docs/features/telemetry";
 pub const SENT: &str = "Once a day: Dupin's version and channel, the macOS version, the chip and a random ID. \
@@ -29,15 +33,6 @@ const LIMITS: Limits = Limits {
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const RECHECK: Duration = Duration::from_hours(1);
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
-const SECONDS_PER_DAY: u64 = 86_400;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Off {
-    Env(&'static str),
-    Setting,
-    Unofficial,
-    Unsigned,
-}
 
 impl Off {
     pub fn describe(self) -> String {
@@ -62,31 +57,8 @@ struct State {
     last_sent_day: Option<u64>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Plan {
-    Notice,
-    Save,
-    Nothing,
-    Send,
-}
-
 fn plan(state: &mut State, now: u64, noticed_here: bool) -> Plan {
-    match state.noticed_at {
-        None if noticed_here => {
-            state.noticed_at = Some(now);
-            Plan::Save
-        }
-        None => Plan::Notice,
-        Some(_) if noticed_here => Plan::Nothing,
-        Some(_) => {
-            let today = now / SECONDS_PER_DAY;
-            if state.last_sent_day == Some(today) {
-                return Plan::Nothing;
-            }
-            state.last_sent_day = Some(today);
-            Plan::Send
-        }
-    }
+    policy::plan(&mut state.noticed_at, &mut state.last_sent_day, now, noticed_here)
 }
 
 fn truthy(value: Option<&str>) -> bool {
@@ -109,13 +81,6 @@ fn env_var(name: &str) -> Option<String> {
 pub fn off(enabled: bool) -> Option<Off> {
     let unsigned = get().is_some_and(|telemetry| telemetry.shared.unsigned.load(Ordering::Relaxed));
     decide(env_off(env_var), enabled, ENDPOINT.is_some(), unsigned)
-}
-
-fn decide(env: Option<&'static str>, enabled: bool, endpoint: bool, unsigned: bool) -> Option<Off> {
-    env.map(Off::Env)
-        .or((!enabled).then_some(Off::Setting))
-        .or((!endpoint).then_some(Off::Unofficial))
-        .or(unsigned.then_some(Off::Unsigned))
 }
 
 pub fn get() -> Option<&'static Telemetry> {
@@ -424,6 +389,7 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
+    use policy::SECONDS_PER_DAY;
 
     const DAY: u64 = 20_000 * SECONDS_PER_DAY;
 
