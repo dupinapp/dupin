@@ -7,7 +7,7 @@ use dupin_broker::{OsAccess, OsPermission, Trigger};
 use serde::{Serialize, Serializer};
 
 use crate::files::{FileError, Files, Handle};
-use crate::service::ServiceError;
+use crate::service::{Authority, ServiceError};
 
 pub use fixture::Fixture;
 pub use image::ImageFormat;
@@ -236,7 +236,7 @@ pub trait Pasteboard: Send + Sync {
         None
     }
     fn read(&self, change: i64, limits: &Limits) -> Option<Content>;
-    fn write(&self, content: &Write) -> Result<(), ServiceError>;
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError>;
     fn watch(&self, changed: Box<dyn Fn(Peek) + Send + Sync>) -> Result<Watch, ServiceError>;
 }
 
@@ -256,8 +256,8 @@ impl<P: Pasteboard + ?Sized> Pasteboard for Arc<P> {
     fn read(&self, change: i64, limits: &Limits) -> Option<Content> {
         (**self).read(change, limits)
     }
-    fn write(&self, content: &Write) -> Result<(), ServiceError> {
-        (**self).write(content)
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError> {
+        (**self).write(content, authority)
     }
     fn watch(&self, changed: Box<dyn Fn(Peek) + Send + Sync>) -> Result<Watch, ServiceError> {
         (**self).watch(changed)
@@ -319,11 +319,16 @@ impl<P: Pasteboard + 'static> Clipboard<P> {
         Ok(self.inner.capture(self.inner.board.peek(), MAX_IMAGE_BYTES))
     }
 
-    pub fn write(&self, trigger: Trigger, content: &Write) -> Result<(), ServiceError> {
+    pub fn write(
+        &self,
+        trigger: Trigger,
+        content: &Write,
+        authority: Authority<'_>,
+    ) -> Result<(), ServiceError> {
         if trigger != Trigger::Activation {
             return Err(ServiceError::NeedsActivation);
         }
-        self.inner.board.write(content)
+        self.inner.board.write(content, authority)
     }
 
     pub fn watch(&self, deliver: impl Fn(&Clip) + Send + 'static) -> Result<Watch, ServiceError> {

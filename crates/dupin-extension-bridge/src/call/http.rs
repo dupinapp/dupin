@@ -96,11 +96,15 @@ impl Session {
             body: args.body.map(String::into_bytes),
         };
         let cancel = http::CancelToken::new();
-        let response = with_cancel(&cancel, op.deadline, asker.ended, || {
-            self.bridge.services.http.fetch(request, &scope, &cancel)
-        })
-        .map_err(|error| Failure::new(error.code(), error.to_string()))?;
-        self.release(&permit, asker)?;
+        let response = self.effect(&permit, asker, |authority| {
+            with_cancel(&cancel, op.deadline, asker.ended, || {
+                self.bridge
+                    .services
+                    .http
+                    .fetch(request, &scope, &cancel, authority)
+            })
+            .map_err(|error| Failure::new(error.code(), error.to_string()))
+        })?;
         let truncated = response.body.len() > MAX_RESPONSE_BYTES;
         let mut body = response.body;
         body.truncate(MAX_RESPONSE_BYTES);

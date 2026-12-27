@@ -1,6 +1,8 @@
+use std::cell::Cell;
 use std::time::Instant;
 
 use dupin_broker::{BluetoothAccess, Request};
+use dupin_host_services::Authority;
 use dupin_host_services::bluetooth::Address;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -30,19 +32,25 @@ impl Session {
                 let DeviceArgs { address } = op.decode()?;
                 let address = Address::parse(&address)?;
                 let permit = self.permit(&Request::Bluetooth(BluetoothAccess::Connect), op.asker)?;
-                let mut proceed = || {
-                    self.perform(&permit, op.asker, || {
+                let timed_out = Cell::new(false);
+                let outcome = self.effect(&permit, op.asker, |authority| {
+                    let check = || {
                         if Instant::now() >= op.deadline {
-                            return Err(Failure::new(
-                                "timeout",
-                                "the call has no time left to connect or disconnect",
-                            ));
+                            timed_out.set(true);
+                            Err(dupin_host_services::ServiceError::Withdrawn)
+                        } else {
+                            authority.check()
                         }
-                        Ok(())
-                    })
-                };
-                let outcome = bluetooth.set_connected(&address, method == "connect", &mut proceed)?;
-                self.release(&permit, op.asker)?;
+                    };
+                    bluetooth.set_connected(&address, method == "connect", Authority::new(&check))
+                });
+                if timed_out.get() {
+                    return Err(Failure::new(
+                        "timeout",
+                        "the call has no time left to connect or disconnect",
+                    ));
+                }
+                let outcome = outcome?;
                 Ok(json!({ "outcome": outcome }))
             }
             _ => Err(op.unknown()),

@@ -620,6 +620,31 @@ fn a_users_copy_of_a_bundled_package_never_sees_its_data() {
 }
 
 #[test]
+fn ending_the_call_before_send_cancels_the_post_without_reporting_revocation() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "http": [{ "origin": "https://api.example.com", "methods": ["POST"] }] }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    world.grant("http:https://api.example.com");
+    let call = world.bridge.call(&world.id, Trigger::Activation);
+    let ended = Arc::new(AtomicBool::new(false));
+    let cancel = ended.clone();
+    *world.http.before_send.lock().unwrap() = Some(Box::new(move || cancel.store(true, Ordering::Relaxed)));
+    let reply = call.services.call(
+        ASKED,
+        "http.fetch",
+        br#"{"url":"https://api.example.com/submit","method":"POST"}"#,
+        Instant::now() + Duration::from_secs(5),
+        &ended,
+    );
+    let answer: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+    assert_eq!(answer["error"]["code"], "cancelled");
+    assert!(world.http.requests.lock().unwrap().is_empty());
+}
+
+#[test]
 fn revoking_while_a_request_runs_drops_its_result_and_the_call_is_stale() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(

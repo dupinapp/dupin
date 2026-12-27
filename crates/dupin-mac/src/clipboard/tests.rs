@@ -286,13 +286,21 @@ fn copied_files_and_folders_read_back_as_the_same_items() {
     std::fs::create_dir(&folder).unwrap();
     let board = NSPasteboard::pasteboardWithUniqueName();
 
-    assert_eq!(write_files(&board, &[file.clone(), folder.clone()]), Some(()));
+    write_files(&board, &[file.clone(), folder.clone()], Authority::granted()).unwrap();
     let copied = Board::file_urls(&*board);
-    assert_eq!(write_files(&board, &[]), None);
+    assert!(write_files(&board, &[], Authority::granted()).is_err());
+    assert_eq!(
+        write_files(
+            &board,
+            std::slice::from_ref(&folder),
+            Authority::new(&|| Err(ServiceError::Withdrawn))
+        ),
+        Err(ServiceError::Withdrawn)
+    );
     let kept = Board::file_urls(&*board);
     // SAFETY: A pasteboard with a unique name is the caller's to release, once.
     let () = unsafe { objc2::msg_send![&board, releaseGlobally] };
 
     assert_eq!(copied, [file, folder]);
-    assert_eq!(kept, copied, "copying nothing keeps the last copy");
+    assert_eq!(kept, copied, "an empty or withdrawn copy keeps the last copy");
 }

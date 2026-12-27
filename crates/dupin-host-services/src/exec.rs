@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use dupin_broker::displayable;
 
+use crate::Authority;
+
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 pub const DEFAULT_OUTPUT_BYTES: usize = 64 * 1024;
@@ -27,6 +29,7 @@ pub enum ExecError {
     UnknownInput(String),
     InvalidInput { input: String, problem: String },
     Unavailable(String),
+    Revoked,
     Failed(String),
 }
 
@@ -37,6 +40,7 @@ impl fmt::Display for ExecError {
             Self::UnknownInput(input) => write!(f, "The command has no input named {input:?}."),
             Self::InvalidInput { input, problem } => write!(f, "{input}: {problem}."),
             Self::Unavailable(problem) | Self::Failed(problem) => f.write_str(problem),
+            Self::Revoked => f.write_str("the extension's access was revoked"),
         }
     }
 }
@@ -467,7 +471,19 @@ pub fn run(
     spawner: &impl Spawn,
     cancel: &AtomicBool,
 ) -> Result<Outcome, ExecError> {
+    run_authorized(profile, values, scripts, spawner, cancel, Authority::granted())
+}
+
+pub fn run_authorized(
+    profile: &Profile,
+    values: &BTreeMap<String, Value>,
+    scripts: &impl Scripts,
+    spawner: &impl Spawn,
+    cancel: &AtomicBool,
+    authority: Authority<'_>,
+) -> Result<Outcome, ExecError> {
     let launch = profile.prepare(values, scripts)?;
+    authority.check().map_err(|_| ExecError::Revoked)?;
     let completion = spawner.spawn(&launch, cancel).map_err(ExecError::Failed)?;
     let output = profile.options.return_output.then(|| {
         let limit = launch.output_bytes;

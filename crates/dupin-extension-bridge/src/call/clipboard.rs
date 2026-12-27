@@ -52,11 +52,11 @@ impl Session {
                 "a `{kind}` copy takes only what `clipboard.write` documents for it"
             ))
         };
-        match (write.kind.as_deref(), write.text, write.blob, write.files) {
+        let (permit, content) = match (write.kind.as_deref(), write.text, write.blob, write.files) {
             (None | Some("text"), Some(text), None, None) => {
                 check_text(&text)?;
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
-                self.perform(&permit, asker, || clipboard.write_text(&text))
+                (permit, Write::Text(text))
             }
             (Some(kind @ ("image" | "text")), None, Some(blob), None) => {
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
@@ -64,17 +64,15 @@ impl Session {
                 let (read, namespace) = self.open_storage(StorageOp::Read, asker)?;
                 let data = namespace.with(|store| store.read_blob(&handle))?;
                 self.release(&read, asker)?;
-                if kind == "text" {
+                let content = if kind == "text" {
                     let text =
                         std::str::from_utf8(&data).map_err(|_| Failure::invalid("text must be UTF-8"))?;
                     check_text(text)?;
-                    return self.perform(&permit, asker, || clipboard.write_text(text));
-                }
-                let image = Write::image(data.to_vec()).map_err(Failure::from)?;
-                let Write::Image(image) = image else {
-                    unreachable!("`Write::image` makes an image");
+                    Write::Text(text.to_owned())
+                } else {
+                    Write::image(data.to_vec())?
                 };
-                self.perform(&permit, asker, || clipboard.write_image(image))
+                (permit, content)
             }
             (Some("files"), None, None, Some(files)) => {
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
@@ -92,18 +90,18 @@ impl Session {
                         Ok(std::path::PathBuf::from(&file.path))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let write = Write::copied_files(paths).map_err(Failure::from)?;
+                let content = Write::copied_files(paths)?;
                 self.release(&read, asker)?;
-                let Write::CopiedFiles(paths) = write else {
-                    unreachable!("`Write::copied_files` makes files");
-                };
-                self.perform(&permit, asker, || clipboard.write_files(&paths))
+                (permit, content)
             }
-            (Some(kind @ ("text" | "image" | "files")), ..) => Err(shape(kind)),
-            _ => Err(Failure::invalid(
-                "write text, a stored text or image blob, or files with their handles",
-            )),
-        }
+            (Some(kind @ ("text" | "image" | "files")), ..) => return Err(shape(kind)),
+            _ => {
+                return Err(Failure::invalid(
+                    "write text, a stored text or image blob, or files with their handles",
+                ));
+            }
+        };
+        self.effect(&permit, asker, |authority| clipboard.write(content, authority))
     }
 
     pub(super) fn clip(&self, token: &str) -> Result<Arc<Vec<u8>>, Failure> {

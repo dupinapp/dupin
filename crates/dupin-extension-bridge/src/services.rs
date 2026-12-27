@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dupin_extension_http as http;
+use dupin_host_services::clipboard::Write;
 use dupin_host_services::{Authority, apps, audio, bluetooth, calendar, exec, windows};
 use serde::Serialize;
 use serde_json::Value;
@@ -56,6 +57,7 @@ pub trait Http: Send + Sync {
         request: http::Request,
         scope: &http::HttpScope,
         cancel: &http::CancelToken,
+        authority: Authority<'_>,
     ) -> Result<http::Response, http::HttpError>;
 }
 
@@ -65,8 +67,9 @@ impl Http for http::HttpService {
         request: http::Request,
         scope: &http::HttpScope,
         cancel: &http::CancelToken,
+        authority: Authority<'_>,
     ) -> Result<http::Response, http::HttpError> {
-        http::HttpService::fetch(self, request, scope, cancel)
+        http::HttpService::fetch_authorized(self, request, scope, cancel, || authority.check().is_ok())
     }
 }
 
@@ -76,6 +79,7 @@ pub trait Exec: Send + Sync {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         cancel: &AtomicBool,
+        authority: Authority<'_>,
     ) -> Result<exec::Outcome, exec::ExecError>;
 }
 
@@ -116,13 +120,7 @@ pub type Subscription = Box<dyn Send + Sync>;
 
 pub trait Clipboard: Send + Sync {
     fn read(&self) -> Result<Option<Value>, Failure>;
-    fn write_text(&self, text: &str) -> Result<(), Failure>;
-    fn write_image(&self, _image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
-        Err(Failure::new("unavailable", "images can't be copied here"))
-    }
-    fn write_files(&self, _paths: &[std::path::PathBuf]) -> Result<(), Failure> {
-        Err(Failure::new("unavailable", "files can't be copied here"))
-    }
+    fn write(&self, content: Write, authority: Authority<'_>) -> Result<(), Failure>;
     fn watch(&self, changed: Box<dyn Fn(Value) + Send + Sync>) -> Result<Subscription, Failure>;
 }
 
@@ -142,8 +140,13 @@ pub struct SnippetDraft {
 }
 
 pub trait Snippets: Send + Sync {
-    fn save(&self, draft: SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure>;
-    fn delete(&self, keyword: &str) -> Result<bool, Failure>;
+    fn save(
+        &self,
+        draft: SnippetDraft,
+        replaces: Option<&str>,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure>;
+    fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure>;
 }
 
 pub trait Calendar: Send + Sync {
@@ -230,7 +233,7 @@ pub trait Bluetooth: Send + Sync {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure>;
 }
 
@@ -259,6 +262,7 @@ impl Http for Unavailable {
         _request: http::Request,
         _scope: &http::HttpScope,
         _cancel: &http::CancelToken,
+        _authority: Authority<'_>,
     ) -> Result<http::Response, http::HttpError> {
         Err(http::HttpError::Network(self.0.into()))
     }
@@ -270,6 +274,7 @@ impl Exec for Unavailable {
         _profile: &exec::Profile,
         _values: &BTreeMap<String, exec::Value>,
         _cancel: &AtomicBool,
+        _authority: Authority<'_>,
     ) -> Result<exec::Outcome, exec::ExecError> {
         Err(exec::ExecError::Unavailable(self.0.into()))
     }
@@ -293,7 +298,7 @@ impl Clipboard for Unavailable {
     fn read(&self) -> Result<Option<Value>, Failure> {
         Err(self.failure())
     }
-    fn write_text(&self, _text: &str) -> Result<(), Failure> {
+    fn write(&self, _content: Write, _authority: Authority<'_>) -> Result<(), Failure> {
         Err(self.failure())
     }
     fn watch(&self, _changed: Box<dyn Fn(Value) + Send + Sync>) -> Result<Subscription, Failure> {
@@ -314,10 +319,15 @@ impl Calculator for Unavailable {
 }
 
 impl Snippets for Unavailable {
-    fn save(&self, _draft: SnippetDraft, _replaces: Option<&str>) -> Result<Value, Failure> {
+    fn save(
+        &self,
+        _draft: SnippetDraft,
+        _replaces: Option<&str>,
+        _authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
         Err(self.failure())
     }
-    fn delete(&self, _keyword: &str) -> Result<bool, Failure> {
+    fn delete(&self, _keyword: &str, _authority: Authority<'_>) -> Result<bool, Failure> {
         Err(self.failure())
     }
 }
@@ -426,7 +436,7 @@ impl Bluetooth for Unavailable {
         &self,
         _address: &bluetooth::Address,
         _connect: bool,
-        _proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        _authority: Authority<'_>,
     ) -> Result<Value, Failure> {
         Err(self.failure())
     }
@@ -496,25 +506,34 @@ pub(crate) mod fixture {
     pub(crate) struct Snippets(pub(crate) Arc<Mutex<BTreeMap<String, SnippetDraft>>>);
 
     impl super::Snippets for Snippets {
-        fn save(&self, draft: SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure> {
+        fn save(
+            &self,
+            draft: SnippetDraft,
+            replaces: Option<&str>,
+            authority: Authority<'_>,
+        ) -> Result<Value, Failure> {
             if draft.keyword.contains(' ') {
                 return Ok(serde_json::json!({ "keyword": "A keyword has no spaces" }));
             }
             let mut stored = self.0.lock().unwrap();
+            authority.check()?;
             if let Some(replaced) = replaces {
                 stored.remove(replaced);
             }
             stored.insert(draft.keyword.clone(), draft);
             Ok(serde_json::json!({}))
         }
-        fn delete(&self, keyword: &str) -> Result<bool, Failure> {
-            Ok(self.0.lock().unwrap().remove(keyword).is_some())
+        fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure> {
+            let mut stored = self.0.lock().unwrap();
+            authority.check()?;
+            Ok(stored.remove(keyword).is_some())
         }
     }
 
     #[derive(Default)]
     pub(crate) struct Http {
         pub(crate) body: String,
+        pub(crate) before_send: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         pub(crate) hold: Mutex<Option<mpsc::Receiver<()>>>,
         pub(crate) requests: Mutex<Vec<http::Request>>,
         pub(crate) finished: AtomicUsize,
@@ -526,7 +545,12 @@ pub(crate) mod fixture {
             request: http::Request,
             _scope: &http::HttpScope,
             cancel: &http::CancelToken,
+            authority: Authority<'_>,
         ) -> Result<http::Response, http::HttpError> {
+            if let Some(before_send) = self.before_send.lock().unwrap().take() {
+                before_send();
+            }
+            authority.check().map_err(|_| http::HttpError::Revoked)?;
             self.requests.lock().unwrap().push(request.clone());
             if let Some(hold) = &*self.hold.lock().unwrap() {
                 while let Err(mpsc::RecvTimeoutError::Timeout) = hold.recv_timeout(Duration::from_millis(2)) {
@@ -559,8 +583,10 @@ pub(crate) mod fixture {
             profile: &exec::Profile,
             values: &BTreeMap<String, exec::Value>,
             _cancel: &AtomicBool,
+            authority: Authority<'_>,
         ) -> Result<exec::Outcome, exec::ExecError> {
             profile.bind(values)?;
+            authority.check().map_err(|_| exec::ExecError::Revoked)?;
             self.runs
                 .lock()
                 .unwrap()
@@ -616,17 +642,20 @@ pub(crate) mod fixture {
                 .clone()
                 .map(|text| serde_json::json!({ "type": "text", "text": text })))
         }
-        fn write_text(&self, text: &str) -> Result<(), Failure> {
-            *self.text.lock().unwrap() = Some(text.into());
-            Ok(())
-        }
-        fn write_image(&self, image: dupin_host_services::clipboard::Image) -> Result<(), Failure> {
-            *self.text.lock().unwrap() = Some(format!("image of {} bytes", image.bytes.len()));
-            Ok(())
-        }
-        fn write_files(&self, paths: &[std::path::PathBuf]) -> Result<(), Failure> {
-            let paths: Vec<_> = paths.iter().map(|path| path.display().to_string()).collect();
-            *self.text.lock().unwrap() = Some(paths.join("\n"));
+        fn write(&self, content: Write, authority: Authority<'_>) -> Result<(), Failure> {
+            let value = match content {
+                Write::Text(text) => text,
+                Write::Image(image) => format!("image of {} bytes", image.bytes.len()),
+                Write::CopiedFiles(paths) => paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                Write::Url(_) | Write::Files(_) => return Err(Failure::invalid("unsupported copy")),
+            };
+            let mut text = self.text.lock().unwrap();
+            authority.check()?;
+            *text = Some(value);
             Ok(())
         }
         fn watch(&self, changed: Box<dyn Fn(Value) + Send + Sync>) -> Result<Subscription, Failure> {
@@ -939,10 +968,10 @@ pub(crate) mod fixture {
             &self,
             address: &super::bluetooth::Address,
             connect: bool,
-            proceed: &mut dyn FnMut() -> Result<(), Failure>,
+            authority: Authority<'_>,
         ) -> Result<Value, Failure> {
             self.requests.fetch_add(1, Ordering::Relaxed);
-            let outcome = self.service.set_connected(address, connect, proceed)?;
+            let outcome = self.service.set_connected(address, connect, authority)?;
             Ok(serde_json::to_value(outcome).unwrap())
         }
     }
