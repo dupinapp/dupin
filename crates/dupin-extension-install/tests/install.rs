@@ -576,8 +576,21 @@ fn tampering_disables_the_package_until_sync_restores_it() {
 
     let entry = folder.join("main.js");
     let modified = entry.metadata().unwrap().modified().unwrap();
-    let mut bytes = std::fs::read(&entry).unwrap();
+    let original = std::fs::read(&entry).unwrap();
+    let mut bytes = original.clone();
     bytes[0] ^= 1;
+    let restored = integrity.inspect(&folder, |_| {
+        std::fs::write(&entry, &bytes).unwrap();
+        let read = std::fs::read(&entry).unwrap();
+        std::fs::write(&entry, &original).unwrap();
+        std::fs::File::open(&entry)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        read
+    });
+    assert!(restored.is_err(), "intermediate bytes must be discarded");
+    assert_eq!(integrity.check(&folder), None);
     let problem = integrity
         .inspect(&folder, |_| {
             std::fs::write(&entry, bytes).unwrap();

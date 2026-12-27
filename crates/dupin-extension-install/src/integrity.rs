@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::hash::{self, content_hash};
 use crate::lock::{Entry, LockStore};
@@ -10,8 +11,14 @@ pub struct Integrity {
     verdicts: HashMap<PathBuf, Verdict>,
 }
 
+#[derive(PartialEq, Eq)]
+struct Verified {
+    entry: Entry,
+    files: Arc<[hash::File]>,
+}
+
 struct Verdict {
-    files: Vec<hash::File>,
+    files: Arc<[hash::File]>,
     expected: String,
     problem: Option<String>,
 }
@@ -38,7 +45,7 @@ impl Integrity {
         };
         let before = identity()?;
         let pin = self.verify(folder)?;
-        let source = pin.as_ref().map(Entry::provenance);
+        let source = pin.as_ref().map(|verified| verified.entry.provenance());
         let package = read(source.as_deref());
         if self.verify(folder)? != pin || identity()? != before {
             return Err("disabled: the installation changed while Dupin was loading it".into());
@@ -46,7 +53,7 @@ impl Integrity {
         Ok(package)
     }
 
-    fn verify(&mut self, folder: &Path) -> Result<Option<Entry>, String> {
+    fn verify(&mut self, folder: &Path) -> Result<Option<Verified>, String> {
         let lock = match self.lock.read() {
             Ok(lock) => lock,
             Err(error) => {
@@ -67,35 +74,35 @@ impl Integrity {
                 entry.source
             ));
         }
-        self.problem(folder, &entry.content_hash)
-            .map_or_else(|| Ok(Some(entry.clone())), Err)
-    }
-
-    fn problem(&mut self, folder: &Path, expected: &str) -> Option<String> {
-        let files = match hash::files(folder) {
-            Ok(files) => files,
-            Err(error) => return Some(tampered(&error.to_string())),
-        };
-        if let Some(verdict) = self.verdicts.get(folder)
-            && verdict.files == files
-            && verdict.expected == expected
-        {
-            return verdict.problem.clone();
+        let files = hash::files(folder).map_err(|error| tampered(&error.to_string()))?;
+        let expected = &entry.content_hash;
+        let cached = self
+            .verdicts
+            .get(folder)
+            .is_some_and(|verdict| verdict.files.as_ref() == files && &verdict.expected == expected);
+        if !cached {
+            let problem = match content_hash(folder) {
+                Ok(actual) if &actual == expected => None,
+                Ok(_) => Some(tampered("its files differ from what was installed")),
+                Err(error) => Some(tampered(&error.to_string())),
+            };
+            self.verdicts.insert(
+                folder.to_owned(),
+                Verdict {
+                    files: files.into(),
+                    expected: expected.clone(),
+                    problem,
+                },
+            );
         }
-        let problem = match content_hash(folder) {
-            Ok(actual) if actual == expected => None,
-            Ok(_) => Some(tampered("its files differ from what was installed")),
-            Err(error) => Some(tampered(&error.to_string())),
-        };
-        self.verdicts.insert(
-            folder.to_owned(),
-            Verdict {
-                files,
-                expected: expected.to_owned(),
-                problem: problem.clone(),
-            },
-        );
-        problem
+        let verdict = &self.verdicts[folder];
+        if let Some(problem) = &verdict.problem {
+            return Err(problem.clone());
+        }
+        Ok(Some(Verified {
+            entry: entry.clone(),
+            files: verdict.files.clone(),
+        }))
     }
 }
 
