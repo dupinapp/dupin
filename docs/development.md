@@ -48,7 +48,7 @@ The [refresh state](../crates/dupin/src/extensions/catalogue/refresh.rs) permits
 
 The [hybrid logical clock](../crates/dupin-storage/src/hlc.rs) orders writes even when the wall clock goes backwards. Verus checks how milliseconds and the 16-bit counter share a stamp, including saturation. After observing another device's stamp, the next local stamp exceeds both previous values unless one is already at `u64::MAX`. Storage tests cover saving and reloading the clock.
 
-Only the millisecond part of a stamp counts towards [clock drift](./design/sync.md#hybrid-logical-clock). Verus checks that an edit at the five-minute limit stays within it while the counter has room. The two-device sync test also checks that the edit reaches the other Mac.
+Only the millisecond part of an incoming stamp counts towards [clock drift](./design/sync.md#hybrid-logical-clock). Verus checks that writing cannot change whether the local clock needs correction, even when the counter carries at the five-minute limit. Tests cover the correction after a restart and an edit reaching the other Mac.
 
 ## What CI runs
 

@@ -67,6 +67,8 @@ struct StateFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     previous_device_id: Option<DeviceId>,
     hlc: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    carry: Option<hlc::Carry>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     left_at: BTreeMap<String, Stamp>,
     #[serde(flatten)]
@@ -74,16 +76,13 @@ struct StateFile {
 }
 
 impl StateFile {
-    fn fresh(
-        hardware: Option<String>,
-        previous_device_id: Option<DeviceId>,
-        hlc: u64,
-    ) -> Result<Self, Error> {
+    fn fresh(hardware: Option<String>, previous: Option<&Self>) -> Result<Self, Error> {
         Ok(Self {
             device_id: DeviceId::generate()?,
             hardware,
-            previous_device_id,
-            hlc,
+            previous_device_id: previous.map(|state| state.device_id),
+            hlc: previous.map_or(0, |state| state.hlc),
+            carry: previous.and_then(|state| state.carry),
             left_at: BTreeMap::new(),
             newer: serde_json::Map::new(),
         })
@@ -107,7 +106,7 @@ impl Device {
     pub fn seed_fixture(path: &Path, keys: StateKeys) -> Result<(), Error> {
         let state = StateFile {
             device_id: DeviceId([0; ID_LEN]),
-            ..StateFile::fresh(None, None, 0)?
+            ..StateFile::fresh(None, None)?
         };
         create_new_private(path, &encode(&keys, &state)?)?;
         Ok(())
@@ -127,7 +126,7 @@ impl Device {
                 let moved =
                     matches!((&state.hardware, &hardware), (Some(stored), Some(now)) if stored != now);
                 if moved {
-                    state = StateFile::fresh(hardware, Some(state.device_id), state.hlc)?;
+                    state = StateFile::fresh(hardware, Some(&state))?;
                     write(&path, &keys, &state)?;
                 } else if state.hardware.is_none() && hardware.is_some() {
                     state.hardware = hardware;
@@ -138,12 +137,12 @@ impl Device {
             Read::Newer => return Err(Error::NewerFormat),
             Read::Unopened if !replaceable()? => return Err(Error::WrongKey),
             Read::Damaged | Read::Unopened => {
-                let state = StateFile::fresh(hardware, None, 0)?;
+                let state = StateFile::fresh(hardware, None)?;
                 write(&path, &keys, &state)?;
                 state
             }
             Read::Missing => {
-                let state = StateFile::fresh(hardware, None, 0)?;
+                let state = StateFile::fresh(hardware, None)?;
                 match create_new_private(&path, &encode(&keys, &state)?) {
                     Ok(()) => state,
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => match read(&path, &keys)? {
@@ -189,7 +188,7 @@ impl Device {
         let next = StateFile {
             left_at: state.left_at.clone(),
             newer: state.newer.clone(),
-            ..StateFile::fresh(state.hardware.clone(), Some(state.device_id), state.hlc)?
+            ..StateFile::fresh(state.hardware.clone(), Some(&state))?
         };
         self.save_then_apply(&mut state, next)?;
         Ok(state.device_id)
@@ -197,11 +196,13 @@ impl Device {
 
     pub fn reset_if_ahead(&self, now_millis: u64, max_drift: std::time::Duration) -> Result<bool, Error> {
         let mut state = self.lock();
-        if !hlc::ahead(state.hlc, now_millis, max_drift.as_millis()) {
+        let source = hlc::drift_source(state.hlc, state.carry);
+        if !hlc::ahead(source, now_millis, max_drift.as_millis()) {
             return Ok(false);
         }
         let mut next = state.clone();
         next.hlc = hlc::from_millis(now_millis);
+        next.carry = None;
         self.save_then_apply(&mut state, next)?;
         Ok(true)
     }
@@ -224,8 +225,10 @@ impl Device {
     pub fn stamp(&self, now_millis: u64) -> Result<Stamp, Error> {
         let mut state = self.lock();
         let hlc = hlc::next(state.hlc, now_millis);
+        let source = hlc::drift_source(state.hlc, state.carry);
         let mut next = state.clone();
         next.hlc = hlc;
+        next.carry = hlc::carry_for(hlc, source, now_millis);
         self.save_then_apply(&mut state, next)?;
         Ok(Stamp {
             hlc,
@@ -240,6 +243,7 @@ impl Device {
         };
         let mut next = state.clone();
         next.hlc = hlc;
+        next.carry = None;
         self.save_then_apply(&mut state, next)?;
         Ok(())
     }
@@ -322,7 +326,8 @@ mod tests {
     #[test]
     fn hlc_carries_the_counter_into_milliseconds_and_never_goes_back() {
         let dir = tempfile::tempdir().unwrap();
-        let device = Device::load(dir.path().join("storage.state"), keys(), None, refuse).unwrap();
+        let path = dir.path().join("storage.state");
+        let device = Device::load(path.clone(), keys(), None, refuse).unwrap();
         let first = device.stamp(1_000).unwrap();
         assert_eq!(first.hlc, 1_000 << 16);
         let second = device.stamp(1_000).unwrap();
@@ -330,6 +335,13 @@ mod tests {
         assert_eq!(device.stamp(10).unwrap().hlc, first.hlc + 2);
         device.observe(5_000 << 16 | 0xffff).unwrap();
         assert_eq!(device.stamp(10).unwrap().hlc, 5_001 << 16);
+        drop(device);
+        let device = Device::load(path, keys(), None, refuse).unwrap();
+        let drift = std::time::Duration::from_millis(4_990);
+        assert!(!device.reset_if_ahead(10, drift).unwrap());
+        assert_eq!(device.stamp(10).unwrap().hlc, (5_001 << 16) + 1);
+        assert!(!device.reset_if_ahead(10, drift).unwrap());
+        assert!(device.reset_if_ahead(9, drift).unwrap());
         assert_eq!(device.stamp(9_000).unwrap().hlc, 9_000 << 16);
         assert_eq!(hlc::from_millis(u64::MAX), u64::MAX);
     }
