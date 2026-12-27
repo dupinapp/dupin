@@ -180,6 +180,11 @@ pub fn check(advanced: &Advanced) -> Result<(), String> {
                 "{route} names `{name}`, which lists only a folder being browsed"
             ));
         }
+        if found.command == crate::features::recent::FOLDERS {
+            return Err(format!(
+                "{route} names `{name}`, which only its own keyword searches"
+            ));
+        }
     }
     Ok(())
 }
@@ -824,6 +829,10 @@ export const filters = {
             (
                 r#"{ "advanced": { "commands": { "default": { "append_sources": ["folder"] } } } }"#,
                 "which lists only a folder being browsed",
+            ),
+            (
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["recent.folders"] } } } }"#,
+                "which only its own keyword searches",
             ),
         ] {
             let problem = check(&advanced(source)).unwrap_err();

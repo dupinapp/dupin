@@ -73,13 +73,17 @@ impl Configure {
     ) -> Result<(), CommandError> {
         match self.registry.add_keyword(command, keyword) {
             Err(CommandError::KeywordConflict { .. }) => {
-                self.notices.push(format!(
-                    "{title} has no keyword: `{keyword}` already reaches another command."
-                ));
+                self.keyword_taken(keyword, title);
                 Ok(())
             }
             result => result,
         }
+    }
+
+    pub fn keyword_taken(&mut self, keyword: &str, title: &str) {
+        self.notices.push(format!(
+            "{title} has no keyword: `{keyword}` already reaches another command."
+        ));
     }
 
     pub fn add_keywords(&mut self, command: &CommandId, keywords: &[String], setting: &str) {
@@ -1035,6 +1039,29 @@ mod tests {
         assert!(!notice.contains("snippet_keywords"));
         assert!(notice.contains("in"));
         assert!(notice.contains("must not be empty"));
+    }
+
+    #[test]
+    fn recent_folders_leaves_a_keyword_the_configuration_assigns() {
+        let of = |source: &str| configured(&Config::parse(source).unwrap()).unwrap();
+        let folders = |configured: &super::ConfiguredCommands| {
+            configured.registry.keyword("folders") == Some(&id("recent.folders"))
+        };
+        assert!(folders(&of(r#"{ "show_recent": true }"#)));
+        for source in [
+            r#"{ "show_recent": true, "aliases": { "folders": "files" } }"#,
+            r#"{ "show_recent": true, "web_searches": { "folders": { "name": "Docs", "url": "https://example.com/?q={query}" } } }"#,
+        ] {
+            let configured = of(source);
+            assert!(!folders(&configured), "{source}");
+            assert!(configured.alias_problems.is_empty(), "{source}");
+            assert!(
+                configured
+                    .notice
+                    .unwrap()
+                    .contains("Recent folders has no keyword")
+            );
+        }
     }
 
     #[test]

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use dupin_core::kind::Kinds;
 use dupin_core::{Item, Provider, ProviderError, Request, session::RecentHistory};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::AppsProvider;
 
@@ -16,7 +17,7 @@ impl Provider for RecentFolders {
         if request.limit == 0 || request.is_cancelled() {
             return Ok(());
         }
-        let query = request.query.trim().to_lowercase();
+        let query = folded(request.query.trim());
         let items: Vec<_> = self
             .history
             .ranked_ids()
@@ -32,10 +33,15 @@ impl Provider for RecentFolders {
     }
 }
 
+fn folded(text: &str) -> String {
+    text.nfc().collect::<String>().to_lowercase()
+}
+
 fn recent_folder(kinds: &Kinds, path: &Path, query: &str) -> Option<Item> {
     let title = path.file_name()?.to_string_lossy();
     if !path.is_absolute()
-        || !title.to_lowercase().contains(query)
+        || !folded(&title).contains(query)
+        || path.extension().is_some_and(|extension| extension == "app")
         || !path.is_dir()
         || crate::folder::is_package(path)
     {
@@ -133,6 +139,9 @@ mod tests {
         assert!(recent_folder(&kinds, &root, "other").is_none());
         assert!(recent_folder(&kinds, &app, "").is_none());
         assert!(recent_folder(&kinds, &file, "").is_none());
+        let voiced = root.join("ケ\u{3099}ーム");
+        std::fs::create_dir_all(&voiced).unwrap();
+        assert!(recent_folder(&kinds, &voiced, &folded("ゲー")).is_some());
         let apps = AppsProvider::fixed([(app.clone(), "Display name".into(), Vec::new())], rows);
         let expected = Item {
             icon: Some(dupin_core::Icon::File(app.clone())),

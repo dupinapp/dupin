@@ -10,6 +10,8 @@ pub(crate) const RECENT: &str = "recent.items";
 
 pub(crate) const FOLDERS: &str = "recent.folders";
 
+const KEYWORD: &str = "folders";
+
 pub(super) const FEATURE: Feature = Feature {
     configure,
     start,
@@ -59,7 +61,16 @@ fn configure(config: &Config, commands: &mut Configure) -> Result<(), CommandErr
             .with_query_eligibility(QueryEligibility::Any)
             .with_icon(dupin_core::Icon::Symbol("folder".into())),
         )?;
-        commands.default_keyword(&folders, "folders", "Recent folders")?;
+        let assigned = config.aliases.0.contains_key(KEYWORD)
+            || config
+                .web_searches
+                .as_ref()
+                .is_some_and(|searches| searches.contains_key(KEYWORD));
+        if assigned {
+            commands.keyword_taken(KEYWORD, "Recent folders");
+        } else {
+            commands.default_keyword(&folders, KEYWORD, "Recent folders")?;
+        }
     }
     Ok(())
 }
