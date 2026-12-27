@@ -13,6 +13,24 @@ use ../e2e-state.nu [has-match is-focused-query]
 
 export def calculator-stage [out: path] {
     let log = $out | path join dupin.log
+    let searched = 'dupin-trace: results done query="1,5 + 2"'
+    let previous = log-count $log $searched
+    type-text $out decimal-comma '1,5 + 2' | ignore
+    wait-for-log --after $previous $log $searched
+    let results = (poll
+        $out decimal-comma-results
+        {|r| $r.ok and (mentions $r '1,5 + 2') }
+        snapshot --app $DUPIN
+    )
+    if (mentions $results 'Result') {
+        error make {msg: 'The calculator answered 1,5 + 2 despite the ambiguous comma'}
+    }
+    evidence $out decimal-comma
+    press $out select-decimal-comma cmd+a | ignore
+    type-text $out grouped-integer '1,000 + 1' | ignore
+    poll $out grouped-integer-answer {|r| has-match $r } find --app $DUPIN --role statictext --text '1001' --exact --first | ignore
+    evidence $out grouped-integer
+    press $out select-grouped-integer cmd+a | ignore
     type-text $out type-calculator calculator | ignore
     evidence $out typed
     let fully_typed = {|r| $r.ok and $r.data?.match?.value? == 'calculator' }

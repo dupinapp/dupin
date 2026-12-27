@@ -162,62 +162,43 @@ fn admissible(expression: &str) -> bool {
 }
 
 fn commas_are_thousands_separators(expression: &str) -> bool {
-    let chars: Vec<char> = expression.chars().collect();
-    for (index, &ch) in chars.iter().enumerate() {
-        if ch != ',' {
-            continue;
-        }
-        let mut start = index;
-        while start > 0 && chars[start - 1].is_ascii_digit() {
-            start -= 1;
-        }
-        let mut end = index + 1;
-        while end < chars.len() && chars[end].is_ascii_digit() {
-            end += 1;
-        }
-        let before = index - start;
-        let after = end - index - 1;
-        if before == 0 || after != 3 {
-            return false;
-        }
-        if before > 3 && start.checked_sub(1).and_then(|index| chars.get(index)).copied() != Some(',') {
-            return false;
-        }
-        if in_fraction_or_exponent(&chars, start) {
-            return false;
-        }
-    }
-    true
-}
-
-fn in_fraction_or_exponent(chars: &[char], start: usize) -> bool {
-    let previous = start.checked_sub(1).and_then(|index| chars.get(index)).copied();
-    if previous == Some('.') {
+    if !expression.contains(',') {
         return true;
     }
-    let exponent = if matches!(previous, Some('+') | Some('-')) {
-        start - 1
-    } else {
-        start
-    };
-    let marker_index = exponent.checked_sub(1);
-    let marker = marker_index.and_then(|index| chars.get(index)).copied();
-    let base = exponent
-        .checked_sub(2)
-        .and_then(|index| chars.get(index))
-        .copied();
-    matches!(marker, Some('e') | Some('E'))
-        && matches!(base, Some(ch) if ch.is_ascii_digit() || ch == '.')
-        && marker_index.is_some_and(|index| !in_hex_literal(chars, index))
+    let number = expression.replace('_', "");
+    let digit = |ch: char| ch.is_ascii_digit();
+    number.match_indices(',').all(|(index, _)| {
+        let left = &number[..index];
+        let right = &number[index + 1..];
+        let prefix = left.trim_end_matches(digit);
+        (1..=3).contains(&(left.len() - prefix.len()))
+            && right.len() - right.trim_start_matches(digit).len() == 3
+            && !in_fraction_or_exponent(prefix)
+    })
 }
 
-fn in_hex_literal(chars: &[char], marker: usize) -> bool {
-    let mut token_start = marker;
-    while token_start > 0 && (chars[token_start - 1].is_ascii_alphanumeric() || chars[token_start - 1] == '.')
-    {
-        token_start -= 1;
+fn in_fraction_or_exponent(prefix: &str) -> bool {
+    let fraction = |s: &str| {
+        s.strip_suffix('(')
+            .is_some_and(|s| s.trim_end_matches(|c: char| c.is_ascii_digit()).ends_with('.'))
+    };
+    if prefix.ends_with('.') || fraction(prefix) {
+        return true;
     }
-    matches!(chars.get(token_start), Some('0')) && matches!(chars.get(token_start + 1), Some('x') | Some('X'))
+    let unsigned = prefix.strip_suffix(['+', '-']).unwrap_or(prefix);
+    let Some(base) = unsigned.strip_suffix(['e', 'E']) else {
+        return false;
+    };
+    if let Some(recurring) = base.strip_suffix(')') {
+        return fraction(recurring.trim_end_matches(|c: char| c.is_ascii_digit()));
+    }
+    let token = base
+        .rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '.')
+        .next()
+        .unwrap_or_default();
+    (base.ends_with(|c: char| c.is_ascii_digit() || c == '.'))
+        && !token.starts_with("0x")
+        && !token.starts_with("0X")
 }
 
 struct RateLookup {
@@ -278,6 +259,7 @@ mod tests {
             ("0x1e+1,000", "0x406"),
             ("0x1e + 1,000", "0x406"),
             ("0x1E+1,000", "0x406"),
+            ("0x1_1e+1,000", "0x506"),
         ] {
             assert_eq!(result(expression).as_deref(), Some(expected), "{expression}");
         }
@@ -309,6 +291,10 @@ mod tests {
             "1,0000 + 1",
             "1e+1,000 + 1",
             "1.234,567 + 1",
+            "1.2_34,567 + 1",
+            "1e-0,001",
+            "0.1(2,345) + 1",
+            "1.2(3)e-0,001",
         ] {
             assert_eq!(result(expression), None, "{expression}");
         }
