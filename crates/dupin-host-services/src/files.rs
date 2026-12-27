@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -228,6 +229,13 @@ impl Hidden {
 
     fn contains(&self, stat: &libc::stat) -> bool {
         self.identities.contains(&Identity::of(stat))
+            || (stat.st_nlink > 1
+                && kind(stat) == EntryKind::File
+                && self.paths.iter().any(|path| {
+                    path.metadata().is_ok_and(|current| {
+                        current.dev() == stat.st_dev as u64 && current.ino() == stat.st_ino
+                    })
+                }))
     }
 }
 

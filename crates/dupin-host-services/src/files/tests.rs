@@ -209,6 +209,13 @@ fn a_private_name_stays_hidden_when_a_save_replaces_its_inode() {
     let hidden = PrivatePaths::new([config]).resolve();
     fs::rename(fixture.outside.join("secret.txt"), &target).unwrap();
 
+    let hard_link = fixture.root.join("notes/another-name");
+    fs::hard_link(&target, &hard_link).unwrap();
+    let other = components("notes/another-name").unwrap();
+    assert_matches!(
+        scope.walk(&other, false, &hidden).err(),
+        Some(FileError::NotFound)
+    );
     let names = components("notes/a.txt").unwrap();
     assert_matches!(
         scope.walk(&names, false, &hidden).err(),
