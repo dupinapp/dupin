@@ -51,6 +51,8 @@ runCommand "dupin-verify-rust"
       ' "$@" < result.json
     }
     verify ${../crates/dupin-broker/src/calendar.rs} CalendarBounds::new CalendarBounds::from_offsets CalendarBounds::covers approved_days
+    verify ${../crates/dupin-broker/src/storage.rs} MAX_QUOTA_BYTES MAX_RETENTION_DAYS StorageBounds::covers \
+      StorageBounds::clamped narrower_storage_stays_covered
     verify ${../crates/dupin/src/view/results/window.rs} icon_ranges result_range result_index
     verify ${../crates/dupin/src/extensions/catalogue/refresh.rs} Refresh::begin Refresh::supersede Refresh::accepts superseded_answer_is_rejected
     verify ${../crates/dupin-storage/src/store/journal.rs} Journal::record Journal::since discarded_read_keeps_changes

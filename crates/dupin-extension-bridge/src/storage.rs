@@ -2,15 +2,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use dupin_broker::PackageId;
+use dupin_broker::{PackageId, StorageBounds};
 use dupin_storage::{Error, Limits, Store, Sweeper};
 use sha2::{Digest, Sha256};
 
 use crate::services::Failure;
 
 const NAMESPACE_PREFIX: &str = "ext-";
-const MAX_QUOTA_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_RETENTION_DAYS: u32 = 3650;
 pub(crate) const MAX_ENTRIES: usize = 10_000;
 pub(crate) const MAX_ITEM_BYTES: u64 = 1024 * 1024;
 const MAX_STORED_ITEM_BYTES: u64 =
@@ -52,12 +50,16 @@ pub fn synced_namespace(source: &str, package: &PackageId) -> String {
 }
 
 pub(crate) fn limits(quota_bytes: u64, retention_days: Option<u32>) -> Limits {
-    let quota = quota_bytes.clamp(1, MAX_QUOTA_BYTES);
+    let bounds = StorageBounds {
+        quota_bytes,
+        retention_days,
+    }
+    .clamped();
     Limits {
-        max_age: retention_days.map(|days| DAY * days.clamp(1, MAX_RETENTION_DAYS)),
+        max_age: bounds.retention_days.map(|days| DAY * days),
         max_entries: MAX_ENTRIES,
-        max_total_bytes: quota,
-        max_item_bytes: quota.min(MAX_STORED_ITEM_BYTES),
+        max_total_bytes: bounds.quota_bytes,
+        max_item_bytes: bounds.quota_bytes.min(MAX_STORED_ITEM_BYTES),
     }
 }
 
@@ -312,9 +314,9 @@ mod tests {
             }
         );
         let widest = limits(u64::MAX, Some(u32::MAX));
-        assert_eq!(widest.max_total_bytes, MAX_QUOTA_BYTES);
+        assert_eq!(widest.max_total_bytes, 64 * 1024 * 1024);
         assert_eq!(widest.max_item_bytes, MAX_STORED_ITEM_BYTES);
-        assert_eq!(widest.max_age, Some(DAY * MAX_RETENTION_DAYS));
+        assert_eq!(widest.max_age, Some(DAY * 3650));
         assert_eq!(limits(0, None).max_total_bytes, 1);
         assert_eq!(limits(0, None).max_age, None);
     }
