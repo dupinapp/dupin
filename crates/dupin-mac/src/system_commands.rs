@@ -58,19 +58,12 @@ fn symbol(command: SystemCommand) -> &'static str {
     }
 }
 
-pub fn needs_automation(command: SystemCommand) -> bool {
-    matches!(
-        command,
-        SystemCommand::Restart | SystemCommand::ShutDown | SystemCommand::LogOut | SystemCommand::EmptyTrash
-    )
-}
-
 pub fn execute(
     command: SystemCommand,
     automation_enabled: bool,
     runner: impl FnOnce(SystemCommand) -> Result<(), String>,
 ) -> Result<(), String> {
-    if needs_automation(command) && !automation_enabled {
+    if !command.is_available(automation_enabled) {
         return Err(
             "Enable System Command Automation in Dupin Settings → General to run this command.".into(),
         );
@@ -103,7 +96,7 @@ impl Provider for SystemProvider {
         let automation_enabled = self.automation_enabled.load(Ordering::Relaxed);
         let mut items: Vec<_> = COMMANDS
             .into_iter()
-            .filter(|command| automation_enabled || !needs_automation(*command))
+            .filter(|command| command.is_available(automation_enabled))
             .filter_map(|command| {
                 let (title, subtitle, prompt) = labels(command);
                 let found = fuzzy::score(query, title)?;
@@ -142,6 +135,13 @@ impl Provider for SystemProvider {
 mod tests {
     use super::*;
     use dupin_core::Config;
+
+    const AUTOMATION_COMMANDS: [SystemCommand; 4] = [
+        SystemCommand::Restart,
+        SystemCommand::ShutDown,
+        SystemCommand::LogOut,
+        SystemCommand::EmptyTrash,
+    ];
 
     #[test]
     fn machine_sleep_precedes_display_sleep_and_short_queries_stay_quiet() {
@@ -204,7 +204,11 @@ mod tests {
                         },
                     )
                     .unwrap();
-                assert_eq!(found, enabled || !needs_automation(command), "{command:?}");
+                assert_eq!(
+                    found,
+                    enabled || !AUTOMATION_COMMANDS.contains(&command),
+                    "{command:?}"
+                );
             }
         }
     }
@@ -212,12 +216,7 @@ mod tests {
     #[test]
     fn automation_is_opt_in_and_runner_failures_name_the_command() {
         assert!(!Config::default().system_automation);
-        for command in [
-            SystemCommand::Restart,
-            SystemCommand::ShutDown,
-            SystemCommand::LogOut,
-            SystemCommand::EmptyTrash,
-        ] {
+        for command in AUTOMATION_COMMANDS {
             let error = execute(command, false, |_| panic!("Automation is disabled")).unwrap_err();
             assert!(error.contains("Dupin Settings"));
         }
