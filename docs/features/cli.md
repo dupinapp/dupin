@@ -116,14 +116,14 @@ With `--json`, each command prints one JSON value. `dupin ext dev` prints one li
 | `snapshots list`                            | `entries`, `truncated`, `problem`                                                                                                                         |
 | `config get`, `config set`                  | The active configuration                                                                                                                                  |
 | `render`                                    | `png`                                                                                                                                                     |
-| `telemetry`                                 | `setting`, with `off` explaining why telemetry is off when applicable                                                                                     |
+| `telemetry`                                 | `setting`, `sending`, `off`, `docs`. Check `sending` to see whether Dupin can send. If it cannot, `off` gives the reason.                                 |
 | `sync`                                      | Sync status. `sync on` also returns the secret `passphrase` when it generates one.                                                                        |
 | `ext new`                                   | `created`, the files written                                                                                                                              |
 | `ext build`                                 | `name`, `output`, `rolldown`, `sourcemap`                                                                                                                 |
 | `ext types`                                 | `file`, `apiVersion`, `updated`                                                                                                                           |
 | `ext check`                                 | `id`, `name`, `version`, `keyword`, `exports`, `shaders`. Packages with code also include `defaultSearch` and `typesOutdated`.                            |
 | `ext revision`                              | `package`, `revision`, `scopes`                                                                                                                           |
-| `ext run`                                   | `kind` set to `results` and `items` containing each result’s `id`, `view`, `actions` and optional `detail`                                                |
+| `ext run`                                   | `kind` set to `results` and `items` with `id`, `view`, `actions` and, where present, `section`, `icon` or `image`, and `detail`                           |
 | `ext test`                                  | The fixture report                                                                                                                                        |
 | `ext render`                                | `png`, `step`, `width`, `height`, `scale`, `shown`                                                                                                        |
 | `ext dev`                                   | `published`, `revision`, `path` on success or `error`, `diagnostic` on failure                                                                            |
