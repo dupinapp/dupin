@@ -1,3 +1,5 @@
+mod access;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dupin_broker::StorageOp;
@@ -7,16 +9,23 @@ use dupin_storage::Store;
 use super::Host;
 use crate::Failure;
 use crate::call::storage::{
-    Clear, DeleteRecord, Get, List, MAX_PAGE_BYTES, ReadBlob, Since, Usage, Write, new_record, storage_limits,
+    Clear, DeleteRecord, Get, List, MAX_PAGE_BYTES, ReadBlob, Since, Usage, Write, new_record,
 };
 use crate::storage::Namespace;
+use access::storage_limits;
+
+const FILE_HANDLE_PURPOSE: &str = "clipboard file";
+
+pub(super) fn handle_for(store: &Store, path: &str) -> String {
+    store.host_tag(FILE_HANDLE_PURPOSE, path)
+}
 
 impl Host<'_> {
     pub(super) fn read_storage<T>(
         &self,
         read: impl FnOnce(&Namespace) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
-        let (permit, namespace) = self.session.open_storage(StorageOp::Read, self.asker)?;
+        let (permit, namespace) = self.open_storage(StorageOp::Read)?;
         let value = read(&namespace)?;
         self.session.release(&permit, self.asker)?;
         Ok(value)
@@ -26,7 +35,7 @@ impl Host<'_> {
         &self,
         remove: impl FnOnce(&Store) -> Result<T, dupin_storage::Error>,
     ) -> Result<T, Failure> {
-        let (permit, namespace) = self.session.open_storage(StorageOp::Delete, self.asker)?;
+        let (permit, namespace) = self.open_storage(StorageOp::Delete)?;
         self.session
             .perform(&permit, self.asker, || namespace.with(remove))
     }
@@ -42,8 +51,8 @@ impl Handler<Write> for Host<'_> {
                 .clip(&session.package, session.generation, token)
                 .ok_or_else(|| Failure::new("not-found", "that clipboard blob is no longer available"))
         })?;
-        let (permit, namespace) = self.session.open_storage(StorageOp::Write, self.asker)?;
-        self.session.perform(&permit, self.asker, || {
+        let (permit, namespace) = self.open_storage(StorageOp::Write)?;
+        session.perform(&permit, self.asker, || {
             namespace.with(|store| store.put_evicting(write.key.as_deref(), record, &write.candidates))
         })
     }
@@ -90,7 +99,7 @@ impl Handler<ReadBlob> for Host<'_> {
 
 impl Handler<Usage> for Host<'_> {
     fn handle(&self, _: Usage) -> <Usage as Effect>::Output {
-        let (permit, namespace) = self.session.open_storage(StorageOp::Read, self.asker)?;
+        let (permit, namespace) = self.open_storage(StorageOp::Read)?;
         let (checkpoint, usage) = namespace.with(Store::checkpoint)?;
         self.session.release(&permit, self.asker)?;
         Ok((checkpoint, usage, storage_limits(&permit)?))
