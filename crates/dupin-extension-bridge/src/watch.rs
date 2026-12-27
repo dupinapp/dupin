@@ -86,19 +86,17 @@ impl Watches {
 
 impl Inner {
     pub(crate) fn refresh_watches(self: &Arc<Self>) {
-        let registered: Vec<_> = self
-            .watches
-            .lock()
-            .iter()
-            .map(|(id, watch)| (id.clone(), watch.revision.clone()))
-            .collect();
-        for (id, revision) in registered {
+        let mut entries = self.watches.lock();
+        for (id, watch) in entries.iter_mut() {
             let access = {
                 let state = self.lock();
                 let check = |access| {
-                    state
-                        .broker
-                        .check(&id, &revision, &Request::Clipboard(access), Trigger::Background)
+                    state.broker.check(
+                        id,
+                        &watch.revision,
+                        &Request::Clipboard(access),
+                        Trigger::Background,
+                    )
                 };
                 match check(ClipboardAccess::Watch) {
                     Decision::Allow(permit) => Some(Access {
@@ -107,10 +105,6 @@ impl Inner {
                     }),
                     _ => None,
                 }
-            };
-            let mut entries = self.watches.lock();
-            let Some(watch) = entries.get_mut(&id).filter(|watch| watch.revision == revision) else {
-                continue;
             };
             if watch.active.as_ref().map(|(held, _)| held.as_ref()) == access.as_ref() {
                 continue;
