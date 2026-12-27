@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::{Op, bounded, scope_name};
 use crate::services::Failure;
 use crate::{Asker, Session};
+use dupin_host_services::effects::{Effect, Handler};
 
 const MAX_PATH_BYTES: usize = 4096;
 const DEFAULT_READ_BYTES: usize = 256 * 1024;
@@ -13,7 +14,7 @@ const MAX_READ_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FilesArgs {
+pub(super) struct FilesArgs {
     scope: String,
     #[serde(default)]
     path: String,
@@ -22,17 +23,35 @@ struct FilesArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RootArgs {
+pub(super) struct RootArgs {
     scope: String,
 }
 
+pub(super) enum Query {
+    Read(FilesArgs),
+    List(FilesArgs),
+    Root(RootArgs),
+}
+
+impl Effect for Query {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) fn call(host: &impl Handler<Query>, op: &Op<'_>) -> Result<Value, Failure> {
+    host.handle(match op.method {
+        "read" => Query::Read(op.decode()?),
+        "list" => Query::List(op.decode()?),
+        "root" => Query::Root(op.decode()?),
+        _ => return Err(op.unknown()),
+    })
+}
+
 impl Session {
-    pub(super) fn files(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        match op.method {
-            "read" => self.access(op.decode()?, FilesAccess::Read, op.asker),
-            "list" => self.access(op.decode()?, FilesAccess::List, op.asker),
-            "root" => self.root(op.decode()?, op.asker),
-            _ => Err(op.unknown()),
+    pub(super) fn files(&self, query: Query, asker: Asker<'_>) -> Result<Value, Failure> {
+        match query {
+            Query::Read(args) => self.access(args, FilesAccess::Read, asker),
+            Query::List(args) => self.access(args, FilesAccess::List, asker),
+            Query::Root(args) => self.root(args, asker),
         }
     }
 

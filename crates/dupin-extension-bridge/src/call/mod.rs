@@ -31,7 +31,6 @@ struct Op<'a> {
     name: &'a str,
     method: &'a str,
     args: &'a [u8],
-    asker: Asker<'a>,
 }
 
 impl<'a> Op<'a> {
@@ -63,12 +62,11 @@ impl Session {
             name: op,
             method,
             args,
-            asker,
         };
         let host = host::Host::new(self, asker, deadline);
         match service {
             "http" => http::call(&host, &op),
-            "files" => self.files(&op),
+            "files" => files::call(&host, &op),
             "exec" => exec::call(&host, &op),
             "storage" => match method {
                 "put" => storage::put(&host, &op),
