@@ -35,14 +35,14 @@ impl IssuedLinks {
 
 impl Host<'_> {
     fn hold(&self, url: String) -> String {
-        let session = self.session;
-        let link = session
+        let access = self.access;
+        let link = access
             .bridge
             .held
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .hold(&session.package, session.generation, url);
-        session.links.issue([link.as_str()]);
+            .hold(&access.package, access.generation, url);
+        self.links.issue([link.as_str()]);
         link
     }
 }
@@ -50,7 +50,7 @@ impl Host<'_> {
 impl Handler<reminders::Read> for Host<'_> {
     fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
         let listed = self.read_reminders(read)?;
-        self.session.links.issue(item_links(&listed));
+        self.links.issue(item_links(&listed));
         Ok(listed)
     }
 }
@@ -62,7 +62,7 @@ impl Handler<contacts::List> for Host<'_> {
             contacts.list(&list.start, list.limit, &stop)
         })?;
         if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
-            self.session.links.issue(listed.iter().flat_map(contact_links));
+            self.links.issue(listed.iter().flat_map(contact_links));
         }
         Ok(page)
     }
@@ -71,16 +71,16 @@ impl Handler<contacts::List> for Host<'_> {
 impl Handler<contacts::Get> for Host<'_> {
     fn handle(&self, contacts::Get(id): contacts::Get) -> Result<Value, Failure> {
         let contact = self.read(super::read::CONTACTS, |contacts| contacts.get(&id))?;
-        self.session.links.issue(contact_links(&contact));
+        self.links.issue(contact_links(&contact));
         Ok(contact)
     }
 }
 
 impl Handler<EventsRead<'_>> for Host<'_> {
     fn handle(&self, read: EventsRead<'_>) -> Result<Value, Failure> {
-        let calendar = &self.session.bridge.services.calendar;
+        let calendar = &self.access.bridge.services.calendar;
         let (past_days, future_days) = calendar.window(read.from, read.to)?;
-        let permit = self.session.permit(
+        let permit = self.access.permit(
             &Request::CalendarRead {
                 past_days,
                 future_days,
@@ -88,9 +88,9 @@ impl Handler<EventsRead<'_>> for Host<'_> {
             self.asker,
         )?;
         let mut events = calendar.events(&read, permit.scope())?;
-        self.session.release(&permit, self.asker)?;
+        self.access.release(&permit, self.asker)?;
         hold_meetings(&mut events, |url| self.hold(url));
-        self.session.links.issue(item_links(&events));
+        self.links.issue(item_links(&events));
         Ok(events)
     }
 }

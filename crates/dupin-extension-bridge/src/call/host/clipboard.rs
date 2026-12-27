@@ -16,10 +16,10 @@ impl Handler<Read> for Host<'_> {
 
 impl Handler<Copy> for Host<'_> {
     fn handle(&self, copy: Copy) -> Result<(), Failure> {
-        let session = self.session;
+        let access = self.access;
         let asker = self.asker;
-        let clipboard = &session.bridge.services.clipboard;
-        let permit = session.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
+        let clipboard = &access.bridge.services.clipboard;
+        let permit = access.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
         let content = match copy {
             Copy::Text(text) => Write::Text(text),
             Copy::Blob(kind, blob) => {
@@ -50,6 +50,6 @@ impl Handler<Copy> for Host<'_> {
                 Write::copied_files(paths).map_err(Failure::from)
             })?,
         };
-        session.effect(&permit, asker, |authority| clipboard.write(content, authority))
+        access.effect(&permit, asker, |authority| clipboard.write(content, authority))
     }
 }

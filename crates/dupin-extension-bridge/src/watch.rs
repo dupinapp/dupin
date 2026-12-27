@@ -10,7 +10,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::services::Subscription;
-use crate::{Inner, Session};
+use crate::{Inner, PackageAccess};
 
 const MAX_EVENT_TEXT_BYTES: usize = 64 * 1024;
 
@@ -20,7 +20,7 @@ struct Staged {
     bytes: Arc<Vec<u8>>,
 }
 
-pub(crate) type Deliver = Arc<dyn Fn(Value, Session) + Send + Sync>;
+pub(crate) type Deliver = Arc<dyn Fn(Value, PackageAccess) + Send + Sync>;
 
 #[derive(Default)]
 pub(crate) struct Watches {
@@ -153,7 +153,7 @@ impl Inner {
         Some(event)
     }
 
-    fn prepared(&self, access: &Arc<Access>, session: &Session, mut event: Value) -> Option<Value> {
+    fn prepared(&self, access: &Arc<Access>, package: &PackageAccess, mut event: Value) -> Option<Value> {
         let permit = &access.permit;
         let id = permit.package();
         let bytes = if let Some(data) = event.as_object_mut().and_then(|event| event.remove("data")) {
@@ -188,7 +188,7 @@ impl Inner {
         if let Some(Value::Array(files)) = event.get_mut("files") {
             for file in files {
                 if let Some(path) = file.get("path").and_then(Value::as_str)
-                    && let Some(handle) = session.file_handle(path)
+                    && let Some(handle) = package.file_handle(path)
                 {
                     file["handle"] = handle.into();
                 }
@@ -242,19 +242,19 @@ fn changed(inner: Weak<Inner>, access: Arc<Access>, slot: Arc<Slot>) -> Box<dyn 
                     };
                     let Some(bridge) = inner.upgrade() else { return };
                     let permit = &access.permit;
-                    let Some(session) = bridge.session(permit.package(), Trigger::Background) else {
+                    let Some(package) = bridge.access(permit.package(), Trigger::Background) else {
                         continue;
                     };
-                    if session.generation != permit.generation() || !bridge.still_holds(permit) {
+                    if package.generation != permit.generation() || !bridge.still_holds(permit) {
                         continue;
                     }
-                    let Some(event) = bridge.prepared(&access, &session, event) else {
+                    let Some(event) = bridge.prepared(&access, &package, event) else {
                         continue;
                     };
                     if bridge.still_holds(permit)
                         && let Some(deliver) = bridge.watches.handler(&access)
                     {
-                        deliver(event, session);
+                        deliver(event, package);
                     }
                 }
             });

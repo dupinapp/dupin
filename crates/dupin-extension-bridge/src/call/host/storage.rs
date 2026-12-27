@@ -20,12 +20,12 @@ impl Host<'_> {
 
 impl Handler<Write> for Host<'_> {
     fn handle(&self, write: Write) -> Result<dupin_storage::Record, Failure> {
-        let session = self.session;
+        let access = self.access;
         let record = new_record(write.data, write.blobs, |token| {
-            session
+            access
                 .bridge
                 .watches
-                .clip(&session.package, session.generation, token)
+                .clip(&access.package, access.generation, token)
                 .ok_or_else(|| Failure::new("not-found", "that clipboard blob is no longer available"))
         })?;
         self.put_record(write.key.as_deref(), record, &write.candidates)

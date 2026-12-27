@@ -81,32 +81,45 @@ pub enum Notice {
 
 type Listener = Arc<dyn Fn(Notice) + Send + Sync>;
 
-pub struct Session {
+struct PackageAccess {
     bridge: Arc<Inner>,
     package: PackageId,
     revision: Revision,
     generation: Generation,
     trigger: Trigger,
     namespace: String,
-    links: call::IssuedLinks,
-    refused: Arc<AtomicBool>,
 }
 
-impl Session {
-    fn into_call(self) -> Call {
-        Call {
-            generation: Some(self.generation),
-            refused: self.refused.clone(),
-            services: Arc::new(self),
-        }
-    }
-}
-
-impl HostServices for Session {
+impl PackageAccess {
     fn active(&self) -> bool {
         let state = self.bridge.lock();
         state.broker.generation(&self.package) == Some(self.generation)
             && state.broker.is_enabled(&self.package)
+    }
+
+    fn into_call(self) -> Call {
+        let refused = Arc::default();
+        Call {
+            generation: Some(self.generation),
+            services: Arc::new(Session {
+                access: self,
+                links: call::IssuedLinks::default(),
+                refused: Arc::clone(&refused),
+            }),
+            refused,
+        }
+    }
+}
+
+pub struct Session {
+    access: PackageAccess,
+    links: call::IssuedLinks,
+    refused: Arc<AtomicBool>,
+}
+
+impl HostServices for Session {
+    fn active(&self) -> bool {
+        self.access.active()
     }
 
     fn opens(&self, url: &str) -> bool {
@@ -144,7 +157,7 @@ impl HostServices for Session {
     }
 
     fn ended(&self, run: u64, answered: &[u32]) {
-        self.bridge.end_run(run, answered);
+        self.access.bridge.end_run(run, answered);
     }
 }
 
@@ -421,24 +434,21 @@ impl Bridge {
     }
 
     pub fn begin(&self, id: &PackageId, revision: &Revision, trigger: Trigger) -> Option<Call> {
-        let session = self.session(id, trigger)?;
-        (session.revision == *revision && session.active()).then(|| session.into_call())
+        let access = self.inner.access(id, trigger)?;
+        (access.revision == *revision && access.active()).then(|| access.into_call())
     }
 
     pub fn call(&self, id: &PackageId, trigger: Trigger) -> Call {
-        self.session(id, trigger)
-            .map_or_else(Call::none, Session::into_call)
-    }
-
-    fn session(&self, id: &PackageId, trigger: Trigger) -> Option<Session> {
-        self.inner.session(id, trigger)
+        self.inner
+            .access(id, trigger)
+            .map_or_else(Call::none, PackageAccess::into_call)
     }
 
     pub fn authorize(&self, id: &PackageId, request: &Request, trigger: Trigger) -> Result<Permit, Failure> {
-        let session = self
-            .session(id, trigger)
-            .ok_or_else(|| failure_for(&Denial::NotInstalled))?;
-        session.permit(request, Asker::dupin())
+        self.inner
+            .access(id, trigger)
+            .ok_or_else(|| failure_for(&Denial::NotInstalled))?
+            .permit(request, Asker::dupin())
     }
 
     pub fn read_image<R>(
@@ -447,7 +457,8 @@ impl Bridge {
         image: &ImageRef<'_>,
         read: impl FnOnce(ImageData<'_>) -> R,
     ) -> Result<R, Failure> {
-        self.session(id, Trigger::Query)
+        self.inner
+            .access(id, Trigger::Query)
             .ok_or_else(|| failure_for(&Denial::NotInstalled))?
             .read_image(image, read)
     }
@@ -738,7 +749,7 @@ impl Bridge {
         self.inner.watches.register(
             id.clone(),
             revision.clone(),
-            Arc::new(move |event, session| deliver(event, session.into_call())),
+            Arc::new(move |event, access| deliver(event, access.into_call())),
         );
         self.inner.refresh_watches();
     }
@@ -801,22 +812,20 @@ impl Inner {
         self.local.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn session(self: &Arc<Self>, id: &PackageId, trigger: Trigger) -> Option<Session> {
+    fn access(self: &Arc<Self>, id: &PackageId, trigger: Trigger) -> Option<PackageAccess> {
         self.sync();
         let state = self.lock();
         let (Some(revision), Some(generation)) = (state.broker.revision(id), state.broker.generation(id))
         else {
             return None;
         };
-        Some(Session {
+        Some(PackageAccess {
             bridge: self.clone(),
             package: id.clone(),
             revision: revision.clone(),
             generation,
             trigger,
             namespace: storage::namespace(id, state.origins.get(id).copied().unwrap_or_default()),
-            links: call::IssuedLinks::default(),
-            refused: Arc::default(),
         })
     }
 
