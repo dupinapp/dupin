@@ -85,17 +85,23 @@ async function calculate(source: string): Promise<Answer | null> {
 		const explicit = words(source).some((word) => CONNECTORS.has(word));
 		const target = explicit ? code : 'EUR';
 		const precision = ['ISK', 'JPY', 'KRW'].includes(target) ? 0 : 2;
-		let converted = await calculator.evaluate(`(${input}) to ${target} to fraction`);
-		const rounded = converted && roundToCurrencyDecimals(converted.number, precision);
-		if (converted && rounded !== null) {
-			number = rounded;
-		} else {
-			converted = await calculator.evaluate(`(${input}) to ${target} to ${precision}dp`);
-			if (!converted) return null;
-			number = converted.number;
-		}
-		exchange = converted.exchange ?? exchange;
+		const fraction = await calculator.evaluate(`(${input}) to ${target} to decimal to fraction`);
+		exchange = fraction?.exchange ?? exchange;
 		if (exchange.status !== 'ok') return withoutRate(exchange);
+		let units = fraction && roundedMinorUnits(fraction.number, precision);
+		if (units === null) {
+			const direction = result.number.startsWith('-') ? -1n : 1n;
+			const scale = direction * 10n ** BigInt(precision);
+			const scaled = await calculator.evaluate(
+				`(${input}) * ${scale} to ${target} to decimal to 0dp`,
+			);
+			if (!scaled) return null;
+			exchange = scaled.exchange ?? exchange;
+			if (exchange.status !== 'ok') return withoutRate(exchange);
+			if (!/^-?\d+$/.test(scaled.number)) return null;
+			units = BigInt(scaled.number) * direction;
+		}
+		number = formatMinorUnits(units, precision);
 		const grouped = groupDigits(number);
 		const sign = SIGNS[target];
 		amount = sign ? `≈ ${sign}${grouped}` : `≈ ${grouped} ${target}`;
@@ -176,7 +182,7 @@ function unitOf(first: CalculationPart, second: CalculationPart): string | null 
 	return null;
 }
 
-function roundToCurrencyDecimals(number: string, precision: number): string | null {
+function roundedMinorUnits(number: string, precision: number): bigint | null {
 	const fraction = parseFraction(number);
 	if (!fraction) return null;
 	const [numerator, denominator] = fraction;
@@ -184,8 +190,12 @@ function roundToCurrencyDecimals(number: string, precision: number): string | nu
 	const scaled = (negative ? -numerator : numerator) * 10n ** BigInt(precision);
 	let whole = scaled / denominator;
 	if ((scaled % denominator) * 2n >= denominator) whole += 1n;
-	const digits = whole.toString().padStart(precision + 1, '0');
-	const sign = negative && whole > 0n ? '-' : '';
+	return negative ? -whole : whole;
+}
+
+function formatMinorUnits(units: bigint, precision: number): string {
+	const digits = (units < 0n ? -units : units).toString().padStart(precision + 1, '0');
+	const sign = units < 0n ? '-' : '';
 	if (precision === 0) return `${sign}${digits}`;
 	return `${sign}${digits.slice(0, -precision)}.${digits.slice(-precision)}`;
 }

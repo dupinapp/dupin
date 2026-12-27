@@ -34,7 +34,7 @@
 				],
 				"result": "14950 JPY"
 			},
-			"(100 usd to jpy) to JPY to fraction": {
+			"(100 usd to jpy) to JPY to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -74,7 +74,7 @@
 				],
 				"result": "42.5 GBP"
 			},
-			"((EUR*50) in gbp) to GBP to fraction": {
+			"((EUR*50) in gbp) to GBP to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -114,7 +114,7 @@
 				],
 				"result": "10 GBP"
 			},
-			"(10 GBP) to EUR to fraction": {
+			"(10 GBP) to EUR to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -154,7 +154,7 @@
 				],
 				"result": "-10 GBP"
 			},
-			"(-10 GBP) to EUR to fraction": {
+			"(-10 GBP) to EUR to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -194,7 +194,7 @@
 				],
 				"result": "150.125 ISK"
 			},
-			"((EUR*1) to ISK) to ISK to fraction": {
+			"((EUR*1) to ISK) to ISK to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -254,7 +254,7 @@
 				],
 				"result": "50 EUR"
 			},
-			"((EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)) to EUR to fraction": {
+			"((EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)) to EUR to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -298,7 +298,7 @@
 				],
 				"result": "approx. 131.8181818182 CAD"
 			},
-			"(100 usd to CAD) to CAD to fraction": {
+			"(100 usd to CAD) to CAD to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -374,7 +374,7 @@
 				],
 				"result": "1.09 USD"
 			},
-			"(1.09 USD) to EUR to fraction": {
+			"(1.09 USD) to EUR to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -414,7 +414,7 @@
 				],
 				"result": "-1.09 USD"
 			},
-			"(-1.09 USD) to EUR to fraction": {
+			"(-1.09 USD) to EUR to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -458,7 +458,7 @@
 				],
 				"result": "approx. 148.8888888889 JPY"
 			},
-			"(1.005 USD to JPY) to JPY to fraction": {
+			"(1.005 USD to JPY) to JPY to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -498,7 +498,7 @@
 				],
 				"result": "100000000000000000000 USD"
 			},
-			"(100000000000000000000 USD) to EUR to fraction": {
+			"(100000000000000000000 USD) to EUR to decimal to fraction": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -542,15 +542,15 @@
 				],
 				"result": "approx. 3000.3517223397 EUR"
 			},
-			"(1000 USD * 1.01^120 to EUR) to EUR to fraction": null,
-			"(1000 USD * 1.01^120 to EUR) to EUR to 2dp": {
+			"(1000 USD * 1.01^120 to EUR) to EUR to decimal to fraction": null,
+			"(1000 USD * 1.01^120 to EUR) * 100 to EUR to decimal to 0dp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
 					"stale": false,
 					"status": "ok"
 				},
-				"number": "3000.35",
+				"number": "300035",
 				"parts": [
 					{
 						"kind": "ident",
@@ -558,14 +558,14 @@
 					},
 					{
 						"kind": "number",
-						"text": "3000.35"
+						"text": "300035"
 					},
 					{
 						"kind": "ident",
 						"text": " EUR"
 					}
 				],
-				"result": "approx. 3000.35 EUR"
+				"result": "approx. 300035 EUR"
 			}
 		}
 	},
