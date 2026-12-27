@@ -677,7 +677,15 @@ def pull-request-report [] {
     assert equal (against-main $calibrated $calibrated $tolerance $floor | get scale) 1.0
     assert equal (against-main (do $run 1.0 3.2 1.5) $calibrated $tolerance $floor | get scale) 1.0
     assert error { $calibrated | update 0.control_p95_ms "3.0" | checked-results }
-    assert error { $calibrated | update 0.control_p95_ms NaN | checked-results }
+    for invalid in [
+        NaN
+        inf
+        (-inf)
+    ] {
+        assert error { $calibrated | update 0.control_p95_ms $invalid | checked-results }
+        assert error { $calibrated | update 0.p95_ms $invalid | checked-results }
+        assert error { $calibrated | update 0.stages.merge_ms.p95 $invalid | checked-results }
+    }
 
     let slower_pr = against-main (do $run 3.0 4.3 2.9) $main $tolerance $floor
     let x = $slower_pr.rows | where id == x.k | first
