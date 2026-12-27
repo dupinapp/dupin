@@ -53,22 +53,22 @@ pub(super) fn devices(host: &impl Handler<Devices>, op: &Op<'_>) -> Result<Value
     host.handle(Devices)
 }
 
-pub(super) fn control(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
-    let (id, setting) = match op.method {
-        "setDefault" => {
-            let DefaultArgs { direction, id } = op.decode()?;
-            (id, Setting::Default(direction))
-        }
-        "setVolume" => {
-            let VolumeArgs { id, volume } = op.decode()?;
-            (id, Setting::Volume(volume))
-        }
-        "setMuted" => {
-            let MutedArgs { id, muted } = op.decode()?;
-            (id, Setting::Muted(muted))
-        }
-        _ => return Err(op.unknown()),
-    };
+pub(super) fn set_default(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
+    let DefaultArgs { direction, id } = op.decode()?;
+    set(host, id, Setting::Default(direction))
+}
+
+pub(super) fn set_volume(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
+    let VolumeArgs { id, volume } = op.decode()?;
+    set(host, id, Setting::Volume(volume))
+}
+
+pub(super) fn set_muted(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
+    let MutedArgs { id, muted } = op.decode()?;
+    set(host, id, Setting::Muted(muted))
+}
+
+fn set(host: &impl Handler<Control>, id: String, setting: Setting) -> Result<Value, Failure> {
     bounded(&id, "id", MAX_ID_BYTES)?;
     Ok(json!({ "device": host.handle(Control { id, setting })? }))
 }

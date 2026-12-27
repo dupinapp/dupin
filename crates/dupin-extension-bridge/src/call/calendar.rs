@@ -26,9 +26,6 @@ impl Effect for EventsRead<'_> {
 }
 
 pub(super) fn call(host: &impl for<'a> Handler<EventsRead<'a>>, op: &Op<'_>) -> Result<Value, Failure> {
-    if op.method != "events" {
-        return Err(op.unknown());
-    }
     let Range {
         from,
         to,
