@@ -42,6 +42,8 @@ For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
 `nix build --no-link .#checks.aarch64-darwin.verify-rust` runs Verus on the same Rust modules that the app compiles. The check runs in `just ci-check` and requires every named proof to succeed. The verifier uses its own Rust toolchain. Normal builds omit the specifications under `verus_keep_ghost`.
 
+The [row calculations](../crates/dupin/src/view/results/window.rs) map each valid slot to the right result in either direction. The reported range contains exactly those results, and the icon ranges cover the requested rows once, even after the list shrinks. The proof starts with the slots Rune reports. The scrolling and wraparound cases in the native E2E suite check what appears on screen.
+
 The [refresh state](../crates/dupin/src/extensions/catalogue/refresh.rs) permits only one outstanding refresh and rejects superseded answers. The [storage journal](../crates/dupin-storage/src/store/journal.rs) keeps a bounded suffix of changed IDs. A read returns exactly the requested suffix or asks for a reload if it cannot cover the interval. Tests exercise the surrounding locks, storage operations and clipboard extension.
 
 ## What CI runs
