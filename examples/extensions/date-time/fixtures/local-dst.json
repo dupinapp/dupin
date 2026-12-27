@@ -1,0 +1,257 @@
+{
+	"fixture": 1,
+	"description": "This Mac's zone follows its own daylight saving changes.",
+	"environment": {
+		"now": "2026-03-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "America/New_York",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "2026-03-08 02:30",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "The clocks skip over it; choose another time",
+						"title": "That time does not exist in Local"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "2026-11-01 01:30",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "1793511000",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"section": "Earlier: happens twice in Local",
+						"subtitle": "Epoch seconds",
+						"title": "1793511000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1793511000000",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"section": "Earlier: happens twice in Local",
+						"subtitle": "Epoch milliseconds",
+						"title": "1793511000000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T05:30:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"section": "Earlier: happens twice in Local",
+						"subtitle": "Sunday · UTC",
+						"title": "2026-11-01T05:30:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T01:30:00-04:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"section": "Earlier: happens twice in Local",
+						"subtitle": "Sunday · Local, UTC-04:00",
+						"title": "2026-11-01T01:30:00-04:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T05:30:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"section": "Earlier: happens twice in Local",
+						"subtitle": "Sunday · London, UTC+00:00",
+						"title": "2026-11-01T05:30:00+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T14:30:00+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"section": "Earlier: happens twice in Local",
+						"subtitle": "Sunday · Tokyo, UTC+09:00",
+						"title": "2026-11-01T14:30:00+09:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1793514600",
+								"title": "Copy"
+							}
+						],
+						"id": "#6",
+						"section": "Later: happens twice in Local",
+						"subtitle": "Epoch seconds",
+						"title": "1793514600"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1793514600000",
+								"title": "Copy"
+							}
+						],
+						"id": "#7",
+						"section": "Later: happens twice in Local",
+						"subtitle": "Epoch milliseconds",
+						"title": "1793514600000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T06:30:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#8",
+						"section": "Later: happens twice in Local",
+						"subtitle": "Sunday · UTC",
+						"title": "2026-11-01T06:30:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T01:30:00-05:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#9",
+						"section": "Later: happens twice in Local",
+						"subtitle": "Sunday · Local, UTC-05:00",
+						"title": "2026-11-01T01:30:00-05:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T06:30:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#10",
+						"section": "Later: happens twice in Local",
+						"subtitle": "Sunday · London, UTC+00:00",
+						"title": "2026-11-01T06:30:00+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-01T15:30:00+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#11",
+						"section": "Later: happens twice in Local",
+						"subtitle": "Sunday · Tokyo, UTC+09:00",
+						"title": "2026-11-01T15:30:00+09:00"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "2050-07-01 09:00",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "2540293200",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "2540293200"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2540293200000",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "2540293200000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2050-07-01T13:00:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Friday · UTC",
+						"title": "2050-07-01T13:00:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2050-07-01T09:00:00-04:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Friday · Local, UTC-04:00",
+						"title": "2050-07-01T09:00:00-04:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2050-07-01T14:00:00+01:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"subtitle": "Friday · London, UTC+01:00",
+						"title": "2050-07-01T14:00:00+01:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2050-07-01T22:00:00+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"subtitle": "Friday · Tokyo, UTC+09:00",
+						"title": "2050-07-01T22:00:00+09:00"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

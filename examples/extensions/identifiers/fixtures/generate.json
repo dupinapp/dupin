@@ -1,0 +1,169 @@
+{
+	"fixture": 1,
+	"description": "Makes a UUID and a ULID from a fixed clock and seed, several of one kind, and hints at anything else.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "a00087fb-f747-4cb8-adfe-747d23673f27",
+								"title": "Copy"
+							},
+							{
+								"copy": "A00087FB-F747-4CB8-ADFE-747D23673F27",
+								"title": "Copy Uppercase"
+							}
+						],
+						"id": "#0",
+						"subtitle": "UUID v4 · not for secrets",
+						"title": "a00087fb-f747-4cb8-adfe-747d23673f27"
+					},
+					{
+						"actions": [
+							{
+								"copy": "01KDWCJ2M0F2CR961DJS96NHR6",
+								"title": "Copy"
+							},
+							{
+								"copy": "01kdwcj2m0f2cr961djs96nhr6",
+								"title": "Copy Lowercase"
+							}
+						],
+						"id": "#1",
+						"subtitle": "ULID · not for secrets",
+						"title": "01KDWCJ2M0F2CR961DJS96NHR6"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy",
+			"expect": {
+				"effect": {
+					"copy": "a00087fb-f747-4cb8-adfe-747d23673f27"
+				}
+			}
+		},
+		{
+			"activate": "Copy Uppercase",
+			"expect": {
+				"effect": {
+					"copy": "A00087FB-F747-4CB8-ADFE-747D23673F27"
+				}
+			}
+		},
+		{
+			"query": "ulid 3",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "01KDWCJ2M0M0GZY8KQDZEF4C74",
+								"title": "Copy"
+							},
+							{
+								"copy": "01kdwcj2m0m0gzy8kqdzef4c74",
+								"title": "Copy Lowercase"
+							}
+						],
+						"id": "#0",
+						"subtitle": "ULID · not for secrets",
+						"title": "01KDWCJ2M0M0GZY8KQDZEF4C74"
+					},
+					{
+						"actions": [
+							{
+								"copy": "01KDWCJ2M0F2CR961DJS96NHR6",
+								"title": "Copy"
+							},
+							{
+								"copy": "01kdwcj2m0f2cr961djs96nhr6",
+								"title": "Copy Lowercase"
+							}
+						],
+						"id": "#1",
+						"subtitle": "ULID · not for secrets",
+						"title": "01KDWCJ2M0F2CR961DJS96NHR6"
+					},
+					{
+						"actions": [
+							{
+								"copy": "01KDWCJ2M0QERZ7R4AD74QJ481",
+								"title": "Copy"
+							},
+							{
+								"copy": "01kdwcj2m0qerz7r4ad74qj481",
+								"title": "Copy Lowercase"
+							}
+						],
+						"id": "#2",
+						"subtitle": "ULID · not for secrets",
+						"title": "01KDWCJ2M0QERZ7R4AD74QJ481"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy Lowercase",
+			"expect": {
+				"effect": {
+					"copy": "01kdwcj2m0m0gzy8kqdzef4c74"
+				}
+			}
+		},
+		{
+			"query": "uu",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "a00087fb-f747-4cb8-adfe-747d23673f27",
+								"title": "Copy"
+							},
+							{
+								"copy": "A00087FB-F747-4CB8-ADFE-747D23673F27",
+								"title": "Copy Uppercase"
+							}
+						],
+						"id": "#0",
+						"subtitle": "UUID v4 · not for secrets",
+						"title": "a00087fb-f747-4cb8-adfe-747d23673f27"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "nanoid",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Such as ulid 5, up to 20",
+						"title": "Type uuid or ulid, then how many"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

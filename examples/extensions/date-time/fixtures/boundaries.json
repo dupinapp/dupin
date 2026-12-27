@@ -1,0 +1,193 @@
+{
+	"fixture": 1,
+	"description": "Unsupported or ambiguous input is explained instead of guessed.",
+	"environment": {
+		"now": "2026-01-01T00:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "123",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "End the number with s or ms",
+						"title": "Seconds or milliseconds?"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "2026-02-30",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try next friday 3pm, 1700000000 or 2026-03-29T12:00Z to tokyo",
+						"title": "That date or time is not valid"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "13pm",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try next friday 3pm, 1700000000 or 2026-03-29T12:00Z to tokyo",
+						"title": "That date or time is not valid"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "15",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "End the number with s or ms",
+						"title": "Seconds or milliseconds?"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "noon paris",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try next friday 3pm, 1700000000 or 2026-03-29T12:00Z to tokyo",
+						"title": "Not a date or time this example reads"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "1700000000 to paris",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Use utc, local, london or tokyo",
+						"title": "Unknown time zone: paris"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "1700000000 london",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Write “to london” to convert it into a zone",
+						"title": "That is already an exact instant"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "1990-01-01 london",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Add an offset such as +09:00 to give an exact instant",
+						"title": "London is supported from 1996 to 2099"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "0s",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "0",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "0"
+					},
+					{
+						"actions": [
+							{
+								"copy": "0",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "0"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1970-01-01T00:00:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Thursday · UTC",
+						"title": "1970-01-01T00:00:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1970-01-01T00:00:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Thursday · Local, UTC+00:00",
+						"title": "1970-01-01T00:00:00+00:00"
+					},
+					{
+						"actions": [],
+						"id": "#4",
+						"subtitle": "1996 to 2099",
+						"title": "London is not supported for this year"
+					},
+					{
+						"actions": [],
+						"id": "#5",
+						"subtitle": "1996 to 2099",
+						"title": "Tokyo is not supported for this year"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

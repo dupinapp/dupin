@@ -1,0 +1,254 @@
+{
+	"fixture": 1,
+	"description": "Lists the zero width space and bidi override hidden in a file name, and looks a code point up.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "a​‮é",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+0061 U+200B U+202E U+00E9",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "9 UTF-8 bytes · 4 UTF-16 units",
+						"title": "4 code points, 2 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+200B",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "​",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{200B}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+200B · Invisible · Format (Cf) · UTF-8 E2 80 8B · UTF-16 200B",
+						"title": "Zero width space"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+202E",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "‮",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{202E}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#3",
+						"subtitle": "U+202E · Invisible · Format (Cf) · UTF-8 E2 80 AE · UTF-16 202E",
+						"title": "Right-to-left override"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+00E9",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "é",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{E9}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#4",
+						"subtitle": "U+00E9 · Letter (L) · UTF-8 C3 A9 · UTF-16 00E9",
+						"title": "é"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"select": 2,
+			"expect": {
+				"selected": 2
+			}
+		},
+		{
+			"activate": "Copy Code Point",
+			"expect": {
+				"effect": {
+					"copy": "U+200B"
+				}
+			}
+		},
+		{
+			"query": "U+FEFF",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+FEFF",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "3 UTF-8 bytes · 1 UTF-16 unit",
+						"title": "1 code point, 1 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+FEFF",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "﻿",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{FEFF}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+FEFF · Invisible · Format (Cf) · UTF-8 EF BB BF · UTF-16 FEFF",
+						"title": "Zero width no-break space"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "👩‍💻",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+1F469 U+200D U+1F4BB",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "11 UTF-8 bytes · 5 UTF-16 units",
+						"title": "3 code points, 1 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+1F469",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "👩",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{1F469}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+1F469 · Symbol (S) · UTF-8 F0 9F 91 A9 · UTF-16 D83D DC69",
+						"title": "👩"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+200D",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "‍",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{200D}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+200D · Invisible · Format (Cf) · UTF-8 E2 80 8D · UTF-16 200D",
+						"title": "Zero width joiner"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+1F4BB",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "💻",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{1F4BB}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#3",
+						"subtitle": "U+1F4BB · Symbol (S) · UTF-8 F0 9F 92 BB · UTF-16 D83D DCBB",
+						"title": "💻"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Or look up a code point, such as U+200B",
+						"title": "Type or paste text"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}
