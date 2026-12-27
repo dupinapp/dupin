@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::hash::{self, content_hash};
+use crate::hash::{self, PackageHash, package_hash};
 use crate::lock::{Entry, LockStore};
 
 pub struct Integrity {
@@ -14,13 +14,14 @@ pub struct Integrity {
 #[derive(PartialEq, Eq)]
 struct Verified {
     entry: Entry,
+    package: Arc<PackageHash>,
     files: Arc<[hash::File]>,
 }
 
 struct Verdict {
     files: Arc<[hash::File]>,
     expected: String,
-    problem: Option<String>,
+    package: Result<Arc<PackageHash>, String>,
 }
 
 impl Integrity {
@@ -36,7 +37,11 @@ impl Integrity {
         self.verify(folder).err()
     }
 
-    pub fn inspect<T>(&mut self, folder: &Path, read: impl FnOnce(Option<&str>) -> T) -> Result<T, String> {
+    pub fn inspect<T>(
+        &mut self,
+        folder: &Path,
+        read: impl FnOnce(Option<(&Entry, &PackageHash)>) -> T,
+    ) -> Result<T, String> {
         let identity = || {
             folder
                 .metadata()
@@ -45,8 +50,10 @@ impl Integrity {
         };
         let before = identity()?;
         let pin = self.verify(folder)?;
-        let source = pin.as_ref().map(|verified| verified.entry.provenance());
-        let package = read(source.as_deref());
+        let package = read(
+            pin.as_ref()
+                .map(|verified| (&verified.entry, verified.package.as_ref())),
+        );
         if self.verify(folder)? != pin || identity()? != before {
             return Err("disabled: the installation changed while Dupin was loading it".into());
         }
@@ -81,26 +88,24 @@ impl Integrity {
             .get(folder)
             .is_some_and(|verdict| verdict.files.as_ref() == files && &verdict.expected == expected);
         if !cached {
-            let problem = match content_hash(folder) {
-                Ok(actual) if &actual == expected => None,
-                Ok(_) => Some(tampered("its files differ from what was installed")),
-                Err(error) => Some(tampered(&error.to_string())),
+            let package = match package_hash(folder) {
+                Ok(actual) if &actual.content == expected => Ok(Arc::new(actual)),
+                Ok(_) => Err(tampered("its files differ from what was installed")),
+                Err(error) => Err(tampered(&error.to_string())),
             };
             self.verdicts.insert(
                 folder.to_owned(),
                 Verdict {
                     files: files.into(),
                     expected: expected.clone(),
-                    problem,
+                    package,
                 },
             );
         }
         let verdict = &self.verdicts[folder];
-        if let Some(problem) = &verdict.problem {
-            return Err(problem.clone());
-        }
         Ok(Some(Verified {
             entry: entry.clone(),
+            package: verdict.package.clone()?,
             files: verdict.files.clone(),
         }))
     }

@@ -25,6 +25,7 @@ use std::time::Instant;
 use dupin_core::{Batch, Item};
 use dupin_extension_bridge::{Call, Capabilities, PackageId, Revision};
 use dupin_extension_host::{Compiled, Host, Services, Trust};
+use dupin_extension_install::{Entry, PackageHash};
 use dupin_js_runtime::web_search::WebSearch;
 use dupin_js_runtime::{
     Acted, CataloguePage, Diagnostic, Exports, Handled, PageContext, Preferences, Reason, Row, RunError,
@@ -691,13 +692,20 @@ impl Scanner {
         for folder in folders {
             let old = previous.remove(&folder);
             let result = match &mut self.integrity {
-                Some(Integrity::User(integrity)) => {
-                    integrity.inspect(&folder, |source| load(&folder, old, false, source))
-                }
-                Some(Integrity::Bundled(seals)) => match seals.check(&folder) {
-                    Some(problem) => Err(problem),
-                    None => Ok(load(&folder, old, true, None)),
-                },
+                Some(Integrity::User(integrity)) => integrity.inspect(&folder, |pin| {
+                    load(&folder, old, false, pin.map(VerifiedSource::installed))
+                }),
+                Some(Integrity::Bundled(seals)) => seals.verify(&folder).map(|hash| {
+                    load(
+                        &folder,
+                        old,
+                        true,
+                        Some(VerifiedSource {
+                            provenance: None,
+                            hash: &hash,
+                        }),
+                    )
+                }),
                 None => Ok(load(&folder, old, false, None)),
             };
             let loaded = match result {
@@ -736,7 +744,38 @@ fn folder_name(folder: &Path) -> std::borrow::Cow<'_, str> {
     folder.file_name().unwrap_or_default().to_string_lossy()
 }
 
+struct VerifiedSource<'a> {
+    provenance: Option<String>,
+    hash: &'a PackageHash,
+}
+
+impl<'a> VerifiedSource<'a> {
+    fn installed((entry, hash): (&Entry, &'a PackageHash)) -> Self {
+        Self {
+            provenance: Some(entry.provenance()),
+            hash,
+        }
+    }
+
+    fn verify(&self, package: &[u8], sources: &Sources) -> Result<(), Diagnostic> {
+        let mut expected = self.hash.paths().filter(|name| sources.accepts_path(name));
+        if !self.hash.matches(manifest::PACKAGE_JSON, package)
+            || !sources
+                .files()
+                .all(|(name, text)| expected.next() == Some(name) && self.hash.matches(name, text.as_bytes()))
+            || expected.next().is_some()
+        {
+            return Err(Diagnostic::new(
+                "invalid-installation",
+                "the manifest or modules changed while Dupin was loading them",
+            ));
+        }
+        Ok(())
+    }
+}
+
 struct LoadedExtension {
+    pin: Option<String>,
     manifests: manifest::Stamps,
     entry: String,
     files: Vec<FileStamp>,
@@ -826,16 +865,12 @@ fn load(
     folder: &Path,
     previous: Option<LoadedExtension>,
     bundled: bool,
-    provenance: Option<&str>,
+    verified: Option<VerifiedSource<'_>>,
 ) -> Result<LoadedExtension, Diagnostic> {
     let trust = if bundled { Trust::Bundled } else { Trust::Own };
-    load_with(
-        folder,
-        previous,
-        bundled,
-        provenance,
-        |folder, entry, previous| compile(folder, entry, previous, trust),
-    )
+    load_with(folder, previous, bundled, verified, |sources, previous| {
+        compile(sources, previous, trust)
+    })
 }
 
 const SHADER_PACK: &str = "shader-pack";
@@ -844,12 +879,15 @@ fn load_with(
     folder: &Path,
     previous: Option<LoadedExtension>,
     bundled: bool,
-    provenance: Option<&str>,
-    compile: impl FnOnce(&Path, &str, Option<&LoadedExtension>) -> Result<(Compiled, blake3::Hash), Diagnostic>,
+    verified: Option<VerifiedSource<'_>>,
+    compile: impl FnOnce(&Sources, Option<&LoadedExtension>) -> Result<(Compiled, blake3::Hash), Diagnostic>,
 ) -> Result<LoadedExtension, Diagnostic> {
     let manifests = manifest::Stamps::read(folder)?;
+    let provenance = verified.as_ref().and_then(|source| source.provenance.as_deref());
     let context = approval_context(dupin_extension_host::SANDBOX_PROFILE, provenance);
-    let previous = previous.filter(|old| old.extension.revision.context() == Some(&context));
+    let pin = verified.as_ref().map(|source| source.hash.content.clone());
+    let previous =
+        previous.filter(|old| old.extension.revision.context() == Some(&context) && old.pin == pin);
     let previous = match previous {
         Some(previous)
             if previous.manifests == manifests
@@ -861,7 +899,7 @@ fn load_with(
         previous => previous,
     };
 
-    let manifest = manifest::read(&manifests)?;
+    let (manifest, bytes) = manifest::read_with_bytes(&manifests)?;
     if manifest.is_shader_pack() {
         return Err(Diagnostic::new(
             SHADER_PACK,
@@ -872,10 +910,15 @@ fn load_with(
     }
     let (icon, icon_stamp) = package_icon(folder, manifest.icon.as_ref())?;
     let files = revision(folder, &manifest.entry)?;
-    let (compiled, content) = compile(folder, &manifest.entry, previous.as_ref())?;
+    let sources = Sources::read(folder, &manifest.entry)?;
+    if let Some(verified) = verified {
+        verified.verify(&bytes, &sources)?;
+    }
+    let (compiled, content) = compile(&sources, previous.as_ref())?;
     let package = package_id(&manifest, bundled)?;
-    let revision = package_revision(folder, &content, &context)?;
+    let revision = package_revision(&bytes, &content, &context)?;
     Ok(LoadedExtension {
+        pin,
         manifests,
         entry: manifest.entry,
         files,
@@ -933,13 +976,10 @@ fn approval_context(profile: &[u8], provenance: Option<&str>) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash.finalize().as_bytes())
 }
 
-fn package_revision(folder: &Path, content: &blake3::Hash, context: &str) -> Result<Revision, Diagnostic> {
-    let package = std::fs::read(folder.join(manifest::PACKAGE_JSON)).map_err(|error| {
-        Diagnostic::new("invalid-manifest", format!("Couldn't read it: {error}")).file(manifest::PACKAGE_JSON)
-    })?;
+fn package_revision(package: &[u8], content: &blake3::Hash, context: &str) -> Result<Revision, Diagnostic> {
     let mut hasher = blake3::Hasher::new();
     hasher.update(&(package.len() as u64).to_le_bytes());
-    hasher.update(&package);
+    hasher.update(package);
     hasher.update(content.as_bytes());
     Revision::for_package(&hasher.finalize().to_hex(), context)
         .map_err(|error| Diagnostic::new("host-error", error))
@@ -968,7 +1008,11 @@ pub fn declaration_of(folder: &Path) -> Result<(PackageId, Revision, Capabilitie
             launcher: Box::new(crate::control::exchange),
         };
         return dupin_extension_install::Integrity::new(Box::new(lock), Default::default())
-            .inspect(&resolved, |source| declaration_for(&resolved, source))
+            .inspect(&resolved, |pin| {
+                let verified = pin.map(VerifiedSource::installed);
+                let source = verified.as_ref().and_then(|pin| pin.provenance.as_deref());
+                declaration(&resolved, source, verified.as_ref())
+            })
             .map_err(|problem| Diagnostic::new("invalid-installation", problem))?;
     }
     declaration_for(&resolved, None)
@@ -978,13 +1022,24 @@ pub fn declaration_for(
     folder: &Path,
     provenance: Option<&str>,
 ) -> Result<(PackageId, Revision, Capabilities), Diagnostic> {
+    declaration(folder, provenance, None)
+}
+
+fn declaration(
+    folder: &Path,
+    provenance: Option<&str>,
+    verified: Option<&VerifiedSource<'_>>,
+) -> Result<(PackageId, Revision, Capabilities), Diagnostic> {
     let manifests = manifest::Stamps::read(folder)?;
-    let manifest = manifest::read(&manifests)?;
+    let (manifest, bytes) = manifest::read_with_bytes(&manifests)?;
     let sources = Sources::read(folder, &manifest.entry)?;
+    if let Some(pin) = verified {
+        pin.verify(&bytes, &sources)?;
+    }
     Ok((
         package_id(&manifest, false)?,
         package_revision(
-            folder,
+            &bytes,
             &content_hash(&sources),
             &approval_context(dupin_extension_host::SANDBOX_PROFILE, provenance),
         )?,
@@ -993,18 +1048,16 @@ pub fn declaration_for(
 }
 
 fn compile(
-    folder: &Path,
-    entry: &str,
+    sources: &Sources,
     previous: Option<&LoadedExtension>,
     trust: Trust,
 ) -> Result<(Compiled, blake3::Hash), Diagnostic> {
-    let sources = Sources::read(folder, entry)?;
-    let content = content_hash(&sources);
+    let content = content_hash(sources);
     if let Some(previous) = previous.filter(|previous| previous.content == content) {
         return Ok((previous.extension.compiled.clone(), content));
     }
     let compiled = host()
-        .compile(&sources, trust, QUERY_DEADLINE, &|| false)
+        .compile(sources, trust, QUERY_DEADLINE, &|| false)
         .map_err(|error| match error {
             RunError::Failed(diagnostic) => diagnostic,
             RunError::Cancelled => {
@@ -1835,6 +1888,45 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_pinned_load_checks_the_exact_manifest_and_nested_modules_before_compilation() {
+        let fixture = folder();
+        let root = fixture.path();
+        install_javascript(
+            root,
+            "js",
+            "js",
+            "js",
+            &[("main.js", SEARCH), ("lib/nested/one.js", "export {}")],
+        );
+        let package = root.join("js");
+        let hash = dupin_extension_install::package_hash(&package).unwrap();
+        let verified = || VerifiedSource {
+            provenance: Some("fixture".into()),
+            hash: &hash,
+        };
+        let reject = || {
+            let result = load_with(&package, None, false, Some(verified()), |_, _| {
+                panic!("unverified code reached the compiler")
+            });
+            assert!(matches!(result, Err(error) if error.code == "invalid-installation"));
+        };
+        let nested = package.join("lib/nested");
+        let saved = root.join("saved");
+        fs::rename(&nested, &saved).unwrap();
+        fs::create_dir(&nested).unwrap();
+        reject();
+        fs::write(nested.join("one.js"), "export const x = 1").unwrap();
+        reject();
+        fs::remove_dir_all(&nested).unwrap();
+        fs::rename(&saved, &nested).unwrap();
+        let original = fs::read(package.join(PACKAGE_JSON)).unwrap();
+        let sources = Sources::read(&package, "main.js").unwrap();
+        verified().verify(&original, &sources).unwrap();
+        fs::write(package.join(PACKAGE_JSON), package_json("js", "other", None)).unwrap();
+        reject();
+    }
+
+    #[test]
     fn an_edit_while_a_package_is_read_is_picked_up_by_the_next_scan() {
         dupin_extension_host::skip_inside_a_sandbox!();
         let fixture = folder();
@@ -1848,8 +1940,8 @@ pub(crate) mod tests {
         );
         let folder = root.join("js");
         let edited = folder.join("main.js");
-        let loaded = load_with(&folder, None, false, None, |folder, entry, previous| {
-            let compiled = compile(folder, entry, previous, Trust::Own);
+        let loaded = load_with(&folder, None, false, None, |sources, previous| {
+            let compiled = compile(sources, previous, Trust::Own);
             fs::write(&edited, "export const search = () => [{ title: 'new edit' }];").unwrap();
             compiled
         })

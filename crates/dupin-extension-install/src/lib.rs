@@ -20,7 +20,7 @@ pub use discover::{Found, Manifest, Repository, TOPIC};
 pub use error::Error;
 pub use git::Git;
 pub use github::GitHub;
-pub use hash::{FileIdentity, content_hash};
+pub use hash::{FileIdentity, PackageHash, content_hash, package_hash};
 pub use integrity::Integrity;
 pub use lock::{Entry, GitHubPublisher, Lock, LockStore, MAX_PACKAGES, MemoryLock, guard_path};
 use manifest::Package;
