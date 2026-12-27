@@ -1,9 +1,9 @@
-use dupin_broker::{AppsAccess, Request};
+use dupin_broker::{AppsAccess, AudioAccess, Request};
 use dupin_host_services::Authority;
 use dupin_host_services::effects::{Effect, Handler};
 use serde_json::Value;
 
-use super::apps;
+use super::{apps, audio};
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
@@ -58,6 +58,27 @@ impl Change for apps::Control {
         match self {
             Self::Hide(target) => services.apps.hide(&target, authority),
             Self::Quit { target, force } => services.apps.quit(&target, force, authority),
+        }
+    }
+}
+
+impl Handler<audio::Devices> for Host<'_> {
+    fn handle(&self, _: audio::Devices) -> Result<Value, Failure> {
+        self.read(Request::Audio(AudioAccess::Read), |services| {
+            services.audio.devices()
+        })
+    }
+}
+
+impl Change for audio::Control {
+    const REQUEST: Request = Request::Audio(AudioAccess::Control);
+
+    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
+        let audio = &services.audio;
+        match self.setting {
+            audio::Setting::Default(direction) => audio.set_default(direction, &self.id, authority),
+            audio::Setting::Volume(volume) => audio.set_volume(&self.id, volume, authority),
+            audio::Setting::Muted(muted) => audio.set_muted(&self.id, muted, authority),
         }
     }
 }
