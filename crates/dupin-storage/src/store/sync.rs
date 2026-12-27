@@ -5,8 +5,8 @@ use super::{
     BlobHandle, BlobRef, Error, Meta, RecordFile, RecordId, Stamp, State, Store, header_consistent, hex,
     open_blob, open_record, unix_millis,
 };
-use crate::device::hlc_from_millis;
 use crate::fs::Staged;
+use crate::hlc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
@@ -115,7 +115,7 @@ impl Store {
         }
         let now = unix_millis(self.clock.now());
         let horizon =
-            hlc_from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
+            hlc::from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
         if meta.stamp.hlc > horizon {
             return Ok(Imported::Held);
         }
@@ -218,7 +218,7 @@ impl Store {
         let mut state = self.state();
         let now = unix_millis(self.clock.now());
         let horizon =
-            hlc_from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
+            hlc::from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
         let me = self.device.id();
         let ahead: Vec<RecordId> = state
             .records

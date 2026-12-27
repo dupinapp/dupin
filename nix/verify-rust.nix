@@ -52,6 +52,7 @@ runCommand "dupin-verify-rust"
     }
     verify ${../crates/dupin/src/extensions/catalogue/refresh.rs} Refresh::begin Refresh::supersede Refresh::accepts superseded_answer_is_rejected
     verify ${../crates/dupin-storage/src/store/journal.rs} Journal::record Journal::since discarded_read_keeps_changes
+    verify ${../crates/dupin-storage/src/hlc.rs} TICKS_PER_MILLISECOND from_millis millis next observe write_after_observation
     rg -0l --hidden --word-regexp verus_keep_ghost ${sources} | xargs -0 sha256sum > marked
     cut -d ' ' -f1 marked | sort > expected
     cut -d ' ' -f1 verified | sort > actual

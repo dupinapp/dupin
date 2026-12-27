@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 use crate::crypto::{ID_LEN, KEY_TAG_LEN, KeySource, NONCE_LEN, StateKeys, VERSION};
 use crate::fs::{Staged, create_new_private, create_private_dir};
-use crate::{Error, hex, secret, unhex};
+use crate::{Error, hex, hlc, secret, unhex};
 
 const STATE_MAGIC: &[u8; 4] = b"DUPS";
 
@@ -57,15 +57,6 @@ impl<'de> Deserialize<'de> for DeviceId {
 pub struct Stamp {
     pub hlc: u64,
     pub device: DeviceId,
-}
-
-pub(crate) const COUNTER_BITS: u32 = 16;
-
-pub(crate) fn hlc_from_millis(millis: u64) -> u64 {
-    millis
-        .checked_shl(COUNTER_BITS)
-        .filter(|hlc| hlc >> COUNTER_BITS == millis)
-        .unwrap_or(u64::MAX)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -207,11 +198,11 @@ impl Device {
     pub fn reset_if_ahead(&self, now_millis: u64, max_drift: std::time::Duration) -> Result<bool, Error> {
         let drift = u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX);
         let mut state = self.lock();
-        if state.hlc <= hlc_from_millis(now_millis.saturating_add(drift)) {
+        if state.hlc <= hlc::from_millis(now_millis.saturating_add(drift)) {
             return Ok(false);
         }
         let mut next = state.clone();
-        next.hlc = hlc_from_millis(now_millis);
+        next.hlc = hlc::from_millis(now_millis);
         self.save_then_apply(&mut state, next)?;
         Ok(true)
     }
@@ -233,7 +224,7 @@ impl Device {
 
     pub fn stamp(&self, now_millis: u64) -> Result<Stamp, Error> {
         let mut state = self.lock();
-        let hlc = state.hlc.saturating_add(1).max(hlc_from_millis(now_millis));
+        let hlc = hlc::next(state.hlc, now_millis);
         let mut next = state.clone();
         next.hlc = hlc;
         self.save_then_apply(&mut state, next)?;
@@ -245,9 +236,9 @@ impl Device {
 
     pub fn observe(&self, hlc: u64) -> Result<(), Error> {
         let mut state = self.lock();
-        if hlc <= state.hlc {
+        let Some(hlc) = hlc::observe(state.hlc, hlc) else {
             return Ok(());
-        }
+        };
         let mut next = state.clone();
         next.hlc = hlc;
         self.save_then_apply(&mut state, next)?;
@@ -334,14 +325,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let device = Device::load(dir.path().join("storage.state"), keys(), None, refuse).unwrap();
         let first = device.stamp(1_000).unwrap();
-        assert_eq!(first.hlc, 1_000 << COUNTER_BITS);
+        assert_eq!(first.hlc, 1_000 << 16);
         let second = device.stamp(1_000).unwrap();
         assert_eq!(second.hlc, first.hlc + 1);
         assert_eq!(device.stamp(10).unwrap().hlc, first.hlc + 2);
-        device.observe(5_000 << COUNTER_BITS | 0xffff).unwrap();
-        assert_eq!(device.stamp(10).unwrap().hlc, 5_001 << COUNTER_BITS);
-        assert_eq!(device.stamp(9_000).unwrap().hlc, 9_000 << COUNTER_BITS);
-        assert_eq!(hlc_from_millis(u64::MAX), u64::MAX);
+        device.observe(5_000 << 16 | 0xffff).unwrap();
+        assert_eq!(device.stamp(10).unwrap().hlc, 5_001 << 16);
+        assert_eq!(device.stamp(9_000).unwrap().hlc, 9_000 << 16);
+        assert_eq!(hlc::from_millis(u64::MAX), u64::MAX);
     }
 
     #[test]
