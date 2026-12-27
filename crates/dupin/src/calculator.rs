@@ -33,8 +33,10 @@ impl Currency {
 
 const MAX_EXPRESSION_BYTES: usize = 512;
 const PACKAGE_PARENTHESIS_DEPTH: usize = 16;
+const PACKAGE_GROUPING_NESTING: usize = 1;
 const PACKAGE_CONVERSION_NESTING: usize = 1;
-const MAX_PARENTHESIS_DEPTH: usize = PACKAGE_PARENTHESIS_DEPTH + PACKAGE_CONVERSION_NESTING;
+const MAX_PARENTHESIS_DEPTH: usize =
+    PACKAGE_PARENTHESIS_DEPTH + PACKAGE_GROUPING_NESTING + PACKAGE_CONVERSION_NESTING;
 const MAX_ANSWER_BYTES: usize = 256;
 const PLACEHOLDER_RATE: f64 = 1.0;
 const EVALUATION_CPU_TIME: Duration = Duration::from_millis(50);
@@ -255,6 +257,19 @@ mod tests {
             Calculator::default().evaluate("1+1", &cancelled).unwrap(),
             Value::Null
         );
+    }
+
+    #[test]
+    fn accepts_the_grouping_and_conversion_a_package_query_expands_to() {
+        let calculator = Calculator {
+            currency: Arc::new(currency::State::with_snapshot(Some(currency::fixture()))),
+        };
+        let nested = format!(
+            "({}(EUR*1){}) to EUR to 2dp",
+            "(".repeat(PACKAGE_PARENTHESIS_DEPTH),
+            ")".repeat(PACKAGE_PARENTHESIS_DEPTH)
+        );
+        assert_eq!(evaluate(&calculator, &nested)["number"], "1");
     }
 
     #[test]
