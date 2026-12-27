@@ -1,13 +1,13 @@
 use std::cell::Cell;
 use std::time::Instant;
 
-use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, Request};
+use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, ContextAccess, Request};
 use dupin_host_services::Authority;
 use dupin_host_services::effects::{Effect, Handler};
 use serde_json::Value;
 
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth};
+use super::{apps, audio, bluetooth, context};
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
@@ -138,6 +138,22 @@ impl Handler<Evaluate<'_>> for Host<'_> {
     fn handle(&self, Evaluate(expression): Evaluate<'_>) -> Result<Value, Failure> {
         self.read(Request::CalculatorEvaluate, |services| {
             services.calculator.evaluate(expression, self.asker.ended)
+        })
+    }
+}
+
+impl Handler<context::Frontmost> for Host<'_> {
+    fn handle(&self, _: context::Frontmost) -> Result<Value, Failure> {
+        self.read(Request::Context(ContextAccess::Frontmost), |services| {
+            services.context.frontmost()
+        })
+    }
+}
+
+impl Handler<context::Document> for Host<'_> {
+    fn handle(&self, _: context::Document) -> Result<Value, Failure> {
+        self.read(Request::Context(ContextAccess::Document), |services| {
+            services.context.document()
         })
     }
 }
