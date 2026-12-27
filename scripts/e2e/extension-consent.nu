@@ -76,8 +76,7 @@ export def source-review-stage [out: path, cli: record] {
         evidence $out source-requires-review
         press $out source-approve return | ignore
         poll $out source-confirmed $found find --app $DUPIN --name 'Source accepted' --first | ignore
-        press $out sharing-clear cmd+a backspace | ignore
-        type-text $out sharing-keyword 'sourcecheck review' | ignore
+        extension-query $out sharing-keyword sourcecheck review
         poll $out sharing-review $found find --app $DUPIN --name 'Review data sharing for Source Check' --first | ignore
         evidence $out sharing-review
         press $out sharing-open return | ignore
