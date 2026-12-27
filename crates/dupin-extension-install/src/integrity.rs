@@ -27,23 +27,35 @@ impl Integrity {
     }
 
     pub fn check(&mut self, folder: &Path) -> Option<String> {
+        self.verify(folder).err()
+    }
+
+    pub fn verify(&mut self, folder: &Path) -> Result<Option<String>, String> {
         let lock = match self.lock.read() {
             Ok(lock) => lock,
             Err(error) => {
-                return Some(format!(
+                return Err(format!(
                     "disabled: the installed extensions list couldn't be read ({error}). Dupin tries again when the extensions folder changes."
                 ));
             }
         };
-        let name = folder.file_name()?.to_str()?;
-        let entry = lock.packages.get(name)?;
+        let Some(name) = folder.file_name().and_then(|name| name.to_str()) else {
+            return Ok(None);
+        };
+        let Some(entry) = lock.packages.get(name) else {
+            return Ok(None);
+        };
         if self.bundled.contains(name) {
-            return Some(format!(
+            return Err(format!(
                 "disabled: it was installed from {}, but Dupin now bundles an extension called `{name}`, which an installed package never replaces. Run `dupin ext remove {name}` to use the bundled one.",
                 entry.source
             ));
         }
-        let expected = &entry.content_hash;
+        self.problem(folder, &entry.content_hash)
+            .map_or_else(|| Ok(Some(entry.provenance())), Err)
+    }
+
+    fn problem(&mut self, folder: &Path, expected: &str) -> Option<String> {
         let files = match hash::files(folder) {
             Ok(files) => files
                 .into_iter()
@@ -53,12 +65,12 @@ impl Integrity {
         };
         if let Some(verdict) = self.verdicts.get(folder)
             && verdict.files == files
-            && &verdict.expected == expected
+            && verdict.expected == expected
         {
             return verdict.problem.clone();
         }
         let problem = match content_hash(folder) {
-            Ok(actual) if &actual == expected => None,
+            Ok(actual) if actual == expected => None,
             Ok(_) => Some(tampered("its files differ from what was installed")),
             Err(error) => Some(tampered(&error.to_string())),
         };
@@ -66,7 +78,7 @@ impl Integrity {
             folder.to_owned(),
             Verdict {
                 files,
-                expected: expected.clone(),
+                expected: expected.to_owned(),
                 problem: problem.clone(),
             },
         );

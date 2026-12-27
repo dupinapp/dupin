@@ -659,7 +659,10 @@ impl Provider for ExtensionProvider {
                 Some(call) => call,
                 None => {
                     if role == Role::Keyword && bridge.awaits_activation(id, &self.extension.revision) {
-                        emit(Batch::from(vec![turn_on_row(&self.extension)]));
+                        emit(Batch::from(vec![turn_on_row(
+                            &self.extension,
+                            bridge.needs_reactivation(id),
+                        )]));
                     }
                     return Ok(());
                 }
@@ -940,11 +943,16 @@ fn os_refused_rows(extension: &Extension, bridge: &Bridge, id: &PackageId) -> Ve
         .collect()
 }
 
-fn turn_on_row(extension: &Extension) -> Item {
+fn turn_on_row(extension: &Extension, review: bool) -> Item {
+    let explanation = if review {
+        "The source or sandbox needs a fresh review. Check it before sharing this query."
+    } else {
+        "Turn on to share this query. Review permissions separately."
+    };
     notice_row(
         TURN_ON_ROW.into(),
         format!("Turn on {}?", extension.name),
-        "Turn on to share this query. Review permissions separately.".into(),
+        explanation.into(),
         vec![
             extension_action(
                 extension,

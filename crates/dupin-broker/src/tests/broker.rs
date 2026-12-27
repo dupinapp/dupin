@@ -559,6 +559,62 @@ fn a_new_revision_keeps_ordinary_covered_grants_asks_again_for_wider_ones_and_dr
 }
 
 #[test]
+fn activation_and_grants_follow_the_approval_context_but_revocations_survive_it() {
+    let package = id("words");
+    let caps = caps(json!({ "dictionary": ["lookup"], "clipboard": ["write"] }));
+    let current = Revision::for_package("one", "first").unwrap();
+    let updated = Revision::for_package("two", "first").unwrap();
+    let changed = Revision::for_package("two", "second").unwrap();
+    let denied = key("clipboard:write");
+    let mut broker = Broker::new(Base::default(), Local::default());
+    let _ = broker.install(package.clone(), current, caps.clone());
+    broker.set_enabled(&package, true).unwrap();
+    broker.approve(&package, &ScopeKey::Dictionary, None).unwrap();
+    broker.revoke(&package, &denied).unwrap();
+    let saved = broker.decisions().records().unwrap();
+
+    let mut broker = Broker::new(Base::default(), Local::from_records(saved.clone()).unwrap());
+    let report = broker.install(package.clone(), updated.clone(), caps.clone());
+    assert!(broker.is_enabled(&package));
+    assert_eq!(report.kept, [ScopeKey::Dictionary]);
+    let running = permit(broker.check(&package, &updated, &Request::DictionaryLookup, Trigger::Query));
+    let report = broker.install(package.clone(), changed.clone(), caps.clone());
+    assert!(report.activation_reset);
+    assert!(broker.needs_reactivation(&package));
+    let mut reopened = Broker::new(
+        Base::default(),
+        Local::from_records(broker.decisions().records().unwrap()).unwrap(),
+    );
+    let _ = reopened.install(package.clone(), changed.clone(), caps.clone());
+    assert!(reopened.needs_reactivation(&package));
+    assert_eq!(report.dropped, [ScopeKey::Dictionary]);
+    assert!(!broker.is_enabled(&package));
+    assert!(!broker.validate(&running));
+    assert!(broker.awaits_activation(&package, changed.as_str()));
+    assert!(!broker.awaits_activation(&package, updated.as_str()));
+    broker.set_enabled(&package, true).unwrap();
+    assert_matches!(
+        broker.check(&package, &changed, &Request::DictionaryLookup, Trigger::Query),
+        Decision::NeedsConsent(_)
+    );
+    assert_eq!(
+        denial(broker.check(
+            &package,
+            &changed,
+            &Request::Clipboard(ClipboardAccess::Write),
+            Trigger::Activation
+        )),
+        Denial::Revoked(denied)
+    );
+
+    let _ = broker.replace_local(Local::from_records(saved).unwrap());
+    assert!(!broker.is_enabled(&package));
+    broker.set_enabled(&package, false).unwrap();
+    let _ = broker.install(package.clone(), updated, caps);
+    assert!(broker.is_turned_off(&package));
+}
+
+#[test]
 fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharing() {
     let scopes = everything();
     let (mut broker, package) = enabled(scopes.clone());

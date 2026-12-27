@@ -135,6 +135,7 @@ Dupin pins what `dupin ext install` placed in its [encrypted storage](./storage.
 {
 	"name": "word-count",
 	"source": "github:someone/dupin-word-count",
+	"github": { "repository": 91, "owner": 12 },
 	"ref": "v1.2.0",
 	"commit": "0123456789abcdef0123456789abcdef01234567",
 	"content_hash": "blake3:…",
@@ -160,7 +161,11 @@ A source may name a private repository or a local folder, so the list is never w
 <details>
 <summary>Grants and updates</summary>
 
-The broker stores grants separately in the `extension-grants` namespace. A new revision needs fresh approval for commands, scripts, combined local data and HTTP access, and any new or wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes. See [Asking for more](./extension-permissions.md#asking-for-more). `dupin ext update` lists added and dropped scopes. `dupin ext remove` forgets the package's grants too, as does installing a name that wasn't already installed, so a package never inherits permissions from an earlier package of the same name. While Dupin is running, the command asks it to forget them so Dupin neither retains nor writes them back.
+For a `github:` install, Dupin reads the [repository and owner IDs](https://docs.github.com/en/rest/repos/repos#get-a-repository) before and after downloading the pinned commit. The IDs identify a repository and its owner, not the author of each change. An [ownership transfer](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository) or a replacement repository requires fresh approval, even if the files match. If either ID changes during the download, installation stops. Sync refuses to replace an existing pin with a different owner or repository.
+
+Other Git URLs give Dupin no verified owner ID. A different commit requires fresh approval, even if it contains identical files. A folder install uses the source path. For a loose folder, you control who can edit it. A manifest cannot establish its publisher. Dupin checks identities when fetching a package and makes no periodic requests to check for ownership changes.
+
+The broker stores grants separately in the `extension-grants` namespace. Within the same source and sandbox policy, a new revision needs fresh approval for commands, scripts, combined local data and HTTP access, and any new or wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes. See [Asking for more](./extension-permissions.md#asking-for-more). `dupin ext update` lists added and dropped scopes. `dupin ext remove` forgets the package's grants too, as does installing a name that wasn't already installed, so a package never inherits permissions from an earlier package of the same name. While Dupin is running, the command asks it to forget them so Dupin neither retains nor writes them back.
 
 </details>
 

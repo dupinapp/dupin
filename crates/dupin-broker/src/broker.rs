@@ -6,7 +6,7 @@ use crate::enablement;
 use crate::manifest::Capabilities;
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
-use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError};
+use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError, Switch};
 use crate::{Generation, OsAccess};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +109,7 @@ pub struct OsConsumer {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reconciliation {
+    pub activation_reset: bool,
     pub kept: Vec<ScopeKey>,
     pub changed: Vec<ScopeKey>,
     pub dropped: Vec<ScopeKey>,
@@ -291,6 +292,13 @@ impl Broker {
             .as_mut()
             .and_then(|packages| packages.get_mut(id))
         {
+            if let Some(switch) = &package.enabled
+                && switch.choice() == Some(true)
+                && *switch != Switch::for_revision(true, revision)
+            {
+                package.enabled = Some(Switch::Review);
+                report.activation_reset = true;
+            }
             package.scopes.retain(|key, record| {
                 let Some(declared) = capabilities.get(key) else {
                     let outlives_declaration = matches!(record, Record::Revoked);
@@ -306,6 +314,10 @@ impl Broker {
                     ..
                 } = record
                 {
+                    if approved_at.context() != revision.context() {
+                        report.dropped.push(key.clone());
+                        return false;
+                    }
                     if approved.covers(declared)
                         && (approved_at == revision || !capabilities.requires_review(declared))
                     {
@@ -347,7 +359,8 @@ impl Broker {
             .packages
             .as_mut()
             .ok_or(BrokerError::GrantsUnreadable)?;
-        packages.entry(id.clone()).or_default().enabled = Some(enabled);
+        let package = packages.entry(id.clone()).or_default();
+        package.enabled = Some(Switch::for_revision(enabled, &installed.revision));
         if was && !enabled {
             self.bump(id);
         }
@@ -356,6 +369,15 @@ impl Broker {
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
         self.enablement(id) == Some(true)
+    }
+
+    pub fn needs_reactivation(&self, id: &PackageId) -> bool {
+        self.local
+            .packages
+            .as_ref()
+            .and_then(|packages| packages.get(id))
+            .is_some_and(|package| package.enabled == Some(Switch::Review))
+            && !self.is_enabled(id)
     }
 
     pub fn awaits_activation(&self, id: &PackageId, revision: &str) -> bool {
@@ -381,7 +403,9 @@ impl Broker {
         let Some(packages) = &self.local.packages else {
             return Some(false);
         };
-        let local = packages.get(id).and_then(|package| package.enabled);
+        let local = packages
+            .get(id)
+            .and_then(|package| package.enabled.as_ref()?.choice());
         let base = self.base_enabled(id, &installed.revision);
         enablement::resolve(local, base, self.bundled_default(id, &installed.revision))
     }

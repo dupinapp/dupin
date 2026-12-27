@@ -118,7 +118,13 @@ fn granted(
 ) -> Vec<Vec<String>> {
     let declarations: Vec<_> = listed
         .iter()
-        .map(|listed| crate::extensions::declaration_of(&extensions.join(&listed.name)).ok())
+        .map(|listed| {
+            crate::extensions::declaration_for(
+                &extensions.join(&listed.name),
+                Some(&listed.entry.provenance()),
+            )
+            .ok()
+        })
         .collect();
     let local = match storage.map(|storage| Grants::new(Some(storage.clone())).local()) {
         Some(Ok(local)) => local,
@@ -317,6 +323,16 @@ fn describe(change: &Change, verb: &str) -> Vec<String> {
         reach(entry.keyword.as_deref()),
         entry.source
     )];
+    if change
+        .previous
+        .as_ref()
+        .is_some_and(|previous| previous.provenance() != entry.provenance())
+    {
+        lines.push(
+            "  The source identity changed. Review the source and turn the extension on again in Settings."
+                .to_owned(),
+        );
+    }
     if change.previous.is_none() && !entry.requested.is_empty() {
         lines.push(format!(
             "  Requests {}; you choose which to grant when you turn it on.",
@@ -377,6 +393,7 @@ fn change_json(change: &Change) -> Value {
         "version": change.entry.version,
         "keyword": change.entry.keyword,
         "source": change.entry.source,
+        "github": change.entry.github,
         "ref": change.entry.rev,
         "commit": change.entry.commit,
         "content_hash": change.entry.content_hash,
@@ -400,6 +417,7 @@ fn listed_json(listed: &Listed, granted: &[String]) -> Value {
         "version": listed.entry.version,
         "keyword": listed.entry.keyword,
         "source": listed.entry.source,
+        "github": listed.entry.github,
         "ref": listed.entry.rev,
         "commit": listed.entry.commit,
         "content_hash": listed.entry.content_hash,

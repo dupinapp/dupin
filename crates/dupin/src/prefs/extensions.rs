@@ -584,13 +584,19 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
     let enabled = bridge.is_enabled(&extension.package);
     let runs = !bridge.is_turned_off(&extension.package);
     let id = extension.package.clone();
+    let revision = extension.revision.clone();
     let switch = Switch::new(enabled)
         .label(extension.title.clone())
         .hide_label()
-        .on_toggle(move |s: &mut Prefs| s.set_extension_enabled(&id, !enabled))
+        .on_toggle(move |s: &mut Prefs| s.set_extension_enabled(&id, &revision, !enabled))
         .build(k)
         .key(format!("extension-{index}-enabled"));
-    let status = status(extension, enabled, runs);
+    let status = if runs && bridge.needs_reactivation(&extension.package) {
+        "Check the source before turning this extension on again. Its source or sandbox needs a fresh review."
+            .to_owned()
+    } else {
+        status(extension, enabled, runs)
+    };
     let mut rows = vec![setting(k, &icons::PUZZLE, "On", Some(&status), switch)];
     let scopes = bridge.scopes(&extension.package);
     if scopes.is_empty() {
@@ -983,10 +989,15 @@ impl Prefs {
         });
     }
 
-    fn set_extension_enabled(&mut self, id: &PackageId, enabled: bool) {
+    fn set_extension_enabled(
+        &mut self,
+        id: &PackageId,
+        revision: &dupin_extension_bridge::Revision,
+        enabled: bool,
+    ) {
         let Some(bridge) = self.access.clone() else { return };
         self.extension_problem = bridge
-            .set_enabled(id, enabled)
+            .set_enabled_for(id, revision, enabled)
             .err()
             .map(|error| error.to_string());
         if enabled && self.extension_problem.is_none() {
@@ -1063,6 +1074,7 @@ mod tests {
     #[test]
     fn a_row_says_whether_its_keyword_reaches_it_and_what_it_may_use() {
         let listed = |registered| Listed {
+            revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
             package: PackageId::new("help").unwrap(),
             title: "Help".into(),
             keyword: Some("help".into()),
@@ -1159,6 +1171,7 @@ mod tests {
     #[test]
     fn a_built_in_row_says_its_command_is_what_answers() {
         let listed = |kind, registered| Listed {
+            revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
             package: PackageId::new("bundled:calendar").unwrap(),
             title: "Calendar".into(),
             keyword: Some("cal".into()),

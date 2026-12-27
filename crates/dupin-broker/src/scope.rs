@@ -69,6 +69,16 @@ string_type!(Revision, |value| {
     }
 });
 
+impl Revision {
+    pub fn for_package(content: &str, context: &str) -> Result<Self, String> {
+        Self::new(format!("blake3:{content}:trust:{context}"))
+    }
+
+    pub fn context(&self) -> Option<&str> {
+        self.as_str().split_once(":trust:").map(|(_, context)| context)
+    }
+}
+
 string_type!(ScopeName, |value| {
     let valid = (1..=64).contains(&value.len())
         && value.as_bytes()[0].is_ascii_alphanumeric()

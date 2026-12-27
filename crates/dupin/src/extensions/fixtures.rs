@@ -58,7 +58,7 @@ fn load_as_launched(folder: &Path) -> Result<Arc<Extension>, Diagnostic> {
     let canonical = |path: &Path| path.canonicalize().ok();
     let shipped = bundled::directory().as_deref().and_then(canonical);
     if shipped.is_some() && canonical(folder).as_deref().and_then(Path::parent) == shipped.as_deref() {
-        return super::load(folder, None, true).map(|loaded| loaded.extension);
+        return super::load(folder, None, true, None).map(|loaded| loaded.extension);
     }
     load_folder(folder)
 }

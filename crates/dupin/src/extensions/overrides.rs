@@ -164,7 +164,9 @@ impl Override {
         };
         let seals = bundled::Seals::shipped();
         let mut bundled_scan = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| seals.check(folder))),
+            integrity: Some(Box::new(move |folder: &Path| {
+                seals.check(folder).map_or(Ok(None), Err)
+            })),
             bundled: true,
             ..Scanner::default()
         };

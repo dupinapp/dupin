@@ -614,7 +614,7 @@ fn package_folders(entries: std::fs::ReadDir) -> Vec<PathBuf> {
     folders
 }
 
-type Integrity = Box<dyn FnMut(&Path) -> Option<String> + Send>;
+type Integrity = Box<dyn FnMut(&Path) -> Result<Option<String>, String> + Send>;
 
 #[derive(Default)]
 struct Scanner {
@@ -687,13 +687,22 @@ impl Scanner {
         }
         self.folders.clone_from(&folders);
         for folder in folders {
-            if let Some(problem) = self.integrity.as_mut().and_then(|integrity| integrity(&folder)) {
-                catalog
-                    .problems
-                    .push(format!("{}: {problem}", folder_name(&folder)));
-                continue;
-            }
-            match load(&folder, previous.remove(&folder), self.bundled) {
+            let provenance = match self.integrity.as_mut().map(|integrity| integrity(&folder)) {
+                Some(Ok(provenance)) => provenance,
+                None => None,
+                Some(Err(problem)) => {
+                    catalog
+                        .problems
+                        .push(format!("{}: {problem}", folder_name(&folder)));
+                    continue;
+                }
+            };
+            match load(
+                &folder,
+                previous.remove(&folder),
+                self.bundled,
+                provenance.as_deref(),
+            ) {
                 Err(diagnostic) if diagnostic.code == SHADER_PACK => {}
                 Ok(loaded) => {
                     let extension = &loaded.extension;
@@ -778,12 +787,12 @@ impl FileStamp {
 }
 
 pub fn load_folder(folder: &Path) -> Result<Arc<Extension>, Diagnostic> {
-    load(folder, None, false).map(|loaded| loaded.extension)
+    load(folder, None, false, None).map(|loaded| loaded.extension)
 }
 
 #[cfg(test)]
 pub(crate) fn load_bundled(folder: &Path) -> Result<Arc<Extension>, Diagnostic> {
-    load(folder, None, true).map(|loaded| loaded.extension)
+    load(folder, None, true, None).map(|loaded| loaded.extension)
 }
 
 pub struct Checked {
@@ -812,11 +821,16 @@ fn load(
     folder: &Path,
     previous: Option<LoadedExtension>,
     bundled: bool,
+    provenance: Option<&str>,
 ) -> Result<LoadedExtension, Diagnostic> {
     let trust = if bundled { Trust::Bundled } else { Trust::Own };
-    load_with(folder, previous, bundled, |folder, entry, previous| {
-        compile(folder, entry, previous, trust)
-    })
+    load_with(
+        folder,
+        previous,
+        bundled,
+        provenance,
+        |folder, entry, previous| compile(folder, entry, previous, trust),
+    )
 }
 
 const SHADER_PACK: &str = "shader-pack";
@@ -825,9 +839,12 @@ fn load_with(
     folder: &Path,
     previous: Option<LoadedExtension>,
     bundled: bool,
+    provenance: Option<&str>,
     compile: impl FnOnce(&Path, &str, Option<&LoadedExtension>) -> Result<(Compiled, blake3::Hash), Diagnostic>,
 ) -> Result<LoadedExtension, Diagnostic> {
     let manifests = manifest::Stamps::read(folder)?;
+    let context = approval_context(dupin_extension_host::SANDBOX_PROFILE, provenance);
+    let previous = previous.filter(|old| old.extension.revision.context() == Some(&context));
     let previous = match previous {
         Some(previous)
             if previous.manifests == manifests
@@ -852,7 +869,7 @@ fn load_with(
     let files = revision(folder, &manifest.entry)?;
     let (compiled, content) = compile(folder, &manifest.entry, previous.as_ref())?;
     let package = package_id(&manifest, bundled)?;
-    let revision = package_revision(folder, &content)?;
+    let revision = package_revision(folder, &content, &context)?;
     Ok(LoadedExtension {
         manifests,
         entry: manifest.entry,
@@ -901,7 +918,17 @@ fn package_icon(
     }
 }
 
-fn package_revision(folder: &Path, content: &blake3::Hash) -> Result<Revision, Diagnostic> {
+fn approval_context(profile: &[u8], provenance: Option<&str>) -> String {
+    use base64::Engine;
+
+    let mut hash = blake3::Hasher::new_derive_key("dupin extension approval policy v1");
+    hash.update(&(profile.len() as u64).to_le_bytes());
+    hash.update(profile);
+    hash.update(provenance.unwrap_or("unmanaged").as_bytes());
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash.finalize().as_bytes())
+}
+
+fn package_revision(folder: &Path, content: &blake3::Hash, context: &str) -> Result<Revision, Diagnostic> {
     let package = std::fs::read(folder.join(manifest::PACKAGE_JSON)).map_err(|error| {
         Diagnostic::new("invalid-manifest", format!("Couldn't read it: {error}")).file(manifest::PACKAGE_JSON)
     })?;
@@ -909,7 +936,7 @@ fn package_revision(folder: &Path, content: &blake3::Hash) -> Result<Revision, D
     hasher.update(&(package.len() as u64).to_le_bytes());
     hasher.update(&package);
     hasher.update(content.as_bytes());
-    Revision::new(format!("blake3:{}", hasher.finalize().to_hex()))
+    Revision::for_package(&hasher.finalize().to_hex(), context)
         .map_err(|error| Diagnostic::new("host-error", error))
 }
 
@@ -925,12 +952,39 @@ fn package_id(manifest: &manifest::Manifest, bundled: bool) -> Result<PackageId,
 }
 
 pub fn declaration_of(folder: &Path) -> Result<(PackageId, Revision, Capabilities), Diagnostic> {
+    let provenance = if let (Some(parent), Some(directory)) = (folder.parent(), directory())
+        && parent.canonicalize().is_ok_and(|path| {
+            directory
+                .canonicalize()
+                .is_ok_and(|extensions| extensions == path)
+        }) {
+        let lock = installed::Command {
+            storage: access::shared_storage(),
+            launcher: Box::new(crate::control::exchange),
+        };
+        dupin_extension_install::Integrity::new(Box::new(lock), Default::default())
+            .verify(folder)
+            .map_err(|problem| Diagnostic::new("invalid-installation", problem))?
+    } else {
+        None
+    };
+    declaration_for(folder, provenance.as_deref())
+}
+
+pub fn declaration_for(
+    folder: &Path,
+    provenance: Option<&str>,
+) -> Result<(PackageId, Revision, Capabilities), Diagnostic> {
     let manifests = manifest::Stamps::read(folder)?;
     let manifest = manifest::read(&manifests)?;
     let sources = Sources::read(folder, &manifest.entry)?;
     Ok((
         package_id(&manifest, false)?,
-        package_revision(folder, &content_hash(&sources))?,
+        package_revision(
+            folder,
+            &content_hash(&sources),
+            &approval_context(dupin_extension_host::SANDBOX_PROFILE, provenance),
+        )?,
         manifest.capabilities,
     ))
 }
@@ -1000,11 +1054,13 @@ pub fn watch(
 ) -> std::io::Result<Watch> {
     let integrity: Option<Integrity> = match origin {
         Origin::User => {
-            user_integrity().map(|mut integrity| Box::new(move |folder: &Path| integrity.check(folder)) as _)
+            user_integrity().map(|mut integrity| Box::new(move |folder: &Path| integrity.verify(folder)) as _)
         }
         Origin::Bundled => {
             let seals = bundled::Seals::shipped();
-            Some(Box::new(move |folder: &Path| seals.check(folder)))
+            Some(Box::new(move |folder: &Path| {
+                seals.check(folder).map_or(Ok(None), Err)
+            }))
         }
     };
     let mut scanner = Scanner {
@@ -1532,6 +1588,7 @@ pub(crate) mod tests {
             "words".into(),
             dupin_extension_install::Entry {
                 source: "github:someone/words".into(),
+                github: None,
                 rev: None,
                 commit: None,
                 content_hash: dupin_extension_install::content_hash(&root.join("words")).unwrap(),
@@ -1545,10 +1602,19 @@ pub(crate) mod tests {
         let mut integrity =
             dupin_extension_install::Integrity::new(Box::new(installed.clone()), Default::default());
         let mut scanner = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| integrity.check(folder))),
+            integrity: Some(Box::new(move |folder: &Path| integrity.verify(folder))),
             ..Scanner::default()
         };
-        assert_eq!(scanner.scan(&root).extensions.len(), 1);
+        let before = scanner.update(&root, None).unwrap().extensions.remove(0);
+        assert!(scanner.update(&root, None).is_none());
+        lock.packages.get_mut("words").unwrap().github = Some(dupin_extension_install::GitHubPublisher {
+            repository: 61u64.try_into().unwrap(),
+            owner: 41u64.try_into().unwrap(),
+        });
+        installed.write(&lock).unwrap();
+        let after = scanner.update(&root, None).unwrap().extensions.remove(0);
+        assert_ne!(before.revision, after.revision);
+        assert!(scanner.update(&root, None).is_none());
 
         fs::write(
             root.join("words/main.js"),
@@ -1573,7 +1639,7 @@ pub(crate) mod tests {
         let mut integrity =
             dupin_extension_install::Integrity::new(Box::new(Arc::new(wrong)), Default::default());
         let mut scanner = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| integrity.check(folder))),
+            integrity: Some(Box::new(move |folder: &Path| integrity.verify(folder))),
             ..Scanner::default()
         };
         let catalog = scanner.scan(&root);
@@ -1597,7 +1663,9 @@ pub(crate) mod tests {
         let seals = bundled::Seals::of(&[&root.join("words")]);
         install(root, "added", &package_json("added", "add", None), Some(SEARCH));
         let mut scanner = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| seals.check(folder))),
+            integrity: Some(Box::new(move |folder: &Path| {
+                seals.check(folder).map_or(Ok(None), Err)
+            })),
             ..Scanner::default()
         };
         let catalog = scanner.scan(root);
@@ -1631,6 +1699,12 @@ pub(crate) mod tests {
         );
         let first = revision();
         assert_eq!(revision(), first);
+        assert_eq!(declaration_of(&words).unwrap().1, first);
+        assert_ne!(
+            first.context().unwrap(),
+            approval_context(b"changed policy", None)
+        );
+        assert_ne!(first, declaration_for(&words, Some("github:91:12")).unwrap().1);
 
         fs::write(words.join(PACKAGE_JSON), package_json("words", "words", None)).unwrap();
         assert_ne!(revision(), first);
@@ -1774,17 +1848,17 @@ pub(crate) mod tests {
         );
         let folder = root.join("js");
         let edited = folder.join("main.js");
-        let loaded = load_with(&folder, None, false, |folder, entry, previous| {
+        let loaded = load_with(&folder, None, false, None, |folder, entry, previous| {
             let compiled = compile(folder, entry, previous, Trust::Own);
             fs::write(&edited, "export const search = () => [{ title: 'new edit' }];").unwrap();
             compiled
         })
         .unwrap();
         let before = Arc::clone(&loaded.extension);
-        let reloaded = load(&folder, Some(loaded), false).unwrap();
+        let reloaded = load(&folder, Some(loaded), false, None).unwrap();
         assert!(!Arc::ptr_eq(&before, &reloaded.extension));
         let current = Arc::clone(&reloaded.extension);
-        let unchanged = load(&folder, Some(reloaded), false).unwrap();
+        let unchanged = load(&folder, Some(reloaded), false, None).unwrap();
         assert!(Arc::ptr_eq(&current, &unchanged.extension));
     }
 
@@ -1805,19 +1879,19 @@ pub(crate) mod tests {
         symlink("assets/a.png", folder.join("icon.png")).unwrap();
         let image = |name: &str| dupin_core::Icon::Image(folder.canonicalize().unwrap().join(name));
 
-        let loaded = load(&folder, None, false).unwrap();
+        let loaded = load(&folder, None, false, None).unwrap();
         assert_eq!(loaded.extension.icon, Some(image("assets/a.png")));
         let first = Arc::clone(&loaded.extension);
-        let unchanged = load(&folder, Some(loaded), false).unwrap();
+        let unchanged = load(&folder, Some(loaded), false, None).unwrap();
         assert!(Arc::ptr_eq(&first, &unchanged.extension));
 
         fs::remove_file(folder.join("icon.png")).unwrap();
         symlink("assets/b.png", folder.join("icon.png")).unwrap();
-        let retargeted = load(&folder, Some(unchanged), false).unwrap();
+        let retargeted = load(&folder, Some(unchanged), false, None).unwrap();
         assert_eq!(retargeted.extension.icon, Some(image("assets/b.png")));
 
         fs::remove_file(folder.join("icon.png")).unwrap();
-        let Err(gone) = load(&folder, Some(retargeted), false) else {
+        let Err(gone) = load(&folder, Some(retargeted), false, None) else {
             panic!("a missing icon fails the package");
         };
         assert_eq!(
