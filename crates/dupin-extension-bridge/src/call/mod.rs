@@ -74,7 +74,7 @@ impl Session {
             "clipboard" => clipboard::call(&host, &op),
             "dictionary" => lookup::dictionary(&host, &op),
             "calculator" => lookup::calculator(&host, &op),
-            "snippets" => self.snippets(&op),
+            "snippets" => snippets::call(&host, &op),
             "calendar" => calendar::call(&host, &op),
             "contacts" => contacts::call(&host, &op),
             "reminders" => reminders::call(&host, &op),

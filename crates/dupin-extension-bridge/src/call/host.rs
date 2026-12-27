@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, windows};
+use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, snippets, windows};
 use crate::services::EventsRead;
 use crate::{Asker, Failure, Services, Session};
 
@@ -258,5 +258,23 @@ impl Handler<EventsRead<'_>> for Host<'_> {
         calendar::hold_meetings(&mut events, |url| self.session.hold(url));
         self.session.issue_links(item_links(&events));
         Ok(events)
+    }
+}
+
+impl Change for snippets::Save {
+    const REQUEST: Request = Request::SnippetsWrite;
+
+    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
+        services
+            .snippets
+            .save(self.draft, self.replaces.as_deref(), authority)
+    }
+}
+
+impl Change for snippets::Delete {
+    const REQUEST: Request = Request::SnippetsWrite;
+
+    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
+        services.snippets.delete(&self.0, authority)
     }
 }
