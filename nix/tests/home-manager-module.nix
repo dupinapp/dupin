@@ -163,6 +163,7 @@ assert rejects { bundledExtensions.running-apps.deny = [ "apps:quit" ]; };
 assert bundledExtensions.contacts == [ "contacts:read" ];
 assert rejects { bundledExtensions.contacts.deny = [ "contacts:write" ]; };
 assert lib.elem "clipboard:watch" bundledExtensions.clipboard-history;
+assert lib.elem "clipboard:fulltext" bundledExtensions.clipboard-history;
 assert bundledExtensions.dupin == [ ];
 assert !failed bundledOnly && failed unbundled && failed unbundledExample && failed undeclared;
 assert lib.hasInfix "it declares calendar"

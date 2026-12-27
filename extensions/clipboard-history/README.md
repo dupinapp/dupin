@@ -20,7 +20,7 @@ The bundled example of a catalogue kept up to date by an event handler.
 - **Actions:** **Copy** and **Paste** (`run` handlers that put the copy back with `clipboard.write` and return `hide` or `paste`), **Delete from History** and **Clear History**, which asks to `confirm` first.
 - **Preferences:** `retention`, `includeImages`, `includeFiles` and `maxEntries`, which Dupin fills from the `[clipboard]` Settings rows.
 - **Capabilities:**
-  - `clipboard: ["watch", "write", "paste"]`: `watch` for `events.clipboard`, `write` to put a copy back, `paste` for the Paste action.
+  - `clipboard: ["watch", "fulltext", "write", "paste"]` receives each copy and can put it back or paste it. With `fulltext`, a copy over 64 KiB has a blob for the original text. Its record holds a search prefix and the length of the full copy.
   - `storage: { quotaBytes: 67108864 }`: 64 MiB of encrypted storage for the history and its images.
 
 ## Files

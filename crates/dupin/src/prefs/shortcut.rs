@@ -7,6 +7,7 @@ use rune_theme_opencode::icons::CLOSE;
 use super::Prefs;
 
 const ERROR_MAX_W: f32 = 220.0;
+const RECORDING_HINT: &str = "If nothing happens, macOS or another app may use these keys. Check System Settings → Keyboard → Keyboard Shortcuts or try other keys.";
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct ShortcutState {
@@ -384,6 +385,15 @@ impl<'a> ShortcutKeycap<'a> {
                     .role("alert")
                     .font(k.ty.small_medium)
                     .color(c.danger.fg)
+                    .wrap()
+                    .max_w(ERROR_MAX_W),
+            );
+        } else if state.is_recording() {
+            root = root.child(
+                text(RECORDING_HINT)
+                    .key("held-elsewhere")
+                    .font(k.ty.small_medium)
+                    .color(c.text_muted)
                     .wrap()
                     .max_w(ERROR_MAX_W),
             );
