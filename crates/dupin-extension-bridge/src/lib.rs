@@ -243,7 +243,6 @@ struct Inner {
     shown_roots: Mutex<HashMap<PathBuf, String>>,
     home: Mutex<Option<PathBuf>>,
     watches: watch::Watches,
-    clips: Mutex<HashMap<PackageId, watch::Staged>>,
     held: Mutex<held::Held>,
     listener: Mutex<Option<Listener>>,
 }
@@ -320,7 +319,6 @@ impl Bridge {
                 shown_roots: Mutex::default(),
                 home: Mutex::new(std::env::home_dir()),
                 watches: watch::Watches::default(),
-                clips: Mutex::default(),
                 held: Mutex::default(),
                 listener: Mutex::default(),
             }),
@@ -766,13 +764,7 @@ impl Bridge {
     }
 
     pub fn unwatch_clipboard(&self, id: &PackageId) {
-        let mut clips = self
-            .inner
-            .clips
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.inner.watches.unregister(id);
-        clips.remove(id);
     }
 
     fn change(

@@ -1,12 +1,9 @@
-use std::sync::Arc;
-
 use dupin_host_services::clipboard::MAX_TEXT_BYTES;
 use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::{Nothing, Op, bounded};
-use crate::Session;
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -81,19 +78,6 @@ impl ClipWrite {
                 "write text, a stored text or image blob, or files with their handles",
             )),
         }
-    }
-}
-
-impl Session {
-    pub(super) fn clip(&self, token: &str) -> Result<Arc<Vec<u8>>, Failure> {
-        self.bridge
-            .clips
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(&self.package)
-            .filter(|staged| staged.generation == self.generation && staged.token == token)
-            .map(|staged| staged.bytes.clone())
-            .ok_or_else(|| Failure::new("not-found", "that clipboard blob is no longer available"))
     }
 }
 

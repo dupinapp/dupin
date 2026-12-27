@@ -14,10 +14,10 @@ use crate::{Inner, Session};
 
 const MAX_EVENT_TEXT_BYTES: usize = 64 * 1024;
 
-pub(crate) struct Staged {
-    pub generation: Generation,
-    pub token: String,
-    pub bytes: Arc<Vec<u8>>,
+struct Staged {
+    generation: Generation,
+    token: String,
+    bytes: Arc<Vec<u8>>,
 }
 
 pub(crate) type Deliver = Arc<dyn Fn(Value, Session) + Send + Sync>;
@@ -25,6 +25,7 @@ pub(crate) type Deliver = Arc<dyn Fn(Value, Session) + Send + Sync>;
 #[derive(Default)]
 pub(crate) struct Watches {
     entries: Mutex<HashMap<PackageId, Watch>>,
+    clips: Mutex<HashMap<PackageId, Staged>>,
     next_blob: AtomicU64,
 }
 
@@ -68,7 +69,20 @@ impl Watches {
     }
 
     pub(crate) fn unregister(&self, id: &PackageId) {
+        let mut clips = self.clips();
         self.lock().remove(id);
+        clips.remove(id);
+    }
+
+    pub(crate) fn clip(&self, id: &PackageId, generation: Generation, token: &str) -> Option<Arc<Vec<u8>>> {
+        self.clips()
+            .get(id)
+            .filter(|clip| clip.generation == generation && clip.token == token)
+            .map(|clip| clip.bytes.clone())
+    }
+
+    fn clips(&self) -> std::sync::MutexGuard<'_, HashMap<PackageId, Staged>> {
+        self.clips.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn handler(&self, access: &Arc<Access>) -> Option<Deliver> {
@@ -152,7 +166,7 @@ impl Inner {
                 .map(|text| text.as_bytes().to_vec())
         };
         {
-            let mut clips = self.clips.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut clips = self.watches.clips();
             self.watches.handler(access)?;
             if let Some(bytes) = bytes {
                 let serial = self.watches.next_blob.fetch_add(1, Ordering::Relaxed);

@@ -1272,6 +1272,28 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
 }
 
 #[test]
+fn a_missing_clip_is_rejected_before_asking_for_storage() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "storage": { "quotaBytes": 1024 } }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    let call = world.bridge.call(&world.id, Trigger::Query);
+    let reply = call.services.call(
+        ASKED,
+        "storage.put",
+        br#"{"data":null,"blobs":[{"clip":"clip:0"}]}"#,
+        Instant::now() + Duration::from_secs(1),
+        &Default::default(),
+    );
+    let reply: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+    assert_eq!(reply["error"]["code"], "not-found");
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    assert!(!world.namespace_dir().exists());
+}
+
+#[test]
 fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(

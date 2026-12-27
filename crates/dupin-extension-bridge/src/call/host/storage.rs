@@ -34,7 +34,14 @@ impl Host<'_> {
 
 impl Handler<Write> for Host<'_> {
     fn handle(&self, write: Write) -> Result<dupin_storage::Record, Failure> {
-        let record = new_record(write.data, write.blobs, |token| self.session.clip(token))?;
+        let session = self.session;
+        let record = new_record(write.data, write.blobs, |token| {
+            session
+                .bridge
+                .watches
+                .clip(&session.package, session.generation, token)
+                .ok_or_else(|| Failure::new("not-found", "that clipboard blob is no longer available"))
+        })?;
         let (permit, namespace) = self.session.open_storage(StorageOp::Write, self.asker)?;
         self.session.perform(&permit, self.asker, || {
             namespace.with(|store| store.put_evicting(write.key.as_deref(), record, &write.candidates))
