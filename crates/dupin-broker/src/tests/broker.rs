@@ -467,7 +467,7 @@ fn disabling_drops_work_and_reenabling_does_not_revive_it() {
 }
 
 #[test]
-fn a_new_revision_keeps_ordinary_covered_grants_asks_again_for_wider_ones_and_drops_removed_ones() {
+fn network_grants_need_review_even_when_narrowed_and_removed_scopes_are_forgotten() {
     let (mut broker, package) = enabled(caps(json!({
         "http": [
             { "origin": "https://api.github.com", "methods": ["GET"] },
@@ -497,8 +497,14 @@ fn a_new_revision_keeps_ordinary_covered_grants_asks_again_for_wider_ones_and_dr
             "storage": { "quotaBytes": 1024 }
         })),
     );
-    assert_eq!(report.kept, [key("http:https://example.com")]);
-    assert_eq!(report.changed, [key("http:https://api.github.com")]);
+    assert!(report.kept.is_empty());
+    assert_eq!(
+        report.changed,
+        [
+            key("http:https://api.github.com"),
+            key("http:https://example.com")
+        ]
+    );
     assert_eq!(report.dropped, [key("dictionary")]);
 
     assert!(!broker.validate(&old));
@@ -508,7 +514,10 @@ fn a_new_revision_keeps_ordinary_covered_grants_asks_again_for_wider_ones_and_dr
     );
     let new = |request: &Request| broker.check(&package, &rev(R2), request, Trigger::Activation);
     assert_eq!(consent_needed(new(&get(API))).reason, ConsentReason::Changed);
-    assert_matches!(new(&get("https://example.com/")), Decision::Allow(_));
+    assert_eq!(
+        consent_needed(new(&get("https://example.com/"))).reason,
+        ConsentReason::Changed
+    );
     assert_matches!(
         denial(new(&post("https://example.com/"))),
         Denial::OutOfScope { .. }
@@ -529,14 +538,18 @@ fn a_new_revision_keeps_ordinary_covered_grants_asks_again_for_wider_ones_and_dr
             .collect::<Vec<_>>(),
         [
             (key("http:https://api.github.com"), ConsentState::Changed),
-            (
-                key("http:https://example.com"),
-                ConsentState::Granted(GrantSource::Local)
-            ),
+            (key("http:https://example.com"), ConsentState::Changed),
             (ScopeKey::Storage, ConsentState::Undecided),
         ]
     );
 
+    broker
+        .approve(&package, &key("http:https://example.com"), None)
+        .unwrap();
+    assert_matches!(
+        broker.check(&package, &rev(R2), &get("https://example.com/"), Trigger::Query),
+        Decision::Allow(_)
+    );
     let report = broker.install(
         package.clone(),
         rev(R2),
@@ -626,10 +639,7 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
     let same = broker.install(package.clone(), rev(R1), scopes.clone());
     assert!(same.changed.is_empty());
     let report = broker.install(package.clone(), rev(R2), scopes);
-    assert_eq!(
-        report.kept,
-        [key("storage"), key("clipboard:write"), key("dictionary")]
-    );
+    assert_eq!(report.kept, [key("clipboard:write"), key("dictionary")]);
     assert_eq!(
         report.changed,
         [
@@ -637,6 +647,7 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
             key("files:notes"),
             key("exec:git-status"),
             key("script:open-in-zed"),
+            key("storage"),
             key("clipboard:read"),
             key("clipboard:watch"),
             key("calendar"),
@@ -656,6 +667,23 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
     assert_eq!(
         consent_needed(broker.check(&package, &rev(R2), &read, Trigger::Query)).reason,
         ConsentReason::Changed
+    );
+}
+
+#[test]
+fn sending_long_clipboard_text_needs_fresh_consent_for_both_limits() {
+    let scopes = caps(json!({
+        "http": [{ "origin": "https://example.org", "methods": ["GET"] }],
+        "clipboard": ["watch", "fulltext"]
+    }));
+    let (mut broker, package) = enabled(scopes.clone());
+    for scope in ["clipboard:watch", "clipboard:fulltext"] {
+        broker.approve(&package, &key(scope), None).unwrap();
+    }
+    let report = broker.install(package, rev(R2), scopes);
+    assert_eq!(
+        report.changed,
+        [key("clipboard:watch"), key("clipboard:fulltext")]
     );
 }
 

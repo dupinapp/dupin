@@ -16,9 +16,28 @@ export def source-review-stage [out: path, cli: record] {
     {
         name: e2e-source-check
         version: '1.0.0'
-        dupin: {title: 'Source Check', keyword: sourcecheck, main: main.js}
+        dupin: {
+            title: 'Source Check'
+            keyword: sourcecheck
+            main: main.js
+            capabilities: {
+                http: [
+                    {
+                        origin: 'https://lookup.example.invalid'
+                        methods: [GET POST]
+                    }
+                ]
+                storage: {quotaBytes: 1024}
+            }
+        }
     } | to json | save --force ($source | path join package.json)
-    'export function search() { return [{ title: "Source accepted" }]; }' | save --force ($source | path join main.js)
+    [
+        'import { http } from "dupin";'
+        'export async function search(query) {'
+        '    if (query.trim() === "review") await http.fetch("https://lookup.example.invalid");'
+        '    return [{ title: "Source accepted" }];'
+        '}'
+    ] | str join (char newline) | save --force ($source | path join main.js)
     with-env {
         GIT_CONFIG_NOSYSTEM: '1'
         GIT_CONFIG_GLOBAL: /dev/null
@@ -57,7 +76,17 @@ export def source-review-stage [out: path, cli: record] {
         evidence $out source-requires-review
         press $out source-approve return | ignore
         poll $out source-confirmed $found find --app $DUPIN --name 'Source accepted' --first | ignore
-        press $out source-close cmd+a backspace escape | ignore
+        extension-query $out sharing-keyword sourcecheck review
+        poll $out sharing-review $found find --app $DUPIN --name 'Review data sharing for Source Check' --first | ignore
+        evidence $out sharing-review
+        press $out sharing-open return | ignore
+        poll $out sharing-input $found find --app $DUPIN --name 'submitted form values' --first | ignore
+        poll $out sharing-saved $found find --app $DUPIN --name 'saved extension data' --first | ignore
+        poll $out sharing-destination $found find --app $DUPIN --name 'GET to https://lookup.example.invalid' --first | ignore
+        poll $out sharing-action $found find --app $DUPIN --name 'only when you choose an action' --first | ignore
+        evidence $out sharing-settings
+        press $out sharing-close-settings cmd+w | ignore
+        poll $out sharing-closed {|r| $r.ok and not ($r.data | any {|w| $w.title == 'Dupin Settings' }) } list-windows --app $DUPIN | ignore
         ^$binary ext remove e2e-source-check --json | from json | ignore
     }
 }

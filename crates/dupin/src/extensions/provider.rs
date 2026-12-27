@@ -1542,13 +1542,62 @@ mod tests {
     }
 
     #[test]
+    fn network_review_separates_destinations_and_explains_input_without_a_query_scope() {
+        use dupin_broker::{Method, Request};
+
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, bridge) = declaring(
+            r#"{"http": [
+                {"origin":"https://lookup.example", "methods":["GET", "POST"]},
+                {"origin":"https://submit.example", "methods":["POST"]}
+            ]}"#,
+            "export function search() { return []; }",
+        );
+        let id = &provider.extension.package;
+        bridge.set_enabled(id, true).unwrap();
+        for (site, method) in [("lookup", Method::Get), ("submit", Method::Post)] {
+            bridge
+                .authorize(
+                    id,
+                    &Request::Http {
+                        url: format!("https://{site}.example/"),
+                        method,
+                    },
+                    Trigger::Activation,
+                )
+                .unwrap_err();
+        }
+        let pending = bridge.pending(Some(id));
+        assert_eq!(pending.len(), 2);
+        for request in &pending {
+            assert!(!request.can_allow_in_panel());
+            let warning = &request.review.as_ref().unwrap().warning;
+            assert!(warning.contains("text after its keyword"));
+            assert!(warning.contains("submitted form values"));
+            assert!(warning.contains("only when you choose an action"));
+            if request.key().to_string().contains("lookup") {
+                assert!(warning.contains("GET to https://lookup.example as you type"));
+                assert!(warning.contains("POST to https://lookup.example only when"));
+                assert!(!warning.contains("submit.example"));
+            } else {
+                assert!(warning.contains("POST to https://submit.example"));
+                assert!(!warning.contains("as you type"));
+                assert!(!warning.contains("lookup.example"));
+            }
+        }
+    }
+
+    #[test]
     fn scripts_and_each_side_of_data_sharing_offer_review_and_deny_only() {
         use dupin_broker::{ContactsAccess, Method, Request, ScopeName};
 
         dupin_extension_host::skip_inside_a_sandbox!();
         let (_folder, provider, bridge) = declaring(
             r#"{
-                "exec": {"@script:sync": {}},
+                "exec": {
+                    "@script:sync": {"output": true},
+                    "echo": {"program": "/bin/echo", "args": [], "output": true}
+                },
                 "http": [{"origin": "https://example.com", "methods": ["GET"]}],
                 "contacts": ["read"],
                 "clipboard": ["watch"]
@@ -1562,7 +1611,7 @@ mod tests {
             (
                 Request::Script {
                     name: ScopeName::new("sync").unwrap(),
-                    output: false,
+                    output: true,
                 },
                 "full user access",
             ),
@@ -1581,10 +1630,7 @@ mod tests {
             assert_eq!(asked.review, entry.review);
             let review = asked.review.as_ref().unwrap();
             assert!(review.warning.contains(warning));
-            assert_eq!(
-                review.warning.contains("panel closed"),
-                !matches!(request, Request::Script { .. })
-            );
+            assert!(review.warning.contains("panel closed"));
             assert!(!asked.can_allow_in_panel());
             let row = consent_row(&provider.extension, &asked);
             assert_eq!(row.primary.as_deref(), Some("review"));
@@ -1596,6 +1642,25 @@ mod tests {
                     .collect::<Vec<_>>(),
                 ["review", "deny"]
             );
+        }
+        let network = scopes
+            .iter()
+            .find(|s| matches!(s.scope, dupin_broker::Scope::Http { .. }))
+            .unwrap();
+        let notice = &network.review.as_ref().unwrap().warning;
+        assert!(notice.contains("command output") && notice.contains("script output"));
+        bridge
+            .allow(id, &provider.extension.revision, &network.scope, None)
+            .unwrap();
+        let entries = bridge.scopes(id);
+        for output in ["command output", "script output"] {
+            let entry = entries
+                .iter()
+                .find(|entry| entry.scope.local_data() == Some(output))
+                .unwrap();
+            let warning = &entry.review.as_ref().unwrap().warning;
+            assert!(warning.contains("full user access") && warning.contains(output));
+            assert!(warning.contains("GET to https://example.com as you type"));
         }
     }
 

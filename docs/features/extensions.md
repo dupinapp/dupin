@@ -94,7 +94,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 <summary>More notes</summary>
 
 - Bundled extensions are on from the start, except Running Apps and Contacts.
-- An update needs fresh approval for commands, scripts, combined local data and HTTP access, and any wider scope.
+- An update needs fresh approval for commands, scripts, HTTP, local data available alongside HTTP, and any wider scope.
 - Dupin never asks macOS for access on its own.
 - The first time you type a third-party keyword, Dupin offers **Turn On** using only the manifest. Pressing <kbd>↩</kbd> shares the current query with the extension. Turning it off in Settings removes its keyword and stops pending work.
 - Other grants carry over within the new limits. See [Asking for more](./extension-permissions.md#asking-for-more).
