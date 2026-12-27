@@ -105,13 +105,14 @@ and 639–675 µs on 26. Measure again, `latency`'s parity included, before movi
 
 The development shell's `blacksmith` uses your usual credentials by default.
 To share a separate login and Testbox state across all Dupin worktrees, create
-the directory below and sign in once. Only the wrapped CLI and its child
-processes use the new `HOME`. Your existing login stays in place.
+the directory below under your own account and sign in once. The wrapper
+uses that profile only if you own the directory. Git still runs with your
+usual home so Testbox sync respects your global ignore rules.
 
 ```bash
 state_home=${XDG_STATE_HOME:-}
 if [[ $state_home != /* ]]; then state_home=${HOME:?}/.local/state; fi
-[[ $state_home == /* ]] && mkdir -p -m 700 "$state_home/dupin/.blacksmith" && blacksmith auth login
+[[ $state_home == /* ]] && mkdir -p -m 700 "$state_home/dupin" "$state_home/dupin/.blacksmith" && blacksmith auth login
 ```
 
 After this workflow is available on the repository's default branch, start a box

@@ -3,11 +3,17 @@
   stdenvNoCC,
   fetchurl,
   makeWrapper,
+  writeShellScriptBin,
   openssh,
   rsync,
 }:
 let
   version = "0.7.54";
+  syncGit = writeShellScriptBin "git" ''
+    export HOME="$DUPIN_GIT_HOME" PATH="$DUPIN_GIT_PATH"
+    unset DUPIN_GIT_HOME DUPIN_GIT_PATH
+    exec git "$@"
+  '';
 in
 stdenvNoCC.mkDerivation {
   pname = "blacksmith";
@@ -27,8 +33,12 @@ stdenvNoCC.mkDerivation {
     makeWrapper $out/libexec/blacksmith $out/bin/blacksmith \
       --set BLACKSMITH_DISABLE_AUTO_UPDATE 1 \
       --run 'state_home="''${HOME:+$HOME/.local/state}"' \
-      --run 'if [[ $XDG_STATE_HOME == /* ]]; then state_home=$XDG_STATE_HOME; fi' \
-      --run 'if [[ $state_home == /* && -d "$state_home/dupin/.blacksmith" ]]; then export HOME="$state_home/dupin"; fi' \
+      --run 'if [[ ''${XDG_STATE_HOME:-} == /* ]]; then state_home=$XDG_STATE_HOME; fi' \
+      --run 'profile="$state_home/dupin"' \
+      --run 'if [[ $state_home == /* && ''${HOME-} != "$profile" && -d "$profile/.blacksmith" && -O "$profile/.blacksmith" ]]; then
+        export DUPIN_GIT_HOME="''${HOME-}" DUPIN_GIT_PATH="$PATH"
+        export HOME="$profile" PATH="${syncGit}/bin:$PATH"
+      fi' \
       --prefix PATH : ${
         lib.makeBinPath [
           openssh
