@@ -6,8 +6,11 @@ use driver.nu [
     poll
     press
     evidence
+    summon
     type-text
+    wait-focused-window
     wait-for-log
+    wait-frontmost
 ]
 use ../e2e-state.nu [has-match is-focused-query]
 
@@ -54,5 +57,47 @@ export def calculator-stage [out: path] {
     }
     press $out press-return return | ignore
     poll --tries 15 $out opened {|r| $r.ok and (mentions $r Calculator) } list-apps
+    wait-frontmost Calculator
+    wait-focused-window $out calculator-focused Calculator
     evidence $out opened
+
+    currency-answer $out calculator-euro '€100 / €5' '20' '20'
+    (currency-answer
+        $out
+        calculator-euro-literals
+        '€0x10 / €0.1(6)'
+        '96'
+        '96'
+    )
+}
+
+def currency-answer [
+    out: path
+    name: string
+    query: string
+    answer: string
+    number: string
+] {
+    let log = $out | path join dupin.log
+    summon $out $'($name)-summon' | ignore
+    let field = (poll
+        $out $'($name)-field' {|r| is-focused-query $r '' }
+        find --app $DUPIN --role textfield --first
+    )
+    ad $out $'($name)-enter' set-value $field.data.match.ref_id $query | ignore
+    poll $out $'($name)-query' {|r| is-focused-query $r $query } find --app $DUPIN --role textfield --first | ignore
+    let result = $"($answer)\nECB rate 2026-11-20"
+    (poll
+        $out $'($name)-answer' {|r| has-match $r }
+        find --app $DUPIN --role statictext --text $result --exact --first
+    ) | ignore
+    evidence $out $name
+    let closed = log-count $log 'dupin-trace: panel closed '
+    'Dupin E2E clipboard baseline' | ^pbcopy
+    press $out $'($name)-copy' return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    let copied = ^pbpaste
+    if $copied != $number {
+        error make {msg: $'For ($query), expected to copy ($number) but got ($copied)'}
+    }
 }

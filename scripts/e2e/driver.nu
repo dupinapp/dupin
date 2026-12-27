@@ -5,6 +5,7 @@ use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -57,15 +58,31 @@ export def run-suite [
     prepare-audio-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
+    prepare-action-helpers-extension $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'
         'up_key = "ctrl+p"'
         'down_key = "ctrl+n"'
+        'list_keys_stop_at_ends = true'
         'position = "center"'
         'rows = "auto"'
         'extensions = true'
-    ] | append (if $recording { ["", "[calendar]", "enabled = true"] } else { [] })
+        'calculator_currency = true'
+    ] | append (
+        if $recording {
+            [
+                ""
+                "[calendar]"
+                "enabled = true"
+                ""
+                "[clipboard]"
+                "enabled = true"
+            ]
+        } else {
+            []
+        }
+    )
     $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
@@ -79,12 +96,26 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
+    let cache = $out | path join cache
+    let rates = $cache | path join dupin calculator
+    mkdir $rates
+    cp ($env.PWD | path join scripts e2e fixtures eurofxref-daily.xml) ($rates | path join eurofxref-daily.xml)
+    touch ($rates | path join eurofxref-daily.xml)
     let binary = $app | path join Contents MacOS dupin
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home
+        let clipboard = $out | path join clipboard.json
+        [
+            {text: "Keep this copy", age: 60}
+            {
+                text: ("Long single line " | fill -a l -c x -w 1000000)
+                age: 5
+            }
+        ] | to json | save --force $clipboard
         {
             DUPIN_RECORDING: '1'
+            DUPIN_HEADLESS_CLIPBOARD: $clipboard
             HOME: $home
             DUPIN_HEADLESS_APPS: '/System/Applications'
         }
@@ -95,6 +126,7 @@ export def run-suite [
         with-env ({
             XDG_CONFIG_HOME: $config
             XDG_DATA_HOME: $data
+            XDG_CACHE_HOME: $cache
             XDG_RUNTIME_DIR: $runtime
             DUPIN_TRACE: '1'
             DUPIN_E2E_SCRIPT_OUT: ($out | path join script-fixtures)
@@ -347,6 +379,13 @@ export def wait-frontmost [app: string, --tries: int = 20] {
         sleep 500ms
     }
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
+}
+
+export def wait-focused-window [out: path, name: string, app: string] {
+    let focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    poll $out $name $focused list-windows --app $app | ignore
 }
 
 export def activate-app [app: string] {
