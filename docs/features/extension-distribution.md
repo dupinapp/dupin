@@ -160,7 +160,7 @@ A source may name a private repository or a local folder, so the list is never w
 <details>
 <summary>Grants and updates</summary>
 
-The list holds no grants: what you allow is stored in the `extension-grants` namespace, owned by the broker. When Dupin loads an updated package, grants for scopes that the new revision does not widen carry over, scopes it widens or adds wait for your approval, and dropped scopes are forgotten; `dupin ext update` lists what is added and dropped. `dupin ext remove` forgets the package's grants too, as does installing a name that wasn't already installed, so a package never inherits permissions from an earlier package of the same name. While Dupin is running, the command asks it to forget them so Dupin neither retains nor writes them back.
+The broker stores grants separately in the `extension-grants` namespace. A new revision needs fresh approval for commands, scripts, combined local data and HTTP access, and any new or wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes. See [Asking for more](./extension-permissions.md#asking-for-more). `dupin ext update` lists added and dropped scopes. `dupin ext remove` forgets the package's grants too, as does installing a name that wasn't already installed, so a package never inherits permissions from an earlier package of the same name. While Dupin is running, the command asks it to forget them so Dupin neither retains nor writes them back.
 
 </details>
 

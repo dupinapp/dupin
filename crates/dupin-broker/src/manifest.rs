@@ -89,6 +89,14 @@ impl Capabilities {
         self.0.values()
     }
 
+    pub fn requires_review(&self, scope: &Scope) -> bool {
+        match scope {
+            Scope::Exec { .. } | Scope::Script { .. } => true,
+            Scope::Http { .. } => self.scopes().any(|s| s.local_data().is_some()),
+            _ => scope.local_data().is_some() && self.scopes().any(|s| matches!(s, Scope::Http { .. })),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

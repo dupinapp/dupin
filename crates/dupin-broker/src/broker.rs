@@ -304,7 +304,9 @@ impl Broker {
                     ..
                 } = record
                 {
-                    if approved.covers(declared) {
+                    if approved.covers(declared)
+                        && (approved_at == revision || !capabilities.requires_review(declared))
+                    {
                         *approved_at = revision.clone();
                         *approved = declared.clone();
                         report.kept.push(key.clone());
@@ -374,6 +376,10 @@ impl Broker {
 
     pub fn revision(&self, id: &PackageId) -> Option<&Revision> {
         self.installed.get(id).map(|installed| &installed.revision)
+    }
+
+    pub fn capabilities(&self, id: &PackageId) -> Option<&Capabilities> {
+        self.installed.get(id).map(|installed| &installed.capabilities)
     }
 
     pub fn consent(

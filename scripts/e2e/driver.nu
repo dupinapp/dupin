@@ -2,8 +2,6 @@ use ../e2e-recording.nu record
 use ../e2e-script-fixtures.nu [prepare-scripts cleanup-scripts]
 use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
-use audio-extension-fixture.nu prepare-audio-extension
-use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
@@ -57,8 +55,12 @@ export def run-suite [
     let binary = $app | path join Contents MacOS dupin
     mkdir ($config | path join dupin)
     prepare-image-extension $out
-    prepare-audio-extension $out
-    prepare-reminders-extension $out
+    for name in [audio reminders port] {
+        let target = $config | path join dupin extensions $name
+        mkdir $target
+        let example = $env.PWD | path join examples extensions $name
+        cp ($example | path join package.json) ($example | path join main.ts) $target
+    }
     prepare-sectioned-list-extension $out
     prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out

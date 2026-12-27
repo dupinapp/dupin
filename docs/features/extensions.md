@@ -33,20 +33,20 @@ Type an extension's keyword and Space in the panel; `?` lists every keyword. Man
 
 ## What you can do
 
-| Key / action                                                         | What it does                                                                                                                                                                                                                  |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <kbd>↩</kbd>                                                         | Runs the row's first action.                                                                                                                                                                                                  |
-| <kbd>⌘↩</kbd>                                                        | Runs the row's alternate action.                                                                                                                                                                                              |
-| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists all of the row's actions.                                                                                                                                                                                               |
-| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes a page the extension opened.                                                                                                                                                                                           |
-| **Turn on _Name_?**                                                  | <kbd>↩</kbd> turns the extension on and searches again; <kbd>⌘↩</kbd> opens Settings. It grants nothing.                                                                                                                      |
-| **Allow** / **Deny**                                                 | Answers the request above the rows; <kbd>↩</kbd> allows and searches again, or opens Settings for a files or exec scope you pick a path for. See [Asking for more](./extension-permissions.md#asking-for-more) for every key. |
-| **Request Access**                                                   | <kbd>↩</kbd> asks macOS, once, for the access a request needs; <kbd>⌘↩</kbd> opens Settings.                                                                                                                                  |
-| **_Name_ failed**                                                    | <kbd>↩</kbd> opens Settings, unless its access changed while it ran; then type again.                                                                                                                                         |
-| Settings → Extensions → **Allow**, **Revoke**, **Delete Data**       | Allows or revokes one scope, or deletes what it stored.                                                                                                                                                                       |
-| `dupin ext install`, `update`, `remove`                              | Manage packages; see [Installing and updating](#installing-and-updating).                                                                                                                                                     |
-| `dupin ext eject NAME`                                               | Copies a bundled extension so you can change it.                                                                                                                                                                              |
-| `dupin ext new`, `dev`, `test`                                       | Write and test an extension; see [A JavaScript extension](#a-javascript-extension).                                                                                                                                           |
+| Key / action                                                         | What it does                                                                                                                                                                                 |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>↩</kbd>                                                         | Runs the row's first action.                                                                                                                                                                 |
+| <kbd>⌘↩</kbd>                                                        | Runs the row's alternate action.                                                                                                                                                             |
+| <kbd>→</kbd> at the end of the input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> | Lists all of the row's actions.                                                                                                                                                              |
+| <kbd>Esc</kbd>, or <kbd>⌫</kbd> in an empty field                    | Closes a page the extension opened.                                                                                                                                                          |
+| **Turn on _Name_?**                                                  | <kbd>↩</kbd> turns the extension on and searches again; <kbd>⌘↩</kbd> opens Settings. It grants nothing.                                                                                     |
+| **Allow** / **Review** / **Deny**                                    | <kbd>↩</kbd> allows and searches again or opens Settings to review a request. <kbd>⌘K</kbd> lists **Deny**. See [Asking for more](./extension-permissions.md#asking-for-more) for every key. |
+| **Request Access**                                                   | <kbd>↩</kbd> asks macOS, once, for the access a request needs; <kbd>⌘↩</kbd> opens Settings.                                                                                                 |
+| **_Name_ failed**                                                    | <kbd>↩</kbd> opens Settings, unless its access changed while it ran; then type again.                                                                                                        |
+| Settings → Extensions → **Allow**, **Revoke**, **Delete Data**       | Allows or revokes one scope, or deletes what it stored.                                                                                                                                      |
+| `dupin ext install`, `update`, `remove`                              | Manage packages; see [Installing and updating](#installing-and-updating).                                                                                                                    |
+| `dupin ext eject NAME`                                               | Copies a bundled extension so you can change it.                                                                                                                                             |
+| `dupin ext new`, `dev`, `test`                                       | Write and test an extension; see [A JavaScript extension](#a-javascript-extension).                                                                                                          |
 
 Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys).
 
@@ -94,10 +94,10 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 <summary>More notes</summary>
 
 - Bundled extensions are on from the start, except Running Apps and Contacts.
-- An update that widens what a package asks for prompts you again.
+- An update needs fresh approval for commands, scripts, combined local data and HTTP access, and any wider scope.
 - Dupin never asks macOS for access on its own.
 - A third-party extension answers its keyword once it loads, but uses nothing it asks for until you turn it on, and each scope then needs your consent.
-- An update that asks for no more keeps your choices.
+- Other grants carry over within the new limits. See [Asking for more](./extension-permissions.md#asking-for-more).
 - There is no package manager, install script or build step. What a package can reach is decided by the [capabilities](./extension-permissions.md) you allow, not by a review.
 - Only **Request Access**, or turning on a bundled extension that ships off, asks macOS for access.
 - An extension can't take a keyword that a built-in command, a web search or a bundled extension already uses.
@@ -345,9 +345,9 @@ Eject again to start afresh: `dupin ext eject` forgets what an earlier changed c
 <details>
 <summary>Rules for a changed copy</summary>
 
-- Once a byte of its `package.json` or a module differs, none of the bundled grants, consents or choices apply: it has the grants and switch of your own package of that name. A copy you eject and change answers what you type but can use nothing it declares until you turn it on, and each capability then needs your consent. Editing it again is another revision of the same package, so it keeps its switch and every grant its declaration doesn't widen. Settings → Extensions marks it as replacing the bundled one.
+- Once a byte of its `package.json` or a module differs, none of the bundled grants, consents or choices apply: it has the grants and switch of your own package of that name. A copy you eject and change answers what you type but can use nothing it declares until you turn it on, and each capability then needs your consent. Editing it again is another revision of the same package, so it keeps its switch and follows the [grant rules for updates](./extension-permissions.md#asking-for-more). Settings → Extensions marks it as replacing the bundled one.
 - **Ejecting starts afresh.** `dupin ext eject` forgets what an earlier changed copy of the same name was allowed, turned on or stored, as `dupin ext install` does for a name installed afresh, so a new copy you change waits to be turned on again. If it can't forget them, it removes the copy and says why.
-- **Deleting a copy doesn't forget them**, so a changed folder you put back by hand, without `dupin ext eject`, is that earlier copy edited: it is on if the earlier one was, keeps the grants its declaration doesn't widen and reads what the earlier one stored. Eject to start afresh, or turn it off and revoke its grants in Settings → Extensions.
+- **Deleting a copy doesn't forget them**, so a changed folder you put back by hand, without `dupin ext eject`, is that earlier copy edited: it is on if the earlier one was, follows the same grant rules and reads what the earlier one stored. Eject to start afresh, or turn it off and revoke its grants in Settings → Extensions.
 
 </details>
 

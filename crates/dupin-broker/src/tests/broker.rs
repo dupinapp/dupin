@@ -467,7 +467,7 @@ fn disabling_drops_work_and_reenabling_does_not_revive_it() {
 }
 
 #[test]
-fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_removed_ones() {
+fn a_new_revision_keeps_ordinary_covered_grants_asks_again_for_wider_ones_and_drops_removed_ones() {
     let (mut broker, package) = enabled(caps(json!({
         "http": [
             { "origin": "https://api.github.com", "methods": ["GET"] },
@@ -494,7 +494,7 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
                 { "origin": "https://api.github.com", "methods": ["GET", "POST"] },
                 { "origin": "https://example.com", "methods": ["GET"] }
             ],
-            "calendar": { "access": ["read"], "pastDays": 0, "futureDays": 1 }
+            "storage": { "quotaBytes": 1024 }
         })),
     );
     assert_eq!(report.kept, [key("http:https://example.com")]);
@@ -514,11 +514,7 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
         Denial::OutOfScope { .. }
     );
     assert_eq!(
-        consent_needed(new(&Request::CalendarRead {
-            past_days: 0,
-            future_days: 1
-        }))
-        .reason,
+        consent_needed(new(&Request::Storage { op: StorageOp::Read })).reason,
         ConsentReason::NotGranted
     );
     assert_eq!(
@@ -537,7 +533,7 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
                 key("http:https://example.com"),
                 ConsentState::Granted(GrantSource::Local)
             ),
-            (ScopeKey::Calendar, ConsentState::Undecided),
+            (ScopeKey::Storage, ConsentState::Undecided),
         ]
     );
 
@@ -559,6 +555,50 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
         denial(new(&Request::Clipboard(ClipboardAccess::Write))),
         Denial::Revoked(key("clipboard:write")),
         "a revocation outlives the declaration it revoked"
+    );
+}
+
+#[test]
+fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharing() {
+    let scopes = everything();
+    let (mut broker, package) = enabled(scopes.clone());
+    for scope in scopes.scopes() {
+        let path = scope.needs_binding().then(|| PathBuf::from("/example"));
+        broker.approve(&package, &scope.key(), path).unwrap();
+    }
+    let same = broker.install(package.clone(), rev(R1), scopes.clone());
+    assert!(same.changed.is_empty());
+    let report = broker.install(package.clone(), rev(R2), scopes);
+    assert_eq!(
+        report.kept,
+        [key("storage"), key("clipboard:write"), key("dictionary")]
+    );
+    assert_eq!(
+        report.changed,
+        [
+            key("http:https://api.github.com"),
+            key("files:notes"),
+            key("exec:git-status"),
+            key("script:open-in-zed"),
+            key("clipboard:read"),
+            key("clipboard:watch"),
+            key("calendar"),
+        ]
+    );
+    let pending = broker.check(&package, &rev(R2), &get(API), Trigger::Query);
+    assert_eq!(consent_needed(pending).reason, ConsentReason::Changed);
+    broker
+        .approve(&package, &key("http:https://api.github.com"), None)
+        .unwrap();
+    let _ = permit(broker.check(&package, &rev(R2), &get(API), Trigger::Query));
+    let read = Request::Files {
+        scope: name("notes"),
+        access: FilesAccess::Read,
+        path: "note".into(),
+    };
+    assert_eq!(
+        consent_needed(broker.check(&package, &rev(R2), &read, Trigger::Query)).reason,
+        ConsentReason::Changed
     );
 }
 

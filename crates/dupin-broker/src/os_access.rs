@@ -18,15 +18,17 @@ impl OsAccess {
         matches!(self, Self::Allowed)
     }
 
-    #[cfg_attr(verus_keep_ghost, verus_spec(lost =>
+    #[cfg_attr(verus_keep_ghost, verus_spec(invalidate =>
         ensures
             *final(self) == next,
-            lost == (*old(self) == Self::Allowed && next != Self::Allowed),
+            invalidate == ((*old(self) == Self::Allowed && next != Self::Allowed)
+                || (*old(self) == Self::NotDetermined && (next == Self::Denied || next == Self::Restricted))),
     ))]
     pub(crate) fn update(&mut self, next: Self) -> bool {
         let lost = self.allows() && !next.allows();
+        let refused = matches!(self, Self::NotDetermined) && matches!(next, Self::Denied | Self::Restricted);
         *self = next;
-        lost
+        lost || refused
     }
 }
 
@@ -41,9 +43,20 @@ verus! {
         assert(lost && !allowed);
         let repeated = access.update(second);
         let still_allowed = access.allows();
-        assert(!repeated && !still_allowed);
+        assert(!still_allowed);
+        assert(repeated == (first == OsAccess::NotDetermined && second != OsAccess::NotDetermined));
         let restored = access.update(OsAccess::Allowed);
         let allowed_again = access.allows();
         assert(!restored && allowed_again);
+    }
+
+    fn refusal_cancels_pending_request(answer: OsAccess, later: OsAccess)
+        requires answer == OsAccess::Denied || answer == OsAccess::Restricted,
+    {
+        let mut access = OsAccess::NotDetermined;
+        let waiting = access.update(OsAccess::NotDetermined);
+        let refused = access.update(answer);
+        let follow_up = access.update(later);
+        assert(!waiting && refused && !follow_up);
     }
 }

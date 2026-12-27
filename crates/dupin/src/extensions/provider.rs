@@ -802,9 +802,10 @@ fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemActi
 
 pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> Item {
     let key = request.key().to_string();
-    let title = format!("Allow {} to {}?", extension.name, request.description);
-    let (subtitle, actions) = match request.reason {
-        ConsentReason::OsAccess(permission) => (
+    let question = || format!("Allow {} to {}?", extension.name, request.description);
+    let (title, subtitle, mut actions) = match (request.reason, &request.review) {
+        (ConsentReason::OsAccess(permission), _) => (
+            question(),
             format!(
                 "macOS hasn't allowed Dupin {} yet. Requesting it asks macOS once.",
                 permission.name()
@@ -819,17 +820,29 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
                 review_action(extension),
             ],
         ),
+        (reason, Some(review)) => {
+            let changed = if reason == ConsentReason::Changed {
+                "Extension updated. "
+            } else {
+                ""
+            };
+            (
+                format!("Review {} for {} · {key}", review.subject, extension.name),
+                format!("{changed}{} ↩ opens Settings.", review.summary),
+                vec![review_action(extension)],
+            )
+        }
         _ if request.needs_pick() => (
+            question(),
             format!("{key} · Choose what it may use in Settings → Extensions."),
             vec![review_action(extension)],
         ),
-        reason => (
+        (reason, _) => (
+            question(),
             if reason == ConsentReason::Changed {
-                format!(
-                    "{key} · An update changed what it asks for. Allowing only searches again; it runs no action until you choose one."
-                )
+                format!("{key} · The extension changed. Allowing repeats this search.")
             } else {
-                format!("{key} · Allowing only searches again; it runs no action until you choose one.")
+                format!("{key} · Allowing repeats this search without repeating an action.")
             },
             vec![
                 extension_action(
@@ -842,24 +855,15 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
                     },
                 ),
                 review_action(extension),
-                extension_action(
-                    extension,
-                    "deny",
-                    "Deny",
-                    ExtensionRequest::Deny { scope: key.clone() },
-                ),
             ],
         ),
     };
-    let mut actions = actions;
-    if !actions.iter().any(|action| action.id == "deny") {
-        actions.push(extension_action(
-            extension,
-            "deny",
-            "Deny",
-            ExtensionRequest::Deny { scope: key.clone() },
-        ));
-    }
+    actions.push(extension_action(
+        extension,
+        "deny",
+        "Deny",
+        ExtensionRequest::Deny { scope: key.clone() },
+    ));
     notice_row(format!("{CONSENT_ROW}{key}"), title, subtitle, actions)
 }
 
@@ -1513,6 +1517,64 @@ mod tests {
         assert_eq!(row.alternate.as_deref(), Some("review"), "⌘Enter opens Settings");
         let ids: Vec<_> = row.actions.iter().map(|action| action.id.as_str()).collect();
         assert_eq!(ids, ["request-access", "review", "deny"], "Deny is in ⌘K alone");
+    }
+
+    #[test]
+    fn scripts_and_each_side_of_data_sharing_offer_review_and_deny_only() {
+        use dupin_broker::{ContactsAccess, Method, Request, ScopeName};
+
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, bridge) = declaring(
+            r#"{
+                "exec": {"@script:sync": {}},
+                "http": [{"origin": "https://example.com", "methods": ["GET"]}],
+                "contacts": ["read"],
+                "clipboard": ["watch"]
+            }"#,
+            "export function search() { return []; }",
+        );
+        let id = &provider.extension.package;
+        bridge.set_enabled(id, true).unwrap();
+        let scopes = bridge.scopes(id);
+        for (request, warning) in [
+            (
+                Request::Script {
+                    name: ScopeName::new("sync").unwrap(),
+                    output: false,
+                },
+                "full user access",
+            ),
+            (Request::Contacts(ContactsAccess::Read), "https://example.com"),
+            (
+                Request::Http {
+                    url: "https://example.com/".into(),
+                    method: Method::Get,
+                },
+                "contacts",
+            ),
+        ] {
+            bridge.authorize(id, &request, Trigger::Activation).unwrap_err();
+            let asked = bridge.pending(Some(id)).remove(0);
+            let entry = scopes.iter().find(|entry| entry.scope == asked.scope).unwrap();
+            assert_eq!(asked.review, entry.review);
+            let review = asked.review.as_ref().unwrap();
+            assert!(review.warning.contains(warning));
+            assert_eq!(
+                review.warning.contains("panel closed"),
+                !matches!(request, Request::Script { .. })
+            );
+            assert!(!asked.can_allow_in_panel());
+            let row = consent_row(&provider.extension, &asked);
+            assert_eq!(row.primary.as_deref(), Some("review"));
+            assert!(row.alternate.is_none());
+            assert_eq!(
+                row.actions
+                    .iter()
+                    .map(|action| action.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["review", "deny"]
+            );
+        }
     }
 
     #[test]
