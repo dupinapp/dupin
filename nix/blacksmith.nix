@@ -10,7 +10,8 @@
 let
   version = "0.7.54";
   syncGit = writeShellScriptBin "git" ''
-    export HOME="$DUPIN_GIT_HOME" PATH="$DUPIN_GIT_PATH"
+    if [[ -v DUPIN_GIT_HOME ]]; then export HOME="$DUPIN_GIT_HOME"; else unset HOME; fi
+    export PATH="$DUPIN_GIT_PATH"
     unset DUPIN_GIT_HOME DUPIN_GIT_PATH
     exec git "$@"
   '';
@@ -36,7 +37,8 @@ stdenvNoCC.mkDerivation {
       --run 'if [[ ''${XDG_STATE_HOME:-} == /* ]]; then state_home=$XDG_STATE_HOME; fi' \
       --run 'profile="$state_home/dupin"' \
       --run 'if [[ $state_home == /* && ''${HOME-} != "$profile" && -d "$profile/.blacksmith" && -O "$profile/.blacksmith" ]]; then
-        export DUPIN_GIT_HOME="''${HOME-}" DUPIN_GIT_PATH="$PATH"
+        if [[ -v HOME ]]; then export DUPIN_GIT_HOME="$HOME"; else unset DUPIN_GIT_HOME; fi
+        export DUPIN_GIT_PATH="$PATH"
         export HOME="$profile" PATH="${syncGit}/bin:$PATH"
       fi' \
       --prefix PATH : ${
