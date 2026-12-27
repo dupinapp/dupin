@@ -155,6 +155,47 @@ fn a_root_replaced_by_a_symlink_or_another_folder_is_no_longer_the_scope() {
 }
 
 #[test]
+fn private_entries_are_absent_from_paths_handles_and_listing_limits() {
+    let fixture = fixture();
+    let hidden = fixture.root.join("notes/deep");
+    let private = PrivatePaths::new([hidden.clone()]);
+    let mut files = Files::excluding(private.clone());
+    files.grant(Scope::pick("notes", ScopeKind::Directory, &fixture.root).unwrap());
+    let listing = files.list(path("notes"), 1).unwrap();
+    assert!(!listing.truncated);
+    assert_eq!(listing.entries.len(), 1);
+    assert_eq!(listing.entries[0].name, "a.txt");
+    assert_matches!(files.list(path("notes/deep"), 1), Err(FileError::NotFound));
+    assert_matches!(files.read(path("notes/deep/b.txt"), 32), Err(FileError::NotFound));
+
+    let alias = fixture.outside.join("redirect");
+    symlink(&hidden, &alias).unwrap();
+    let direct = alias.join("b.txt");
+    assert_matches!(private.check(&direct), Err(FileError::NotFound));
+    files.grant(Scope::pick("direct", ScopeKind::File, &direct).unwrap());
+    assert_matches!(
+        files.read(
+            Target::Path {
+                scope: "direct",
+                path: ""
+            },
+            32
+        ),
+        Err(FileError::NotFound)
+    );
+
+    let file = listing.entries[0].handle.unwrap();
+    let target = fixture.root.join("notes/a.txt");
+    let link = fixture.outside.join("managed");
+    files.private = PrivatePaths::new([link.clone()]);
+    assert_eq!(files.read(Target::Handle(file), 32).unwrap().bytes, b"inside");
+    symlink(&target, &link).unwrap();
+    assert_matches!(files.open(file), Err(FileError::NotFound));
+    assert_matches!(files.read(Target::Handle(file), 32), Err(FileError::NotFound));
+    assert_eq!(files.list(path("notes"), 1).unwrap().entries[0].name, "deep");
+}
+
+#[test]
 fn reads_and_listings_are_bounded() {
     let fixture = fixture();
     fs::write(fixture.root.join("large"), vec![b'x'; MAX_READ_BYTES + 10]).unwrap();
@@ -203,7 +244,7 @@ fn a_directory_moved_out_after_it_was_opened_is_caught_before_reading() {
     let files = files(&fixture);
     let scope = files.scopes().next().unwrap();
     let names = components("notes/deep/b.txt").unwrap();
-    let walk = scope.walk(&names, false).unwrap();
+    let walk = scope.walk(&names, false, &Hidden::default()).unwrap();
     assert!(walk.verify(&names).is_ok());
     fs::rename(fixture.root.join("notes/deep"), fixture.outside.join("deep")).unwrap();
     assert_matches!(walk.verify(&names), Err(FileError::Escaped));

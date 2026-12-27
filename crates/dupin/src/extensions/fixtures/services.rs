@@ -202,6 +202,7 @@ impl Replier {
     fn services(&self) -> Services {
         let shared = || Box::new(Shared(self.state.clone()));
         Services {
+            private_files: crate::extensions::access::private_files(),
             http: shared(),
             exec: shared(),
             storage: shared(),

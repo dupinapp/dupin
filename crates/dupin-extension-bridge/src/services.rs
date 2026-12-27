@@ -452,6 +452,7 @@ impl From<dupin_host_services::ServiceError> for Failure {
 }
 
 pub struct Services {
+    pub private_files: dupin_host_services::files::PrivatePaths,
     pub http: Box<dyn Http>,
     pub exec: Box<dyn Exec>,
     pub storage: Box<dyn Storage>,
@@ -472,6 +473,7 @@ pub struct Services {
 impl Services {
     pub fn none() -> Self {
         Self {
+            private_files: Default::default(),
             http: Box::new(Unavailable("network access isn't available")),
             exec: Box::new(Unavailable("running programs isn't available")),
             storage: Box::new(Unavailable("storage isn't available")),
