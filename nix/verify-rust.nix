@@ -55,6 +55,7 @@ runCommand "dupin-verify-rust"
     verify ${../crates/dupin-storage/src/hlc.rs} TICKS_PER_MILLISECOND from_millis millis ahead next observe \
       drift_source carry_for write_after_observation writing_preserves_drift edit_at_drift_limit \
       AgeLimit::new AgeLimit::expired retention_by_age
+    verify ${../crates/dupin/src/control/frame.rs} MAX_FRAME append payload_len wire_len accepted_length_round_trips
     rg -0l --hidden --word-regexp verus_keep_ghost ${sources} | xargs -0 sha256sum > marked
     cut -d ' ' -f1 marked | sort > expected
     cut -d ' ' -f1 verified | sort > actual

@@ -52,6 +52,8 @@ Only the millisecond part of an incoming stamp counts towards [clock drift](./de
 
 Import and regular sweeps use the same [age limit](./features/storage.md). Verus checks that local records age from creation and synced records from the winning version. Expiry starts strictly after the limit. A duration longer than the timestamp range cannot expire a record.
 
+The [control socket](../crates/dupin/src/control/frame.rs) limits JSON payloads to 512 KiB. Verus checks that a rejected write leaves the buffer intact and that the reader accepts the exact length of every successful write. Socket tests cover the big-endian header and JSON encoding.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
