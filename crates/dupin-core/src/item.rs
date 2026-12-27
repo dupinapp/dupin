@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 
 pub use dupin_plugin_protocol::View;
 
+mod system_command;
+pub use system_command::SystemCommand;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub view: String,
@@ -104,18 +107,6 @@ pub enum Transfer {
 pub enum AppCommand {
     Relaunch,
     Update,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SystemCommand {
-    Sleep,
-    LockScreen,
-    SleepDisplays,
-    Restart,
-    ShutDown,
-    LogOut,
-    EmptyTrash,
-    ToggleDarkMode,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
