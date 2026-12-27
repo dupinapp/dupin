@@ -12,8 +12,8 @@ use crate::Authority;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(300);
-pub const DEFAULT_OUTPUT_BYTES: usize = 64 * 1024;
-pub const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+pub const DEFAULT_OUTPUT_BYTES: usize = dupin_broker::EXEC_OUTPUT_BYTES as usize;
+pub const MAX_OUTPUT_BYTES: usize = dupin_broker::MAX_EXEC_OUTPUT_BYTES as usize;
 const MAX_ARGS: usize = 64;
 const MAX_ARG_BYTES: usize = 64 * 1024;
 const MAX_TEXT_BYTES: usize = 16 * 1024;
