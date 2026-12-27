@@ -1,6 +1,7 @@
 mod broker;
 mod calendar;
 mod exec;
+mod generation;
 mod manifest;
 mod request;
 mod scope;
@@ -11,11 +12,12 @@ mod store;
 mod tests;
 
 pub use broker::{
-    Broker, BrokerError, ConsentNeeded, ConsentReason, ConsentState, Decision, Denial, Generation,
-    GrantSource, OsAccess, OsConsumer, Permit, Reconciliation, SaveError, Trigger,
+    Broker, BrokerError, ConsentNeeded, ConsentReason, ConsentState, Decision, Denial, GrantSource, OsAccess,
+    OsConsumer, Permit, Reconciliation, SaveError, Trigger,
 };
 pub use calendar::CalendarBounds;
 pub use exec::{EXEC_OUTPUT_BYTES, MAX_EXEC_OUTPUT_BYTES};
+pub use generation::Generation;
 pub use manifest::{Capabilities, Diagnostic};
 pub use request::Request;
 pub use scope::{

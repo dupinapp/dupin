@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::Generation;
 use crate::manifest::Capabilities;
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
@@ -21,18 +21,6 @@ pub enum OsAccess {
     NotDetermined,
     Denied,
     Restricted,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Generation(u64);
-
-impl Generation {
-    fn next() -> Self {
-        static LAST: AtomicU64 = AtomicU64::new(0);
-        LAST.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| last.checked_add(1))
-            .map(|last| Self(last + 1))
-            .expect("generations exhausted")
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -614,11 +602,16 @@ impl Broker {
 
     #[must_use]
     pub fn validate(&self, permit: &Permit) -> bool {
+        self.validate_for(permit, permit.generation)
+    }
+
+    #[must_use]
+    pub fn validate_for(&self, permit: &Permit, session: Generation) -> bool {
         let Some(installed) = self.installed.get(&permit.package) else {
             return false;
         };
         if installed.revision != permit.revision
-            || installed.generation != permit.generation
+            || !installed.generation.accepts(&permit.generation, &session)
             || !self.is_enabled(&permit.package)
         {
             return false;

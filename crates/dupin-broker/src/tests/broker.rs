@@ -441,6 +441,9 @@ fn revoking_moves_the_package_to_a_new_generation_that_regranting_cannot_undo() 
     let fresh = permit(check(&broker, &package, &get(API), Trigger::Query));
     assert!(broker.validate(&fresh));
     assert!(fresh.generation() >= after);
+    assert!(!broker.validate_for(&fresh, before));
+    assert!(!broker.validate_for(&in_flight, fresh.generation()));
+    assert!(broker.validate_for(&fresh, fresh.generation()));
 }
 
 #[test]
