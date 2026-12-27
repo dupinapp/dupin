@@ -772,6 +772,10 @@ impl Scope {
     pub fn local_data(&self) -> Option<&'static str> {
         Some(match self {
             Self::Files { .. } => "files and folders",
+            Self::Storage { .. } => "saved extension data",
+            Self::StorageSync => "synced extension data",
+            Self::Exec { output: true, .. } => "command output",
+            Self::Script { output: true, .. } => "script output",
             Self::Clipboard {
                 access: ClipboardAccess::Read | ClipboardAccess::Watch,
             } => "clipboard contents",

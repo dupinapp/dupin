@@ -576,6 +576,7 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         &title,
         &detail,
         request.review.as_ref(),
+        false,
         row().gap(8.0).center_y().child(deny).child(allow),
     )
 }
@@ -704,6 +705,7 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
         &capitalized(&description),
         &detail,
         review.as_ref(),
+        granted,
         controls,
     )
 }
@@ -714,8 +716,15 @@ fn stacked(
     label: &str,
     detail: &str,
     review: Option<&Review>,
+    granted: bool,
     controls: El,
 ) -> El {
+    let warning = |review: &Review| {
+        text(&review.warning)
+            .font(k.ty.ui_medium)
+            .color(k.c.text_base)
+            .wrap()
+    };
     row()
         .w_full()
         .px(ROW_PX)
@@ -728,12 +737,7 @@ fn stacked(
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .children(review.map(|review| {
-                    text(&review.warning)
-                        .font(k.ty.ui_medium)
-                        .color(k.c.text_base)
-                        .wrap()
-                }))
+                .children(review.filter(|_| !granted).map(warning))
                 .child(text(label.to_owned()).font(k.ty.ui).color(k.c.text_base).wrap())
                 .child(
                     text(detail.to_owned())
@@ -741,7 +745,8 @@ fn stacked(
                         .color(k.c.text_muted)
                         .wrap(),
                 )
-                .child(controls.mt(6.0).flex_wrap()),
+                .child(controls.mt(6.0).flex_wrap())
+                .children(review.filter(|_| granted).map(warning)),
         )
 }
 

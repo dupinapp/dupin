@@ -65,7 +65,7 @@ Dupin checks every request against the declaration, the version you allowed and 
 
 - A declaration is the most an extension can get; each item in it is a scope you allow individually.
 - Turning an extension on grants nothing. When it asks for access, you can allow it or deny it.
-- You review commands, scripts and combinations of local data and network access in **Settings → Extensions**. A new revision needs your approval for these again.
+- Review commands, scripts and network access in **Settings → Extensions**. If the extension declares HTTP, review the data it can read there too. A new revision needs your approval for these again.
 
 [Permissions](./permissions.md#extensions) and [Capability broker](../capability-broker.md) have the full rules.
 
@@ -78,7 +78,7 @@ Dupin checks every request against the declaration, the version you allowed and 
 - **Each scope needs its own decision.** A request for a scope you haven't decided on fails with `needs-consent`. The panel shows a request above the extension's results. Use <kbd>↩</kbd> to take the action shown or <kbd>⌘K</kbd> to deny the request.
 - **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or timing out, prompts for nothing, stores nothing and runs nothing, and any prompt the extension never saw is withdrawn.
 - **Check the source when asked to turn an extension on again.** If its [source identity](./extension-distribution.md#the-installed-extensions-list) or Dupin's sandbox policy changes, local approval to run and grants expire. Explicit denials and the off switch stay in force. Existing approvals without this information need a one-off review. Recheck access to stored data before allowing it again.
-- **Updates can ask again.** A change to `package.json` or any module creates a new revision. It needs fresh approval for commands, scripts, both sides of a data sharing request and any wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes and keeps revocations.
+- **Updates can ask again.** A change to `package.json` or any module creates a new revision. It needs fresh approval for commands, scripts, HTTP, local data it can share over HTTP and any wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes and keeps revocations.
 
 </details>
 
@@ -104,11 +104,12 @@ Dupin checks every request against the declaration, the version you allowed and 
 Settings → Extensions marks an extension with a pending request as **Waiting**. Open it to see each request and every declared scope. Choosing **Allow** or **Turn On** in the panel repeats the search. Turn an extension on before granting access. Turning it off cancels outstanding requests. After allowing a request in Settings, use the extension again. A [keyboard shortcut](./hotkeys.md#notes) can resume its row if you grant access within two minutes of pressing it. **Deny** cancels the waiting shortcut and revokes that scope until you allow it in Settings.
 
 - **Commands and scripts** run with your full user access. Check the program, arguments and when it can run before allowing it. If the extension leaves the program, file or folder up to you, pick it here.
-- **Data sharing** appears when an extension declares both HTTP and access to local data. Settings shows what the extension could send and where. You decide on each permission separately, in either order.
+- **Data sharing** appears for every HTTP destination. An extension can send the text you enter after its keyword, submitted form values and extension preferences without requesting another permission. The `query` scope controls access to search text in a filter. It does not guard an extension's own keyword. Review each destination, the methods it accepts and when each can run.
+- **Other permissions** can add data to that list. For example, granting storage as well as HTTP lets an extension send saved records to a permitted site. You can allow one without the other.
 
 Background commands and GET or HEAD requests can run without a separate action. This can happen as you type or, with clipboard watching allowed, when you copy something while the panel is closed.
 
-Local data includes files and folders, clipboard reads and watches, calendars, contacts, reminders, the app or document in use, window and device information, running apps, search results and search text. Dupin checks the permissions for each operation. Once both are allowed, it does not track which data the extension sends.
+Local data includes saved and synced records, command or script output, files and folders, clipboard contents, calendars, contacts, reminders, the app or document in use, window and device information, running apps, search results and search text. Dupin checks each operation. The warning describes possible flows. Dupin does not track which values an extension sends.
 
 Revoking a scope or turning an extension off takes effect immediately: any in-flight request finishes, but its result and the query's rows are dropped, and re-allowing the scope doesn't bring them back.
 

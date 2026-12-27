@@ -262,6 +262,11 @@ fn an_allowed_request_reaches_its_service_and_returns_the_result() {
         ),
     );
     world.enable();
+    assert_matches!(world.search(""), Err(RunError::Failed(_)));
+    let pending = world.bridge.pending(Some(&world.id));
+    assert_eq!(pending.len(), 1);
+    assert!(!pending[0].can_allow_in_panel());
+    assert!(world.http.requests.lock().unwrap().is_empty());
     world.grant("http:https://api.github.com");
     assert_eq!(world.first(""), "200 Active repository");
     let requests = world.http.requests.lock().unwrap();

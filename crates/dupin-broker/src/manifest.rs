@@ -91,8 +91,7 @@ impl Capabilities {
 
     pub fn requires_review(&self, scope: &Scope) -> bool {
         match scope {
-            Scope::Exec { .. } | Scope::Script { .. } => true,
-            Scope::Http { .. } => self.scopes().any(|s| s.local_data().is_some()),
+            Scope::Exec { .. } | Scope::Script { .. } | Scope::Http { .. } => true,
             _ => scope.local_data().is_some() && self.scopes().any(|s| matches!(s, Scope::Http { .. })),
         }
     }

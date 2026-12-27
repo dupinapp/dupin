@@ -1542,6 +1542,52 @@ mod tests {
     }
 
     #[test]
+    fn network_review_separates_destinations_and_explains_input_without_a_query_scope() {
+        use dupin_broker::{Method, Request};
+
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let (_folder, provider, bridge) = declaring(
+            r#"{"http": [
+                {"origin":"https://lookup.example", "methods":["GET", "POST"]},
+                {"origin":"https://submit.example", "methods":["POST"]}
+            ]}"#,
+            "export function search() { return []; }",
+        );
+        let id = &provider.extension.package;
+        bridge.set_enabled(id, true).unwrap();
+        for (site, method) in [("lookup", Method::Get), ("submit", Method::Post)] {
+            bridge
+                .authorize(
+                    id,
+                    &Request::Http {
+                        url: format!("https://{site}.example/"),
+                        method,
+                    },
+                    Trigger::Activation,
+                )
+                .unwrap_err();
+        }
+        let pending = bridge.pending(Some(id));
+        assert_eq!(pending.len(), 2);
+        for request in &pending {
+            assert!(!request.can_allow_in_panel());
+            let warning = &request.review.as_ref().unwrap().warning;
+            assert!(warning.contains("text after its keyword"));
+            assert!(warning.contains("submitted form values"));
+            assert!(warning.contains("only when you choose an action"));
+            if request.key().to_string().contains("lookup") {
+                assert!(warning.contains("GET to https://lookup.example as you type"));
+                assert!(warning.contains("POST to https://lookup.example only when"));
+                assert!(!warning.contains("submit.example"));
+            } else {
+                assert!(warning.contains("POST to https://submit.example"));
+                assert!(!warning.contains("as you type"));
+                assert!(!warning.contains("lookup.example"));
+            }
+        }
+    }
+
+    #[test]
     fn scripts_and_each_side_of_data_sharing_offer_review_and_deny_only() {
         use dupin_broker::{ContactsAccess, Method, Request, ScopeName};
 
