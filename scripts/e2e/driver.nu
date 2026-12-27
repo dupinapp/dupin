@@ -371,6 +371,13 @@ export def wait-frontmost [app: string, --tries: int = 20] {
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
 }
 
+export def wait-focused-window [out: path, name: string, app: string] {
+    let focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    poll $out $name $focused list-windows --app $app | ignore
+}
+
 export def activate-app [app: string] {
     let reply = (^open -a $app | complete)
     if $reply.exit_code != 0 {
