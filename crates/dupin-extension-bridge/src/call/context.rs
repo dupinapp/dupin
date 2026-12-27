@@ -16,19 +16,12 @@ impl Effect for Document {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(
-    host: &(impl Handler<Frontmost> + Handler<Document>),
-    op: &Op<'_>,
-) -> Result<Value, Failure> {
-    match op.method {
-        "frontmost" => {
-            let Nothing {} = op.decode()?;
-            Ok(json!({ "app": host.handle(Frontmost)? }))
-        }
-        "document" => {
-            let Nothing {} = op.decode()?;
-            Ok(json!({ "document": host.handle(Document)? }))
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn frontmost(host: &impl Handler<Frontmost>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    Ok(json!({ "app": host.handle(Frontmost)? }))
+}
+
+pub(super) fn document(host: &impl Handler<Document>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    Ok(json!({ "document": host.handle(Document)? }))
 }

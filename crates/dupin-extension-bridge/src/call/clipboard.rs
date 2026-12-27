@@ -44,18 +44,14 @@ impl Effect for Copy {
     type Output = Result<(), Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<Read> + Handler<Copy>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "read" => {
-            let Nothing {} = op.decode()?;
-            Ok(host.handle(Read)?.unwrap_or(Value::Null))
-        }
-        "write" => {
-            host.handle(op.decode::<ClipWrite>()?.validate()?)?;
-            Ok(Value::Null)
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    Ok(host.handle(Read)?.unwrap_or(Value::Null))
+}
+
+pub(super) fn write(host: &impl Handler<Copy>, op: &Op<'_>) -> Result<Value, Failure> {
+    host.handle(op.decode::<ClipWrite>()?.validate()?)?;
+    Ok(Value::Null)
 }
 
 impl ClipWrite {
