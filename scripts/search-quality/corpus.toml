@@ -485,6 +485,11 @@ app = "Pages Creator Studio"
 query = "pages"
 times = 100
 
+[[history.password-manager]]
+app = "1Password"
+query = "pass"
+times = 1
+
 [[history.notion-calendar]]
 app = "Notion Calendar"
 query = "notion"

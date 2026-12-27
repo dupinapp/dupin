@@ -47,7 +47,7 @@ Other keys: [Keys](../usage.md#keys).
 Matches rank in four tiers, best first:
 
 1. The whole name, ignoring case, spaces and `.app` (`line` for LINE).
-2. A name or word that starts with the query (`ar` for Ardia, `time` for FaceTime: a capital letter inside a name starts a new word).
+2. A name or word that starts with the query (`ar` for Ardia, `time` for FaceTime, `pass` for 1Password). A capital letter inside a name or a letter after a digit can start a word. Skipping a number counts against the match, so `pass` puts Passwords ahead of 1Password by default. Choosing 1Password for `pass` teaches Dupin that shortcut.
 3. The name's initials, starting from its first word (`am` for Activity Monitor, `vsc` or `vscode` for Visual Studio Code, `ar` for Music by its other name Apple Radio).
 4. Any other name containing the query's letters in order (`ar` in Calendar).
 
