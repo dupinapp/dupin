@@ -1,6 +1,5 @@
 use std::rc::Rc;
 
-use dupin_mac::system_hotkey;
 use rune::{El, Mods, PhysicalInput, PhysicalKeyCode, Shortcut, ShortcutError, col, icon, row, text};
 use rune_kit::{Kit, shortcut_error_message};
 use rune_theme_opencode::icons::CLOSE;
@@ -8,7 +7,7 @@ use rune_theme_opencode::icons::CLOSE;
 use super::Prefs;
 
 const ERROR_MAX_W: f32 = 220.0;
-const HELD_ELSEWHERE: &str = "If pressing the keys does nothing, macOS or another app already holds them and takes the press first. Turn that shortcut off, or pick others.";
+const RECORDING_HINT: &str = "If nothing happens, macOS or another app may use these keys. Check System Settings → Keyboard → Keyboard Shortcuts or try other keys.";
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct ShortcutState {
@@ -76,21 +75,6 @@ impl ShortcutState {
 
     pub(super) fn refused(&self) -> Option<&Shortcut> {
         self.refusal().and_then(|refusal| refusal.chord.as_ref())
-    }
-
-    fn held_elsewhere_hint(&self) -> Option<String> {
-        if !self.is_recording() || self.refusal().is_some() {
-            return None;
-        }
-        let named = Shortcut::from_physical_key(PhysicalKeyCode::Space, self.held)
-            .ok()
-            .and_then(|chord| Some((chord.keycaps().join(""), system_hotkey::owner(&chord)?)));
-        Some(match named {
-            Some((keys, owner)) => format!(
-                "{keys} is used by {owner}, which takes it before Dupin sees it. Turn it off in System Settings → Keyboard → Keyboard Shortcuts."
-            ),
-            None => HELD_ELSEWHERE.to_owned(),
-        })
     }
 
     pub(super) fn keycaps(&self) -> Vec<String> {
@@ -404,10 +388,9 @@ impl<'a> ShortcutKeycap<'a> {
                     .wrap()
                     .max_w(ERROR_MAX_W),
             );
-        }
-        if let Some(hold) = state.held_elsewhere_hint() {
+        } else if state.is_recording() {
             root = root.child(
-                text(hold)
+                text(RECORDING_HINT)
                     .key("held-elsewhere")
                     .font(k.ty.small_medium)
                     .color(c.text_muted)
