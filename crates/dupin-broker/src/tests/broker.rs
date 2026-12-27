@@ -671,6 +671,23 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
 }
 
 #[test]
+fn sending_long_clipboard_text_needs_fresh_consent_for_both_limits() {
+    let scopes = caps(json!({
+        "http": [{ "origin": "https://example.org", "methods": ["GET"] }],
+        "clipboard": ["watch", "fulltext"]
+    }));
+    let (mut broker, package) = enabled(scopes.clone());
+    for scope in ["clipboard:watch", "clipboard:fulltext"] {
+        broker.approve(&package, &key(scope), None).unwrap();
+    }
+    let report = broker.install(package, rev(R2), scopes);
+    assert_eq!(
+        report.changed,
+        [key("clipboard:watch"), key("clipboard:fulltext")]
+    );
+}
+
+#[test]
 fn a_bundled_package_that_drops_and_redeclares_a_scope_stays_revoked() {
     let mut broker = Broker::new(Base::default(), Local::default());
     let package = id("calendar-tools");

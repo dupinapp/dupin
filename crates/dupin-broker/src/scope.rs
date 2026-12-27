@@ -777,7 +777,7 @@ impl Scope {
             Self::Exec { output: true, .. } => "command output",
             Self::Script { output: true, .. } => "script output",
             Self::Clipboard {
-                access: ClipboardAccess::Read | ClipboardAccess::Watch,
+                access: ClipboardAccess::Read | ClipboardAccess::Watch | ClipboardAccess::FullText,
             } => "clipboard contents",
             Self::Calendar { .. } => "calendar events",
             Self::Contacts { .. } => "contacts",
