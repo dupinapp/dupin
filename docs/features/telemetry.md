@@ -38,7 +38,7 @@ At most once per UTC day, an official release sends one JSON document to `https:
 
 That is the complete list. Dupin never sends what you type or search, the apps, files or results you open, your extensions, snippets, clipboard, settings or hotkeys, or any path or name from your Mac.
 
-The ping is sent from a background thread, never from the panel or a keystroke, with a ten-second timeout. Slow or failed requests are dropped without retrying; the next attempt happens the following day.
+The ping is sent from a background thread, never from the panel or a keystroke, with a ten-second timeout. Dupin drops slow or failed requests without retrying. If the Mac's clock moves backwards, Dupin waits for a UTC day later than the last attempt before sending again.
 
 ## What is stored
 

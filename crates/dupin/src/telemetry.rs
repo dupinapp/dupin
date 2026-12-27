@@ -585,6 +585,15 @@ mod tests {
         let next: serde_json::Value =
             serde_json::from_str(&f.received.recv_timeout(SEND_TIMEOUT).unwrap()).unwrap();
         assert_eq!(next["anonymousId"], id.as_str(), "the ID persists");
+
+        f.worker.tick(DAY).unwrap();
+        f.worker.tick(DAY + SECONDS_PER_DAY).unwrap();
+        assert!(
+            f.received.recv_timeout(QUIET).is_err(),
+            "setting the clock back and correcting it cannot repeat a ping"
+        );
+        f.worker.tick(DAY + 2 * SECONDS_PER_DAY).unwrap();
+        assert!(f.received.recv_timeout(SEND_TIMEOUT).is_ok());
     }
 
     #[test]

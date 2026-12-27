@@ -54,7 +54,7 @@ pub(crate) fn decide(
         (result == Plan::Notice) == (old(noticed_at).is_none() && !noticed_here),
         (result == Plan::Save) == (old(noticed_at).is_none() && noticed_here),
         (result == Plan::Send) == (old(noticed_at).is_some() && !noticed_here
-            && *old(last_sent_day) != Some(now / 86_400)),
+            && (old(last_sent_day).is_none() || old(last_sent_day).unwrap() < now / 86_400)),
         *final(noticed_at) == if result == Plan::Save { Some(now) } else { *old(noticed_at) },
         *final(last_sent_day) == if result == Plan::Send { Some(now / 86_400) } else { *old(last_sent_day) },
 ))]
@@ -75,7 +75,7 @@ pub(crate) fn plan(
         Plan::Nothing
     } else {
         let today = now / SECONDS_PER_DAY;
-        if *last_sent_day == Some(today) {
+        if matches!(*last_sent_day, Some(sent) if sent >= today) {
             Plan::Nothing
         } else {
             *last_sent_day = Some(today);
@@ -87,7 +87,7 @@ pub(crate) fn plan(
 #[cfg(verus_keep_ghost)]
 verus! {
     fn notice_before_send(notice: u64, first: u64, repeat: u64)
-        requires first / 86_400 == repeat / 86_400,
+        requires repeat / 86_400 <= first / 86_400,
     {
         let mut seen = None;
         let mut sent = None;
@@ -99,7 +99,7 @@ verus! {
         assert(quiet == Plan::Nothing);
         let ping = plan(&mut seen, &mut sent, first, false);
         assert(ping == Plan::Send);
-        let same_day = plan(&mut seen, &mut sent, repeat, false);
-        assert(same_day == Plan::Nothing);
+        let repeated = plan(&mut seen, &mut sent, repeat, false);
+        assert(repeated == Plan::Nothing && sent == Some(first / 86_400));
     }
 }
