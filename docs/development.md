@@ -62,6 +62,20 @@ The [script line decoder](../crates/dupin-core/src/script/decoder.rs) retains up
 
 For [telemetry](../crates/dupin/src/telemetry/policy.rs), Verus checks the precedence of opt-outs and build restrictions. It also checks that the launch showing the notice stays quiet. While the day of the last attempt is stored, a second check on the same or an earlier UTC day cannot schedule another ping. Tests exercise persistence and delivery against a local collector.
 
+### Extension permissions and system commands
+
+The [broker](./capability-broker.md) decides which requests an extension may make. Verus checks the following decisions in the code that the broker and host use.
+
+- [Calendar](../crates/dupin-broker/src/calendar.rs) rejects reversed day ranges and offsets outside the range its day counts can represent. If a grant covers the declaration and the declaration covers the request, both ends of the request lie inside the grant.
+- [Storage](../crates/dupin-broker/src/storage.rs) preserves the order of two quotas and retention periods when applying the host limits. If a grant sets a retention period, the host limit for a covered declaration stays finite.
+- [Command profiles](../crates/dupin-broker/src/exec.rs) can narrow a grant repeatedly without gaining output capture, background execution, SSH agent access or a larger output budget. The broker separately checks the profile name, program and arguments.
+- [Enablement](../crates/dupin-broker/src/enablement.rs) distinguishes an explicit disable from an unset choice. With the installed revision, local choice and bundled default held fixed, a configuration reload cannot turn on a package that the launch settings kept off.
+- [macOS access](../crates/dupin-broker/src/os_access.rs) signals a loss exactly when the reported state leaves Allowed. Once the broker advances the [generation](../crates/dupin-broker/src/generation.rs), every later generation rejects old permits and old sessions. At the maximum, allocating another generation fails instead of wrapping.
+
+These proofs start with the day offsets, settings and permission states supplied to the checks. The OS reports, atomic update and locks are outside the proofs. Broker and bridge tests exercise which packages get a new generation and when the bridge withholds a result.
+
+Search, shortcut validation and execution share the [system command check](../crates/dupin-core/src/item/system_command.rs). With automation off, only Sleep, Lock Screen, Sleep Displays and Toggle Dark Mode pass. Tests use a stand-in runner so they can check refusals without restarting the Mac or emptying the Trash.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
