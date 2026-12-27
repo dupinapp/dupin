@@ -27,6 +27,8 @@ fn a_scaffolded_package_passes_its_own_fixture() {
     for template in [
         dupin_ext_sdk::Template::JavaScript,
         dupin_ext_sdk::Template::TypeScript,
+        dupin_ext_sdk::Template::Catalogue,
+        dupin_ext_sdk::Template::Action,
     ] {
         let (_root, package) = scaffolded(template);
         let report = test(&package, false, &|| false).unwrap();
@@ -37,6 +39,14 @@ fn a_scaffolded_package_passes_its_own_fixture() {
             "ok fixtures/search.json\n1 fixture: 1 passed, 0 failed\n"
         );
         let steps = steps(&report, 0);
+        if template == dupin_ext_sdk::Template::Catalogue {
+            assert_eq!(steps[1]["outcome"]["effect"]["copy"], "→");
+            continue;
+        }
+        if template == dupin_ext_sdk::Template::Action {
+            assert_eq!(steps[1]["outcome"]["toasts"], json!(["2 words"]));
+            continue;
+        }
         assert_eq!(steps[0]["action"], r#"query "Dupin""#);
         assert_eq!(
             steps[1]["outcome"],
