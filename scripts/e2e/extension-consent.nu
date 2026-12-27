@@ -30,6 +30,15 @@ export def source-review-stage [out: path, cli: record] {
         let commit = {|| ^git -C $source -c user.name=Fixture -c user.email=fixture@example.org commit --quiet --allow-empty -m Fixture }
         do $commit
         let first = ^$binary ext install $'file://($source)' --json | from json
+        let folder = $out | path join config dupin extensions e2e-source-check
+        let pin = ^$binary ext revision $folder --json | from json | get revision
+        let relative = do {
+            cd $folder
+            ^$binary ext revision . --json | from json | get revision
+        }
+        if $relative != $pin {
+            error make {msg: 'A relative path lost the installed source'}
+        }
         let found = {|r| has-match $r }
         summon $out source-summon | ignore
         poll $out source-field {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore

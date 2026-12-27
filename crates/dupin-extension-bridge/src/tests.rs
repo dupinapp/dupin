@@ -279,7 +279,7 @@ fn an_allowed_request_reaches_its_service_and_returns_the_result() {
 fn undeclared_and_base_denied_requests_are_refused() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let base =
-        Base::parse("version = 1\n[packages.weather]\nenabled = true\ndeny = [\"dictionary\"]\n").unwrap();
+        Base::parse("version = 1\n[packages.weather]\nrevision = \"sha256:fixture\"\nenabled = true\ndeny = [\"dictionary\"]\n").unwrap();
     let world = world_with(
         serde_json::json!({ "dictionary": ["lookup"] }),
         &guest(

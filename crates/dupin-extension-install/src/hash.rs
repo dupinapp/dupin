@@ -1,15 +1,35 @@
 use std::io;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
-use std::time::SystemTime;
 
 const PREFIX: &str = "blake3:";
 
+#[derive(PartialEq, Eq)]
+pub struct FileIdentity {
+    device: u64,
+    inode: u64,
+    len: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<&std::fs::Metadata> for FileIdentity {
+    fn from(metadata: &std::fs::Metadata) -> Self {
+        Self {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            len: metadata.len(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq)]
 pub(crate) struct File {
     pub path: String,
     pub executable: bool,
-    pub len: u64,
-    pub modified: SystemTime,
+    identity: FileIdentity,
 }
 
 pub(crate) fn files(folder: &Path) -> io::Result<Vec<File>> {
@@ -38,8 +58,7 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
             files.push(File {
                 path,
                 executable: metadata.permissions().mode() & 0o111 != 0,
-                len: metadata.len(),
-                modified: metadata.modified()?,
+                identity: FileIdentity::from(&metadata),
             });
         } else {
             return Err(io::Error::new(

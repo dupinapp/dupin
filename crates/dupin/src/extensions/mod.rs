@@ -20,7 +20,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
 use dupin_core::{Batch, Item};
 use dupin_extension_bridge::{Call, Capabilities, PackageId, Revision};
@@ -614,14 +614,16 @@ fn package_folders(entries: std::fs::ReadDir) -> Vec<PathBuf> {
     folders
 }
 
-type Integrity = Box<dyn FnMut(&Path) -> Result<Option<String>, String> + Send>;
+enum Integrity {
+    User(dupin_extension_install::Integrity),
+    Bundled(bundled::Seals),
+}
 
 #[derive(Default)]
 struct Scanner {
     loaded: HashMap<PathBuf, LoadedExtension>,
     previous: Option<Catalog>,
     integrity: Option<Integrity>,
-    bundled: bool,
     folders: Vec<PathBuf>,
 }
 
@@ -687,22 +689,27 @@ impl Scanner {
         }
         self.folders.clone_from(&folders);
         for folder in folders {
-            let provenance = match self.integrity.as_mut().map(|integrity| integrity(&folder)) {
-                Some(Ok(provenance)) => provenance,
-                None => None,
-                Some(Err(problem)) => {
+            let old = previous.remove(&folder);
+            let result = match &mut self.integrity {
+                Some(Integrity::User(integrity)) => {
+                    integrity.inspect(&folder, |source| load(&folder, old, false, source))
+                }
+                Some(Integrity::Bundled(seals)) => match seals.check(&folder) {
+                    Some(problem) => Err(problem),
+                    None => Ok(load(&folder, old, true, None)),
+                },
+                None => Ok(load(&folder, old, false, None)),
+            };
+            let loaded = match result {
+                Ok(loaded) => loaded,
+                Err(problem) => {
                     catalog
                         .problems
                         .push(format!("{}: {problem}", folder_name(&folder)));
                     continue;
                 }
             };
-            match load(
-                &folder,
-                previous.remove(&folder),
-                self.bundled,
-                provenance.as_deref(),
-            ) {
+            match loaded {
                 Err(diagnostic) if diagnostic.code == SHADER_PACK => {}
                 Ok(loaded) => {
                     let extension = &loaded.extension;
@@ -771,8 +778,7 @@ impl IconStamp {
 #[derive(PartialEq, Eq)]
 struct FileStamp {
     path: PathBuf,
-    len: u64,
-    modified: SystemTime,
+    identity: dupin_extension_install::FileIdentity,
 }
 
 impl FileStamp {
@@ -780,8 +786,7 @@ impl FileStamp {
         let metadata = path.metadata()?;
         Ok(Self {
             path,
-            len: metadata.len(),
-            modified: metadata.modified()?,
+            identity: dupin_extension_install::FileIdentity::from(&metadata),
         })
     }
 }
@@ -952,23 +957,21 @@ fn package_id(manifest: &manifest::Manifest, bundled: bool) -> Result<PackageId,
 }
 
 pub fn declaration_of(folder: &Path) -> Result<(PackageId, Revision, Capabilities), Diagnostic> {
-    let provenance = if let (Some(parent), Some(directory)) = (folder.parent(), directory())
-        && parent.canonicalize().is_ok_and(|path| {
-            directory
-                .canonicalize()
-                .is_ok_and(|extensions| extensions == path)
-        }) {
+    let resolved = folder
+        .canonicalize()
+        .map_err(|error| Diagnostic::new("invalid-installation", error.to_string()))?;
+    if let Some(extensions) = directory().and_then(|path| path.canonicalize().ok())
+        && resolved.parent() == Some(extensions.as_path())
+    {
         let lock = installed::Command {
             storage: access::shared_storage(),
             launcher: Box::new(crate::control::exchange),
         };
-        dupin_extension_install::Integrity::new(Box::new(lock), Default::default())
-            .verify(folder)
-            .map_err(|problem| Diagnostic::new("invalid-installation", problem))?
-    } else {
-        None
-    };
-    declaration_for(folder, provenance.as_deref())
+        return dupin_extension_install::Integrity::new(Box::new(lock), Default::default())
+            .inspect(&resolved, |source| declaration_for(&resolved, source))
+            .map_err(|problem| Diagnostic::new("invalid-installation", problem))?;
+    }
+    declaration_for(&resolved, None)
 }
 
 pub fn declaration_for(
@@ -1052,20 +1055,12 @@ pub fn watch(
     origin: Origin,
     deliver: impl Fn(Catalog) + Send + 'static,
 ) -> std::io::Result<Watch> {
-    let integrity: Option<Integrity> = match origin {
-        Origin::User => {
-            user_integrity().map(|mut integrity| Box::new(move |folder: &Path| integrity.verify(folder)) as _)
-        }
-        Origin::Bundled => {
-            let seals = bundled::Seals::shipped();
-            Some(Box::new(move |folder: &Path| {
-                seals.check(folder).map_or(Ok(None), Err)
-            }))
-        }
+    let integrity = match origin {
+        Origin::User => user_integrity().map(Integrity::User),
+        Origin::Bundled => Some(Integrity::Bundled(bundled::Seals::shipped())),
     };
     let mut scanner = Scanner {
         integrity,
-        bundled: origin == Origin::Bundled,
         ..Scanner::default()
     };
     let rendering = fixtures::headless().is_some();
@@ -1601,8 +1596,15 @@ pub(crate) mod tests {
         installed.write(&lock).unwrap();
         let mut integrity =
             dupin_extension_install::Integrity::new(Box::new(installed.clone()), Default::default());
+        let swapped = integrity.inspect(&root.join("words"), |_| {
+            let mut changed = lock.clone();
+            changed.packages.get_mut("words").unwrap().source = "github:another/words".into();
+            installed.write(&changed).unwrap();
+        });
+        assert!(swapped.unwrap_err().contains("installation changed"));
+        installed.write(&lock).unwrap();
         let mut scanner = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| integrity.verify(folder))),
+            integrity: Some(Integrity::User(integrity)),
             ..Scanner::default()
         };
         let before = scanner.update(&root, None).unwrap().extensions.remove(0);
@@ -1636,10 +1638,10 @@ pub(crate) mod tests {
         drop(installed);
         let other = dupin_storage::DataKey::generate().unwrap();
         let wrong = installed::Installed::new(storage(&other));
-        let mut integrity =
+        let integrity =
             dupin_extension_install::Integrity::new(Box::new(Arc::new(wrong)), Default::default());
         let mut scanner = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| integrity.verify(folder))),
+            integrity: Some(Integrity::User(integrity)),
             ..Scanner::default()
         };
         let catalog = scanner.scan(&root);
@@ -1663,9 +1665,7 @@ pub(crate) mod tests {
         let seals = bundled::Seals::of(&[&root.join("words")]);
         install(root, "added", &package_json("added", "add", None), Some(SEARCH));
         let mut scanner = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| {
-                seals.check(folder).map_or(Ok(None), Err)
-            })),
+            integrity: Some(Integrity::Bundled(seals)),
             ..Scanner::default()
         };
         let catalog = scanner.scan(root);

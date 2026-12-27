@@ -767,7 +767,10 @@ impl Broker {
         }
         let choice = |base: &Base| {
             let package = base.package(id)?;
-            let matches = package.revision.as_ref().is_none_or(|r| r == revision);
+            let matches = package
+                .revision
+                .as_ref()
+                .map_or_else(|| self.bundled_default(id, revision).is_some(), |pin| pin == revision);
             enablement::for_revision(package.enabled, matches)
         };
         enablement::base_choice(choice(&self.launch_ceiling), choice(&self.base))

@@ -1,9 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use crate::hash::{self, content_hash};
-use crate::lock::LockStore;
+use crate::lock::{Entry, LockStore};
 
 pub struct Integrity {
     lock: Box<dyn LockStore>,
@@ -12,7 +11,7 @@ pub struct Integrity {
 }
 
 struct Verdict {
-    files: Vec<(String, bool, u64, SystemTime)>,
+    files: Vec<hash::File>,
     expected: String,
     problem: Option<String>,
 }
@@ -30,7 +29,24 @@ impl Integrity {
         self.verify(folder).err()
     }
 
-    pub fn verify(&mut self, folder: &Path) -> Result<Option<String>, String> {
+    pub fn inspect<T>(&mut self, folder: &Path, read: impl FnOnce(Option<&str>) -> T) -> Result<T, String> {
+        let identity = || {
+            folder
+                .metadata()
+                .map(|metadata| hash::FileIdentity::from(&metadata))
+                .map_err(|error| tampered(&error.to_string()))
+        };
+        let before = identity()?;
+        let pin = self.verify(folder)?;
+        let source = pin.as_ref().map(Entry::provenance);
+        let package = read(source.as_deref());
+        if self.verify(folder)? != pin || identity()? != before {
+            return Err("disabled: the installation changed while Dupin was loading it".into());
+        }
+        Ok(package)
+    }
+
+    fn verify(&mut self, folder: &Path) -> Result<Option<Entry>, String> {
         let lock = match self.lock.read() {
             Ok(lock) => lock,
             Err(error) => {
@@ -52,15 +68,12 @@ impl Integrity {
             ));
         }
         self.problem(folder, &entry.content_hash)
-            .map_or_else(|| Ok(Some(entry.provenance())), Err)
+            .map_or_else(|| Ok(Some(entry.clone())), Err)
     }
 
     fn problem(&mut self, folder: &Path, expected: &str) -> Option<String> {
         let files = match hash::files(folder) {
-            Ok(files) => files
-                .into_iter()
-                .map(|file| (file.path, file.executable, file.len, file.modified))
-                .collect(),
+            Ok(files) => files,
             Err(error) => return Some(tampered(&error.to_string())),
         };
         if let Some(verdict) = self.verdicts.get(folder)

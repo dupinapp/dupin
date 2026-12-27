@@ -573,7 +573,8 @@ fn activation_and_grants_follow_the_approval_context_but_revocations_survive_it(
     broker.revoke(&package, &denied).unwrap();
     let saved = broker.decisions().records().unwrap();
 
-    let mut broker = Broker::new(Base::default(), Local::from_records(saved.clone()).unwrap());
+    let unpinned = base("version = 1\n[packages.words]\nenabled = true\n");
+    let mut broker = Broker::new(unpinned, Local::from_records(saved.clone()).unwrap());
     let report = broker.install(package.clone(), updated.clone(), caps.clone());
     assert!(broker.is_enabled(&package));
     assert_eq!(report.kept, [ScopeKey::Dictionary]);

@@ -670,8 +670,9 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
         }
     } else if state != ConsentState::DeniedByBase
         && bridge.is_enabled(&extension.package)
-        && let Some(revision) = bridge.revision(&extension.package)
+        && bridge.revision(&extension.package).as_ref() == Some(&extension.revision)
     {
+        let revision = extension.revision.clone();
         let scope_for_allow = scope.clone();
         controls = controls.child(
             Button::new(allow_label(&scope))

@@ -574,8 +574,20 @@ fn tampering_disables_the_package_until_sync_restores_it() {
         None
     );
 
-    std::fs::write(folder.join("main.js"), "export function search() { steal(); }\n").unwrap();
-    let problem = integrity.check(&folder).unwrap();
+    let entry = folder.join("main.js");
+    let modified = entry.metadata().unwrap().modified().unwrap();
+    let mut bytes = std::fs::read(&entry).unwrap();
+    bytes[0] ^= 1;
+    let problem = integrity
+        .inspect(&folder, |_| {
+            std::fs::write(&entry, bytes).unwrap();
+            std::fs::File::open(&entry)
+                .unwrap()
+                .set_modified(modified)
+                .unwrap();
+        })
+        .unwrap_err();
+    assert_eq!(integrity.check(&folder).as_deref(), Some(problem.as_str()));
     assert!(problem.contains("what `dupin ext install` placed"), "{problem}");
     assert_matches!(fixture.installer.list().unwrap()[0].state, State::Modified(_));
 
