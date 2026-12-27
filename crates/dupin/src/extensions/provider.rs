@@ -1594,7 +1594,10 @@ mod tests {
         dupin_extension_host::skip_inside_a_sandbox!();
         let (_folder, provider, bridge) = declaring(
             r#"{
-                "exec": {"@script:sync": {}},
+                "exec": {
+                    "@script:sync": {"output": true},
+                    "echo": {"program": "/bin/echo", "args": [], "output": true}
+                },
                 "http": [{"origin": "https://example.com", "methods": ["GET"]}],
                 "contacts": ["read"],
                 "clipboard": ["watch"]
@@ -1608,7 +1611,7 @@ mod tests {
             (
                 Request::Script {
                     name: ScopeName::new("sync").unwrap(),
-                    output: false,
+                    output: true,
                 },
                 "full user access",
             ),
@@ -1627,10 +1630,7 @@ mod tests {
             assert_eq!(asked.review, entry.review);
             let review = asked.review.as_ref().unwrap();
             assert!(review.warning.contains(warning));
-            assert_eq!(
-                review.warning.contains("panel closed"),
-                !matches!(request, Request::Script { .. })
-            );
+            assert!(review.warning.contains("panel closed"));
             assert!(!asked.can_allow_in_panel());
             let row = consent_row(&provider.extension, &asked);
             assert_eq!(row.primary.as_deref(), Some("review"));
@@ -1642,6 +1642,25 @@ mod tests {
                     .collect::<Vec<_>>(),
                 ["review", "deny"]
             );
+        }
+        let network = scopes
+            .iter()
+            .find(|s| matches!(s.scope, dupin_broker::Scope::Http { .. }))
+            .unwrap();
+        let notice = &network.review.as_ref().unwrap().warning;
+        assert!(notice.contains("command output") && notice.contains("script output"));
+        bridge
+            .allow(id, &provider.extension.revision, &network.scope, None)
+            .unwrap();
+        let entries = bridge.scopes(id);
+        for output in ["command output", "script output"] {
+            let entry = entries
+                .iter()
+                .find(|entry| entry.scope.local_data() == Some(output))
+                .unwrap();
+            let warning = &entry.review.as_ref().unwrap().warning;
+            assert!(warning.contains("full user access") && warning.contains(output));
+            assert!(warning.contains("GET to https://example.com as you type"));
         }
     }
 

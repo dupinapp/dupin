@@ -51,6 +51,10 @@ impl Review {
                 warning.push_str(" If you allow clipboard watching, it can also happen when you copy something with the panel closed.");
             }
         }
+        if declared.shares_local_data(scope) {
+            warning.push(' ');
+            warning.push_str(&Self::sharing(declared, scope).warning);
+        }
         Some(Self {
             subject,
             summary,

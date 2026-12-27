@@ -92,8 +92,12 @@ impl Capabilities {
     pub fn requires_review(&self, scope: &Scope) -> bool {
         match scope {
             Scope::Exec { .. } | Scope::Script { .. } | Scope::Http { .. } => true,
-            _ => scope.local_data().is_some() && self.scopes().any(|s| matches!(s, Scope::Http { .. })),
+            _ => self.shares_local_data(scope),
         }
+    }
+
+    pub fn shares_local_data(&self, scope: &Scope) -> bool {
+        scope.local_data().is_some() && self.scopes().any(|s| matches!(s, Scope::Http { .. }))
     }
 
     pub fn is_empty(&self) -> bool {
