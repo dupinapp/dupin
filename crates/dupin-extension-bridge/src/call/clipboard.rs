@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use dupin_broker::{ClipboardAccess, Request, StorageOp};
-use dupin_host_services::clipboard::Write;
+use dupin_host_services::clipboard::{MAX_TEXT_BYTES, Write};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -9,8 +9,6 @@ use super::storage::{blob_handle, handle_for};
 use super::{Nothing, Op, bounded};
 use crate::services::Failure;
 use crate::{Asker, Session};
-
-const MAX_CLIPBOARD_TEXT_BYTES: usize = 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,20 +54,23 @@ impl Session {
         };
         match (write.kind.as_deref(), write.text, write.blob, write.files) {
             (None | Some("text"), Some(text), None, None) => {
-                bounded(&text, "text", MAX_CLIPBOARD_TEXT_BYTES)?;
-                if text.is_empty() {
-                    return Err(Failure::invalid("the text is empty"));
-                }
+                check_text(&text)?;
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
                 self.perform(&permit, asker, || clipboard.write_text(&text))
             }
-            (Some("image"), None, Some(blob), None) => {
+            (Some(kind @ ("image" | "text")), None, Some(blob), None) => {
                 let permit = self.permit(&Request::Clipboard(ClipboardAccess::Write), asker)?;
                 let handle = blob_handle(&blob, "`blob` is a stored blob's handle")?;
                 let (read, namespace) = self.open_storage(StorageOp::Read, asker)?;
                 let data = namespace.with(|store| store.read_blob(&handle))?;
-                let image = Write::image(data.to_vec()).map_err(Failure::from)?;
                 self.release(&read, asker)?;
+                if kind == "text" {
+                    let text =
+                        std::str::from_utf8(&data).map_err(|_| Failure::invalid("text must be UTF-8"))?;
+                    check_text(text)?;
+                    return self.perform(&permit, asker, || clipboard.write_text(text));
+                }
+                let image = Write::image(data.to_vec()).map_err(Failure::from)?;
                 let Write::Image(image) = image else {
                     unreachable!("`Write::image` makes an image");
                 };
@@ -100,7 +101,7 @@ impl Session {
             }
             (Some(kind @ ("text" | "image" | "files")), ..) => Err(shape(kind)),
             _ => Err(Failure::invalid(
-                "write `{ type: \"text\", text }`, `{ type: \"image\", blob }` or `{ type: \"files\", files }`",
+                "write text, a stored text or image blob, or files with their handles",
             )),
         }
     }
@@ -111,13 +112,16 @@ impl Session {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(&self.package)
-            .filter(|staged| staged.token == token)
-            .map(|staged| staged.png.clone())
-            .ok_or_else(|| {
-                Failure::new(
-                    "not-found",
-                    "that clipboard image is gone; only the latest change's can be stored",
-                )
-            })
+            .filter(|staged| staged.generation == self.generation && staged.token == token)
+            .map(|staged| staged.bytes.clone())
+            .ok_or_else(|| Failure::new("not-found", "that clipboard blob is no longer available"))
     }
+}
+
+fn check_text(text: &str) -> Result<(), Failure> {
+    bounded(text, "text", MAX_TEXT_BYTES)?;
+    if text.is_empty() {
+        return Err(Failure::invalid("the text is empty"));
+    }
+    Ok(())
 }

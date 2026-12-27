@@ -28,7 +28,7 @@ in
     {
       checks = {
         inherit dupin changelogithub;
-        result-windows = pkgs.callPackage ./verify-result-windows.nix {
+        verify-rust = pkgs.callPackage ./verify-rust.nix {
           rust-bin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
         };
         e2e-assets =
