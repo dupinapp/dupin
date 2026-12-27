@@ -805,7 +805,8 @@ fn files_read_and_list_only_inside_the_folder_the_user_picked() {
     let world = world(
         serde_json::json!({ "files": { "notes": { "kind": "directory", "access": ["read", "list"] } } }),
         &guest(
-            "export async function search() {
+            "export async function search(query) {
+               if (query) return [{ title: await report(() => files.readText('notes', 'x'.repeat(4097))) }];
                const names = (await files.list('notes')).map((entry) => `${entry.name}:${entry.kind}`).sort();
                return [{ title: `${names.join(',')} ${await files.readText('notes', 'today.md')}` }];
              }",
@@ -813,6 +814,8 @@ fn files_read_and_list_only_inside_the_folder_the_user_picked() {
     );
     std::fs::write(world.folder.path().join("today.md"), "Buy milk").unwrap();
     world.enable();
+    assert_eq!(world.first("oversized path"), "invalid");
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
     world.grant("files:notes");
     let title = world.first("");
     assert!(title.contains("today.md:file"), "{title}");
