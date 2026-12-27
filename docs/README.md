@@ -77,6 +77,7 @@ Drive Dupin from a terminal, a script, or an AI agent.
 
 - [Development](./development.md): building, dependency builds, formatting, headless renders, and peak memory
 - [Architecture](./architecture.md): crates, providers, the session, and the panel
+- [Extension security](./design/extension-security.md) explains trust decisions, recovery and lessons from other platforms
 - [Extension capabilities](./extension-capabilities.md): the host side of the `files` and `exec` capabilities
 - [The `http` capability](./extension-http.md): the host service that will fetch for extensions, its scope checks, and its limits
 - [Sync design](./design/sync.md): syncing Dupin between Macs through an end-to-end encrypted synced folder
