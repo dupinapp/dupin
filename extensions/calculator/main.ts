@@ -69,12 +69,12 @@ async function calculate(source: string): Promise<Answer | null> {
 	if (!result) return null;
 	if (!result.exchange) {
 		return isExpression(source, { currency: false, bareAmount: false })
-			? { display: result.result, number: result.number }
+			? { display: displayResult(result), number: result.number }
 			: null;
 	}
 	let exchange = result.exchange;
 	if (exchange.status !== 'ok') return withoutRate(exchange);
-	let amount = result.result;
+	let amount: string;
 	let number = result.number;
 	const code = resultCurrency(result, exchange.currencies);
 	if (code) {
@@ -89,6 +89,8 @@ async function calculate(source: string): Promise<Answer | null> {
 		const grouped = groupDigits(number);
 		const sign = SIGNS[target];
 		amount = sign ? `≈ ${sign}${grouped}` : `≈ ${grouped} ${target}`;
+	} else {
+		amount = displayResult(result);
 	}
 	const status = exchange.stale ? 'Cached ECB rate' : 'ECB rate';
 	return { display: `${amount}\n${status} ${exchange.date}`, number };
@@ -181,18 +183,22 @@ function padToCurrencyDecimals(number: string, precision: number): string {
 	return number;
 }
 
+function displayResult(result: Calculation): string {
+	return result.parts
+		.map((part) => (part.kind === 'number' ? groupDigits(part.text) : part.text))
+		.join('');
+}
+
 function groupDigits(number: string): string {
-	const point = number.indexOf('.');
-	const whole = point < 0 ? number : number.slice(0, point);
-	const fraction = point < 0 ? '' : number.slice(point + 1);
-	const digits = whole.replace(/^-+/, '');
-	if (!/^[0-9]*$/.test(digits)) return number;
-	let grouped = whole.startsWith('-') ? '-' : '';
+	const match = /^(-?)(\d{4,})(\.\d+)?$/.exec(number);
+	if (!match) return number;
+	const [, sign, digits, fraction = ''] = match;
+	let grouped = sign;
 	for (let index = 0; index < digits.length; index += 1) {
 		if (index !== 0 && (digits.length - index) % 3 === 0) grouped += ',';
 		grouped += digits[index];
 	}
-	return fraction ? `${grouped}.${fraction}` : grouped;
+	return grouped + fraction;
 }
 
 function words(text: string): string[] {

@@ -6,6 +6,7 @@ use driver.nu [
     poll
     press
     evidence
+    summon
     type-text
     wait-for-log
 ]
@@ -27,10 +28,22 @@ export def calculator-stage [out: path] {
     }
     evidence $out decimal-comma
     press $out select-decimal-comma cmd+a | ignore
-    type-text $out grouped-integer '1,000 + 1' | ignore
-    poll $out grouped-integer-answer {|r| has-match $r } find --app $DUPIN --role statictext --text '1001' --exact --first | ignore
+    type-text $out grouped-integer '9,007,199,254,740,992 + 1' | ignore
+    (poll
+        $out grouped-integer-answer {|r| has-match $r }
+        find --app $DUPIN --role statictext --text '9,007,199,254,740,993' --exact --first
+    ) | ignore
     evidence $out grouped-integer
-    press $out select-grouped-integer cmd+a | ignore
+    let closed = log-count $log 'dupin-trace: panel closed '
+    'Dupin E2E clipboard baseline' | ^pbcopy
+    press $out copy-grouped-integer return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    let copied = ^pbpaste
+    if $copied != '9007199254740993' {
+        error make {msg: 'Copy number must keep the exact digits without commas'}
+    }
+    summon $out calculator-summon | ignore
+    poll $out calculator-ready {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
     type-text $out type-calculator calculator | ignore
     evidence $out typed
     let fully_typed = {|r| $r.ok and $r.data?.match?.value? == 'calculator' }
