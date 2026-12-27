@@ -4,6 +4,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::CalendarBounds;
+
 macro_rules! string_type {
     ($name:ident, $check:expr) => {
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -579,6 +581,18 @@ pub enum Scope {
     Query,
 }
 
+impl CalendarBounds {
+    pub fn of(scope: &Scope) -> Option<Self> {
+        match *scope {
+            Scope::Calendar {
+                past_days,
+                future_days,
+            } => Some(Self::new(past_days, future_days)),
+            _ => None,
+        }
+    }
+}
+
 impl Scope {
     pub fn key(&self) -> ScopeKey {
         match self {
@@ -692,7 +706,7 @@ impl Scope {
                     past_days: p,
                     future_days: f,
                 },
-            ) => past_days >= p && future_days >= f,
+            ) => CalendarBounds::new(*past_days, *future_days).covers(&CalendarBounds::new(*p, *f)),
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,

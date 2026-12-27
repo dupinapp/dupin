@@ -1,4 +1,5 @@
 mod broker;
+mod calendar;
 mod manifest;
 mod request;
 mod scope;
@@ -11,6 +12,7 @@ pub use broker::{
     Broker, BrokerError, ConsentNeeded, ConsentReason, ConsentState, Decision, Denial, Generation,
     GrantSource, OsAccess, OsConsumer, Permit, Reconciliation, SaveError, Trigger,
 };
+pub use calendar::CalendarBounds;
 pub use manifest::{Capabilities, Diagnostic};
 pub use request::Request;
 pub use scope::{
