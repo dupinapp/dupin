@@ -74,7 +74,7 @@ impl Session {
                 "put" => storage::put(&host, &op),
                 "delete" => storage::delete(&host, &op),
                 "clear" => storage::clear(&host, &op),
-                _ => self.storage(&op),
+                _ => storage::read(&host, &op),
             },
             "clipboard" => clipboard::call(&host, &op),
             "dictionary" => lookup::dictionary(&host, &op),
