@@ -9,12 +9,14 @@ export def record [out: path, scenario: closure] {
     let started = date now
     $started | to json | save --force ($logs | path join started.json)
     rm --force ($logs | path join cli-start.json)
-    job spawn {
+    let capture = job spawn {
         let status = try {
-            (^timeout --signal=INT --kill-after=5s 165s
-                ffmpeg -nostdin -hide_banner -y
+            (generate {|_| {out: (job recv --timeout 5min)} } 0
+            | to text
+            | ^timeout --signal=INT --kill-after=5s 300s
+                ffmpeg -stdin -hide_banner -y
                 -f avfoundation -framerate 15 -capture_cursor 1 -capture_mouse_clicks 1
-                -i 'Capture screen 0:none' -t 150 -an
+                -i 'Capture screen 0:none' -an
                 -vf 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2'
                 -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p
                 -movflags +faststart -map_metadata -1 -progress pipe:1 $movie
@@ -25,7 +27,7 @@ export def record [out: path, scenario: closure] {
             $error.exit_code? | default 1
         }
         $status | job send 0 --tag 1
-    } | ignore
+    }
     let scenario_error = try {
         wait-for-frame $progress
         do $scenario
@@ -33,7 +35,7 @@ export def record [out: path, scenario: closure] {
     } catch {|error| $error }
     let scenario_end = ((date now) - $started) / 1sec
     let recording_error = try {
-        let status = job recv --tag 1 --timeout 180sec
+        let status = finish-capture $capture $progress $scenario_end
         if $status != 0 { error make {msg: 'Screen recording failed; see recording/capture.stderr'} }
         let result = ^ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,nb_frames:format=duration -of json $movie | complete
         $result.stderr | save --force ($logs | path join ffprobe.stderr)
@@ -61,6 +63,24 @@ export def record [out: path, scenario: closure] {
         error make $scenario_error
     }
     if $recording_error != null { error make $recording_error }
+}
+
+def finish-capture [capture: int, progress: path, scenario_end: float] {
+    let through = ([
+        40
+        ($scenario_end + 5)
+    ] | math max) * 1_000_000
+    for _ in 1..240 {
+        let status = try { job recv --tag 1 --timeout 250ms }
+        if $status != null { return $status }
+        if not ($progress | path exists) { continue }
+        let covered = open --raw $progress
+        | parse --regex '(?ms)^frame=(?<frames>\d+)$.*?^out_time_us=(?<time>\d+)$'
+        | any {|sample| ($sample.frames | into int) >= 600 and ($sample.time | into int) >= $through }
+        if $covered { break }
+    }
+    'q' | job send $capture
+    job recv --tag 1 --timeout 15sec
 }
 
 def wait-for-frame [progress: path] {
