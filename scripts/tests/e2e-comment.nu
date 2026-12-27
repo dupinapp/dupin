@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from ../.. nixpkgs#nushell --command nu --no-config-file
 
 def assert [condition: bool, message: string] {
     if not $condition { error make {msg: $message} }
@@ -9,6 +10,7 @@ let root = mktemp --directory | path expand
 let failure = try {
     let bin = $root | path join bin
     mkdir $bin
+    ln --symbolic $nu.current-exe ($bin | path join nix)
     let gh = $bin | path join gh
     cp scripts/tests/fixtures/e2e-gh.nu $gh
     ^chmod +x $gh

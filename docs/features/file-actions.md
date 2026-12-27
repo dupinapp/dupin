@@ -1,10 +1,10 @@
 # File actions
 
-The action screen opens, moves, renames, copies or shares the selected file, folder or app.
+The action screen lets you open, move, rename, copy or share the selected file, folder or app.
 
 ## Open it
 
-<kbd>→</kbd> at the end of an unselected input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> on a result.
+Press <kbd>→</kbd> at the end of an unselected input, or press <kbd>⌘K</kbd> or <kbd>⌃K</kbd> on a result.
 
 ## What you see
 
@@ -39,7 +39,7 @@ The action screen opens, moves, renames, copies or shares the selected file, fol
 | **Copy**                                                           | Copies the item itself, as <kbd>⌘C</kbd> in Finder does: paste it in Finder, a chat or a mail                                                                    |
 | **Copy name**                                                      | Copies the item's name                                                                                                                                           |
 | **Rename…**                                                        | Puts the name in the input, the part before its extension selected; <kbd>↩</kbd> renames it in the same folder, <kbd>Esc</kbd> returns to the search unchanged   |
-| **Move to…**, **Copy to…**                                         | Opens a Spotlight folder search; type a folder name, select it and <kbd>↩</kbd> to confirm, or <kbd>Esc</kbd> to return to the original search                   |
+| **Move to…**, **Copy to…**                                         | Opens a Spotlight folder search; type a folder name, select it and press <kbd>↩</kbd> to confirm, or <kbd>Esc</kbd> to return to the original search             |
 | **Duplicate**                                                      | Copies the item beside itself: `report copy.pdf`, then `report copy 2.pdf`                                                                                       |
 | **Compress**                                                       | Zips the item beside itself: `report.pdf.zip`, then `report.pdf 2.zip`                                                                                           |
 | **Move to Trash**                                                  | Opens a confirmation with Cancel selected; choose Move to Trash explicitly to continue                                                                           |
@@ -56,7 +56,7 @@ The action screen opens, moves, renames, copies or shares the selected file, fol
 
 - A name that is empty, `.` or `..`, contains `/` or `:`, or is longer than 255 UTF-16 code units (as APFS counts) shows why and stays editable; <kbd>↩</kbd> does nothing until it is fixed.
 - Renaming never replaces an existing item: if the name is taken, the rename fails and says so.
-- After success the result shows the new name in place.
+- On success, the result shows the new name in place.
 
 </details>
 

@@ -1,0 +1,960 @@
+{
+  "$id": "https://dupin.app/config.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Address": {
+      "description": "A command name, \"app:<bundle id>\", \"web:<keyword>\", \"file:<path>\", or one row as \"<command>/<row>\".",
+      "type": "string"
+    },
+    "Advanced": {
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Routes"
+            }
+          ],
+          "default": {},
+          "description": "What a command searches; \"default\" is the main search."
+        },
+        "kinds": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KindActions"
+            }
+          ],
+          "default": {},
+          "description": "Actions added to every row of a kind, and which of a kind's actions the action screen hides and lists first."
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/definitions/SourceStages"
+          },
+          "default": {},
+          "description": "The matcher and sorter of a source, \"apps\" (installed apps) or \"folder\" (folder browsing).",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "AliasTarget": {
+      "description": "A command name, \"app:<bundle id>\", \"web:<keyword>\" or \"file:<path>\".",
+      "type": "string"
+    },
+    "Aliases": {
+      "additionalProperties": {
+        "$ref": "#/definitions/AliasTarget"
+      },
+      "type": "object"
+    },
+    "Backdrop": {
+      "description": "\"off\", \"flow\", a package's shader as \"ext:<package>/<shader>\", or the path to a WGSL file.",
+      "type": "string"
+    },
+    "Calendar": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Turns Calendar search on and reserves the cal keyword. Settings → Search → Calendar search.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Clipboard": {
+      "additionalProperties": false,
+      "properties": {
+        "add_ignored_apps": {
+          "default": [],
+          "description": "Bundle identifiers whose copies are never read, besides the defaults.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Keeps what you copy, searchable with clip.",
+          "type": "boolean"
+        },
+        "ignored_apps": {
+          "default": null,
+          "description": "Bundle identifiers whose copies are never read, replacing the default list of password managers.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "include_files": {
+          "default": true,
+          "description": "Records files copied in Finder, kept by their location.",
+          "type": "boolean"
+        },
+        "include_images": {
+          "default": true,
+          "description": "Records images and screenshots, converted to PNG.",
+          "type": "boolean"
+        },
+        "max_entries": {
+          "default": 200,
+          "description": "The most entries kept, from 1 to 10000; past it, the oldest entry goes first.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_entry_bytes": {
+          "default": 65536,
+          "description": "The largest text kept, from 1024 to 1048576 bytes; larger text is skipped, never truncated.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_image_bytes": {
+          "default": 4194304,
+          "description": "The largest image kept after converting it to PNG, from 65536 to 33554432 bytes.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "remove_ignored_apps": {
+          "default": [],
+          "description": "Default exclusions whose copies are read after all.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "retention": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Retention"
+            }
+          ],
+          "default": "7d",
+          "description": "How long copies are kept: \"1d\", \"7d\", \"30d\", \"90d\" or \"forever\"."
+        }
+      },
+      "type": "object"
+    },
+    "Colors": {
+      "additionalProperties": false,
+      "properties": {
+        "accent": {
+          "default": null,
+          "description": "The accent colour, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "background": {
+          "default": null,
+          "description": "The panel's background tint, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hover": {
+          "default": null,
+          "description": "The hover colour, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "secondary": {
+          "default": null,
+          "description": "The secondary text colour, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selected_text": {
+          "default": null,
+          "description": "The text colour on the selected row, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "separator": {
+          "default": null,
+          "description": "The colour of separator lines, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "default": null,
+          "description": "The primary text colour, as #RRGGBB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DisplaySelection": {
+      "enum": [
+        "mouse",
+        "main",
+        "active"
+      ],
+      "type": "string"
+    },
+    "FontFamily": {
+      "description": "\"system\" (San Francisco), \"monospace\" (SF Mono), or an installed family's name.",
+      "type": "string"
+    },
+    "HotkeyTarget": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Launches the app or brings it to the front.",
+          "properties": {
+            "bundle_id": {
+              "description": "The app's macOS bundle identifier, such as \"com.apple.calculator\".",
+              "type": "string"
+            },
+            "hide_if_frontmost": {
+              "default": false,
+              "description": "Hides the app if it is already frontmost.",
+              "type": "boolean"
+            },
+            "target": {
+              "const": "app",
+              "description": "What the shortcut does: \"app\", \"command\", \"script\" or \"dupin\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "bundle_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Runs a shell command line silently in the background.",
+          "properties": {
+            "command": {
+              "description": "A shell command line, run silently in the background from your home directory with $SHELL -lc.",
+              "type": "string"
+            },
+            "target": {
+              "const": "command",
+              "description": "What the shortcut does: \"app\", \"command\", \"script\" or \"dupin\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "command"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Runs a script command with optional arguments.",
+          "properties": {
+            "args": {
+              "description": "Arguments passed to the script.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "script": {
+              "description": "A script command's executable file name, including its extension.",
+              "type": "string"
+            },
+            "target": {
+              "const": "script",
+              "description": "What the shortcut does: \"app\", \"command\", \"script\" or \"dupin\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "script"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Shows the panel in one of Dupin's commands or web searches, runs one row, or opens an aliased app or file.",
+          "properties": {
+            "command": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Address"
+                }
+              ],
+              "description": "What the shortcut reaches, written as an alias's target is (a command name, \"app:<bundle id>\", \"web:<keyword>\" or \"file:<path>\"), or one row as \"<command>/<row>\", such as \"system/sleep\"."
+            },
+            "query": {
+              "description": "Text typed into the command's or web search's search, at most 1024 bytes on one line.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "target": {
+              "const": "dupin",
+              "description": "What the shortcut does: \"app\", \"command\", \"script\" or \"dupin\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "command"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "InputSource": {
+      "description": "\"ascii\", \"keep\", or an input source identifier such as \"com.apple.keylayout.ABC\".",
+      "type": "string"
+    },
+    "KindAction": {
+      "additionalProperties": false,
+      "properties": {
+        "extension": {
+          "description": "An extension's kind action, as \"<package>/<name>\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "script": {
+          "description": "The file name of a script command in the scripts folder, run with the row's value as its one argument.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The action's name in the action screen.",
+          "type": "string"
+        },
+        "url": {
+          "description": "An http or https URL with a host, opened with the row's value percent-encoded into its placeholders: {text}, {url}, {path} or {name}, by kind.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "KindActions": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KindConfig"
+            }
+          ],
+          "description": "App rows."
+        },
+        "file": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KindConfig"
+            }
+          ],
+          "description": "File and folder rows."
+        },
+        "text": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KindConfig"
+            }
+          ],
+          "description": "Text rows."
+        },
+        "url": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KindConfig"
+            }
+          ],
+          "description": "URL rows."
+        }
+      },
+      "type": "object"
+    },
+    "KindConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Up to 16 actions added to every row of this kind, after its own, each with a title and one of script, url or extension.",
+          "items": {
+            "$ref": "#/definitions/KindAction"
+          },
+          "type": "array"
+        },
+        "hide": {
+          "description": "Action IDs, or \"<package>/<action>\", left out of the action screen, up to 32; their keys still run them. File and app rows only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "order": {
+          "description": "Action IDs, or \"<package>/<action>\", listed first in this order, up to 32; the rest follow as usual. File and app rows only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Position": {
+      "enum": [
+        "center",
+        "top",
+        "bottom"
+      ],
+      "type": "string"
+    },
+    "Retention": {
+      "enum": [
+        "1d",
+        "7d",
+        "30d",
+        "90d",
+        "forever"
+      ],
+      "type": "string"
+    },
+    "Route": {
+      "additionalProperties": false,
+      "properties": {
+        "append_sources": {
+          "description": "Sources searched after the command's own: \"files\" and \"files.contents\" add Spotlight results below the apps.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Routes": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Route"
+            }
+          ],
+          "description": "The main search."
+        }
+      },
+      "type": "object"
+    },
+    "Rows": {
+      "anyOf": [
+        {
+          "const": "auto"
+        },
+        {
+          "maximum": 16,
+          "minimum": 3,
+          "type": "integer"
+        }
+      ],
+      "description": "\"auto\", or a count of rows from 3 to 16."
+    },
+    "SearchIcon": {
+      "description": "\"sf:\" and an SF Symbol's name, or up to 8 characters of text.",
+      "type": "string"
+    },
+    "Snippet": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "An optional display name, up to 80 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The text to copy, up to 64 KiB.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "SourceStages": {
+      "additionalProperties": false,
+      "properties": {
+        "matcher": {
+          "description": "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", or a package's \"<package>/<filter>\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sorter": {
+          "description": "How the source orders its matches: \"builtin.relevance\", \"builtin.title\", or a package's \"<package>/<filter>\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Sync": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_nfs": {
+          "description": "Allows a sync folder on an NFS share.",
+          "type": "boolean"
+        },
+        "folder": {
+          "description": "The folder this Mac syncs through; set here, it wins over the one chosen with dupin sync on.",
+          "type": "string"
+        },
+        "settings": {
+          "description": "Syncs shared settings stored over a read-only config.jsonc.",
+          "type": "boolean"
+        },
+        "snippets": {
+          "description": "Syncs the snippets you add in Dupin.",
+          "type": "boolean"
+        },
+        "usage": {
+          "description": "Syncs usage history.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Theme": {
+      "additionalProperties": false,
+      "properties": {
+        "background_opacity": {
+          "default": 45,
+          "description": "How opaque the theme background is over Liquid Glass, from 0 to 100 per cent.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "corner_radius": {
+          "default": 14,
+          "description": "The panel's corner radius, from 0 to 32 points; applies after a relaunch.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dark": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Colors"
+            }
+          ],
+          "default": {
+            "accent": null,
+            "background": null,
+            "hover": null,
+            "secondary": null,
+            "selected_text": null,
+            "separator": null,
+            "text": null
+          },
+          "description": "Colours used in dark appearance; an omitted colour uses the system palette."
+        },
+        "font_family": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FontFamily"
+            }
+          ],
+          "default": "system",
+          "description": "The font: \"system\" (San Francisco), \"monospace\" (SF Mono), or an installed family's name; a comma-separated list tries each in order."
+        },
+        "font_size": {
+          "default": 15,
+          "description": "The font size, from 12 to 20 points.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "light": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Colors"
+            }
+          ],
+          "default": {
+            "accent": null,
+            "background": null,
+            "hover": null,
+            "secondary": null,
+            "selected_text": null,
+            "separator": null,
+            "text": null
+          },
+          "description": "Colours used in light appearance; an omitted colour uses the system palette."
+        },
+        "panel_width": {
+          "default": 680,
+          "description": "The panel's width, from 400 to 1200 points.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "row_height": {
+          "default": 52,
+          "description": "Each result row's height, from 52 to 100 points and at least 3 × font_size + 7.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "search_icon": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SearchIcon"
+            }
+          ],
+          "default": "sf:magnifyingglass",
+          "description": "What stands before the query field: \"sf:\" and an SF Symbol's name, or up to 8 characters of text."
+        }
+      },
+      "type": "object"
+    },
+    "WebSearch": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The name shown for the search; it may not contain {query}.",
+          "type": "string"
+        },
+        "url": {
+          "description": "An HTTP or HTTPS URL template with exactly one {query} in its path, query or fragment, or exactly \"maps://?q={query}\" for Apple Maps.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "$schema": {
+      "description": "The JSON Schema this file follows.",
+      "type": "string"
+    },
+    "advanced": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Advanced"
+        }
+      ],
+      "description": "Recomposes searches: the sources' matchers and sorters, what the main search searches, and the actions each kind of row offers."
+    },
+    "aliases": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Aliases"
+        }
+      ],
+      "description": "Shorthands typed in the main search, mapped to a command name, \"app:<bundle id>\", \"web:<keyword>\" or \"file:<path>\". Up to 64."
+    },
+    "auto_update": {
+      "default": true,
+      "description": "Whether a release build checks for and installs its channel's updates by itself.",
+      "type": "boolean"
+    },
+    "backdrop": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Backdrop"
+        }
+      ],
+      "default": "off",
+      "description": "A shader animated behind the panel: \"off\", \"flow\", a package's shader as \"ext:<package>/<shader>\", or the path to a WGSL file."
+    },
+    "bindings": {
+      "additionalProperties": {
+        "$ref": "#/definitions/HotkeyTarget"
+      },
+      "default": {},
+      "description": "Global shortcuts, keyed by chord, that open one of Dupin's commands or web searches, run a row, launch an app, or run a shell command or script.",
+      "type": "object"
+    },
+    "calculator": {
+      "default": true,
+      "description": "Shows calculator results. Settings → Search → Calculator.",
+      "type": "boolean"
+    },
+    "calculator_currency": {
+      "default": false,
+      "description": "Converts currencies in app search. Settings → Search → Currency conversion.",
+      "type": "boolean"
+    },
+    "calendar": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Calendar"
+        }
+      ],
+      "default": {
+        "enabled": false
+      },
+      "description": "Calendar search."
+    },
+    "clipboard": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Clipboard"
+        }
+      ],
+      "default": {
+        "enabled": false,
+        "include_files": true,
+        "include_images": true,
+        "max_entries": 200,
+        "max_entry_bytes": 65536,
+        "max_image_bytes": 4194304,
+        "retention": "7d"
+      },
+      "description": "Clipboard history."
+    },
+    "dictionary_keywords": {
+      "default": [
+        "define",
+        "d"
+      ],
+      "description": "Keywords that enter Dictionary search.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "display": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/DisplaySelection"
+        }
+      ],
+      "default": "mouse",
+      "description": "Which display the panel opens on: \"mouse\" (the one with the pointer), \"main\", or \"active\" (the one with the focused window)."
+    },
+    "down_key": {
+      "default": "",
+      "description": "A chord that works as ↓ in the lists, written as hotkey is, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none.",
+      "type": "string"
+    },
+    "extensions": {
+      "default": false,
+      "description": "Runs the extensions in the extensions folder beside config.jsonc.",
+      "type": "boolean"
+    },
+    "file_demotions": {
+      "default": [
+        "~/Library",
+        "Caches",
+        "node_modules",
+        ".git",
+        "target",
+        "build",
+        "dist"
+      ],
+      "description": "Directories whose files rank lower in file search without being excluded; an empty list turns this off.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "file_limit": {
+      "default": 200,
+      "description": "The most file search results shown, capped at 10,000; 0 shows none.",
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "hotkey": {
+      "default": "cmd+space",
+      "description": "The shortcut that shows and hides the panel: modifiers cmd, alt, ctrl and shift joined with + to a key, such as \"alt+space\". Empty disables it.",
+      "type": "string"
+    },
+    "input_source": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/InputSource"
+        }
+      ],
+      "default": "ascii",
+      "description": "The keyboard input source while the panel shows: \"ascii\" switches to one that types ASCII, \"keep\" leaves it alone, or an input source identifier such as \"com.apple.keylayout.ABC\"."
+    },
+    "pinned_apps": {
+      "default": [],
+      "description": "Paths of the apps pinned to lead the recent items shown before you type.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "position": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Position"
+        }
+      ],
+      "default": "center",
+      "description": "Where the query field sits: \"center\" in the middle of the display, \"top\" near its top, or \"bottom\" near its bottom with the results above it."
+    },
+    "rows": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Rows"
+        }
+      ],
+      "default": "auto",
+      "description": "How many result rows show before the list scrolls: \"auto\" fills the room the display leaves, or a count from 3 to 16."
+    },
+    "selection_hotkey": {
+      "default": "",
+      "description": "The shortcut that searches the text selected in the front app. Empty keeps selected-text search off.",
+      "type": "string"
+    },
+    "show_recent": {
+      "default": false,
+      "description": "Lists recently and frequently used apps and files before you type. Settings → Search → Show recent items.",
+      "type": "boolean"
+    },
+    "snippet_keywords": {
+      "default": [
+        "snip"
+      ],
+      "description": "Keywords that enter Snippets search.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "snippet_paste": {
+      "default": false,
+      "description": "Makes Enter on a snippet also paste it into the app you were using. Settings → Search → Paste snippets.",
+      "type": "boolean"
+    },
+    "snippets": {
+      "additionalProperties": {
+        "$ref": "#/definitions/Snippet"
+      },
+      "default": {},
+      "description": "Read-only snippets keyed by a short keyword, listed beside the ones you add in Dupin.",
+      "type": "object"
+    },
+    "sync": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Sync"
+        }
+      ],
+      "description": "Syncing through a shared folder."
+    },
+    "system_automation": {
+      "default": false,
+      "description": "Shows Restart, Shut Down, Log Out and Empty Trash. Settings → General → Advanced → System Command Automation.",
+      "type": "boolean"
+    },
+    "telemetry": {
+      "default": true,
+      "description": "Whether an official release sends the anonymous daily usage ping; other builds never do.",
+      "type": "boolean"
+    },
+    "theme": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Theme"
+        }
+      ],
+      "default": {
+        "background_opacity": 45,
+        "corner_radius": 14,
+        "dark": {
+          "accent": null,
+          "background": null,
+          "hover": null,
+          "secondary": null,
+          "selected_text": null,
+          "separator": null,
+          "text": null
+        },
+        "font_family": "system",
+        "font_size": 15,
+        "light": {
+          "accent": null,
+          "background": null,
+          "hover": null,
+          "secondary": null,
+          "selected_text": null,
+          "separator": null,
+          "text": null
+        },
+        "panel_width": 680,
+        "row_height": 52,
+        "search_icon": "sf:magnifyingglass"
+      },
+      "description": "The panel's size, font, search icon and colours."
+    },
+    "up_key": {
+      "default": "",
+      "description": "A chord that works as ↑ in the lists, written as hotkey is, such as \"ctrl+p\". Needs ctrl or alt unless it is a function key; empty for none.",
+      "type": "string"
+    },
+    "web_fallbacks": {
+      "default": [],
+      "description": "Web search keywords, in display order (up to 20), shown only when the main search finds no match.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "web_searches": {
+      "additionalProperties": {
+        "$ref": "#/definitions/WebSearch"
+      },
+      "description": "Web searches by keyword, each a display name and a URL template with one {query}. Setting this replaces the built-in ones; an empty object disables them all.",
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "title": "Dupin configuration",
+  "type": "object"
+}

@@ -2,7 +2,7 @@
 
 The `dupin` binary inside Dupin.app is also its command-line client. The Homebrew casks, the Nix package and the home-manager module put it on `PATH`. For a direct download, link it yourself, for example `ln -s /Applications/Dupin.app/Contents/MacOS/dupin ~/.local/bin/dupin`.
 
-It is how tools outside Dupin drive it: a terminal, a shell script or an AI agent opens the panel, asks you to pick, reads snapshots or changes the configuration. [Extensions](./extensions.md) are different: they run inside Dupin, sandboxed, and answer a keyword in the panel.
+It lets tools outside Dupin drive it: a terminal, shell script or AI agent can open the panel, prompt you to pick a value, read snapshots or change the configuration. [Extensions](./extensions.md) are different: they run inside Dupin, sandboxed, and respond to a keyword in the panel.
 
 <WaysIn>
 
@@ -12,7 +12,7 @@ Three ways in: you use the panel; extensions run inside Dupin, sandboxed; script
 
 ## The panel
 
-With a resident Dupin instance, `dupin open --query 'Safari'` shows the panel without activating a result; Enter does nothing for half a second after it appears, so a key meant for another app can't choose one.
+With a resident Dupin instance, `dupin open --query 'Safari'` shows the panel without activating a result; Enter is ignored for half a second after the panel appears, so a keystroke meant for another app can't accidentally trigger a result.
 
 `printf 'red\nblue\n' | dupin pick` opens a transient picker; Enter prints the original value and Esc exits unsuccessfully. For structured values, use `dupin pick --input-json` with a JSON array. Values are displayed as data, including objects containing paths or action names. Picker sessions never add history entries.
 
@@ -24,7 +24,7 @@ With a resident Dupin instance, `dupin open --query 'Safari'` shows the panel wi
 
 `dupin telemetry status`, `dupin telemetry enable` and `dupin telemetry disable` show and change whether the running Dupin sends the [anonymous usage ping](./telemetry.md#opting-out).
 
-`dupin --help`, `dupin --version` and `dupin --licenses` (the third-party notices Dupin.app carries) perform no app or configuration work.
+`dupin --help`, `dupin --version` and `dupin --licenses` (the third-party notices bundled with Dupin.app) perform no app or configuration work.
 
 `dupin mcp` serves the same controls, with configuration reading and validation, to agents over the Model Context Protocol; see [MCP server](./mcp.md).
 
@@ -39,7 +39,7 @@ dupin ext check examples/extensions/word-count-js --json
 dupin ext run examples/extensions/word-count-js --query 'two words' --json
 ```
 
-`dupin ext check DIR` and `dupin ext run DIR --query QUERY` load an extension folder as the launcher does and print its answer; a failure exits non-zero with a diagnostic naming the code, file, field and a fix. `dupin ext test DIR` replays the folder's fixtures and `dupin ext render DIR FIXTURE OUTPUT.png` renders a fixture's panel (see [Testing and rendering](./extensions.md#testing-and-rendering)). They test a folder on its own; the launcher loads [extensions](./extensions.md) from the configuration folder. Headless rendering shows the given text/detail/pair view without executing actions or loading configuration, history or application providers.
+`dupin ext check DIR` and `dupin ext run DIR --query QUERY` load an extension folder as the launcher does and print its answer; a failure exits non-zero with a diagnostic naming the code, file, field and a fix. `dupin ext test DIR` replays the folder's fixtures, and `dupin ext render DIR FIXTURE OUTPUT.png` renders a fixture's panel (see [Testing and rendering](./extensions.md#testing-and-rendering)). They test a folder on its own; the launcher loads [extensions](./extensions.md) from the configuration folder. Headless rendering shows the given text/detail/pair view without executing actions or loading configuration, history or application providers.
 
 ## The control socket
 

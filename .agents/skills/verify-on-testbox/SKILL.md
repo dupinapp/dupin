@@ -21,7 +21,7 @@ description: Run a change on a Blacksmith Testbox and record a video of it for t
    blacksmith --org dupinapp testbox run --id <id> --wait-timeout 40m \
      "$tmux 'nix develop --command just build'"
    blacksmith --org dupinapp testbox run --id <id> \
-     "$tmux 'just e2e result/Applications/Dupin.app --record'"
+     "$tmux 'nix run --inputs-from . nixpkgs#just -- e2e result/Applications/Dupin.app --record'"
    blacksmith --org dupinapp testbox download --id <id> target/e2e/launcher-flow.mp4
    ```
 

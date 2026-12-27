@@ -12,10 +12,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     crane.url = "github:ipetkov/crane";
-    git-hooks = {
-      url = "github:cachix/git-hooks.nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    repo-hooks.url = "github:x-ryoppippi/repo-hooks.nix";
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -34,8 +31,8 @@
 
       imports = [
         inputs.treefmt-nix.flakeModule
-        inputs.git-hooks.flakeModule
-        ./nix/git-hooks.nix
+        inputs.repo-hooks.flakeModules.default
+        ./nix/repo-hooks.nix
         ./nix/packages.nix
         ./nix/pnpm.nix
         ./nix/home-manager.nix

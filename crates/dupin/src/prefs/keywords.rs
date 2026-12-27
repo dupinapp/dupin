@@ -130,7 +130,7 @@ impl Prefs {
         }
         if current.len() >= dupin_core::config::MAX_ALIASES {
             self.keywords.problem = Some(format!(
-                "config.toml takes at most {} aliases",
+                "config.jsonc takes at most {} aliases",
                 dupin_core::config::MAX_ALIASES
             ));
             return;
@@ -580,7 +580,7 @@ mod tests {
     #[test]
     fn the_page_lists_aliases_beside_built_in_keywords_with_conflicts() {
         let config = Config::parse(
-            "dictionary_keywords = [\"word\"]\n[aliases]\nlookup = \"dictionary\"\nword = \"calendar\"",
+            r#"{ "dictionary_keywords": ["word"], "aliases": { "lookup": "dictionary", "word": "calendar" } }"#,
         )
         .unwrap();
         let keywords = Keywords::new(&config);

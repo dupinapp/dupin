@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 use headless-config.nu [scenario-env panel-height headless headless-in]
 
@@ -725,13 +726,17 @@ export def scratch-environment [
         | path join dupin
     ) $config
     if $image.config? != null {
-        cp $image.config ($config | path join dupin config.toml)
+        cp $image.config ($config | path join dupin config.jsonc)
     }
     cp --recursive examples/shaders ($config | path join dupin shaders)
     if $image.backdrop? != null {
-        let file = $config | path join dupin config.toml
-        let settings = if ($file | path exists) { open $file } else { {} }
-        $settings | upsert backdrop $image.backdrop | to toml | save --force $file
+        let file = $config | path join dupin config.jsonc
+        let settings = if ($file | path exists) {
+            open --raw $file | from json
+        } else {
+            {}
+        }
+        $settings | upsert backdrop $image.backdrop | to json --indent 2 | save --force $file
     }
     let environment = {
         XDG_DATA_HOME: ($tmp | path join $"($name)-data")

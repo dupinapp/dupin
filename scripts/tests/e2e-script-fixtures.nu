@@ -1,3 +1,6 @@
+#!/usr/bin/env nix
+#! nix shell --inputs-from ../.. nixpkgs#nushell --command nu --no-config-file
+
 use std/assert
 use ../e2e-script-fixtures.nu [prepare-scripts cleanup-scripts script-processes-stopped]
 

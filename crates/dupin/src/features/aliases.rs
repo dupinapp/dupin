@@ -70,7 +70,7 @@ fn register(config: &Config, commands: &mut Configure, application: impl Fn(&str
             .map(|(alias, problem)| format!("`{alias}` {problem}"))
             .collect();
         commands.notices.push(format!(
-            "Some aliases in config.toml were left out: {}.",
+            "Some aliases in config.jsonc were left out: {}.",
             problems.join("; ")
         ));
     }
@@ -168,17 +168,22 @@ mod tests {
     use super::*;
     use crate::commands::configured;
 
-    fn config(aliases: &str) -> Config {
-        Config::parse(&format!("[calendar]\nenabled = true\n[aliases]\n{aliases}")).unwrap()
+    fn config(aliases: serde_json::Value) -> Config {
+        Config::parse(&serde_json::json!({ "calendar": { "enabled": true }, "aliases": aliases }).to_string())
+            .unwrap()
     }
 
     #[test]
     fn aliases_reach_commands_web_searches_apps_and_files() {
         let folder = tempfile::tempdir().unwrap();
-        let config = config(&format!(
-            "c = \"calendar\"\nlookup = \"dictionary\"\ngoo = \"web:g\"\nff = \"app:org.mozilla.firefox\"\ntmp = \"file:{}\"\nwc = \"word-count\"",
-            folder.path().display()
-        ));
+        let config = config(serde_json::json!({
+            "c": "calendar",
+            "lookup": "dictionary",
+            "goo": "web:g",
+            "ff": "app:org.mozilla.firefox",
+            "tmp": format!("file:{}", folder.path().display()),
+            "wc": "word-count",
+        }));
         let commands = crate::commands::configured_with(&config, |bundle| {
             (bundle == "org.mozilla.firefox").then(|| PathBuf::from("/Applications/Firefox.app"))
         })
@@ -217,9 +222,15 @@ mod tests {
 
     #[test]
     fn built_in_and_configured_keywords_win_and_each_problem_is_reported() {
-        let config = config(
-            "d = \"calendar\"\ng = \"clipboard\"\nin = \"snapshots\"\nx = \"clipboard\"\ny = \"web:nope\"\nz = \"app:com.example.missing\"\nw = \"file:/nonexistent/dupin\"",
-        );
+        let config = config(serde_json::json!({
+            "d": "calendar",
+            "g": "clipboard",
+            "in": "snapshots",
+            "x": "clipboard",
+            "y": "web:nope",
+            "z": "app:com.example.missing",
+            "w": "file:/nonexistent/dupin",
+        }));
         let configured = configured(&config).unwrap();
         let problems = &configured.alias_problems;
         assert_eq!(problems["d"], "is already a keyword of Dictionary");
@@ -234,7 +245,7 @@ mod tests {
         assert!(problems["w"].contains("which doesn't exist"));
         let notice = configured.notice.unwrap();
         assert!(
-            notice.contains("Some aliases in config.toml were left out: `d` is already"),
+            notice.contains("Some aliases in config.jsonc were left out: `d` is already"),
             "{notice}"
         );
         assert_eq!(
@@ -248,7 +259,7 @@ mod tests {
     fn a_command_alias_enters_the_command_as_its_keyword_does() {
         use dupin_core::{Effect, Intent};
 
-        let configured = configured(&config("c = \"calendar\"")).unwrap();
+        let configured = configured(&config(serde_json::json!({ "c": "calendar" }))).unwrap();
         let mut session = Session::new(History::default(), configured.registry).unwrap();
         session.set_query("c");
         let effects = session.intent(Intent::Space).unwrap();
@@ -259,7 +270,11 @@ mod tests {
     #[test]
     fn per_feature_keywords_keep_working_beside_aliases() {
         let config = Config::parse(
-            "dictionary_keywords = [\"word\"]\nsnippet_keywords = [\"sn\"]\n[aliases]\nlookup = \"dictionary\"\nsnips = \"snippets\"",
+            r#"{
+  "dictionary_keywords": ["word"],
+  "snippet_keywords": ["sn"],
+  "aliases": { "lookup": "dictionary", "snips": "snippets" }
+}"#,
         )
         .unwrap();
         let configured = configured(&config).unwrap();
@@ -293,7 +308,8 @@ mod tests {
         use crate::features::extensions::add_extensions;
 
         let config =
-            Config::parse("[aliases]\nwc = \"word-count\"\nwords = \"word-count\"\nwc2 = \"other\"").unwrap();
+            Config::parse(r#"{ "aliases": { "wc": "word-count", "words": "word-count", "wc2": "other" } }"#)
+                .unwrap();
         let mut commands = configured(&config).unwrap();
         let added = add_extensions(&mut commands, &[Arc::new(extension("Word Count", "wc"))]);
         let words = id("extension.word-count");
@@ -307,7 +323,8 @@ mod tests {
                 .any(|problem| problem.contains("alias `wc2` names `other`"))
         );
 
-        let config = Config::parse("[aliases]\nwc = \"calendar\"\n[calendar]\nenabled = true").unwrap();
+        let config =
+            Config::parse(r#"{ "aliases": { "wc": "calendar" }, "calendar": { "enabled": true } }"#).unwrap();
         let mut configured = configured(&config).unwrap();
         let added = add_extensions(&mut configured, &[Arc::new(extension("Word Count", "wc"))]);
         assert_eq!(
@@ -320,10 +337,8 @@ mod tests {
     #[test]
     fn two_aliases_for_one_folder_list_it_once() {
         let folder = tempfile::tempdir().unwrap();
-        let config = config(&format!(
-            "doc = \"file:{0}\"\ndocs = \"file:{0}\"",
-            folder.path().display()
-        ));
+        let folder_alias = format!("file:{}", folder.path().display());
+        let config = config(serde_json::json!({ "doc": folder_alias, "docs": folder_alias }));
         let configured = configured(&config).unwrap();
         let listed: Vec<_> = configured
             .registry

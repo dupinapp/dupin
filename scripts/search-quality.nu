@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 use main-build.nu find-main-artifact
 
@@ -418,7 +419,7 @@ def what-to-do []: nothing -> string {
         "#### What to do"
         ""
         "1. Look at what this pull request changes in ranking: the matcher (`crates/dupin-core/src/fuzzy.rs`), the history's boosts (`crates/dupin-core/src/history.rs`), the apps source (`crates/dupin-mac/src/apps.rs`), the rows that name keywords (`crates/dupin-core/src/session/keywords.rs`) and how providers' rows are merged (`crates/dupin-core/src/session/search.rs`)."
-        "2. Reproduce it: `cargo build -p dupin-search-quality` and `nu scripts/search-quality.nu run` on this branch and on main (with `--out`), then `nu scripts/search-quality.nu compare <main's> <this branch's>`. The benchmark is deterministic, so a regression here is a real one."
+        "2. Reproduce it: `cargo build -p dupin-search-quality` and `./scripts/search-quality.nu run` on this branch and on main (with `--out`), then `./scripts/search-quality.nu compare <main's> <this branch's>`. The benchmark is deterministic, so a regression here is a real one."
         "3. If the trade is intended, say why in the pull request. If a case no longer asks for what a person would want, change it in `scripts/search-quality/cases.toml` in this pull request and say why; keep its id when the intent stays the same."
     ] | str join "\n"
 }

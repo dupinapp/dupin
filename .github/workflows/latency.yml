@@ -44,17 +44,16 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix-cache
-      - run: nix profile install --inputs-from . nixpkgs#just nixpkgs#nushell
 
       - env:
           NATIVE_AT: ${{ inputs.ref && 'target/native-at' || '' }}
-        run: just latency-build ${NATIVE_AT:+"./$NATIVE_AT"}
+        run: nix run --inputs-from . nixpkgs#just -- latency-build ${NATIVE_AT:+"./$NATIVE_AT"}
 
       - name: Measure
         env:
           NATIVE_AT: ${{ inputs.ref && 'target/native-at' || '' }}
         run: >-
-          just latency-measure --out "$RUNNER_TEMP/latency/results.json"
+          nix run --inputs-from . nixpkgs#just -- latency-measure --out "$RUNNER_TEMP/latency/results.json"
           ${NATIVE_AT:+--native-at "$NATIVE_AT"}
 
       - name: Fetch main's results
@@ -62,7 +61,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: just latency-fetch-main "$GITHUB_REPOSITORY" "$GITHUB_SHA" --out "$RUNNER_TEMP/latency/main.json"
+        run: nix run --inputs-from . nixpkgs#just -- latency-fetch-main "$GITHUB_REPOSITORY" "$GITHUB_SHA" --out "$RUNNER_TEMP/latency/main.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,9 +79,9 @@ jobs:
           if [[ -f $RUNNER_TEMP/latency/main.json ]]; then
             main=("$RUNNER_TEMP/latency/main.json")
           fi
-          just latency-report "$RUNNER_TEMP/latency/results.json" "${main[@]}" \
+          nix run --inputs-from . nixpkgs#just -- latency-report "$RUNNER_TEMP/latency/results.json" "${main[@]}" \
             --repo "$GITHUB_REPOSITORY" --commit "$HEAD" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Hold extensions to native parity
         if: ${{ !inputs.ref }}
-        run: just latency-parity "$RUNNER_TEMP/latency/results.json" --summary "$GITHUB_STEP_SUMMARY"
+        run: nix run --inputs-from . nixpkgs#just -- latency-parity "$RUNNER_TEMP/latency/results.json" --summary "$GITHUB_STEP_SUMMARY"

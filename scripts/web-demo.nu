@@ -1,3 +1,6 @@
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
+
 # Builds the website's wasm demos as static folders, one per demo under `out`: each one's wasm,
 # its JavaScript bindings, and the Inter faces Rune fetches from beside them. The launcher and
 # backdrop demo (crates/dupin-web) goes in `out`/launcher and the Appearance settings demo

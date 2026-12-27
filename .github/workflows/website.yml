@@ -76,10 +76,10 @@ jobs:
       - name: Install the wasm toolchain and the wasm-bindgen CLI Cargo.lock pins
         run: >-
           nix profile install --inputs-from .
-          nixpkgs#nodejs nixpkgs#pnpm_12 nixpkgs#just nixpkgs#nushell
+          nixpkgs#nodejs nixpkgs#pnpm_12
           .#rust-toolchain nixpkgs#lld nixpkgs#wasm-bindgen-cli_0_2_130
-      - run: just web-demo
-      - run: just website::check
+      - run: nix run --inputs-from . nixpkgs#just -- web-demo
+      - run: nix run --inputs-from . nixpkgs#just -- website::check
 
       - name: Check for Cloudflare credentials
         id: credentials
@@ -101,7 +101,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: just website::deploy
+        run: nix run --inputs-from . nixpkgs#just -- website::deploy
       - name: Upload the pull request's Preview
         if: steps.credentials.outputs.ready == 'true' && github.event_name == 'pull_request'
         env:
@@ -119,7 +119,7 @@ jobs:
             echo "Pull request $PR is closed, so it gets no Preview."
             exit 0
           fi
-          just website::deploy-preview "$PREVIEW" 2>&1 | tee preview.log
+          nix run --inputs-from . nixpkgs#just -- website::deploy-preview "$PREVIEW" 2>&1 | tee preview.log
           url=$(grep -oE 'https://[^[:space:]"]+\.workers\.dev[^[:space:]"]*' preview.log | head -n 1)
           if [ -n "$url" ]; then
             echo "::notice title=Preview $PREVIEW::$url"

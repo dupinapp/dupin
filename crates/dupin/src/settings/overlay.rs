@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use dupin_storage::{Error, Limits, NewRecord, Storage, Store};
@@ -18,7 +17,7 @@ const LIMITS: Limits = Limits {
 #[serde(deny_unknown_fields)]
 struct Entry {
     key: String,
-    value: toml::Value,
+    value: serde_json::Value,
 }
 
 pub struct Overlay {
@@ -29,7 +28,7 @@ pub struct Overlay {
 struct Open {
     shared: Arc<Store>,
     local: Arc<Store>,
-    stored: BTreeMap<String, (bool, toml::Value)>,
+    stored: super::Table,
 }
 
 type Listener = Box<dyn Fn() + Send + Sync>;
@@ -69,29 +68,19 @@ impl Overlay {
         if open.stored.is_empty() {
             return Ok(None);
         }
-        let table: toml::Table = open
-            .stored
-            .iter()
-            .map(|(key, (_, value))| (key.clone(), value.clone()))
-            .collect();
-        toml::to_string(&table)
+        serde_json::to_string_pretty(&open.stored)
             .map(Some)
             .map_err(|error| Error::Corrupt(format!("the stored settings ({error})")))
     }
 
-    pub fn write(&self, overlay: &toml::Table) -> Result<(), Error> {
+    pub fn write(&self, overlay: &super::Table) -> Result<(), Error> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let open = self.opened(&mut open)?;
         for (key, value) in overlay {
-            let shared = dupin_core::config::is_shared(key);
-            match open.stored.get(key) {
-                Some((was_shared, stored)) if *was_shared == shared && stored == value => continue,
-                Some((was_shared, _)) if *was_shared != shared => {
-                    let from = if *was_shared { &open.shared } else { &open.local };
-                    from.delete(&from.key_id(key))?;
-                }
-                _ => {}
+            if open.stored.get(key) == Some(value) {
+                continue;
             }
+            let shared = dupin_core::config::is_shared(key);
             let to = if shared { &open.shared } else { &open.local };
             let data = serde_json::to_value(Entry {
                 key: key.clone(),
@@ -107,7 +96,7 @@ impl Overlay {
             if shared {
                 crate::sync::wrote();
             }
-            open.stored.insert(key.clone(), (shared, value.clone()));
+            open.stored.insert(key.clone(), value.clone());
         }
         let removed: Vec<_> = open
             .stored
@@ -116,10 +105,13 @@ impl Overlay {
             .cloned()
             .collect();
         for key in removed {
-            if let Some((shared, _)) = open.stored.remove(&key) {
-                let from = if shared { &open.shared } else { &open.local };
-                from.delete(&from.key_id(&key))?;
-            }
+            let from = if dupin_core::config::is_shared(&key) {
+                &open.shared
+            } else {
+                &open.local
+            };
+            from.delete(&from.key_id(&key))?;
+            open.stored.remove(&key);
         }
         Ok(())
     }
@@ -187,19 +179,19 @@ fn shared_overlay() -> Option<Arc<Overlay>> {
     shared()
 }
 
-fn read_both(shared: &Store, local: &Store) -> Result<BTreeMap<String, (bool, toml::Value)>, Error> {
-    let mut stored = BTreeMap::new();
+fn read_both(shared: &Store, local: &Store) -> Result<super::Table, Error> {
+    let mut stored = super::Table::new();
     for (namespace, in_shared) in [(shared, true), (local, false)] {
         for (key, value) in entries(namespace)? {
             if dupin_core::config::is_shared(&key) == in_shared {
-                stored.insert(key, (in_shared, value));
+                stored.insert(key, value);
             }
         }
     }
     Ok(stored)
 }
 
-fn entries(namespace: &Store) -> Result<Vec<(String, toml::Value)>, Error> {
+fn entries(namespace: &Store) -> Result<Vec<(String, serde_json::Value)>, Error> {
     let mut entries = Vec::new();
     let mut before = None;
     loop {
@@ -229,8 +221,8 @@ mod tests {
         Arc::new(Storage::new(root, dupin_storage::MemoryKey::new(key.clone())))
     }
 
-    fn table(source: &str) -> toml::Table {
-        source.parse().unwrap()
+    fn table(source: &str) -> super::super::Table {
+        dupin_core::config::source::read(source).unwrap()
     }
 
     fn files(dir: &std::path::Path) -> Vec<Vec<u8>> {
@@ -250,14 +242,14 @@ mod tests {
         std::fs::read_dir(root.join(namespace).join("records")).map_or(0, |entries| entries.count())
     }
 
-    fn put_entry(namespace: &Store, key: &str, value: toml::Value) {
+    fn put_entry(namespace: &Store, key: &str, value: impl Into<serde_json::Value>) {
         namespace
             .upsert(
                 key,
                 NewRecord {
                     data: serde_json::to_value(Entry {
                         key: key.into(),
-                        value,
+                        value: value.into(),
                     })
                     .unwrap(),
                     blobs: Vec::new(),
@@ -273,28 +265,25 @@ mod tests {
         let storage = storage(root.path(), &key);
         {
             let shared = crate::synced::open(&storage, SHARED, LIMITS).unwrap();
-            put_entry(&shared, "file_limit", toml::Value::Integer(12));
-            put_entry(
-                &shared,
-                "selection_hotkey",
-                toml::Value::String("wrong shared".into()),
-            );
-            put_entry(&shared, "show_recent", toml::Value::Boolean(false));
+            put_entry(&shared, "file_limit", 12);
+            put_entry(&shared, "selection_hotkey", "wrong shared");
+            put_entry(&shared, "show_recent", false);
+            put_entry(&shared, "future_shared", true);
         }
         {
             let local = storage.open(LOCAL, LIMITS).unwrap();
-            put_entry(&local, "hotkey", toml::Value::String("local".into()));
-            put_entry(&local, "file_limit", toml::Value::Integer(99));
-            put_entry(&local, "future_option", toml::Value::Boolean(true));
+            put_entry(&local, "hotkey", "local");
+            put_entry(&local, "file_limit", 99);
+            put_entry(&local, "future_option", true);
         }
 
         let overlay = Overlay::new(storage.clone());
         let expected =
-            table("file_limit = 12\nhotkey = \"local\"\nshow_recent = false\nfuture_option = true\n");
+            table(r#"{ "file_limit": 12, "hotkey": "local", "show_recent": false, "future_option": true }"#);
         assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
         overlay.write(&expected).unwrap();
         assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
-        assert_eq!(records(root.path(), SHARED), 3);
+        assert_eq!(records(root.path(), SHARED), 4);
         assert_eq!(records(root.path(), LOCAL), 3);
         drop(overlay);
 
@@ -306,6 +295,7 @@ mod tests {
         assert!(local.get(&local.key_id("show_recent")).unwrap().is_none());
         assert!(shared.get(&shared.key_id("future_option")).unwrap().is_none());
         assert!(local.get(&local.key_id("selection_hotkey")).unwrap().is_none());
+        assert!(local.get(&local.key_id("future_shared")).unwrap().is_none());
     }
 
     #[test]
@@ -317,7 +307,7 @@ mod tests {
         assert!(!root.path().join(SHARED).exists(), "nothing opened before a save");
 
         let saved = table(
-            "hotkey = \"ctrl+alt+k\"\nfile_limit = 123\nfile_demotions = [\"~/Secret Project\"]\n[theme]\npanel_width = 900\n",
+            r#"{ "hotkey": "ctrl+alt+k", "file_limit": 123, "file_demotions": ["~/Secret Project"], "theme": { "panel_width": 900 } }"#,
         );
         overlay.write(&saved).unwrap();
         assert_eq!(
@@ -338,16 +328,16 @@ mod tests {
         let read = reopened.read().unwrap().unwrap();
         assert_eq!(table(&read), saved);
 
-        reopened.write(&table("file_limit = 7\n")).unwrap();
+        reopened.write(&table(r#"{ "file_limit": 7 }"#)).unwrap();
         assert_eq!(records(root.path(), SHARED), 1);
         assert_eq!(records(root.path(), LOCAL), 0);
         drop(reopened);
         let reopened = Overlay::new(storage(root.path(), &key));
         assert_eq!(
             table(&reopened.read().unwrap().unwrap()),
-            table("file_limit = 7\n")
+            table(r#"{ "file_limit": 7 }"#)
         );
-        reopened.write(&toml::Table::new()).unwrap();
+        reopened.write(&super::super::Table::new()).unwrap();
         assert_eq!(reopened.read().unwrap(), None);
     }
 
@@ -356,14 +346,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let key = dupin_storage::DataKey::generate().unwrap();
         let overlay = Overlay::new(storage(root.path(), &key));
-        overlay.write(&table("file_limit = 9\n")).unwrap();
+        overlay.write(&table(r#"{ "file_limit": 9 }"#)).unwrap();
         assert_matches!(Overlay::new(storage(root.path(), &key)).read(), Err(Error::Busy));
         drop(overlay);
         let before = files(root.path());
 
         let wrong = Overlay::new(storage(root.path(), &dupin_storage::DataKey::generate().unwrap()));
         assert!(wrong.read().is_err());
-        assert!(wrong.write(&table("file_limit = 1\n")).is_err());
+        assert!(wrong.write(&table(r#"{ "file_limit": 1 }"#)).is_err());
         drop(wrong);
         let locked = Overlay::new(Arc::new(Storage::new(root.path(), NoKey)));
         assert_matches!(locked.read(), Err(Error::Key(_)));
@@ -371,7 +361,10 @@ mod tests {
         assert_eq!(files(root.path()).len(), before.len(), "nothing written");
 
         let right = Overlay::new(storage(root.path(), &key));
-        assert_eq!(table(&right.read().unwrap().unwrap()), table("file_limit = 9\n"));
+        assert_eq!(
+            table(&right.read().unwrap().unwrap()),
+            table(r#"{ "file_limit": 9 }"#)
+        );
     }
 
     #[test]
@@ -383,7 +376,7 @@ mod tests {
             let namespace = storage.open(SHARED, LIMITS).unwrap();
             let data = serde_json::to_value(Entry {
                 key: "file_limit".into(),
-                value: toml::Value::Integer(1),
+                value: serde_json::Value::from(1),
             })
             .unwrap();
             namespace

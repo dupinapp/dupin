@@ -50,7 +50,7 @@ fn advanced_composition(k: &Kit, lines: &[String]) -> El {
         block = block.child(text(line).w_full().font(DESCRIPTION).color(k.c.text_muted).wrap());
     }
     block.child(
-        text("Edit [advanced] in config.toml to change it.")
+        text("Edit advanced in config.jsonc to change it.")
             .font(DESCRIPTION)
             .color(k.c.text_muted),
     )

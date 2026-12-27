@@ -1384,7 +1384,7 @@ pub(crate) mod tests {
         let mut scanner = Scanner::default();
         let initial = scanner.update(&directory, None).unwrap();
 
-        fs::write(root.join("config.toml"), "extensions = true").unwrap();
+        fs::write(root.join("config.jsonc"), r#"{ "extensions": true }"#).unwrap();
         assert!(scanner.update(&directory, None).is_none());
 
         fs::write(

@@ -147,7 +147,7 @@ let
   };
   failed = config: lib.any (assertion: !assertion.assertion) config.assertions;
 in
-assert lib.attrNames plain.xdg.configFile == [ "dupin/config.toml" ];
+assert lib.attrNames plain.xdg.configFile == [ "dupin/config.jsonc" ];
 assert declared.xdg.configFile."dupin/extensions/word-count".source == fixture;
 assert declared.xdg.configFile."dupin/extensions/my-notes".source == notes;
 assert declared.launchd.agents.dupin.enable;
@@ -219,7 +219,7 @@ pkgs.runCommand "dupin-home-manager-module"
       pkgs.jq
     ];
     grants = declared.xdg.configFile."dupin/extension-grants.toml".source;
-    advanced = advanced.xdg.configFile."dupin/config.toml".source;
+    advanced = advanced.xdg.configFile."dupin/config.jsonc".source;
     clash = pkgs.testers.testBuildFailure clashing.xdg.configFile."dupin/extension-grants.toml".source;
     expected = builtins.toJSON {
       version = 1;
@@ -256,17 +256,18 @@ pkgs.runCommand "dupin-home-manager-module"
     };
   }
   ''
-    toml2json "$advanced" | jq -e '.advanced == {
+    jq -e '."$schema" == "https://dupin.app/config.schema.json"' "$advanced"
+    jq -e '.advanced == {
       sources: { apps: { matcher: "builtin.prefix" } },
       commands: { default: { append_sources: ["files"] } },
       kinds: { file: { actions: [{ title: "Open in Zed", script: "open-in-zed" }], hide: ["quick-look"], order: ["reveal"] } }
-    }'
-    toml2json "$advanced" | jq -e '.aliases == { c: "calendar", ff: "app:org.mozilla.firefox", goo: "web:g" }'
-    toml2json "$advanced" | jq -e '.bindings == {
+    }' "$advanced"
+    jq -e '.aliases == { c: "calendar", ff: "app:org.mozilla.firefox", goo: "web:g" }' "$advanced"
+    jq -e '.bindings == {
       "cmd+shift+v": { target: "dupin", command: "clipboard" },
       "alt+cmd+d": { target: "dupin", command: "dictionary", query: "serendipity" }
-    }'
-    toml2json "$advanced" | jq -e '.sync =={ folder: "~/Library/Mobile Documents/com~apple~CloudDocs/Dupin" }'
+    }' "$advanced"
+    jq -e '.sync =={ folder: "~/Library/Mobile Documents/com~apple~CloudDocs/Dupin" }' "$advanced"
     toml2json "$bundledGrants" | jq --sort-keys . > bundled-actual.json
     printf '%s' "$bundledExpected" | jq --sort-keys . > bundled-expected.json
     diff bundled-expected.json bundled-actual.json

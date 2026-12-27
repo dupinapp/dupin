@@ -44,7 +44,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Contacts has no setting in `config.toml`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.toml` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
+Contacts has no setting in `config.jsonc`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.jsonc` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
 
 ```toml
 version = 1
@@ -62,7 +62,7 @@ Contacts holds one scope, which Settings → Extensions lists with the extension
 | --------------- | -------------------------------------------------------------- |
 | `contacts:read` | Read your contacts' names, companies, emails and phone numbers |
 
-As a bundled extension it has it while it runs as shipped; revoking it there stops the list.
+As a bundled extension, it has this scope while it runs as shipped; revoking it there stops the list.
 
 </details>
 

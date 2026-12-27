@@ -1,4 +1,5 @@
-#!/usr/bin/env nu
+#!/usr/bin/env nix
+#! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 use latency/measure.nu [measure-all resolve stage-names]
 use main-build.nu find-main-artifact
@@ -829,7 +830,7 @@ def what-to-do [regressed: list<record>]: nothing -> string {
         ""
         "1. Look at what this pull request changes on the per-keystroke path, starting with the stage named above: `dispatch_ms` hands the query's searches to the providers' workers, `provider_ms` is the providers' own searching, `merge_ms` merges and ranks their results on the UI thread (including waiting for it), and `layout_ms` builds, lays out and encodes the next frame."
         "2. Re-run the `latency` job: shared runners are noisy, and a slowdown that does not come back was noise."
-        $"3. Measure main and this branch on one machine: on each, `cargo build --profile latency -p dupin` and `nu scripts/latency.nu run --only ($only) --out target/latency/<main or branch>.json`, then `nu scripts/latency.nu compare target/latency/main.json target/latency/branch.json`."
+        $"3. Measure main and this branch on one machine: on each, `cargo build --profile latency -p dupin` and `./scripts/latency.nu run --only ($only) --out target/latency/<main or branch>.json`, then `./scripts/latency.nu compare target/latency/main.json target/latency/branch.json`."
         "4. If the slowdown is intended, say why in the pull request."
     ] | str join "\n"
 }

@@ -9,7 +9,7 @@ mod tests {
     #[test]
     fn dictionary_keywords_default_and_can_be_configured() {
         assert_eq!(Config::parse("").unwrap().dictionary_keywords, ["define", "d"]);
-        let config = Config::parse("dictionary_keywords = [\"word\", \"lookup\"]").unwrap();
+        let config = Config::parse(r#"{ "dictionary_keywords": ["word", "lookup"] }"#).unwrap();
         assert_eq!(config.dictionary_keywords, ["word", "lookup"]);
     }
 }

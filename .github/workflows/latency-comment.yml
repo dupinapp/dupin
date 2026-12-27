@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   comment:
     if: github.event.workflow_run.event == 'pull_request'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 15
     permissions:
       actions: read
@@ -58,7 +58,7 @@ jobs:
           fi
 
           body=$RUNNER_TEMP/body.md
-          nix shell --inputs-from . nixpkgs#nushell --command nu --no-config-file scripts/latency.nu report \
+          ./scripts/latency.nu report \
             "$directory/results.json" "${main[@]}" --repo "$REPO" --commit "$SHA" --run-url "$RUN_URL" >"$body"
 
           if [[ $(current_pr) != "$number" ]]; then

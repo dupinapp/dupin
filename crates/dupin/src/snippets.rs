@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn edits_rename_and_delete_by_keyword_and_refuse_what_config_toml_holds() {
+    fn edits_rename_and_delete_by_keyword_and_refuse_what_config_jsonc_holds() {
         let root = tempfile::tempdir().unwrap();
         let library = library(root.path(), &dupin_storage::DataKey::generate().unwrap());
         let declared = BTreeMap::from([(
@@ -427,7 +427,7 @@ mod tests {
                 .unwrap()
                 .keyword
                 .as_deref(),
-            Some("config.toml already has a snippet with this keyword")
+            Some("config.jsonc already has a snippet with this keyword")
         );
         assert_eq!(
             library
@@ -444,7 +444,7 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(keywords(&library), ["sign"]);
-        assert!(!library.delete("addr").unwrap(), "config.toml's stay");
+        assert!(!library.delete("addr").unwrap(), "config.jsonc's stay");
         assert!(library.delete("sign").unwrap());
         assert!(!library.delete("sign").unwrap());
         assert!(library.stored().is_empty());
