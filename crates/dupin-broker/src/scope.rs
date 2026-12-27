@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::CalendarBounds;
+use crate::{CalendarBounds, StorageBounds};
 
 macro_rules! string_type {
     ($name:ident, $check:expr) => {
@@ -683,14 +683,14 @@ impl Scope {
                     quota_bytes: q,
                     retention_days: r,
                 },
-            ) => {
-                quota_bytes >= q
-                    && match (retention_days, r) {
-                        (None, _) => true,
-                        (Some(_), None) => false,
-                        (Some(approved), Some(declared)) => approved >= declared,
-                    }
+            ) => StorageBounds {
+                quota_bytes: *quota_bytes,
+                retention_days: *retention_days,
             }
+            .covers(&StorageBounds {
+                quota_bytes: *q,
+                retention_days: *r,
+            }),
             (Self::Clipboard { access }, Self::Clipboard { access: a }) => access == a,
             (Self::Dictionary, Self::Dictionary)
             | (Self::StorageSync, Self::StorageSync)

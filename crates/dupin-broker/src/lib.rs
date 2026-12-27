@@ -3,6 +3,7 @@ mod calendar;
 mod manifest;
 mod request;
 mod scope;
+mod storage;
 mod store;
 
 #[cfg(test)]
@@ -20,4 +21,5 @@ pub use scope::{
     FilesAccess, FilesKind, Method, Origin, OsPermission, PackageId, RemindersAccess, Revision, RowField,
     RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess, displayable,
 };
+pub use storage::StorageBounds;
 pub use store::{Base, Local, LocalStore, MemoryLocal, StoreError};
