@@ -1,4 +1,5 @@
 mod clipboard;
+mod http;
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
