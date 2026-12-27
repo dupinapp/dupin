@@ -31,7 +31,6 @@ struct Op<'a> {
     name: &'a str,
     method: &'a str,
     args: &'a [u8],
-    deadline: Instant,
     asker: Asker<'a>,
 }
 
@@ -64,7 +63,6 @@ impl Session {
             name: op,
             method,
             args,
-            deadline,
             asker,
         };
         let host = host::Host::new(self, asker, deadline);
