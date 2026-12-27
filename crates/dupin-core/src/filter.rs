@@ -6,6 +6,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use crate::fuzzy::{self, Match};
 
 pub const FUZZY: &str = "builtin.fuzzy";
+pub const KANA: &str = "builtin.kana";
 const PREFIX: &str = "builtin.prefix";
 
 #[derive(Debug, PartialEq, Eq)]

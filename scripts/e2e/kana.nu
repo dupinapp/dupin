@@ -22,7 +22,7 @@ export def kana-stage [out: path] {
         textfield
         --first
     ]
-    let folder = documents $out | path join 'カメラ'
+    let folder = documents $out | path join "カ\u{3099}メラ"
     mkdir $folder
 
     let applied = log-count $log 'dupin-trace: config applied '
@@ -34,8 +34,8 @@ export def kana-stage [out: path] {
     poll $out kana-focused {|r| is-focused-match $r } ...$field | ignore
     press $out kana-clear cmd+a backspace | ignore
     poll $out kana-empty {|r| is-focused-query $r '' } ...$field | ignore
-    type-text $out kana-type $'($folder | path dirname)/kamera' | ignore
-    poll $out kana-row {|r| has-match $r } find --app $DUPIN --name 'カメラ' --first | ignore
+    type-text $out kana-type $'($folder | path dirname)/gamera' | ignore
+    poll $out kana-row {|r| has-match $r } find --app $DUPIN --name "カ\u{3099}メラ" --first | ignore
     evidence $out kana-folder
     press $out kana-leave cmd+a backspace | ignore
     press $out kana-close escape | ignore

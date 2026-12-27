@@ -1,10 +1,14 @@
+use std::ops::Range;
+
+use unicode_normalization::char::compose;
+
 use super::{Fuzzy, IndexedText, Match, Matcher, Scorer, fuzzy};
 
 pub(super) struct Kana;
 
 impl Matcher for Kana {
     fn name(&self) -> &'static str {
-        "builtin.kana"
+        super::KANA
     }
 
     fn score(&self, query: &str, text: &str) -> Option<Match> {
@@ -17,9 +21,14 @@ impl Matcher for Kana {
         let reading = romaji(query.trim()).0.to_lowercase();
         let prepared = fuzzy::Query::new(&reading);
         let width = reading.chars().count();
+        let expanded = width.saturating_sub(composed(query.trim()).count());
+        let penalty = 1 + fuzzy::EACH_IN_RUN * i32::try_from(expanded).unwrap_or(i32::MAX / 64);
         let mut scratch = fuzzy::Scratch::default();
         Box::new(move |text| {
             let original = direct(text);
+            let Some(prepared) = &prepared else {
+                return original;
+            };
             let title = text.as_str();
             let converted = has_kana(title).then(|| romaji(title));
             if !kana && converted.is_none() {
@@ -40,11 +49,9 @@ impl Matcher for Kana {
                 return original.or_else(|| typo(&reading, &folded));
             };
             let indexed = converted.as_ref().map(|_| fuzzy::Name::new(name));
-            let Some(score) = fuzzy::score_only(
-                prepared.as_ref()?,
-                indexed.as_ref().unwrap_or(&text.name),
-                &mut scratch,
-            ) else {
+            let Some(score) =
+                fuzzy::score_only(prepared, indexed.as_ref().unwrap_or(&text.name), &mut scratch)
+            else {
                 return original;
             };
             let positions = match converted {
@@ -52,7 +59,7 @@ impl Matcher for Kana {
                 None => start..start + width,
             };
             let found = Match {
-                score: score - 1,
+                score: score.saturating_sub(penalty),
                 positions: positions.collect(),
             };
             original.into_iter().chain([found]).max_by_key(|m| m.score)
@@ -101,14 +108,24 @@ fn hiragana(ch: char) -> char {
     }
 }
 
-fn romaji(text: &str) -> (String, Vec<std::ops::Range<usize>>) {
+fn composed(text: &str) -> impl Iterator<Item = (Range<usize>, char)> {
+    let mut chars = text.chars().enumerate().peekable();
+    std::iter::from_fn(move || {
+        let (i, ch) = chars.next()?;
+        let voiced = chars
+            .next_if(|&(_, mark)| matches!(mark, '\u{3099}' | '\u{309a}') && compose(ch, mark).is_some())
+            .and_then(|(_, mark)| compose(ch, mark));
+        Some(voiced.map_or((i..i + 1, ch), |voiced| (i..i + 2, voiced)))
+    })
+}
+
+fn romaji(text: &str) -> (String, Vec<Range<usize>>) {
     let mut out = String::new();
     let mut indices = Vec::new();
-    let mut chars = text.chars().map(hiragana).enumerate().peekable();
-    while let Some((i, ch)) = chars.next() {
+    let mut chars = composed(text).map(|(range, ch)| (range, hiragana(ch))).peekable();
+    while let Some((mut range, ch)) = chars.next() {
         let next = chars.peek().map(|&(_, c)| c);
         let start = out.len();
-        let mut end = i + 1;
         if ch == 'っ'
             && let Some(c) = next.and_then(syllable).and_then(|s| s.chars().next())
             && !"aeioun".contains(c)
@@ -121,15 +138,14 @@ fn romaji(text: &str) -> (String, Vec<std::ops::Range<usize>>) {
         } else if let Some(s) = syllable(ch) {
             if let Some(pair) = next.and_then(|small| combined(s, small)) {
                 out.push_str(pair);
-                chars.next();
-                end += 1;
+                range.end = chars.next().map_or(range.end, |(small, _)| small.end);
             } else {
                 out.push_str(s);
             }
         } else {
             out.push(ch);
         }
-        indices.extend(std::iter::repeat_n(i..end, out[start..].chars().count()));
+        indices.extend(std::iter::repeat_n(range, out[start..].chars().count()));
     }
     (out, indices)
 }
@@ -141,10 +157,10 @@ fn syllable(ch: char) -> Option<&'static str> {
         'う' | 'ぅ' => "u",
         'え' | 'ぇ' => "e",
         'お' | 'ぉ' => "o",
-        'か' => "ka",
+        'か' | 'ゕ' => "ka",
         'き' => "ki",
         'く' => "ku",
-        'け' => "ke",
+        'け' | 'ゖ' => "ke",
         'こ' => "ko",
         'が' => "ga",
         'ぎ' => "gi",
@@ -202,7 +218,9 @@ fn syllable(ch: char) -> Option<&'static str> {
         'る' => "ru",
         'れ' => "re",
         'ろ' => "ro",
-        'わ' => "wa",
+        'わ' | 'ゎ' => "wa",
+        'ゐ' => "wi",
+        'ゑ' => "we",
         'を' => "wo",
         'ん' => "n",
         'ゔ' => "vu",
@@ -254,6 +272,20 @@ fn combined(base: &str, small: char) -> Option<&'static str> {
         ("fu", 'ぃ') => "fi",
         ("fu", 'ぇ') => "fe",
         ("fu", 'ぉ') => "fo",
+        ("vu", 'ぁ') => "va",
+        ("vu", 'ぃ') => "vi",
+        ("vu", 'ぇ') => "ve",
+        ("vu", 'ぉ') => "vo",
+        ("tsu", 'ぁ') => "tsa",
+        ("tsu", 'ぃ') => "tsi",
+        ("tsu", 'ぇ') => "tse",
+        ("tsu", 'ぉ') => "tso",
+        ("te", 'ゅ') => "tyu",
+        ("de", 'ゅ') => "dyu",
+        ("fu", 'ゅ') => "fyu",
+        ("to", 'ぅ') => "tu",
+        ("do", 'ぅ') => "du",
+        ("i", 'ぇ') => "ye",
         ("u", 'ぃ') => "wi",
         ("u", 'ぇ') => "we",
         ("u", 'ぉ') => "wo",
@@ -277,10 +309,32 @@ mod tests {
             ("meemo", "めーも", vec![0, 1, 2]),
             ("safari", "サファリ", vec![0, 1, 2, 3]),
             ("あ", "カア", vec![1]),
+            ("gamera", "カ\u{3099}メラ", vec![0, 1, 2, 3]),
+            ("ぱそこん", "ハ\u{309a}ソコン", vec![0, 1, 2, 3, 4]),
+            ("カ\u{3099}メラ", "ガメラ", vec![0, 1, 2]),
+            ("video", "ヴィデオ", vec![0, 1, 2, 3]),
         ] {
             let found = matcher.score(query, title).unwrap();
             assert_eq!(found.positions, expected, "{query} / {title}");
             assert_eq!(matcher.scorer(query)(&IndexedText::from(title)), Some(found));
+        }
+    }
+
+    #[test]
+    fn a_title_written_as_typed_comes_before_its_readings() {
+        for (query, literal, readings) in [
+            ("かめら", "かめら", ["カメラ", "kamera"]),
+            ("かめ", "かめら", ["カメラ", "kamera"]),
+            ("か", "か", ["カ", "ka"]),
+            ("kamera", "kamera", ["カメラ", "かめら"]),
+        ] {
+            let literal = Kana.score(query, literal).unwrap().score;
+            for reading in readings {
+                assert!(
+                    literal > Kana.score(query, reading).unwrap().score,
+                    "{query} / {reading}"
+                );
+            }
         }
     }
 
@@ -301,6 +355,7 @@ mod tests {
             ("saf4ri", "Safari"),
             ("", "カメラ"),
             ("あ", "カ"),
+            ("か", "カ\u{3099}"),
         ] {
             assert_eq!(Kana.score(query, title), None);
         }

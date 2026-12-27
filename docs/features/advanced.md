@@ -139,9 +139,9 @@ A browsed folder keeps its folders first under either sorter.
 
 Set `advanced.sources.apps.matcher` or `advanced.sources.folder.matcher` to `"builtin.kana"`. For example, `かめら`, `カメラ`, `kamera` and `かmeラ` all find `カメラ`. The highlights stay on the original title. Matching runs locally and needs no extension permissions.
 
-The matcher looks for a continuous reading in either direction. It uses common spellings such as `shi`, `chi` and `tsu`, combines small kana (`キャット` → `kyatto`) and repeats the vowel for a long mark (`メール` → `meeru`). It leaves kanji as written and does not infer their readings.
+The matcher looks for a continuous reading in either direction. It uses common spellings such as `shi`, `chi` and `tsu`, combines small kana (`キャット` → `kyatto`) and repeats the vowel for a long mark (`メール` → `meeru`). Other romanisations, such as `si` or `tu`, and half-width katakana are not converted. It leaves kanji as written and does not infer their readings.
 
-If neither the original nor the reading matches a title, the matcher also accepts one substitution or adjacent swap after the first letter of a whole name, such as `safrai` for `Safari`. Both spellings must contain only ASCII letters and be 5 to 32 letters long after conversion. These results get a lower score than normal matches.
+If neither the original nor the reading matches a title, the matcher also accepts one substitution or adjacent swap after the first letter of a whole name, such as `safrai` for `Safari`. Both spellings must contain only ASCII letters and be 5 to 32 letters long after conversion. These results get a lower score than normal matches and have no highlights.
 
 ## The main search
 
