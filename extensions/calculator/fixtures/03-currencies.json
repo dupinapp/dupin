@@ -54,7 +54,7 @@
 				],
 				"result": "14950 JPY"
 			},
-			"(EUR * 50) in gbp": {
+			"(EUR*50) in gbp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -74,7 +74,7 @@
 				],
 				"result": "42.5 GBP"
 			},
-			"((EUR * 50) in gbp) to GBP to 2dp": {
+			"((EUR*50) in gbp) to GBP to 2dp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -182,7 +182,7 @@
 				],
 				"result": "approx. -11.76 EUR"
 			},
-			"(EUR * 1) to ISK": {
+			"(EUR*1) to ISK": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -202,7 +202,7 @@
 				],
 				"result": "150.125 ISK"
 			},
-			"((EUR * 1) to ISK) to ISK to 0dp": {
+			"((EUR*1) to ISK) to ISK to 0dp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -226,7 +226,7 @@
 				],
 				"result": "approx. 150 ISK"
 			},
-			"(EUR * 100) / (EUR * 5)": {
+			"(EUR*100) / (EUR*5)": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -246,7 +246,7 @@
 				],
 				"result": "20"
 			},
-			"(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)": {
+			"(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",
@@ -266,7 +266,7 @@
 				],
 				"result": "50 EUR"
 			},
-			"((EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)+(EUR * 1)) to EUR to 2dp": {
+			"((EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)+(EUR*1)) to EUR to 2dp": {
 				"exchange": {
 					"currencies": ["CAD", "EUR", "GBP", "ISK", "JPY", "USD"],
 					"date": "2026-11-20",

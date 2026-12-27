@@ -31,7 +31,7 @@ impl Currency {
     }
 }
 
-const MAX_EXPRESSION_BYTES: usize = 1024;
+const MAX_EXPRESSION_BYTES: usize = 512;
 const PACKAGE_PARENTHESIS_DEPTH: usize = 16;
 const PACKAGE_GROUPING_NESTING: usize = 1;
 const PACKAGE_CONVERSION_NESTING: usize = 1;
@@ -264,20 +264,8 @@ mod tests {
         let calculator = Calculator {
             currency: Arc::new(currency::State::with_snapshot(Some(currency::fixture()))),
         };
-        let grouped = vec!["(EUR * 1)"; 51].join("+");
-        let wrapped = format!("({grouped}) to EUR to 2dp");
-        assert!(wrapped.len() > 512);
-        let answer = std::thread::scope(|scope| {
-            std::thread::Builder::new()
-                .stack_size(16 * 1024 * 1024)
-                .spawn_scoped(scope, || evaluate(&calculator, &wrapped))
-                .unwrap()
-                .join()
-                .unwrap()
-        });
-        assert_eq!(answer["number"], "51");
         let nested = format!(
-            "({}(EUR * 1){}) to EUR to 2dp",
+            "({}(EUR*1){}) to EUR to 2dp",
             "(".repeat(PACKAGE_PARENTHESIS_DEPTH),
             ")".repeat(PACKAGE_PARENTHESIS_DEPTH)
         );

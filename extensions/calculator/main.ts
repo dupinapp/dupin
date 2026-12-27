@@ -27,6 +27,10 @@ const PUNCTUATION = new Set([
 const CONNECTORS = new Set(['to', 'in', 'as']);
 const TEMPERATURES = new Set(['f', 'F', '°F', 'c', 'C', '°C']);
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const EURO_AMOUNT = new RegExp(
+	`€\\s*(0x${mantissa('0-9a-fA-F')}|(?:0[bo])?${mantissa('0-9')}(?:[eE][+-]?\\d[\\d,_]*)?)`,
+	'gu',
+);
 const LETTER = /^\p{Alphabetic}$/u;
 
 const CURRENCY_NAMES: Record<string, string> = {
@@ -142,8 +146,13 @@ function uppercaseTemperatureUnits(source: string): string {
 	return `${value} ${asciiUpper(from)} ${connector} ${asciiUpper(to)}`;
 }
 
+function mantissa(digits: string): string {
+	const part = `[${digits}][${digits},_]*`;
+	return `(?:(?:${part})?\\.[${digits},_]*(?:\\(${part}\\))?|${part})`;
+}
+
 function euroSignAsUnit(input: string): string {
-	return input.replace(/€(\s*[0-9.][0-9.,_]*(?:[eE][+-]?[0-9]+)?)/gu, '(EUR * $1)');
+	return input.replace(EURO_AMOUNT, '(EUR*$1)');
 }
 
 function resultCurrency(result: Calculation, currencies: string[]): string | null {

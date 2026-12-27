@@ -57,51 +57,43 @@ export def calculator-stage [out: path] {
     poll --tries 15 $out opened {|r| $r.ok and (mentions $r Calculator) } list-apps
     evidence $out opened
 
-    summon $out calculator-euro-summon | ignore
-    (poll
+    currency-answer $out calculator-euro '€100 / €5' '20' '20'
+    (currency-answer
         $out
-        calculator-euro-field
-        {|r| is-focused-query $r '' }
-        find
-        --app
-        $DUPIN
-        --role
-        textfield
-        --first
-    ) | ignore
-    type-text $out calculator-euro-type '€100 / €5' | ignore
+        calculator-euro-literals
+        '€0x10 / €0.1(6)'
+        '96'
+        '96'
+    )
+}
+
+def currency-answer [
+    out: path
+    name: string
+    query: string
+    answer: string
+    number: string
+] {
+    let log = $out | path join dupin.log
+    summon $out $'($name)-summon' | ignore
+    let field = (poll
+        $out $'($name)-field' {|r| is-focused-query $r '' }
+        find --app $DUPIN --role textfield --first
+    )
+    ad $out $'($name)-enter' set-value $field.data.match.ref_id $query | ignore
+    poll $out $'($name)-query' {|r| is-focused-query $r $query } find --app $DUPIN --role textfield --first | ignore
+    let result = $"($answer)\nECB rate 2026-11-20"
     (poll
-        $out
-        calculator-euro-query
-        {|r| is-focused-query $r '€100 / €5' }
-        find
-        --app
-        $DUPIN
-        --role
-        textfield
-        --first
+        $out $'($name)-answer' {|r| has-match $r }
+        find --app $DUPIN --role statictext --text $result --exact --first
     ) | ignore
-    (poll
-        $out
-        calculator-euro-answer
-        {|r| has-match $r }
-        find
-        --app
-        $DUPIN
-        --role
-        statictext
-        --text
-        "20\nECB rate 2026-11-20"
-        --first
-    ) | ignore
-    evidence $out calculator-euro
+    evidence $out $name
     let closed = log-count $log 'dupin-trace: panel closed '
     'Dupin E2E clipboard baseline' | ^pbcopy
-    press $out calculator-euro-copy return | ignore
+    press $out $'($name)-copy' return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
     let copied = ^pbpaste
-    $copied | save ($out | path join calculator-euro-copied.txt)
-    if $copied != '20' {
-        error make {msg: 'Enter did not copy the calculator answer'}
+    if $copied != $number {
+        error make {msg: $'For ($query), expected to copy ($number) but got ($copied)'}
     }
 }
