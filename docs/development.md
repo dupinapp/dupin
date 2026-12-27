@@ -568,6 +568,18 @@ The comparison goes to the job's summary, and the Search quality comment workflo
 
 Agents working on or reviewing a pull request that touches ranking, matching, the history, or the session's merging should read its search-quality comment and explain any case it flags before calling the work done. When a change is meant to trade one case for another, or a case no longer asks for what a person would want, change `cases.toml` in the same pull request and say why; keep a case's `id` while its intent stays the same, so it is compared with main's.
 
+## Host effects
+
+The [dictionary decoder](../crates/dupin-extension-bridge/src/call/lookup.rs) needs one operation. Its handler must accept a word borrowed for the duration of the lookup (`for<'a> Handler<Lookup<'a>>`). Passing a calculator request to that handler is a type error. A test can supply a closure that answers lookups without starting a session.
+
+An [`Effect`](../crates/dupin-host-services/src/effects.rs) pairs a request with its result type. Keep the constructor private when a check must come first. For example, [system commands](../crates/dupin-mac/src/system_commands.rs) check the automation setting before passing a `CheckedCommand` to the runner. The runner consumes it. The separate [`dupin_core::Effect`](../crates/dupin-core/src/session/mod.rs) enum describes what the launcher should do next, such as starting a search.
+
+When adding an [extension operation](../crates/dupin-extension-bridge/src/call/mod.rs), give its decoder only the handlers it needs. Keep the session, caller and deadline in the [host](../crates/dupin-extension-bridge/src/call/host.rs). For a native change with a fixed broker request, implement `Change` and pass the `Authority` to the service. When the scope depends on an argument, derive it from the operation itself, as [HTTP](../crates/dupin-extension-bridge/src/call/host/http.rs) does with the outgoing method and URL.
+
+Rust checks which requests a function can make through its handler. It cannot track arbitrary I/O or tell whether the user has since withdrawn consent. The [broker](./capability-broker.md#the-broker-bridge) checks access at run time, including at the point of a change and before releasing protected data.
+
+This design follows the ccusage experiment in Blood, where a report [declares the service it needs](https://github.com/ccusage/ccusage/blob/63a3dd78fe6de286aece4ffe71d5d8548b708f1b/blood/report.blood#L358) and [the caller provides it](https://github.com/ccusage/ccusage/blob/63a3dd78fe6de286aece4ffe71d5d8548b708f1b/blood/pricing.blood#L282-L312). Like [ccusage-effects](https://github.com/ccusage/ccusage/blob/71f97ca51166a6a438c2b2cf577c4338bf94f441/rust/crates/ccusage-effects/README.md), Dupin expresses that relationship with two Rust traits. They live in `dupin-host-services` and add no dependency.
+
 ## Rust visibility
 
 `just hawk` checks workspace API visibility and fails on warnings. The same
