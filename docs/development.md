@@ -40,7 +40,9 @@ For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
 ## Verifying Rust
 
-`nix build --no-link .#checks.aarch64-darwin.verify-rust` runs Verus on the same Rust modules that the app compiles. The check runs in `just ci-check` and requires every named proof to succeed. The verifier uses its own Rust toolchain. Normal builds omit the specifications under `verus_keep_ghost`.
+`nix build --no-link .#checks.aarch64-darwin.verify-rust` runs Verus on the same Rust modules that the app compiles. The verifier uses its own Rust toolchain. Normal builds omit the specifications under `verus_keep_ghost`.
+
+Register each Rust file in `crates/` that uses `verus_keep_ghost` in [the verification check](../nix/verify-rust.nix). List each verified function and constant once. `just ci-check` compares the source files, the names in Verus's solver report and the number of verified items. A helper definition with no verification obligation cannot stand in for a proof. Verus runs with `--no-cheating` so an assumption or an admitted proof fails the check.
 
 The [refresh state](../crates/dupin/src/extensions/catalogue/refresh.rs) permits only one outstanding refresh and rejects superseded answers. The [storage journal](../crates/dupin-storage/src/store/journal.rs) keeps a bounded suffix of changed IDs. A read returns exactly the requested suffix or asks for a reload if it cannot cover the interval. Tests exercise the surrounding locks, storage operations and clipboard extension.
 
