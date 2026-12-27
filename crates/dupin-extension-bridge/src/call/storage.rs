@@ -6,7 +6,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, decode};
+use super::{Nothing, blob_handle, decode};
 use crate::services::Failure;
 
 const MAX_KEY_BYTES: usize = 256;
@@ -220,10 +220,6 @@ pub(super) fn usage(host: &impl Handler<Usage>, args: &[u8]) -> Result<Value, Fa
         "quotaBytes": limits.max_total_bytes,
         "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
     }))
-}
-
-pub(super) fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_storage::BlobHandle, Failure> {
-    text.parse().map_err(|_| Failure::invalid(invalid))
 }
 
 pub(super) fn new_record(

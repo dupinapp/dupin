@@ -71,7 +71,11 @@ pub struct Namespace {
 
 pub(crate) struct Reader<'a>(&'a Namespace);
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    pub(crate) fn attachments(self) -> Attachments<'a> {
+        Attachments(self.0)
+    }
+
     pub(crate) fn get(self, id: &dupin_storage::RecordId) -> Result<Option<dupin_storage::Record>, Failure> {
         self.0.with(|store| store.get(id))
     }
@@ -97,7 +101,11 @@ impl Reader<'_> {
     pub(crate) fn checkpoint(self) -> Result<(String, dupin_storage::Usage), Failure> {
         self.0.with(Store::checkpoint)
     }
+}
 
+pub(crate) struct Attachments<'a>(&'a Namespace);
+
+impl Attachments<'_> {
     pub(crate) fn blob(
         self,
         handle: &dupin_storage::BlobHandle,

@@ -5,8 +5,8 @@ use serde_json::Value;
 
 use super::{Host, read};
 use crate::Failure;
+use crate::call::blob_handle;
 use crate::call::clipboard::{self, BlobKind, Copy, Read};
-use crate::call::storage::blob_handle;
 
 impl Handler<Read> for Host<'_> {
     fn handle(&self, _: Read) -> Result<Option<Value>, Failure> {
@@ -24,7 +24,7 @@ impl Handler<Copy> for Host<'_> {
             Copy::Text(text) => Write::Text(text),
             Copy::Blob(kind, blob) => {
                 let handle = blob_handle(&blob, "`blob` is a stored blob's handle")?;
-                let data = self.read_storage(|reader| reader.blob(&handle))?;
+                let data = self.read_attachments(|attachments| attachments.blob(&handle))?;
                 if matches!(kind, BlobKind::Text) {
                     let text = std::str::from_utf8(data.as_ref())
                         .map_err(|_| Failure::invalid("text must be UTF-8"))?;
@@ -34,11 +34,11 @@ impl Handler<Copy> for Host<'_> {
                     Write::image(data.as_ref().to_vec())?
                 }
             }
-            Copy::Files(files) => self.read_storage(|reader| {
+            Copy::Files(files) => self.read_attachments(|attachments| {
                 let paths = files
                     .into_iter()
                     .map(|file| {
-                        if !reader.matches_file(&file.path, &file.handle)? {
+                        if !attachments.matches_file(&file.path, &file.handle)? {
                             return Err(Failure::new(
                                 "out-of-scope",
                                 "only files a clipboard watch delivered, with their handles, can be copied",

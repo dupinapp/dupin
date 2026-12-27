@@ -100,6 +100,10 @@ fn bounded(text: &str, name: &str, max: usize) -> Result<(), Failure> {
     Ok(())
 }
 
+fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_storage::BlobHandle, Failure> {
+    text.parse().map_err(|_| Failure::invalid(invalid))
+}
+
 fn scope_name(name: &str) -> Result<ScopeName, Failure> {
     ScopeName::new(name).map_err(|error| Failure::invalid(format!("`{name}`: {error}")))
 }

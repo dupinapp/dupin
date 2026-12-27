@@ -7,6 +7,16 @@ use dupin_host_services::effects::Handler;
 use super::Host;
 use crate::Failure;
 use crate::call::storage::{Get, List, MAX_PAGE_BYTES, ReadBlob, Since, Write, new_record};
+use crate::storage::Attachments;
+
+impl Host<'_> {
+    pub(super) fn read_attachments<T>(
+        &self,
+        read: impl FnOnce(Attachments<'_>) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        self.read_storage(|reader| read(reader.attachments()))
+    }
+}
 
 impl Handler<Write> for Host<'_> {
     fn handle(&self, write: Write) -> Result<dupin_storage::Record, Failure> {
@@ -42,7 +52,7 @@ impl Handler<Since> for Host<'_> {
 
 impl Handler<ReadBlob> for Host<'_> {
     fn handle(&self, ReadBlob(handle): ReadBlob) -> Result<String, Failure> {
-        let bytes = self.read_storage(|reader| reader.blob(&handle))?;
+        let bytes = self.read_attachments(|attachments| attachments.blob(&handle))?;
         Ok(BASE64.encode(bytes))
     }
 }
