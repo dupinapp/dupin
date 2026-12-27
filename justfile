@@ -33,6 +33,10 @@ run: build
 web-demo out="website/public/demo":
     ./scripts/web-demo.nu "$1"
 
+# Regenerate website/public/config.schema.json from the Rust `Config` type
+config-schema:
+    cargo run --locked -p dupin-core --bin generate-config-schema -- website/public/config.schema.json
+
 package channel="nightly" identity="-":
     ./scripts/package-app.nu --channel "$1" --identity "$2"
 

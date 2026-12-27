@@ -303,7 +303,7 @@ declare module 'dupin' {
 
 	/**
 	 * What the user chose for each of the manifest's `preferences`, or its default. The package
-	 * Dupin shipped for a built-in that reads config.toml also finds that built-in's settings
+	 * Dupin shipped for a built-in that reads config.jsonc also finds that built-in's settings
 	 * here, as Web Search finds `webSearches` and `webFallbacks`; a change asks `items` again
 	 * with reason `load`. Dupin freezes it through and through.
 	 */
@@ -405,7 +405,7 @@ declare module 'dupin' {
 	 * the clipboard while it may use its storage.
 	 */
 	export type ClipboardChange = (
-		| { type: 'text'; text: string }
+		| { type: 'text'; text: string; blob?: string; size?: number }
 		| { type: 'url'; url: string }
 		| { type: 'files'; files: CopiedFile[] }
 		| {
@@ -445,7 +445,7 @@ declare module 'dupin' {
 
 	/**
 	 * What a filter receives: the titles of one batch of a source's candidates, up to 1,000 of
-	 * 512 bytes each, and for a matcher what was typed. Only a source `[advanced]` composes the
+	 * 512 bytes each, and for a matcher what was typed. Only a source `advanced` composes the
 	 * filter onto hands it a batch, and only while the user allows `rows` for that source's kind
 	 * (and `query`, for a matcher). Dupin freezes it.
 	 */
@@ -551,14 +551,14 @@ declare module 'dupin' {
 		preferences?: Record<string, PreferenceDeclaration>;
 		/** The most the extension may do. The user allows each scope separately. */
 		capabilities?: Capabilities;
-		/** Filters and kind actions `[advanced]` in config.toml may compose onto Dupin's own sources and kinds. */
+		/** Filters and kind actions `advanced` in config.jsonc may compose onto Dupin's own sources and kinds. */
 		provides?: Provides;
 		/** Up to 16 backdrop shaders, by names of 1–64 lowercase letters, digits or hyphens. */
 		shaders?: Record<string, ShaderDeclaration>;
 	}
 
 	/**
-	 * A backdrop shader the package contributes, which Settings lists and config.toml picks as
+	 * A backdrop shader the package contributes, which Settings lists and config.jsonc picks as
 	 * `backdrop = "ext:<package>/<name>"`.
 	 */
 	export interface ShaderDeclaration {
@@ -583,7 +583,7 @@ declare module 'dupin' {
 
 	/**
 	 * One kind action. With `default`, Dupin composes it onto every row of its kind, after the
-	 * actions config.toml adds, in the order of their names, while the package runs; config.toml
+	 * actions config.jsonc adds, in the order of their names, while the package runs; config.jsonc
 	 * hides or moves it with `hide` and `order`, naming it `<package>/<action>`. `confirm` asks before it
 	 * runs and `when: 'running'` offers an app action only while the app runs, wherever it is
 	 * composed; Dupin checks that as the action screen opens.
@@ -642,7 +642,7 @@ declare module 'dupin' {
 		 */
 		storage?: { quotaBytes: number; retentionDays?: number; sync?: boolean };
 		/** `paste` lets a row's `paste` action paste into the front app; without it, Dupin copies. */
-		clipboard?: ('read' | 'write' | 'watch' | 'paste')[];
+		clipboard?: ('read' | 'write' | 'watch' | 'fulltext' | 'paste')[];
 		dictionary?: ['lookup'];
 		calculator?: ['evaluate'];
 		/**
@@ -799,6 +799,7 @@ declare module 'dupin' {
 
 	/** A record as `storage` returns it. Dupin freezes it, but not `data`. */
 	export interface StoredRecord {
+		readonly version: string;
 		/** Opaque and random; `storage.list` gives the order records were stored in. */
 		readonly id: string;
 		/** ISO 8601, UTC. */
@@ -809,13 +810,21 @@ declare module 'dupin' {
 	}
 
 	export interface StoragePage {
-		/** Newest first. */
+		readonly entries: number;
 		readonly records: readonly StoredRecord[];
 		/** Pass as `before` for the next page; absent once this page reached the oldest. */
 		readonly next?: string;
 	}
 
+	export interface StorageChanges {
+		readonly entries: number;
+		readonly checkpoint: string;
+		readonly records: readonly StoredRecord[];
+		readonly removed: readonly string[];
+	}
+
 	export interface StorageUsage {
+		readonly checkpoint: string;
 		readonly entries: number;
 		/** Each record's JSON plus each distinct blob, counted once however many records share it. */
 		readonly bytes: number;
@@ -838,16 +847,24 @@ declare module 'dupin' {
 		 */
 		put(
 			data: Json,
-			options?: { blobs?: (ArrayBufferView | ArrayBuffer | string)[]; key?: string },
+			options?: {
+				blobs?: (ArrayBufferView | ArrayBuffer | string)[];
+				key?: string;
+				evict?: readonly string[];
+			},
 		): Promise<StoredRecord>;
 		/** `undefined` when no such record is stored. */
 		get(id: string): Promise<StoredRecord | undefined>;
-		/** Up to `limit` records (50 by default, 200 at most) older than `before`, newest first. */
-		list(options?: { before?: string; limit?: number }): Promise<StoragePage>;
+		list(options?: {
+			before?: string;
+			limit?: number;
+			oldestFirst?: boolean;
+		}): Promise<StoragePage>;
+		changes(since: string): Promise<StorageChanges | undefined>;
 		/** Fails with `not-found` once no record carries the blob. */
 		readBlob(handle: string): Promise<Uint8Array>;
 		/** Whether the record was stored. Its blobs go once no other record carries them. */
-		delete(id: string): Promise<boolean>;
+		delete(id: string, options?: { ifVersion?: string }): Promise<boolean>;
 		clear(): Promise<void>;
 		usage(): Promise<StorageUsage>;
 	};
@@ -871,7 +888,7 @@ declare module 'dupin' {
 		write(
 			clip:
 				| { type: 'text'; text: string }
-				| { type: 'image'; blob: string }
+				| { type: 'image' | 'text'; blob: string }
 				| { type: 'files'; files: { path: string; handle: string }[] },
 		): Promise<void>;
 	};
@@ -968,12 +985,12 @@ declare module 'dupin' {
 
 	/**
 	 * `snippets` capability: the snippets the user stores in Dupin, encrypted, beside the ones
-	 * config.toml declares, which no package changes. Only an action the user chose may call it.
+	 * config.jsonc declares, which no package changes. Only an action the user chose may call it.
 	 */
 	export const snippets: {
 		/**
 		 * Stores the snippet in place of the stored one keyed `replaces`, or as a new one without
-		 * it. Dupin checks it as config.toml's: a keyword of 1–32 bytes without spaces that no
+		 * it. Dupin checks it as config.jsonc's: a keyword of 1–32 bytes without spaces that no
 		 * other snippet has, a one-line name of up to 80 characters or none, and 1 byte to 64 KiB
 		 * of text; a keyword or name over 1 KiB, or text over 128 KiB, fails with `invalid`.
 		 * Resolves to what is wrong, by field, which a form's `fieldErrors` can show as it is.

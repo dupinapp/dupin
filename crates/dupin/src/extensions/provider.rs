@@ -1121,23 +1121,20 @@ mod tests {
         let kinds = dupin_mac::kinds::native();
         kinds.configure(
             &dupin_core::Config::parse(
-                r#"
-[[advanced.kinds.text.actions]]
-title = "Translate"
-url = "https://translate.example/?q={text}"
-
-[[advanced.kinds.url.actions]]
-title = "Archive"
-script = "archive"
-
-[[advanced.kinds.file.actions]]
-title = "Open in Zed"
-script = "open-in-zed"
-
-[[advanced.kinds.app.actions]]
-title = "App"
-script = "app"
-"#,
+                r#"{
+  "advanced": {
+    "kinds": {
+      "text": {
+        "actions": [
+          { "title": "Translate", "url": "https://translate.example/?q={text}" }
+        ]
+      },
+      "url": { "actions": [{ "title": "Archive", "script": "archive" }] },
+      "file": { "actions": [{ "title": "Open in Zed", "script": "open-in-zed" }] },
+      "app": { "actions": [{ "title": "App", "script": "app" }] }
+    }
+  }
+}"#,
             )
             .unwrap()
             .advanced
@@ -1215,11 +1212,7 @@ script = "app"
         let kinds = dupin_mac::kinds::native();
         kinds.configure(
             &dupin_core::Config::parse(
-                r#"
-[[advanced.kinds.url.actions]]
-title = "Archive"
-script = "archive"
-"#,
+                r#"{ "advanced": { "kinds": { "url": { "actions": [{ "title": "Archive", "script": "archive" }] } } } }"#,
             )
             .unwrap()
             .advanced

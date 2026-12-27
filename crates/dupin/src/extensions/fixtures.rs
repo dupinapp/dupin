@@ -472,7 +472,7 @@ pub fn render(
     std::fs::create_dir_all(&extensions)
         .and_then(|()| {
             std::fs::write(
-                config.join("config.toml"),
+                config.join("config.jsonc"),
                 scratch_config(&extension, environment.window.width),
             )
         })
@@ -633,12 +633,12 @@ fn record_frames(
 
 fn scratch_config(extension: &Extension, width: u16) -> String {
     let mut config = dupin_core::Config::parse(
-        "hotkey = \"\"\nauto_update = false\ninput_source = \"keep\"\nweb_searches = {}\nextensions = true\n",
+        r#"{ "hotkey": "", "auto_update": false, "input_source": "keep", "web_searches": {}, "extensions": true }"#,
     )
     .expect("the scratch config parses");
     config.theme.panel_width = width;
     crate::features::turn_on_ported(&extension.id, &mut config);
-    toml::to_string(&config).expect("a config serializes")
+    serde_json::to_string_pretty(&config).expect("a config serializes")
 }
 
 fn copy_package(folder: &Path, into: &Path) -> Result<(), Diagnostic> {

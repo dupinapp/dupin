@@ -1,6 +1,6 @@
 # Dictionary
 
-Dupin looks words up in the dictionaries enabled in Dictionary.app.
+Dupin looks up words in the dictionaries enabled in Dictionary.app.
 
 ## Open it
 
@@ -10,7 +10,7 @@ Dupin looks words up in the dictionaries enabled in Dictionary.app.
 
 - A "Define" chip.
 - The entry, laid out from Dictionary.app's text: pronunciation, parts of speech with numbered senses, examples in italics, and parts such as Phrases and Origin under their own headings.
-- No definition found, for a word no dictionary has.
+- A "No definition found" message when no dictionary has the word.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/dictionary/entry-dark.png" />
@@ -41,20 +41,22 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-```toml
-dictionary_keywords = ["define", "d"] # type any keyword, then Space, to look up a word
+```jsonc
+{
+	"dictionary_keywords": ["define", "d"], // type any keyword, then Space, to look up a word
+}
 ```
 
 | Key                   | Default           | Meaning                                                                                                    |
 | --------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
 | `dictionary_keywords` | `["define", "d"]` | Aliases for Dictionary search; add, remove or replace entries. Valid edits take effect without relaunching |
 
-You can also add an alias in [`[aliases]`](./keywords.md#aliases) or Settings → Keywords.
+You can also add an alias in [`aliases`](./keywords.md#aliases) or Settings → Keywords.
 
 <details>
 <summary>Alias rules</summary>
 
-Aliases must be non-empty, have no leading or trailing whitespace and leave other commands' keywords, such as `in`, available. Dupin reports invalid or conflicting aliases in the panel and ignores those entries; the other aliases still work.
+Aliases must be non-empty, have no leading or trailing whitespace and avoid conflicting with other commands' keywords, such as `in`. Dupin reports invalid or conflicting aliases in the panel and ignores those entries; the other aliases still work.
 
 </details>
 
@@ -65,7 +67,7 @@ Dupin lays the entry out from Dictionary.app's text:
 
 - the pronunciation beside a label;
 - each part of speech (noun, verb, …) under a subheading with its numbered senses (1 2 3 or ① ② ③) as a numbered list;
-- the sub-senses after each `•` nested under their sense;
+- the sub-senses after each `•` nested under their parent sense;
 - examples after a sense's colon or a `▸` in italics;
 - antonyms labeled in bold;
 - parts such as Phrases and Origin under their own headings.

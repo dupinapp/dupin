@@ -192,7 +192,7 @@ pub fn eject(name: &str) -> Result<PathBuf, Diagnostic> {
     let user = crate::extensions::directory().ok_or_else(|| {
         Diagnostic::new(
             "no-directory",
-            "couldn't find the extensions folder beside config.toml",
+            "couldn't find the extensions folder beside config.jsonc",
         )
     })?;
     eject_into(
@@ -257,12 +257,12 @@ fn routed_keywords(bundled: Vec<(PathBuf, String, Option<String>)>) -> impl Fn(&
         }
         let commands = commands.as_ref()?;
         if commands.package_aliases.iter().any(|(alias, _)| alias == keyword) {
-            return Some("an alias in config.toml".to_owned());
+            return Some("an alias in config.jsonc".to_owned());
         }
         Some(match commands.registry.holder(keyword)? {
             dupin_core::KeywordHolder::Command(command) => format!("the `{command}` command"),
-            dupin_core::KeywordHolder::Web(_) => "a web search in config.toml".to_owned(),
-            dupin_core::KeywordHolder::Path(_) => "an alias in config.toml".to_owned(),
+            dupin_core::KeywordHolder::Web(_) => "a web search in config.jsonc".to_owned(),
+            dupin_core::KeywordHolder::Path(_) => "an alias in config.jsonc".to_owned(),
         })
     }
 }

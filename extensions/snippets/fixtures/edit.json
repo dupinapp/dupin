@@ -1,6 +1,6 @@
 {
 	"fixture": 1,
-	"description": "Adds a snippet in a form, refusing a keyword another snippet or config.toml has, then renames it and deletes it; config.toml's snippet is listed but never offered for editing.",
+	"description": "Adds a snippet in a form, refusing a keyword another snippet or config.jsonc has, then renames it and deletes it; config.jsonc's snippet is listed but never offered for editing.",
 	"environment": {
 		"now": "2026-01-01T09:00:00Z",
 		"seed": 1,
@@ -52,7 +52,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -283,7 +283,7 @@
 							"value": "Signature"
 						},
 						{
-							"error": "config.toml already has a snippet with this keyword",
+							"error": "config.jsonc already has a snippet with this keyword",
 							"id": "keyword",
 							"required": true,
 							"title": "Keyword",
@@ -366,7 +366,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -628,7 +628,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [
@@ -810,7 +810,7 @@
 					{
 						"accessories": [
 							{
-								"tag": "config.toml"
+								"tag": "config.jsonc"
 							}
 						],
 						"actions": [

@@ -1,6 +1,6 @@
 # The `http` capability
 
-`dupin-extension-http` is the host side of the extension `http` capability from the [extension platform design](./design/extension-platform.md#capabilities-and-consent). A guest's `http.fetch` reaches it through the [broker bridge](./capability-broker.md#the-broker-bridge), which passes it a scope of the one origin the permit names and caps the response at 2 MiB. It never prompts, stores grants or knows which extension is asking. Consent, revocation and delivery of the result stay with the broker.
+`dupin-extension-http` is the host side of the extension `http` capability from the [extension platform design](./design/extension-platform.md#capabilities-and-consent). A guest's `http.fetch` reaches it through the [broker bridge](./capability-broker.md#the-broker-bridge), which passes a scope containing only the single origin named in the permit and caps the response at 2 MiB. It never prompts, stores grants or knows which extension is asking; consent, revocation and result delivery stay with the broker.
 
 ## What an extension declares
 
@@ -43,11 +43,11 @@ The broker calls `HttpService::fetch(request, &scope, &cancel)` on a worker thre
 
 The broker can lower any limit through `Limits`. The body is read as a stream and the transfer stops as soon as a limit is crossed (`headers-too-large`, `response-too-large`, `timeout`); nothing over the limit is buffered.
 
-A `Response` carries `status`, the final `url`, `redirected`, `headers` and the body bytes. `text()` decodes UTF-8 and `json()` parses JSON within `serde_json`'s nesting limit, both on the host, so the guest receives a value rather than parsing bytes against its own heap. A 4xx or 5xx status is a response, not an error.
+A `Response` carries `status`, the final `url`, `redirected`, `headers` and the body bytes. `text()` decodes UTF-8 and `json()` parses JSON within `serde_json`'s nesting limit, both on the host, so the guest receives a value rather than parsing bytes in its own heap. A 4xx or 5xx status is a response, not an error.
 
 ## Transport
 
-Dupin already fetches currency rates and updates through the system curl (`/usr/bin/curl`), so the capability uses it too and adds no TLS stack, HTTP client or certificate store to the binary. Each hop is one curl process with `--disable` (no `.curlrc`), an empty environment (no proxy variables), `--proto =https`, no redirect following, `--noproxy '*'`, `--globoff` and `--resolve` pinning the checked addresses. Every option except `--disable` reaches curl as a config file on a pipe, so request headers and the URL never appear in its argument list, where other processes of the same user could read them. curl writes the response heads to a pipe of their own and only the body to stdout, so chunked trailers can't run into the body. Dupin parses the status line and headers itself so it can cap them, and drops trailers. The trust store is the system's.
+Dupin already fetches currency rates and updates through the system curl (`/usr/bin/curl`), so the capability uses it too and adds no TLS stack, HTTP client or certificate store to the binary. Each hop is one curl process with `--disable` (no `.curlrc`), an empty environment (no proxy variables), `--proto =https`, no redirect following, `--noproxy '*'`, `--globoff` and `--resolve` pinning the checked addresses. Every option except `--disable` reaches curl as a config file on a pipe, so request headers and the URL never appear in its argument list, where other processes of the same user could read them. curl writes the response headers to a separate pipe and only the body to stdout, so chunked trailers can't run into the body. Dupin parses the status line and headers itself so it can cap them, and drops trailers. The trust store is the system's.
 
 ## Testing
 

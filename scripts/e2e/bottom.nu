@@ -12,7 +12,7 @@ use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
 export def bottom-stage [out: path] {
     let log = $out | path join dupin.log
-    let config = $out | path join config dupin config.toml
+    let config = $out | path join config dupin config.jsonc
     let original = open --raw $config
 
     let closed = log-count $log 'dupin-trace: panel closed '
@@ -20,7 +20,7 @@ export def bottom-stage [out: path] {
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
     let applied = log-count $log 'dupin-trace: config applied position=Bottom'
     let updated = $original
-    | str replace --regex '(?m)^position = "[^"]*"$' 'position = "bottom"'
+    | str replace --regex '"position": "[^"]*"' '"position": "bottom"'
     $updated | save --force $config
     wait-for-log --after $applied $log 'dupin-trace: config applied position=Bottom'
 

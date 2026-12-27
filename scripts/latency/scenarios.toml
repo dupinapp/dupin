@@ -1,39 +1,39 @@
 [features.search.native]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "apps.search"
 
 [features.calculator.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "calculator.evaluate"
 package = "bundled:calculator"
 
 [features.calendar.extension]
-config = "scripts/headless/calendar.toml"
+config = "scripts/headless/calendar.jsonc"
 provider = "calendar.events"
 package = "bundled:calendar"
 
 [features.dictionary.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "dictionary.lookup"
 package = "bundled:dictionary"
 
 [features.clipboard.extension]
-config = "scripts/headless/clipboard.toml"
+config = "scripts/headless/clipboard.jsonc"
 provider = "clipboard.history"
 package = "bundled:clipboard-history"
 
 [features.web.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "web.keywords"
 package = "bundled:web-search"
 
 [features.snippets.extension]
-config = "scripts/headless/snippets.toml"
+config = "scripts/headless/snippets.jsonc"
 provider = "snippets.search"
 package = "bundled:snippets"
 
 [features.catalogue.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 settings = { extensions = true }
 provider = "extension.catalogue"
 package = "catalogue"
@@ -41,7 +41,7 @@ extensions = "scripts/latency/catalogue.extensions"
 budget_ms = 5.0
 
 [features.search-catalogue.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 settings = { extensions = true }
 provider = "extension-search.catalogue"
 package = "catalogue"
@@ -49,7 +49,7 @@ extensions = "scripts/latency/catalogue.extensions"
 budget_ms = 5.0
 
 [features.emoji.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "extension.emoji"
 package = "bundled:emoji"
 budget_ms = 5.0
@@ -59,21 +59,21 @@ extends = "native"
 enables = ["bundled:running-apps"]
 
 [features.running-apps.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "extension.running-apps"
 package = "bundled:running-apps"
 extensions = "scripts/latency/running-apps.extensions"
 budget_ms = 5.0
 
 [features.contacts.extension]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "extension.contacts"
 package = "bundled:contacts"
 extensions = "scripts/latency/contacts.extensions"
 budget_ms = 5.0
 
 [features.search-tall.native]
-config = "scripts/headless/config/dupin/config.toml"
+config = "scripts/headless/config/dupin/config.jsonc"
 provider = "apps.search"
 display = "1728x2560"
 

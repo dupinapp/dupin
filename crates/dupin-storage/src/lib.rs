@@ -12,8 +12,8 @@ pub use error::Error;
 pub use fs::scratch_process;
 pub use key::{DataKey, FileKey, KeyProvider, MemoryKey};
 pub use store::{
-    BlobHandle, BlobRef, Clock, Cursor, Imported, Limits, NewRecord, OpenReport, Page, Record, RecordId,
-    Storage, Store, SystemClock, Usage, VaultKey, Version,
+    BlobHandle, BlobRef, Changes, Clock, Cursor, Imported, Limits, NewRecord, OpenReport, Page, Record,
+    RecordId, Storage, Store, SystemClock, Usage, VaultKey, Version,
 };
 pub use sweeper::Sweeper;
 

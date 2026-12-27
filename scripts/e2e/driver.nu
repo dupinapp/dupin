@@ -5,6 +5,7 @@ use image-extension-fixture.nu prepare-image-extension
 use audio-extension-fixture.nu prepare-audio-extension
 use reminders-extension-fixture.nu prepare-reminders-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -57,8 +58,32 @@ export def run-suite [
     prepare-audio-extension $out
     prepare-reminders-extension $out
     prepare-sectioned-list-extension $out
-    let calendar = if $recording { "\n[calendar]\nenabled = true\n" } else { '' }
-    $"hotkey = \"($HOTKEY)\"\nbackdrop = \"flow\"\nup_key = \"ctrl+p\"\ndown_key = \"ctrl+n\"\nposition = \"center\"\nrows = \"auto\"\nextensions = true\n($calendar)" | save --force ($config | path join dupin config.toml)
+    prepare-action-helpers-extension $out
+    let config_toml = [
+        $'hotkey = "($HOTKEY)"'
+        'backdrop = "flow"'
+        'up_key = "ctrl+p"'
+        'down_key = "ctrl+n"'
+        'list_keys_stop_at_ends = true'
+        'position = "center"'
+        'rows = "auto"'
+        'extensions = true'
+        'calculator_currency = true'
+    ] | append (
+        if $recording {
+            [
+                ""
+                "[calendar]"
+                "enabled = true"
+                ""
+                "[clipboard]"
+                "enabled = true"
+            ]
+        } else {
+            []
+        }
+    )
+    $config_toml | str join (char newline) | save --force ($config | path join dupin config.toml)
     try { prepare-scripts $out } catch {|failure|
         try { cleanup-scripts $out }
         try { cleanup $out }
@@ -71,12 +96,26 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
+    let cache = $out | path join cache
+    let rates = $cache | path join dupin calculator
+    mkdir $rates
+    cp ($env.PWD | path join scripts e2e fixtures eurofxref-daily.xml) ($rates | path join eurofxref-daily.xml)
+    touch ($rates | path join eurofxref-daily.xml)
     let binary = $app | path join Contents MacOS dupin
     let recording = if $recording {
         let home = $out | path join home
         mkdir $home
+        let clipboard = $out | path join clipboard.json
+        [
+            {text: "Keep this copy", age: 60}
+            {
+                text: ("Long single line " | fill -a l -c x -w 1000000)
+                age: 5
+            }
+        ] | to json | save --force $clipboard
         {
             DUPIN_RECORDING: '1'
+            DUPIN_HEADLESS_CLIPBOARD: $clipboard
             HOME: $home
             DUPIN_HEADLESS_APPS: '/System/Applications'
         }
@@ -87,6 +126,7 @@ export def run-suite [
         with-env ({
             XDG_CONFIG_HOME: $config
             XDG_DATA_HOME: $data
+            XDG_CACHE_HOME: $cache
             XDG_RUNTIME_DIR: $runtime
             DUPIN_TRACE: '1'
             DUPIN_E2E_SCRIPT_OUT: ($out | path join script-fixtures)
@@ -206,6 +246,52 @@ export def press [out: path, name: string, ...chords: string]: nothing -> record
     system-events-reply $out $name {chords: $chords} $result
 }
 
+export def click-menu-item [
+    out: path
+    name: string
+    app: string
+    menu: string
+    item: string
+    --if-enabled
+] {
+    let script = 'on run argv
+        set processName to item 1 of argv
+        set menuName to item 2 of argv
+        set itemName to item 3 of argv
+        tell application "System Events"
+            tell process processName
+                set targetMenu to menu bar item menuName of menu bar 1
+                click targetMenu
+                delay 0.2
+                if exists (menu item itemName of menu 1 of targetMenu) then
+                    set targetItem to menu item itemName of menu 1 of targetMenu
+                    set targetEnabled to enabled of targetItem
+                    if targetEnabled then
+                        click targetItem
+                    else
+                        click targetMenu
+                        if not IF_ENABLED then error "Target menu item is disabled"
+                    end if
+                    return targetEnabled
+                else
+                    click targetMenu
+                    if not IF_ENABLED then error "Target menu item is disabled"
+                    return false
+                end if
+            end tell
+        end tell
+    end run'
+    let script = $script | str replace --all 'IF_ENABLED' ($if_enabled | into string)
+    let result = ^osascript -e $script $app $menu $item | complete
+    let reply = (system-events-reply
+        $out
+        $name
+        {app: $app, menu: $menu, item: $item, if_enabled: $if_enabled}
+        $result
+    )
+    $reply | merge {stdout: ($result.stdout | str trim)}
+}
+
 export def type-text [out: path, name: string, text: string]: nothing -> record {
     let result = (
         ^osascript -e 'on run argv
@@ -293,6 +379,40 @@ export def wait-frontmost [app: string, --tries: int = 20] {
         sleep 500ms
     }
     error make {msg: $"timed out waiting for ($app) to be frontmost; ($front) is"}
+}
+
+export def wait-focused-window [out: path, name: string, app: string] {
+    let focused = {|r| $r.ok and (
+        $r.data | any {|window| $window.visible and $window.is_focused }
+    ) }
+    poll $out $name $focused list-windows --app $app | ignore
+}
+
+export def activate-app [app: string] {
+    let reply = (^open -a $app | complete)
+    if $reply.exit_code != 0 {
+        error make {msg: $'Could not activate ($app): ($reply.stderr)'}
+    }
+    wait-frontmost $app
+}
+
+export def wait-full-screen [app: string, expected: bool, --tries: int = 20] {
+    let script = 'tell application "System Events"
+        set targetWindow to value of attribute "AXFocusedWindow" of process "APP"
+        get value of attribute "AXFullScreen" of targetWindow
+    end tell'
+    let script = $script | str replace APP $app
+    let expected = $expected | into string
+    mut actual = ''
+    for _ in (attempts $tries) {
+        let reply = (^osascript -e $script | complete)
+        $actual = $reply.stdout | str trim | str downcase
+        if $reply.exit_code == 0 and $actual == $expected { return }
+        sleep 500ms
+    }
+    error make {
+        msg: $"timed out waiting for ($app) full-screen state to be ($expected); it is ($actual)"
+    }
 }
 
 def attempts [tries: int]: nothing -> range {
