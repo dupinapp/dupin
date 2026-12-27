@@ -471,7 +471,15 @@ gh run download <run id> --name latency --dir target/latency/native-1
 
 Only the app comes from `ref`. The workflow, its `just` recipes, `scripts/latency.nu`, `scripts/latency/measure.nu`, the clipboard fixture, and the scenarios come from the branch the workflow runs on, so the commit needs none of them. The workflow checks `ref` out into `target/native-at`, builds that checkout's `.#dupin-latency` (`just latency-build ./target/native-at`), and runs `scripts/latency.nu run --native-at target/native-at`, which measures the native implementations the checkout's `scripts/latency/scenarios.toml` declares, with their configs and `extensions` folders read from it, under the branch's scenarios, `prefix`, and `typed`. The results name that commit, and each carries the fingerprint of the branch's benchmark, which is the one `parity` compares a port's with. Every commit since the latency benchmark landed (#233) builds `.#dupin-latency` and declares its implementations in that file; an older one has nothing to measure, and `run` says so.
 
-A Blacksmith Testbox measures the same way: warm a box up, check out your branch and the commit beside it, run `nix run --inputs-from . nixpkgs#just -- latency-build <checkout>` and then `./scripts/latency.nu run --bin result-latency/bin/dupin --native-at <checkout>` once per result. The control makes either machine's figures usable, so long as each result measures the feature and the control together.
+On a Blacksmith Testbox, check out the last native commit and the fixed commit from the Latency workflow beside your branch. From the branch's development shell, build both once and repeat the measurement for each result.
+
+```sh
+just latency-build ./target/native-at
+just latency-build ./target/latency-control result-latency-control
+just latency-measure --native-at target/native-at --control-bin result-latency-control/bin/dupin
+```
+
+`baseline` requires the fixed measurement in every input. Otherwise, a change in search speed on the native commit would change the allowance for its port. If the workflow changes the fixed commit, re-record the native baselines with that build.
 
 `baseline` replaces only that feature's entries and records the commit, fingerprint, and control they came from; `parity` names the commit in its table. It refuses results that carry no fingerprint, or more than one for a scenario, and results that do not all measure the feature and the same `search` scenarios. Commit the file with the change that needs it.
 
