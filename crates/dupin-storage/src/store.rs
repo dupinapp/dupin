@@ -1732,21 +1732,14 @@ impl Store {
         self.enforce(&mut state)
     }
 
-    fn age_start(state: &State, meta: &Meta) -> u64 {
-        match state.synced {
-            true => hlc::millis(meta.stamp.hlc),
-            false => meta.created_at,
-        }
-    }
-
     fn enforce(&self, state: &mut State) -> Result<usize, Error> {
         let mut removed = 0;
-        if let Some(cutoff) = self.age_cutoff(state) {
+        if let Some(limit) = self.age_limit(state) {
             let expired: Vec<RecordId> = state
                 .records
                 .iter()
                 .chain(&state.pending)
-                .filter(|(_, meta)| Self::age_start(state, meta) < cutoff)
+                .filter(|(_, meta)| limit.expired(meta.created_at, meta.stamp.hlc))
                 .map(|(id, _)| *id)
                 .collect();
             for id in expired {
@@ -1764,10 +1757,10 @@ impl Store {
         Ok(removed)
     }
 
-    fn age_cutoff(&self, state: &State) -> Option<u64> {
+    fn age_limit(&self, state: &State) -> Option<hlc::AgeLimit> {
         let max_age = state.limits.max_age?;
         let now = unix_millis(self.clock.now());
-        Some(now.saturating_sub(u64::try_from(max_age.as_millis()).unwrap_or(u64::MAX)))
+        Some(hlc::AgeLimit::new(state.synced, now, max_age.as_millis()))
     }
 
     fn read_record(&self, state: &mut State, id: &RecordId) -> Result<Record, Error> {

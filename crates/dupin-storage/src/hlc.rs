@@ -25,6 +25,33 @@ pub(crate) fn ahead(stamp: u64, now: u64, max_drift_ms: u128) -> bool {
     millis(stamp).saturating_sub(now) as u128 > max_drift_ms
 }
 
+#[cfg_attr(verus_keep_ghost, verus_verify)]
+pub(crate) struct AgeLimit {
+    synced: bool,
+    cutoff: u64,
+}
+
+#[cfg_attr(verus_keep_ghost, verus_verify)]
+impl AgeLimit {
+    #[cfg_attr(verus_keep_ghost, verus_spec(limit =>
+        ensures
+            limit.synced == synced,
+            limit.cutoff == if now > age_ms { now - age_ms } else { 0 },
+    ))]
+    pub(crate) fn new(synced: bool, now: u64, age_ms: u128) -> Self {
+        let cutoff = now.saturating_sub(u64::try_from(age_ms).unwrap_or(u64::MAX));
+        Self { synced, cutoff }
+    }
+
+    #[cfg_attr(verus_keep_ghost, verus_spec(expired =>
+        ensures expired == (if self.synced { stamp / 65_536 } else { created_at } < self.cutoff),
+    ))]
+    pub(crate) fn expired(&self, created_at: u64, stamp: u64) -> bool {
+        let start = if self.synced { millis(stamp) } else { created_at };
+        start < self.cutoff
+    }
+}
+
 #[cfg_attr(verus_keep_ghost, verus_spec(stamp =>
     ensures
         last < u64::MAX ==> stamp > last,
@@ -84,6 +111,12 @@ pub(crate) fn observe(last: u64, received: u64) -> Option<u64> {
 
 #[cfg(verus_keep_ghost)]
 verus! {
+    fn retention_by_age(synced: bool, now: u64, age_ms: u128, created_at: u64, stamp: u64) {
+        let limit = AgeLimit::new(synced, now, age_ms);
+        let expired = limit.expired(created_at, stamp);
+        assert(expired == if synced { now > stamp / 65_536 + age_ms } else { now > created_at + age_ms });
+    }
+
     fn write_after_observation(last: u64, received: u64, now: u64)
         requires last < u64::MAX, received < u64::MAX,
     {

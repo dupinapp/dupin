@@ -161,8 +161,8 @@ impl Store {
 
     fn evicted_at_once(&self, state: &State, id: &RecordId, meta: &Meta) -> bool {
         if self
-            .age_cutoff(state)
-            .is_some_and(|cutoff| Self::age_start(state, meta) < cutoff)
+            .age_limit(state)
+            .is_some_and(|limit| limit.expired(meta.created_at, meta.stamp.hlc))
         {
             return true;
         }
