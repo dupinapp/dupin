@@ -56,6 +56,8 @@ The [control socket](../crates/dupin/src/control/frame.rs) limits JSON payloads 
 
 For [extension commands](../crates/dupin/src/scripts/runner/bounded.rs), each output stream keeps the first bytes up to its own limit. Verus checks arbitrary pairs of chunks, including empty writes and zero capacity. Once either stream drops a byte, later writes cannot clear the truncation flag.
 
+The [script line decoder](../crates/dupin-core/src/script/decoder.rs) retains up to 8 KiB of raw bytes per line. Verus checks byte handling and reset, including a carriage return and line feed arriving in separate reads. Tests cover the displayed text, including invalid UTF-8 and the truncation marker.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
