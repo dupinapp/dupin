@@ -16,7 +16,7 @@ use dupin_host_services::{
     Authority, apps, audio, bluetooth, calendar, contacts, context, exec, reminders, windows,
 };
 use dupin_js_runtime::Diagnostic;
-use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
+use dupin_storage::{Limits, NewRecord, Store};
 use serde_json::Value;
 
 use super::super::Extension;
@@ -159,7 +159,13 @@ impl Replier {
                 )
             })?;
         let key = dupin_storage::DataKey::from_slice(&[0x5a; 32]).expect("32 bytes make a key");
-        let storage = dupin_storage::Storage::new(scratch.path().join(STORAGE_DIR), MemoryKey::new(key))
+        let storage = dupin_storage::Storage::for_fixture(scratch.path().join(STORAGE_DIR), key)
+            .map_err(|error| {
+                Diagnostic::new(
+                    "fixtures-unreadable",
+                    format!("couldn't set up fixture storage: {error}"),
+                )
+            })?
             .with_clock(FixtureClock(now));
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;

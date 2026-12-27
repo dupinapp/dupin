@@ -8,7 +8,9 @@ use driver.nu [
     evidence
     summon
     type-text
+    wait-focused-window
     wait-for-log
+    wait-frontmost
 ]
 use ../e2e-state.nu [has-match is-focused-query]
 
@@ -55,6 +57,8 @@ export def calculator-stage [out: path] {
     }
     press $out press-return return | ignore
     poll --tries 15 $out opened {|r| $r.ok and (mentions $r Calculator) } list-apps
+    wait-frontmost Calculator
+    wait-focused-window $out calculator-focused Calculator
     evidence $out opened
 
     currency-answer $out calculator-euro '€100 / €5' '20' '20'
