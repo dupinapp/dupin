@@ -160,6 +160,71 @@ def main [] {
     }
     assert equal (open ($state | path join base.json)) {snippets: {}}
 
+    replies $state {
+        web_searches: {}
+    }
+    assert equal (invoke $links --apply --dupin $dupin).exit_code 0
+    assert equal ((open ($state | path join desired.json)).web_searches | columns | sort) [ghs pp]
+
+    let mixed = $state | path join mixed.json
+    [
+        {name: "Greeting", text: "Hello {clipboard}", keyword: "hi"}
+        {name: "Again", text: "Hello again", keyword: "hi"}
+        {name: "Two\nlines", text: "text", keyword: "two"}
+        {name: "Escape", text: "text", keyword: "a\u{1b}b"}
+        {
+            name: "Token"
+            link: "https://example.com/?id_token=abc&q={query}"
+            keyword: "tok"
+        }
+        {
+            name: "Parameter"
+            link: "https://example.com/?q={query};jwt=abc"
+            keyword: "jwt"
+        }
+        {name: "Host", link: "https://:443/?q={query}", keyword: "host"}
+    ] | to json | save $mixed
+    replies $state $existing
+    let checked = invoke $mixed --apply --dupin $dupin
+    assert equal $checked.exit_code 0 $checked.stderr
+    assert not ($checked.stdout =~ "=abc")
+    let desired = open ($state | path join desired.json)
+    assert equal ($desired.snippets | columns | sort) [hi old]
+    assert equal $desired.snippets.hi {name: "Greeting", text: "Hello {clipboard}"}
+    assert equal $desired.web_searches $existing.web_searches
+
+    let odd = $state | path join odd
+    mkdir ($odd | path join nested)
+    {
+        alfredsnippet: {name: "Nested", keyword: "nest", snippet: "inside"}
+    }
+    | to json
+    | save ($odd | path join nested nested.json)
+    {alfredsnippet: "oops"} | to json | save ($odd | path join text.json)
+    let nested = $state | path join "-q[1].alfredsnippets"
+    let large = $state | path join large.alfredsnippets
+    let linked = $state | path join linked.alfredsnippets
+    do {
+        cd $odd
+        ^zip -qr ($state | path join nested.zip) nested text.json
+        mv ($state | path join nested.zip) $nested
+        "" | fill --character " " --width 1100000 | save large.json
+        ^zip -q $large large.json
+        ^ln -s /etc/hosts linked.json
+        ^zip -qy $linked linked.json
+    }
+    replies $state $existing
+    let unpacked = invoke $nested --apply --dupin $dupin
+    assert equal $unpacked.exit_code 0 $unpacked.stderr
+    assert equal (open ($state | path join desired.json)).snippets.nest {name: "Nested", text: "inside"}
+    replies $state $existing
+    for refused in [$large $linked] {
+        assert not equal (invoke $refused --apply --dupin $dupin).exit_code 0 $refused
+    }
+    "[]" | save --force $keywords
+    assert str contains (invoke $quicklinks --keywords $keywords --dupin $dupin).stderr "--keywords needs"
+    assert equal (writes $state) []
+
     let unknown = $state | path join unknown.json
     "{\"rayconfig\": true}" | save $unknown
     assert not equal (invoke $unknown --apply --dupin $dupin).exit_code 0

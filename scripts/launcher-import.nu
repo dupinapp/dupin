@@ -26,8 +26,9 @@ const RESERVED = [
 ]
 
 const UNSUPPORTED = '\{(cursor|argument|snippet|uuid|random|calculator|browser-tab|selection|isodate|day|var|const|query)([ :|+\-][^{}]*)?\}|\{(clipboard|date|time|datetime)[ :|+\-][^{}]*\}'
-const SECRET_PARAMETER = '(?i)[?&#](api[_-]?key|key|access[_-]?token|token|auth|secret|client[_-]?secret|password|passwd|session(id)?|sig|signature)='
-const ARCHIVE_LIMIT = 8388608
+const SECRET_PARAMETER = '(?i)[?&#;]([a-z0-9]+[_-])*(api[_-]?key|key|token|auth|authorization|jwt|secret|password|passwd|session(id)?|sig|signature)='
+const ENTRY_LIMIT = 4096
+const FILE_LIMIT = 1048576
 const CONFIG_LIMIT = 65536
 
 def fail [message: string] {
@@ -77,7 +78,7 @@ def alfred-search [line: string]: nothing -> record {
     let url = if $rest =~ '^[a-zA-Z]+://' {
         $rest | str replace --all --regex '(?i)%7Bquery%7D' '{query}'
     } else {
-        $rest | url decode
+        $rest | url decode | str replace --all ' ' '%20'
     }
     let name = $parts
     | first
@@ -106,27 +107,33 @@ def raycast [entry, keywords: record]: nothing -> record {
 }
 
 def alfred-snippets [file: path, keywords: record]: nothing -> list<any> {
-    let listing = ^unzip -Z $file | complete
-    if $listing.exit_code != 0 {
-        fail $"($file) isn't a readable archive"
-    }
-    if ($listing.stdout | lines | any {|line| $line starts-with "l" }) {
-        fail $"($file) holds a symbolic link"
-    }
-    let size = ^unzip -l $file | lines | last | str trim | split row " " | first | into int
-    if $size > $ARCHIVE_LIMIT {
-        fail $"($file) unpacks to more than ($ARCHIVE_LIMIT) bytes"
-    }
     let scratch = mktemp --directory
     try {
-        ^unzip -qq -n $file "*.json" -d $scratch
-        let items = ls --all $scratch
-        | where type == file
-        | get name
+        let archive = $scratch | path join export.zip
+        let unpacked = $scratch | path join unpacked
+        cp $file $archive
+        mkdir $unpacked
+        let listing = ^unzip -Z -1 $archive | complete
+        let details = ^unzip -Z $archive | complete
+        if $listing.exit_code != 0 or $details.exit_code != 0 {
+            fail $"($file) isn't a readable archive"
+        }
+        if ($details.stdout | lines | any {|line| $line starts-with "l" }) {
+            fail $"($file) holds a symbolic link"
+        }
+        if ($listing.stdout | lines | length) > $ENTRY_LIMIT {
+            fail $"($file) holds more than ($ENTRY_LIMIT) files"
+        }
+        let blocks = $FILE_LIMIT / 1024 | into int
+        let extracted = ^/bin/bash -c 'ulimit -f "$1" && exec unzip -qq -n "$2" "*.json" -d "$3"' bash $blocks $archive $unpacked | complete
+        if $extracted.exit_code != 0 {
+            fail $"($file) has no snippets that can be unpacked, or one over ($FILE_LIMIT) bytes"
+        }
+        let items = glob ($unpacked | path join '**/*.json') --no-dir
         | sort
         | each {|path|
                 let snippet = try { (open --raw $path | from json).alfredsnippet } catch { null }
-                if $snippet == null {
+                if not ($snippet | describe | str starts-with "record") {
                     item unknown "" ($path | path basename) "" "not an Alfred snippet"
                 } else {
                     let name = text $snippet.name?
@@ -166,7 +173,7 @@ def template-problem [url: string]: nothing -> string {
     if $url == "maps://?q={query}" {
         return ""
     }
-    if not ($url =~ '(?i)^https?://[^/?#\s]+[^\s]*$') {
+    if not ($url =~ '(?i)^https?://[^/?#:\s]+(:\d+)?([/?#]\S*)?$') or $url =~ '\p{Cc}' {
         "only http and https URLs can be web searches"
     } else if ($url | split row "{query}" | length) != 2 {
         "needs exactly one {query}"
@@ -181,9 +188,24 @@ def template-problem [url: string]: nothing -> string {
     }
 }
 
+def name-problem [name: string]: nothing -> string {
+    if $name == "" {
+        ""
+    } else if ($name | str trim) == "" or $name =~ '\p{Cc}' {
+        "its name is blank or holds a control character"
+    } else if ($name | split chars --code-points | length) > 80 {
+        "its name is over 80 characters"
+    } else {
+        ""
+    }
+}
+
 def problem [entry: record]: nothing -> string {
+    let named = name-problem $entry.name
     if $entry.kind == "unknown" {
         $entry.note
+    } else if $named != "" {
+        $named
     } else if $entry.kind == "search" {
         if $entry.keyword == "" {
             "has no keyword; give one with --keywords"
@@ -196,10 +218,8 @@ def problem [entry: record]: nothing -> string {
         }
     } else if $entry.keyword == "" {
         "has no keyword; give one with --keywords"
-    } else if $entry.keyword =~ '\s' or (bytes $entry.keyword) > 32 {
+    } else if $entry.keyword =~ '[\s\p{Cc}]' or (bytes $entry.keyword) > 32 {
         "its keyword must be up to 32 bytes without spaces"
-    } else if ($entry.name | str length --grapheme-clusters) > 80 {
-        "its name is over 80 characters"
     } else if $entry.value == "" or (bytes $entry.value) > 65536 {
         "its text is empty or over 64 KiB"
     } else if $entry.value =~ $UNSUPPORTED {
@@ -263,7 +283,7 @@ def merged [config: record, key: string, additions: list<any>]: nothing -> recor
 }
 
 def save-config [dupin: string, base: record, desired: record] {
-    let files = [$base $desired] | each { to json }
+    let files = [$base $desired] | each { to json --raw }
     if ($files | any {|file| (bytes $file) > $CONFIG_LIMIT }) {
         fail "the configuration would be larger than `dupin config set` accepts; import fewer entries"
     }
@@ -294,7 +314,14 @@ def main [
     let chosen = if $keywords == null {
         {}
     } else {
-        open --raw $keywords | from json
+        try {
+            open --raw $keywords | from json
+        } catch {
+            null
+        }
+    }
+    if not ($chosen | describe | str starts-with "record") or ($chosen | values | any {|value| ($value | describe) != "string" }) {
+        fail "--keywords needs a JSON object from names to keywords"
     }
     let entries = parse $file $chosen
     let config = dupin-json $dupin [config get]

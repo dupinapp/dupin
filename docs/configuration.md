@@ -138,7 +138,8 @@ Like Alfred's "Force Keyboard", Dupin switches the keyboard input source while t
 
 Raycast quicklinks carry no keyword, so name one for each in a JSON object: `{ "Rust documentation": "docs" }`. The same file can give a snippet a keyword or change one.
 
-- A keyword that is already set is never replaced.
+- A keyword already set in `config.jsonc` is never replaced. A snippet you saved in Dupin under the same keyword stays stored but is hidden by the imported one, and the import can't see extensions you put in the extensions folder by hand.
+- `dupin config set` takes a configuration of up to 64 KiB in all, so a large snippet collection doesn't fit.
 - Entries Dupin can't express are skipped with the reason: placeholders such as `{cursor}` or `{date format="…"}`, links that aren't HTTP or HTTPS, and URLs that look as if they carry a key or token. `{date}`, `{time}`, `{datetime}` and `{clipboard}` follow [Dupin's formats](./features/snippets.md#configuration).
 - Snippets are written to `config.jsonc` as plain text, so keep secrets out of the export. Collection-wide keyword prefixes and suffixes are ignored.
 - If `config.jsonc` has no `web_searches` key, the import creates it with the built-in searches kept.
