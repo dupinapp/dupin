@@ -154,10 +154,6 @@ impl AppsProvider {
         self.revision.fetch_add(1, Ordering::Release);
     }
 
-    pub fn warm(&self) {
-        drop(self.snapshot());
-    }
-
     pub(crate) fn app_lookup(&self) -> impl Fn(&Path) -> Option<Item> + '_ {
         let index = self.snapshot();
         move |path| index.get(path).map(|app| app.item(&self.rows.kinds, Vec::new()))
@@ -200,6 +196,10 @@ impl AppsProvider {
 }
 
 impl Provider for AppsProvider {
+    fn warm(&self) {
+        drop(self.snapshot());
+    }
+
     fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
         emit(rank(
             &self.snapshot().apps,
