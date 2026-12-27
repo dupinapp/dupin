@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use dupin_broker::{Permit, Request, Scope, StorageOp};
 
-use super::handle_for;
 use crate::call::authority::revoked;
 use crate::call::host::Host;
 use crate::call::storage::blob_handle;
@@ -46,7 +45,7 @@ impl Session {
             }
         };
         let namespace = self.open_namespace(&permit).ok()?;
-        namespace.with(|store| Ok(handle_for(store, path))).ok()
+        namespace.file_handle(path).ok()
     }
 
     pub(crate) fn read_image<R>(
@@ -79,13 +78,12 @@ impl Session {
         let result = match image {
             crate::ImageRef::Blob(handle) => {
                 let handle = blob_handle(handle, "not a blob handle")?;
-                let bytes = namespace.with(|store| store.read_blob(&handle))?;
+                let bytes = namespace.reader().blob(&handle)?;
                 self.release(&permit, Asker::dupin())?;
-                read(crate::ImageData::Bytes(&bytes))
+                read(crate::ImageData::Bytes(bytes.as_ref()))
             }
             crate::ImageRef::File { path, handle } => {
-                let expected = namespace.with(|store| Ok(handle_for(store, path)))?;
-                if expected != *handle {
+                if !namespace.reader().matches_file(path, handle)? {
                     return Err(Failure::new(
                         "out-of-scope",
                         "only files a clipboard watch delivered, with their handles, can be drawn",

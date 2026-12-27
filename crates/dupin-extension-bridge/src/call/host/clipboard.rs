@@ -4,7 +4,6 @@ use dupin_host_services::effects::Handler;
 use serde_json::Value;
 
 use super::Host;
-use super::storage::handle_for;
 use crate::Failure;
 use crate::call::clipboard::{self, BlobKind, Copy, Read};
 use crate::call::storage::blob_handle;
@@ -27,22 +26,21 @@ impl Handler<Copy> for Host<'_> {
             Copy::Text(text) => Write::Text(text),
             Copy::Blob(kind, blob) => {
                 let handle = blob_handle(&blob, "`blob` is a stored blob's handle")?;
-                let data = self.read_storage(|namespace| namespace.with(|store| store.read_blob(&handle)))?;
+                let data = self.read_storage(|reader| reader.blob(&handle))?;
                 if matches!(kind, BlobKind::Text) {
-                    let text =
-                        std::str::from_utf8(&data).map_err(|_| Failure::invalid("text must be UTF-8"))?;
+                    let text = std::str::from_utf8(data.as_ref())
+                        .map_err(|_| Failure::invalid("text must be UTF-8"))?;
                     clipboard::check_text(text)?;
                     Write::Text(text.to_owned())
                 } else {
-                    Write::image(data.to_vec())?
+                    Write::image(data.as_ref().to_vec())?
                 }
             }
-            Copy::Files(files) => self.read_storage(|namespace| {
+            Copy::Files(files) => self.read_storage(|reader| {
                 let paths = files
                     .into_iter()
                     .map(|file| {
-                        let expected = namespace.with(|store| Ok(handle_for(store, &file.path)))?;
-                        if expected != file.handle {
+                        if !reader.matches_file(&file.path, &file.handle)? {
                             return Err(Failure::new(
                                 "out-of-scope",
                                 "only files a clipboard watch delivered, with their handles, can be copied",

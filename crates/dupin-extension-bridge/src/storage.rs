@@ -69,7 +69,56 @@ pub struct Namespace {
     store: RwLock<Option<Arc<Store>>>,
 }
 
+pub(crate) struct Reader<'a>(&'a Namespace);
+
+impl Reader<'_> {
+    pub(crate) fn get(self, id: &dupin_storage::RecordId) -> Result<Option<dupin_storage::Record>, Failure> {
+        self.0.with(|store| store.get(id))
+    }
+
+    pub(crate) fn list(
+        self,
+        before: Option<&dupin_storage::Cursor>,
+        limit: usize,
+        oldest_first: bool,
+    ) -> Result<dupin_storage::Page, Failure> {
+        self.0
+            .with(|store| store.list_ordered(before, limit, oldest_first))
+    }
+
+    pub(crate) fn changes(
+        self,
+        since: &str,
+        max_bytes: u64,
+    ) -> Result<Option<dupin_storage::Changes>, Failure> {
+        self.0.with(|store| store.changes(since, max_bytes))
+    }
+
+    pub(crate) fn checkpoint(self) -> Result<(String, dupin_storage::Usage), Failure> {
+        self.0.with(Store::checkpoint)
+    }
+
+    pub(crate) fn blob(
+        self,
+        handle: &dupin_storage::BlobHandle,
+    ) -> Result<impl AsRef<[u8]> + use<>, Failure> {
+        self.0.with(|store| store.read_blob(handle))
+    }
+
+    pub(crate) fn matches_file(&self, path: &str, handle: &str) -> Result<bool, Failure> {
+        Ok(self.0.file_handle(path)? == handle)
+    }
+}
+
 impl Namespace {
+    pub(crate) fn reader(&self) -> Reader<'_> {
+        Reader(self)
+    }
+
+    pub(crate) fn file_handle(&self, path: &str) -> Result<String, Failure> {
+        self.with(|store| Ok(store.host_tag("clipboard file", path)))
+    }
+
     pub fn with<R>(&self, op: impl FnOnce(&Store) -> Result<R, Error>) -> Result<R, Failure> {
         let store = self.store.read().unwrap_or_else(PoisonError::into_inner);
         let store = store
