@@ -1,9 +1,12 @@
-use dupin_broker::{AppsAccess, AudioAccess, Request};
+use std::cell::Cell;
+use std::time::Instant;
+
+use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, Request};
 use dupin_host_services::Authority;
 use dupin_host_services::effects::{Effect, Handler};
 use serde_json::Value;
 
-use super::{apps, audio};
+use super::{apps, audio, bluetooth};
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
@@ -80,5 +83,44 @@ impl Change for audio::Control {
             audio::Setting::Volume(volume) => audio.set_volume(&self.id, volume, authority),
             audio::Setting::Muted(muted) => audio.set_muted(&self.id, muted, authority),
         }
+    }
+}
+
+impl Handler<bluetooth::Devices> for Host<'_> {
+    fn handle(&self, _: bluetooth::Devices) -> Result<Value, Failure> {
+        self.read(Request::Bluetooth(BluetoothAccess::Read), |services| {
+            services.bluetooth.devices()
+        })
+    }
+}
+
+impl Handler<bluetooth::SetConnected> for Host<'_> {
+    fn handle(&self, change: bluetooth::SetConnected) -> Result<Value, Failure> {
+        let permit = self
+            .session
+            .permit(&Request::Bluetooth(BluetoothAccess::Connect), self.asker)?;
+        let timed_out = Cell::new(false);
+        let outcome = self.session.effect(&permit, self.asker, |authority| {
+            let check = || {
+                if Instant::now() >= change.deadline {
+                    timed_out.set(true);
+                    Err(dupin_host_services::ServiceError::Withdrawn)
+                } else {
+                    authority.check()
+                }
+            };
+            self.session.bridge.services.bluetooth.set_connected(
+                &change.address,
+                change.connect,
+                Authority::new(&check),
+            )
+        });
+        if timed_out.get() {
+            return Err(Failure::new(
+                "timeout",
+                "the call has no time left to connect or disconnect",
+            ));
+        }
+        outcome
     }
 }
