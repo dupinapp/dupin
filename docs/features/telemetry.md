@@ -6,7 +6,7 @@ Official Dupin releases send one small anonymous usage ping per day so the proje
 
 Every part of it is public, so you never have to take this page's word for it:
 
-- **Client source**: what decides whether, when and what to send is in [`crates/dupin/src/telemetry.rs`](https://github.com/dupinapp/dupin/blob/main/crates/dupin/src/telemetry.rs).
+- **Client source**. The [policy](https://github.com/dupinapp/dupin/blob/main/crates/dupin/src/telemetry/policy.rs) decides whether and when to send. The [background worker](https://github.com/dupinapp/dupin/blob/main/crates/dupin/src/telemetry.rs) saves the attempt and sends the ping.
 - **Server source**: the collector is a small Cloudflare Worker in [`telemetry/`](https://github.com/dupinapp/dupin/tree/main/telemetry) in the same repository, so you can read exactly what it validates and stores.
 - **Public statistics**: the [usage dashboard](https://telemetry.dupin.app/) publishes daily aggregates, as does its [JSON endpoint](https://telemetry.dupin.app/v1/stats). Neither exposes any anonymous IDs.
 - **One definition of the payload**: the ping is defined by the Rust [`Ping`](https://github.com/dupinapp/dupin/blob/main/crates/dupin-telemetry/src/lib.rs) type. The collector's validation schema is generated from it, and CI fails if the two disagree, so Dupin cannot quietly start sending an undocumented field.
@@ -14,7 +14,7 @@ Every part of it is public, so you never have to take this page's word for it:
 
 ## What is sent
 
-At most once per UTC day, an official release sends one JSON document to `https://telemetry.dupin.app/v1/ping`:
+For each stored anonymous ID, Dupin attempts at most one ping per UTC day. It sends this JSON document to `https://telemetry.dupin.app/v1/ping`:
 
 ```json
 {
@@ -60,7 +60,7 @@ Nothing is sent before Dupin has told you:
 - On a first run, the welcome in Settings has an **Anonymous usage ping** row that says what is sent, with **Details** (this page) and a switch to turn it off.
 - If you used Dupin before telemetry existed, the panel shows a one-time notice the next time it opens.
 
-The launch that shows the notice sends nothing, so you can turn it off before the first ping; subsequent launches send at most one ping per day.
+The launch that shows the notice sends nothing, so you can turn it off before the first ping.
 
 ## Opting out
 
@@ -89,7 +89,7 @@ Any of the following disables telemetry immediately in the running launcher:
 
 - In Dupin's environment, set `DUPIN_TELEMETRY_DISABLED=1` or `DO_NOT_TRACK=1` (any value other than empty, `0` or `false` disables it). Settings then shows the switch off and names the variable that disabled it.
 
-Turning the setting off deletes the stored anonymous ID, so turning it on again later starts as a new installation. If the stored state can't be read, nothing is sent. `telemetry` is a per-Mac setting: [Sync](./sync.md) never carries it.
+When the worker sees the setting turned off, it deletes the stored anonymous ID and the day of the last attempt. Turning telemetry back on after that starts a new installation, which can send a ping on the same day. If the stored state can't be read, nothing is sent. `telemetry` is a per-Mac setting: [Sync](./sync.md) never carries it.
 
 ## Builds that never send
 
