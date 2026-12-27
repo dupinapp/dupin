@@ -2,6 +2,7 @@ pub mod catalogue;
 pub mod command;
 pub mod config;
 pub mod detail;
+pub mod effects;
 pub mod file_name;
 pub mod file_query;
 pub mod file_rank;

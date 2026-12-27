@@ -1,11 +1,24 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use dupin_core::effects::{self, Handler};
 use dupin_core::{Action, Item, ItemAction, Provider, ProviderError, Request, SystemCommand, View, fuzzy};
 
 mod native;
 pub use native::run;
 
-pub type Runner = fn(SystemCommand) -> Result<(), String>;
+pub struct CheckedCommand(SystemCommand);
+
+impl effects::Request for CheckedCommand {
+    type Output = Result<(), String>;
+}
+
+impl CheckedCommand {
+    pub fn into_command(self) -> SystemCommand {
+        self.0
+    }
+}
+
+pub type Runner = fn(CheckedCommand) -> Result<(), String>;
 
 pub const COMMANDS: [SystemCommand; 8] = [
     SystemCommand::Sleep,
@@ -68,14 +81,16 @@ pub fn needs_automation(command: SystemCommand) -> bool {
 pub fn execute(
     command: SystemCommand,
     automation_enabled: bool,
-    runner: impl FnOnce(SystemCommand) -> Result<(), String>,
+    runner: impl Handler<CheckedCommand>,
 ) -> Result<(), String> {
     if needs_automation(command) && !automation_enabled {
         return Err(
             "Enable System Command Automation in Dupin Settings → General to run this command.".into(),
         );
     }
-    runner(command).map_err(|error| format!("{} failed. {error}", labels(command).0))
+    runner
+        .handle(CheckedCommand(command))
+        .map_err(|error| format!("{} failed. {error}", labels(command).0))
 }
 
 pub struct SystemProvider {
