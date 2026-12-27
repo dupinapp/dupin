@@ -6,7 +6,9 @@ use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use dupin_broker::{AppsAccess, AudioAccess, BluetoothAccess, ContextAccess, Request, WindowsAccess};
+use dupin_broker::{
+    AppsAccess, AudioAccess, BluetoothAccess, ContactsAccess, ContextAccess, Request, WindowsAccess,
+};
 use dupin_host_services::effects::{Effect, Handler};
 use dupin_host_services::reminders::MAX_REMINDERS;
 use dupin_host_services::{Authority, ServiceError};
@@ -14,7 +16,7 @@ use serde_json::Value;
 
 use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, context, reminders, windows};
+use super::{apps, audio, bluetooth, contacts, context, reminders, windows};
 use crate::{Asker, Failure, Services, Session};
 
 pub(super) struct Host<'a> {
@@ -30,6 +32,10 @@ impl<'a> Host<'a> {
             asker,
             deadline,
         }
+    }
+
+    fn stopped(&self) -> bool {
+        self.asker.ended.load(Ordering::Relaxed) || Instant::now() >= self.deadline
     }
 
     fn read<T>(
@@ -196,9 +202,7 @@ impl Handler<reminders::Read> for Host<'_> {
                 .map_or(MAX_REMINDERS, |limit| (limit as usize).min(MAX_REMINDERS));
             services
                 .reminders
-                .list(read.query.as_deref(), completed_days, limit, &|| {
-                    self.asker.ended.load(Ordering::Relaxed) || Instant::now() >= self.deadline
-                })
+                .list(read.query.as_deref(), completed_days, limit, &|| self.stopped())
         })?;
         self.session.issue_links(item_links(&listed));
         Ok(listed)
@@ -210,5 +214,29 @@ impl Change for reminders::Complete {
 
     fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
         services.reminders.complete(&self.0, authority)
+    }
+}
+
+impl Handler<contacts::List> for Host<'_> {
+    fn handle(&self, list: contacts::List) -> Result<Value, Failure> {
+        let stop = || self.stopped();
+        let page = self.read(Request::Contacts(ContactsAccess::Read), |services| {
+            services.contacts.list(&list.start, list.limit, &stop)
+        })?;
+        if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
+            self.session
+                .issue_links(listed.iter().flat_map(contacts::contact_links));
+        }
+        Ok(page)
+    }
+}
+
+impl Handler<contacts::Get> for Host<'_> {
+    fn handle(&self, contacts::Get(id): contacts::Get) -> Result<Value, Failure> {
+        let contact = self.read(Request::Contacts(ContactsAccess::Read), |services| {
+            services.contacts.get(&id)
+        })?;
+        self.session.issue_links(contacts::contact_links(&contact));
+        Ok(contact)
     }
 }

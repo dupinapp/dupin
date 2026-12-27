@@ -1,13 +1,9 @@
-use std::sync::atomic::Ordering;
-use std::time::Instant;
-
-use dupin_broker::{ContactsAccess, Request};
 use dupin_host_services::contacts::{MAX_ID_BYTES, Start};
+use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Op, bounded};
-use crate::Session;
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -24,44 +20,47 @@ struct ContactId {
     id: String,
 }
 
-impl Session {
-    pub(super) fn contacts(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        let contacts = &self.bridge.services.contacts;
-        match op.method {
-            "list" => {
-                let ContactsPage { after, offset, limit } = op.decode()?;
-                if let Some(after) = &after {
-                    bounded(after, "after", MAX_ID_BYTES)?;
-                }
-                let start = Start {
-                    after,
-                    offset: offset.unwrap_or_default() as usize,
-                };
-                let ended = op.asker.ended;
-                let stop = || ended.load(Ordering::Relaxed) || Instant::now() >= op.deadline;
-                let permit = self.permit(&Request::Contacts(ContactsAccess::Read), op.asker)?;
-                let page = contacts.list(&start, limit.map(|limit| limit as usize), &stop)?;
-                self.release(&permit, op.asker)?;
-                if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
-                    self.issue_links(listed.iter().flat_map(contact_links));
-                }
-                Ok(page)
+pub(super) struct List {
+    pub(super) start: Start,
+    pub(super) limit: Option<usize>,
+}
+
+impl Effect for List {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) struct Get(pub(super) String);
+
+impl Effect for Get {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) fn call(host: &(impl Handler<List> + Handler<Get>), op: &Op<'_>) -> Result<Value, Failure> {
+    match op.method {
+        "list" => {
+            let ContactsPage { after, offset, limit } = op.decode()?;
+            if let Some(after) = &after {
+                bounded(after, "after", MAX_ID_BYTES)?;
             }
-            "get" => {
-                let ContactId { id } = op.decode()?;
-                bounded(&id, "id", MAX_ID_BYTES)?;
-                let permit = self.permit(&Request::Contacts(ContactsAccess::Read), op.asker)?;
-                let contact = contacts.get(&id)?;
-                self.release(&permit, op.asker)?;
-                self.issue_links(contact_links(&contact));
-                Ok(json!({ "contact": contact }))
-            }
-            _ => Err(op.unknown()),
+            let start = Start {
+                after,
+                offset: offset.unwrap_or_default() as usize,
+            };
+            host.handle(List {
+                start,
+                limit: limit.map(|limit| limit as usize),
+            })
         }
+        "get" => {
+            let ContactId { id } = op.decode()?;
+            bounded(&id, "id", MAX_ID_BYTES)?;
+            Ok(json!({ "contact": host.handle(Get(id))? }))
+        }
+        _ => Err(op.unknown()),
     }
 }
 
-fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
+pub(super) fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
     let entries = |field: &'static str| contact.get(field).and_then(Value::as_array).into_iter().flatten();
     contact
         .get("link")
