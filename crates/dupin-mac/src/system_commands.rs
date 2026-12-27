@@ -1,14 +1,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dupin_core::effects::{self, Handler};
 use dupin_core::{Action, Item, ItemAction, Provider, ProviderError, Request, SystemCommand, View, fuzzy};
+use dupin_host_services::effects::{Effect, Handler};
 
 mod native;
 pub use native::run;
 
 pub struct CheckedCommand(SystemCommand);
 
-impl effects::Request for CheckedCommand {
+impl Effect for CheckedCommand {
     type Output = Result<(), String>;
 }
 
