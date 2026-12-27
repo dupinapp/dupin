@@ -16,7 +16,6 @@ pub const MAX_NUMBER_BYTES: usize = 64;
 pub const MAX_ENTRIES: usize = 16;
 pub const MAX_PAGE_TEXT_BYTES: usize = 256 * 1024;
 const MIN_DIGITS: usize = 3;
-const MIN_DIGITS_BEFORE_LABEL: usize = 7;
 const MAX_DIGITS: usize = 20;
 
 const LINK: &str = "addressbook://";
@@ -381,7 +380,8 @@ fn without_trunk_prefix(number: String) -> String {
     };
     let code = code.trim_end();
     let subscriber = subscriber.trim_start_matches([' ', '\u{a0}', '-', '.']);
-    if !TRUNK_ZERO_COUNTRIES.contains(&code) || !subscriber.starts_with(|ch: char| ch.is_ascii_digit()) {
+    let area = subscriber.strip_prefix('(').unwrap_or(subscriber);
+    if !TRUNK_ZERO_COUNTRIES.contains(&code) || !area.starts_with(|ch: char| ch.is_ascii_digit()) {
         return number;
     }
     format!("+{code}{subscriber}")
@@ -398,9 +398,15 @@ fn without_phone_suffix(mut number: &str) -> &str {
         let Some((main, label)) = labelled else {
             return number;
         };
-        if !matches!(label.trim(), "home" | "work" | "mobile" | "代表")
-            || main.bytes().filter(u8::is_ascii_digit).count() < MIN_DIGITS_BEFORE_LABEL
+        if !["home", "work", "mobile", "代表"]
+            .iter()
+            .any(|word| label.trim().eq_ignore_ascii_case(word))
         {
+            return number;
+        }
+        let mut keys = main.bytes().filter(u8::is_ascii_alphanumeric).peekable();
+        let minimum = if keys.peek() == Some(&b'1') { 11 } else { 7 };
+        if keys.count() < minimum {
             return number;
         }
         number = main;

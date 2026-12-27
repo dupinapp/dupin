@@ -52,7 +52,7 @@
 					},
 					{
 						"label": "home",
-						"value": "1-800 (Flowers)"
+						"value": "1-800 (Flowers) home"
 					},
 					{
 						"value": "555 0100 #"
@@ -183,7 +183,7 @@
 								"url": "tel:18003569377"
 							},
 							{
-								"copy": "1-800 (Flowers)",
+								"copy": "1-800 (Flowers) home",
 								"title": "Copy"
 							},
 							{
@@ -195,7 +195,7 @@
 						"id": "phone-1",
 						"section": "Phone",
 						"subtitle": "home",
-						"title": "1-800 (Flowers)"
+						"title": "1-800 (Flowers) home"
 					},
 					{
 						"actions": [
@@ -235,7 +235,7 @@
 								"url": "tel:18003569377"
 							},
 							{
-								"copy": "1-800 (Flowers)",
+								"copy": "1-800 (Flowers) home",
 								"title": "Copy"
 							},
 							{
@@ -247,7 +247,7 @@
 						"id": "phone-1",
 						"section": "Phone",
 						"subtitle": "home",
-						"title": "1-800 (Flowers)"
+						"title": "1-800 (Flowers) home"
 					}
 				],
 				"selected": 0,
@@ -312,7 +312,7 @@
 								"url": "tel:18003569377"
 							},
 							{
-								"copy": "1-800 (Flowers)",
+								"copy": "1-800 (Flowers) home",
 								"title": "Copy"
 							},
 							{
@@ -324,7 +324,7 @@
 						"id": "phone-1",
 						"section": "Phone",
 						"subtitle": "home",
-						"title": "1-800 (Flowers)"
+						"title": "1-800 (Flowers) home"
 					},
 					{
 						"actions": [
