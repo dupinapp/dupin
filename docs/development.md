@@ -471,12 +471,12 @@ gh run download <run id> --name latency --dir target/latency/native-1
 
 Only the app comes from `ref`. The workflow, its `just` recipes, `scripts/latency.nu`, `scripts/latency/measure.nu`, the clipboard fixture, and the scenarios come from the branch the workflow runs on, so the commit needs none of them. The workflow checks `ref` out into `target/native-at`, builds that checkout's `.#dupin-latency` (`just latency-build ./target/native-at`), and runs `scripts/latency.nu run --native-at target/native-at`, which measures the native implementations the checkout's `scripts/latency/scenarios.toml` declares, with their configs and `extensions` folders read from it, under the branch's scenarios, `prefix`, and `typed`. The results name that commit, and each carries the fingerprint of the branch's benchmark, which is the one `parity` compares a port's with. Every commit since the latency benchmark landed (#233) builds `.#dupin-latency` and declares its implementations in that file; an older one has nothing to measure, and `run` says so.
 
-On a Blacksmith Testbox, check out the last native commit and the fixed commit from the Latency workflow beside your branch. From the branch's development shell, build both once and repeat the measurement for each result.
+On a Blacksmith Testbox, check out the last native commit and the fixed commit from the Latency workflow beside your branch. From the branch's development shell, build both once and give each measurement its own output directory.
 
 ```sh
 just latency-build ./target/native-at
 just latency-build ./target/latency-control result-latency-control
-just latency-measure --native-at target/native-at --control-bin result-latency-control/bin/dupin
+just latency-measure --native-at target/native-at --control-bin result-latency-control/bin/dupin --out target/latency/native-1/results.json
 ```
 
 `baseline` requires the fixed measurement in every input. Otherwise, a change in search speed on the native commit would change the allowance for its port. If the workflow changes the fixed commit, re-record the native baselines with that build.
