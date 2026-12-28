@@ -638,11 +638,20 @@ impl Bridge {
         self.inner.lock().origins.get(id).copied().unwrap_or_default()
     }
 
+    pub fn has_saved_data(&self, id: &PackageId) -> bool {
+        self.inner
+            .services
+            .storage
+            .has_records(&storage::namespace(id, self.origin(id)))
+    }
+
     pub fn delete_data(&self, id: &PackageId, origin: Origin) -> Result<(), Failure> {
         self.inner
             .services
             .storage
-            .discard(&storage::namespace(id, origin))
+            .discard(&storage::namespace(id, origin))?;
+        self.inner.notify(Notice::Changed(id.clone()));
+        Ok(())
     }
 
     pub fn set_os_access(&self, permission: OsPermission, access: OsAccess) {

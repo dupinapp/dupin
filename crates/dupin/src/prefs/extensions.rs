@@ -539,6 +539,18 @@ fn name_of(s: &Prefs, id: &PackageId) -> String {
         .map_or_else(|| id.to_string(), |extension| extension.title.clone())
 }
 
+fn storage_note(bridge: &Bridge, id: &PackageId, scope: &Scope) -> Option<&'static str> {
+    match scope {
+        Scope::Storage { .. } if bridge.has_saved_data(id) => Some(
+            "Data already saved is still here. Allowing this lets the extension read it. Delete Data removes it from this Mac.",
+        ),
+        Scope::StorageSync => {
+            Some("Allowing this also lets the extension read what it saved on your other Macs.")
+        }
+        _ => None,
+    }
+}
+
 fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El {
     let (id, revision, scope) = (
         request.package.clone(),
@@ -556,6 +568,14 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         }
         ConsentReason::Changed => "The extension changed. Review this permission again.".into(),
         ConsentReason::NotGranted => request.key().to_string(),
+    };
+    let note = s
+        .access
+        .as_ref()
+        .and_then(|bridge| storage_note(bridge, &request.package, &request.scope));
+    let detail = match note {
+        Some(note) => format!("{detail} · {note}"),
+        None => detail,
     };
     let allow = if let ConsentReason::OsAccess(permission) = request.reason {
         request_access_button(k, &format!("pending-{index}-request"), permission)
@@ -742,6 +762,12 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     }
     for input in dupin_extension_bridge::exec_inputs(&scope) {
         detail.push_str(&format!(" · input {{{input}}} is one line of text"));
+    }
+    if !granted
+        && state != ConsentState::DeniedByBase
+        && let Some(note) = storage_note(bridge, &extension.package, &scope)
+    {
+        detail.push_str(&format!(" · {note}"));
     }
     stacked(
         k,

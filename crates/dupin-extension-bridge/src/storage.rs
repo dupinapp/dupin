@@ -262,6 +262,10 @@ impl crate::services::Storage for PackageStorage {
         drop(open);
         deleted
     }
+
+    fn has_records(&self, namespace: &str) -> bool {
+        self.storage.has_records(namespace)
+    }
 }
 
 fn failure(error: Error) -> Failure {
