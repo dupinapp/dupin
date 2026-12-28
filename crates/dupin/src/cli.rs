@@ -1,7 +1,7 @@
 use crate::control::{self, Command, Request, exchange};
 use serde_json::Value;
 use std::io::{self, Read};
-const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
+const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
 fn ext_help() -> String {
     HELP.lines()
         .filter(|line| line.starts_with("dupin ext "))
@@ -112,6 +112,17 @@ fn parse(args: &[String]) -> Result<Action, String> {
         .collect::<Result<_, _>>()?;
     match args.as_slice() {
         _ if build_flags && other_flags => Err("invalid arguments; use dupin --help".into()),
+        ["ext", "new", folder, "--template", purpose]
+            if !folder.starts_with('-') && !build_flags && !other_flags =>
+        {
+            let template = match *purpose {
+                "keyword" => dupin_ext_sdk::Template::TypeScript,
+                "catalogue" => dupin_ext_sdk::Template::Catalogue,
+                "action" => dupin_ext_sdk::Template::Action,
+                _ => return Err("--template takes keyword, catalogue or action".into()),
+            };
+            Ok(Action::ExtNew(folder.to_string(), template))
+        }
         ["ext", "new", folder] if !folder.starts_with('-') && !options.sourcemap && !other_flags => {
             let template = match (typescript, bundled) {
                 (_, true) => dupin_ext_sdk::Template::Bundled,
@@ -1471,6 +1482,20 @@ mod tests {
             parse(&args(&["ext", "new", "--ts", "greeter"])).unwrap(),
             Action::ExtNew("greeter".into(), dupin_ext_sdk::Template::TypeScript)
         );
+        for (purpose, template) in [
+            ("keyword", dupin_ext_sdk::Template::TypeScript),
+            ("catalogue", dupin_ext_sdk::Template::Catalogue),
+            ("action", dupin_ext_sdk::Template::Action),
+        ] {
+            assert_eq!(
+                parse(&args(&["ext", "new", "sample", "--template", purpose])).unwrap(),
+                Action::ExtNew("sample".into(), template)
+            );
+        }
+        assert!(parse(&args(&["ext", "new", "sample", "--template", "unknown"])).is_err());
+        for other in ["--ts", "--bundle"] {
+            assert!(parse(&args(&["ext", "new", "sample", "--template", "action", other])).is_err());
+        }
         assert_eq!(
             parse(&args(&["ext", "new", "greeter"])).unwrap(),
             Action::ExtNew("greeter".into(), dupin_ext_sdk::Template::JavaScript)
