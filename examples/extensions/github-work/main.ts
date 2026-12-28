@@ -30,7 +30,6 @@ interface Result {
 	isDraft?: unknown;
 }
 
-const KEY = 'snapshot';
 const TTL_SECONDS = 3600;
 
 export async function items(): Promise<ItemsResult> {
@@ -90,8 +89,9 @@ export const actions: Actions = {
 			})),
 		);
 		const snapshot: Snapshot = { at: Date.now(), entries };
-		await storage.clear();
-		await storage.put(snapshot as unknown as Parameters<typeof storage.put>[0], { key: KEY });
+		const previous = (await storage.list()).records;
+		await storage.put(snapshot as unknown as Parameters<typeof storage.put>[0]);
+		for (const { id } of previous) await storage.delete(id);
 		catalogue.invalidate();
 		return { type: 'refresh', toast: `Saved items from GitHub: ${entries.length}` };
 	},
