@@ -1,7 +1,9 @@
+mod doctor;
+
 use crate::control::{self, Command, Request, exchange};
 use serde_json::Value;
 use std::io::{self, Read};
-const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
+const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]    # while writing: exports and full errors\ndupin ext doctor DIR [--json]   # before sharing: permissions and dupin.d.ts\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
 fn ext_help() -> String {
     HELP.lines()
         .filter(|line| line.starts_with("dupin ext "))
@@ -23,6 +25,7 @@ enum Action {
     Set(String, String),
     Render(String, String),
     ExtCheck(String),
+    ExtDoctor(String),
     ExtRun(String, String),
     ExtTest(String, bool),
     ExtRender(String, String, String, Option<usize>, Option<String>),
@@ -229,6 +232,7 @@ fn parse(args: &[String]) -> Result<Action, String> {
             Ok(Action::ExtPackages(Packages::Remove(name.to_string())))
         }
         ["ext", "eject", name] if !name.starts_with('-') => Ok(Action::ExtEject(name.to_string())),
+        ["ext", "doctor", folder] if !folder.starts_with('-') => Ok(Action::ExtDoctor(folder.to_string())),
         ["ext", "check", folder] if !folder.starts_with('-') => Ok(Action::ExtCheck(folder.to_string())),
         ["ext", "revision", folder] if !folder.starts_with('-') => {
             Ok(Action::ExtRevision(folder.to_string()))
@@ -477,6 +481,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
             render(response, &output);
             Ok(serde_json::json!({"png": output}))
         }
+        Action::ExtDoctor(folder) => show_report(doctor::run(std::path::Path::new(&folder))?, json),
         Action::ExtCheck(folder) => {
             let checked = crate::extensions::check_package(std::path::Path::new(&folder))?;
             let shaders = &checked.shaders;
@@ -608,14 +613,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
         }
         Action::ExtTest(folder, update) => {
             let report = crate::extensions::test(std::path::Path::new(&folder), update, &|| false)?;
-            if !report.passed {
-                return Err(Failure::Report(report.json, report.text));
-            }
-            if json {
-                return Ok(report.json);
-            }
-            crate::out::out!("{}", report.text);
-            Ok(Value::Null)
+            show_report(report, json)
         }
         Action::ExtRender(folder, fixture, output, step, frames) => {
             let rendered = crate::extensions::render(
@@ -791,6 +789,17 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
             .map(|()| Value::Null)
             .map_err(|e| e.to_string().into()),
     }
+}
+
+fn show_report(report: crate::extensions::Report, json: bool) -> Result<Value, Failure> {
+    if !report.passed {
+        return Err(Failure::Report(report.json, report.text));
+    }
+    if json {
+        return Ok(report.json);
+    }
+    crate::out::out!("{}", report.text);
+    Ok(Value::Null)
 }
 
 fn set_telemetry(on: bool) -> Result<(), String> {
@@ -1113,6 +1122,10 @@ mod tests {
         dupin_extension_host::skip_inside_a_sandbox!();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let folder = |path: &str| root.join(path).to_string_lossy().into_owned();
+        let reminders = folder("examples/extensions/reminders");
+        let doctor = execute(Action::ExtDoctor(reminders), true).unwrap();
+        assert_eq!(doctor["permissions"][0]["macOS"], "Reminders");
+        assert_eq!(doctor["declarations"], "missing");
         let word_count = folder("examples/extensions/word-count-js");
         assert_eq!(
             execute(Action::ExtCheck(word_count.clone()), true).unwrap()["keyword"],
@@ -1223,6 +1236,72 @@ mod tests {
     }
 
     #[test]
+    fn doctor_names_each_scope_and_what_widens_it() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let root = tempfile::tempdir().unwrap();
+        let package = root.path().join("greeter");
+        dupin_ext_sdk::scaffold(&package, dupin_ext_sdk::Template::TypeScript).unwrap();
+        let manifest = package.join("package.json");
+        let original = std::fs::read_to_string(&manifest).unwrap();
+        let capabilities = serde_json::json!({
+            "http": [
+                {"origin": "https://one.example.com", "methods": ["GET"]},
+                {"origin": "https://two.example.com:8443", "methods": ["GET", "POST"]},
+            ],
+            "files": {"notes": {"access": ["read", "list"], "kind": "directory", "path": "~/private-notes"}},
+            "exec": {"tool": {
+                "program": "/opt/private-tool",
+                "args": ["--private-argument"],
+                "output": true,
+                "background": true,
+                "sshAgent": true,
+            }, "@script:tidy": {"output": true}},
+            "calendar": {"access": ["read"], "pastDays": 7, "futureDays": 30},
+            "reminders": {"access": ["read"], "completedDays": 14},
+            "rows": {"url": ["title"], "file": ["title", "path"]},
+        });
+        std::fs::write(
+            &manifest,
+            original.replace(
+                r#""keyword": "greeter""#,
+                &format!(r#""keyword": "greeter", "capabilities": {capabilities}"#),
+            ),
+        )
+        .unwrap();
+        let report =
+            doctor::run(&package).unwrap_or_else(|error| panic!("doctor rejected the package: {error}"));
+        for line in [
+            "Requests exec:tool [output, background, SSH agent]\n",
+            "Requests script:tidy [output]",
+            "Requests calendar [past days 7, future days 30] (macOS Calendars)\n",
+            "Requests reminders:read [completed days 14] (macOS Reminders)\n",
+            "Requests rows:url [title]\n",
+            "Requests rows:file [title, path]\n",
+            "Requests files:notes [read, list]\n",
+            "Requests http:https://one.example.com [GET]\n",
+            "Requests http:https://two.example.com:8443 [GET, POST]\n",
+        ] {
+            assert!(report.text.contains(line), "{line} missing from {}", report.text);
+        }
+        assert_eq!(
+            report.json["permissions"],
+            serde_json::json!([
+                {"scope": "http:https://one.example.com", "methods": ["GET"], "macOS": null, "needsSelection": false},
+                {"scope": "http:https://two.example.com:8443", "methods": ["GET", "POST"], "macOS": null, "needsSelection": false},
+                {"scope": "files:notes", "access": ["read", "list"], "macOS": null, "needsSelection": false},
+                {"scope": "exec:tool", "output": true, "background": true, "sshAgent": true, "macOS": null, "needsSelection": false},
+                {"scope": "script:tidy", "output": true, "macOS": null, "needsSelection": false},
+                {"scope": "calendar", "pastDays": 7, "futureDays": 30, "macOS": "Calendars", "needsSelection": false},
+                {"scope": "reminders:read", "completedDays": 14, "macOS": "Reminders", "needsSelection": false},
+                {"scope": "rows:url", "fields": ["title"], "macOS": null, "needsSelection": false},
+                {"scope": "rows:file", "fields": ["title", "path"], "macOS": null, "needsSelection": false},
+            ])
+        );
+        assert!(!report.json.to_string().contains("private"));
+        assert!(!report.text.contains("private"));
+    }
+
+    #[test]
     fn types_replaces_an_outdated_declarations_file_and_check_reports_it() {
         dupin_extension_host::skip_inside_a_sandbox!();
         let root = tempfile::tempdir().unwrap();
@@ -1253,11 +1332,25 @@ mod tests {
             other => panic!("expected types-outdated, got {other:?}"),
         }
 
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted edited declarations");
+        };
+        assert_eq!(report["declarations"], "edited");
+        let declaration = format!("export const apiVersion: {version};");
+        std::fs::write(&declarations, current.replace(&declaration, "")).unwrap();
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted declarations without a version");
+        };
+        assert_eq!(report["declarations"], "unversioned");
         let older = current.replace(
             &format!("export const apiVersion: {version};"),
             &format!("export const apiVersion: {};", version - 1),
         );
         std::fs::write(&declarations, &older).unwrap();
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted older declarations");
+        };
+        assert_eq!(report["declarations"], "outdated");
         assert_eq!(
             execute(Action::ExtCheck(folder.clone()), true).unwrap()["typesOutdated"],
             true
@@ -1290,6 +1383,11 @@ mod tests {
             execute(Action::ExtCheck(folder.clone()), true).unwrap()["typesOutdated"],
             false
         );
+
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted newer declarations");
+        };
+        assert_eq!(report["declarations"], "newer");
 
         let stray = root.path().join("not-a-package");
         std::fs::create_dir(&stray).unwrap();
@@ -1489,6 +1587,10 @@ mod tests {
         assert!(owns_arguments(&["invalid-subcommand".into()]));
         assert!(parse(&["open".into(), "--bad".into()]).is_err());
         let args = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            parse(&args(&["ext", "doctor", "word-count", "--json"])).unwrap(),
+            Action::ExtDoctor("word-count".into())
+        );
         assert_eq!(
             parse(&args(&["ext", "check", "word-count", "--json"])).unwrap(),
             Action::ExtCheck("word-count".into())

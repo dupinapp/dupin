@@ -17,6 +17,7 @@ dupin ext render greeter greeter/fixtures/search.json search.png
 | [`dupin ext dev <dir> [--sourcemap]`](#developing-live)                                                      | Publishes a development copy to the extensions folder and keeps it current.       |
 | [`dupin ext types <dir> [--check] [--json]`](#updating-dupindts)                                             | Replaces the package's `dupin.d.ts` with this Dupin's.                            |
 | [`dupin ext check <dir>`](#checking-and-running)                                                             | Loads and compiles the package and says what it exports.                          |
+| [`dupin ext doctor <dir> [--json]`](#checking-and-running)                                                   | Checks compatibility and lists required permissions.                              |
 | [`dupin ext run <dir> --query Q [--json]`](#checking-and-running)                                            | Answers one query as the launcher would.                                          |
 | [`dupin ext test <dir> [--update] [--json]`](#testing-and-rendering)                                         | Replays every fixture and compares each step with its `expect`.                   |
 | [`dupin ext render <dir> <fixture> <output.png> [--step N] [--record DIR] [--json]`](#testing-and-rendering) | Renders the panel after a fixture's step, and with `--record` records the replay. |
@@ -98,12 +99,22 @@ It polls the package, skipping dotfiles, `node_modules` and the bundle, and afte
 
 ## Checking and running
 
+`check` and `doctor` load and compile a package the same way, but answer different questions.
+
+| Use      | When                          | It tells you                                                                                                  |
+| -------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `check`  | While writing the package     | What it exports, and what is wrong, down to the file and field. An outdated `dupin.d.ts` is only a note.      |
+| `doctor` | Before you share or review it | Which permissions it asks for and the macOS access they need. A `dupin.d.ts` from another Dupin is a failure. |
+
 ```sh
 dupin ext check examples/extensions/word-count-js
 dupin ext run examples/extensions/word-count-js --query 'two words'
+dupin ext doctor examples/extensions/reminders --json
 ```
 
 `check` compiles the package and says whether it exports `search` or `items`. `run` answers one query as the launcher would; host requests fail as `unavailable`, so use [`dupin ext test`](#testing-and-rendering) to answer them from a fixture. Both exit non-zero on failure.
+
+`doctor` validates the package, manifest and exports, reports this Dupin's SDK API version, and compares any local `dupin.d.ts` with its own. A missing file is fine. One that differs exits non-zero: refresh outdated declarations with `dupin ext types <dir>`, or upgrade Dupin if they are newer. Shader-only packs skip the comparison. Each requested permission is named as `dupin ext revision` names it, such as `http:https://api.example.com` or `exec:git`, and lists the macOS access or resource selection it needs. It also shows what widens it: the HTTP methods, the file access, the row fields, the calendar and completed-reminder day ranges, and whether a command's output is read, it runs in the background or it uses your SSH agent. It does not show storage quota, retention or `outputBytes`. The report leaves out paths, programs, arguments and error detail, so follow a failure up with `check`. `doctor` does not read your settings or current grants, and asks for no access.
 
 <details>
 <summary>What they do</summary>
