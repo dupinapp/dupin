@@ -850,6 +850,58 @@ fn a_paste_the_package_may_not_make_copies_instead_and_says_why() {
 }
 
 #[test]
+fn kind_steps_run_a_declared_action_only_with_its_row_grant() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_root, package) = capable(
+        json!({ "rows": { "text": ["text"], "url": ["url"] } }),
+        "export const search = (query) => [{ title: query }];\n\
+         export const actions = { inspect: (data) => ({ type: 'toast', text: JSON.stringify(data) }) };\n",
+    );
+    let manifest = package.join("package.json");
+    let mut json: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
+    json["dupin"]["provides"] = json!({ "kinds": {
+        "text": { "inspect": { "field": "text" } },
+        "url": { "inspect": { "field": "url" } },
+    } });
+    fs::write(&manifest, json.to_string()).unwrap();
+    let run = |action: &str, input: Value, consent: &str| {
+        write_fixture(
+            &package,
+            "kind.json",
+            json!({
+                "fixture": 1,
+                "replies": { "consent": { "rows:text": consent, "rows:url": consent } },
+                "steps": [{ "kind": { "action": action, "input": input } }, { "query": "next" }]
+            }),
+        );
+        test(&package, false, &|| false).unwrap()
+    };
+    for input in [json!({ "text": "A" }), json!({ "url": "https://example.org" })] {
+        let report = run("inspect", input.clone(), "allow");
+        assert!(report.passed, "{}", report.text);
+        assert_eq!(
+            steps(&report, 0)[0]["outcome"]["toasts"],
+            json!([input.to_string()])
+        );
+    }
+    for (action, input, consent) in [
+        ("other", json!({ "text": "A" }), "allow"),
+        ("inspect", json!({ "text": "" }), "allow"),
+        ("inspect", json!({ "url": "file:///etc/hosts" }), "allow"),
+        ("inspect", json!({ "text": "A" }), "deny"),
+    ] {
+        let report = run(action, input, consent);
+        assert!(!report.passed, "{}", report.text);
+        assert!(steps(&report, 0)[0]["problem"].is_string(), "{}", report.text);
+        assert!(
+            steps(&report, 0)[0]["outcome"]["toasts"].is_null(),
+            "{}",
+            report.text
+        );
+    }
+}
+
+#[test]
 fn every_example_with_fixtures_passes_them() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/extensions");

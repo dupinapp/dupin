@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use dupin_broker::{RowField, RowKind};
 use dupin_core::form::{self, FieldKind, Form};
-use dupin_ext_sdk::fixture::{self, Action, Fixture};
+use dupin_ext_sdk::fixture::{self, Action, Fixture, KindAction, KindInput};
 use dupin_extension_bridge::{Call, ClipboardAccess, Request, Trigger};
 use dupin_extension_host::{ActionEffect, Host};
 use dupin_js_runtime::row::{Row, RowAction, RowEffect};
@@ -267,6 +268,7 @@ impl Replayer<'_> {
                 self.rows.len(),
                 if self.rows.len() == 1 { "row" } else { "rows" }
             )),
+            Action::Kind(kind) => self.kind(kind, outcome),
             Action::Activate(name) => self.activate(name, outcome),
             Action::Event(event, data) => {
                 let handled = self.host.event(
@@ -456,6 +458,32 @@ impl Replayer<'_> {
             .below
             .and_then(|id| self.rows.iter().position(|row| row.id == id))
             .or((!self.rows.is_empty()).then_some(0));
+    }
+
+    fn kind(&mut self, choice: &KindAction, outcome: &mut Map<String, Value>) -> Done {
+        let (kind, field) = match &choice.input {
+            KindInput::Text(text) if !text.is_empty() => (RowKind::Text, RowField::Text),
+            KindInput::Url(url) if dupin_plugin_protocol::is_web_url(url) => (RowKind::Url, RowField::Url),
+            _ => return Done::problem("a kind action needs non-empty text or a web URL".into()),
+        };
+        let action = &choice.action;
+        let provided = self.extension.provides.kinds.get(&(kind, action.clone()));
+        if provided.is_none_or(|entry| entry.field != field) {
+            return Done::problem(format!(
+                "no declared {} action called {action} accepts this field",
+                kind.as_str()
+            ));
+        }
+        let bridge = &self.world.bridge;
+        let request = Request::Rows { kind, field };
+        match bridge.authorize(&self.extension.package, &request, Trigger::Activation) {
+            Ok(permit) if bridge.validate(&permit) => Done {
+                problem: self.run(action, &json!(choice.input), outcome, false),
+                ..Done::default()
+            },
+            Ok(_) => Done::problem("access to the row changed".into()),
+            Err(refused) => Done::problem(refused.to_string()),
+        }
     }
 
     fn activate(&mut self, name: &str, outcome: &mut Map<String, Value>) -> Done {

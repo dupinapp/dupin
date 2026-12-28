@@ -201,7 +201,7 @@ A fixture is one JSON file in `fixtures/`, read in name order: a format version,
 | `environment` | Optional. The clock, time zone and render settings; see [Environment](#environment). |
 | `replies`     | Optional. What the host services answer; see [Replies](#replies).                    |
 | `preferences` | Optional. What every call sees in `ctx.preferences`.                                 |
-| `steps`       | Required. 1–64 [steps](#steps), the first a `query`.                                 |
+| `steps`       | Required. 1–64 [steps](#steps), the first a `query` or `kind`.                       |
 
 <details>
 <summary>Every key, and a fuller example</summary>
@@ -238,7 +238,7 @@ Symbolic links are refused, so a fixture can't make the runner read outside the 
 | `environment` | Optional. What the run would otherwise take from this Mac; see [Environment](#environment).                                                                                              |
 | `replies`     | Optional. What the host services answer; see [Replies](#replies). Left out, every host request fails as `unavailable`.                                                                   |
 | `preferences` | Optional. What every call sees in [`ctx.preferences`](./extension-manifest.md#preferences) over the declared defaults, such as a bundled port's config.jsonc settings. `{}` if left out. |
-| `steps`       | Required. 1–64 steps, the first a `query`. Each has exactly one of `query`, `select`, `activate`, `event`, `back`, `fill` or `submit`, plus an optional `expect`.                        |
+| `steps`       | Required. 1–64 steps, the first a `query` or `kind`. Each has exactly one of `query`, `select`, `activate`, `kind`, `event`, `back`, `fill` or `submit`, plus an optional `expect`.      |
 
 A fixture's `preferences.snippets` entries, each with a `source` of `config` or `stored`, are what the [`snippets`](./extension-permissions.md#snippets) service validates and updates; changes are passed back in subsequent calls' preferences, just as Dupin passes them to the shipped package.
 
@@ -257,6 +257,23 @@ Each step does one thing and may `expect` what it produced; only the keys `expec
 | `{ "back": true }`                    | Closes the page on top, as Esc does.              |
 | `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID.          |
 | `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does.       |
+
+A `kind` step simulates choosing your package's action on a row from another source. For example, this gives the `inspect` action one text field and checks the toast it shows.
+
+```json
+{
+	"fixture": 1,
+	"replies": { "consent": { "rows:text": "allow" } },
+	"steps": [
+		{
+			"kind": { "action": "inspect", "input": { "text": "A" } },
+			"expect": { "toasts": ["Inspected A"] }
+		}
+	]
+}
+```
+
+Use exactly one non-empty `text` string or a `url` such as `{ "url": "https://example.org" }`. Web URLs must use HTTP or HTTPS and fit in 2,048 bytes. The input object must fit in 4,096 bytes of compact JSON. The action must appear under the matching `dupin.provides.kinds` entry and the fixture must allow its declared row field. The step uses the same simulated services as `activate`. `test` counts it as one step. It has no keystroke for `render`.
 
 <details>
 <summary>What each step does and produces</summary>
