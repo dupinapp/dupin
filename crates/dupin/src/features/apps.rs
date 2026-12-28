@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use dupin_core::{CommandError, CommandSpec, Config};
+use dupin_core::{CommandError, CommandSpec, Config, filter};
 
 use super::{Feature, Source};
 use crate::commands::{Configure, Providers, id, presentation};
@@ -61,8 +61,8 @@ fn configure(config: &Config, commands: &mut Configure) -> Result<(), CommandErr
         .sources
         .get(SOURCE)
         .and_then(|stages| stages.matcher.as_deref());
-    let fuzzy = matcher.is_none_or(|matcher| matcher == dupin_core::filter::FUZZY);
-    if fuzzy {
+    let comparable = matcher.is_none_or(|matcher| matches!(matcher, filter::FUZZY | filter::KANA));
+    if comparable {
         spec = spec.blended();
     }
     commands.registry.register(spec)?;
