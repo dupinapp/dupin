@@ -157,23 +157,29 @@ impl GitHub {
                 "is not a GitHub source Dupin can fetch",
             ));
         }
-        let metadata = || {
-            self.api::<Repository>(repo, &repo.path())?.ok_or_else(|| {
-            Error::new("unknown-source", format!("{} doesn't exist", repo.locator()))
-                .hint("Check the owner and name. If the repository is private, set GITHUB_TOKEN to a token that can read it.")
-        })
-        };
-        let repository = metadata()?;
+        let repository = self.repository(repo)?;
         let fetched = self.resolve(repo, rev, on, &repository)?;
         self.export(repo, &fetched.commit, stage)?;
         let publisher = repository.publisher();
-        if metadata()?.publisher() != publisher {
+        if self.repository(repo)?.publisher() != publisher {
             return Err(Error::new(
                 "source-changed",
                 "the repository or its owner changed during installation",
             ));
         }
         Ok((fetched, publisher))
+    }
+
+    pub(crate) fn latest(&self, repo: &Repo<'_>) -> Result<Fetched, Error> {
+        let repository = self.repository(repo)?;
+        self.resolve(repo, None, None, &repository)
+    }
+
+    fn repository(&self, repo: &Repo<'_>) -> Result<Repository, Error> {
+        self.api::<Repository>(repo, &repo.path())?.ok_or_else(|| {
+            Error::new("unknown-source", format!("{} doesn't exist", repo.locator()))
+                .hint("Check the owner and name. If the repository is private, set GITHUB_TOKEN to a token that can read it.")
+        })
     }
 
     fn resolve(

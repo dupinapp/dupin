@@ -2,6 +2,7 @@ use ../e2e-recording.nu record
 use ../e2e-script-fixtures.nu [prepare-scripts cleanup-scripts]
 use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
+use settings-updates-fixture.nu prepare-settings-updates
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
@@ -108,6 +109,9 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
+    if not $recording {
+        prepare-settings-updates $out $binary $config $data $runtime
+    }
     let cache = $out | path join cache
     let rates = $cache | path join dupin calculator
     mkdir $rates

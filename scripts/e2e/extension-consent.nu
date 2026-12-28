@@ -12,7 +12,7 @@ use driver.nu [
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
-def press-settings-button [
+export def press-settings-button [
     out: path
     name: string
     title: string
