@@ -47,11 +47,11 @@ Completed searches are remembered for the current Dupin process whenever you cle
 
 Press ⌘B on each result you want, in order. A tick shows its position in the selection. Press ⌘K and type “selected” to see what you can copy, or “clear selection” to start again. Return on a search result still acts on that row alone.
 
-- In file search, recent items and folder browsing, collect files across queries and folders. Copy the files themselves, their paths or Markdown links to their local paths, one per line.
+- In file search, recent items and folder browsing, collect files across queries and folders. Copy the files themselves, their paths or Markdown links to their local paths, one per line. A path with a line break can't be copied this way, so copy the files or their links instead.
 - In clipboard history, select two or more text entries and choose **Merge selected clipboard text**. Dupin copies the full entries in order. Choose a new line, a space or a comma in **Settings → Search → Separate merged copies with**. Images and file entries cannot be merged.
 - For other results with a direct Copy text action, select rows from one source in the current results and choose **Copy selected text**.
 
-A selection holds up to 64 items. Closing the panel clears it. Leaving clipboard history clears its selection, and changing the search clears ordinary text selections.
+A selection holds up to 64 items. Closing the panel clears it, so a copy or merge that fails leaves it for you to change and try again. Leaving clipboard history clears its selection. A selection of other text results is cleared when the search changes, and also when its results refresh in the background.
 
 ## Features
 

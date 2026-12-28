@@ -19,7 +19,7 @@ use e2e/extension-consent.nu [extension-consent-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
-use e2e/clipboard.nu clipboard-stage
+use e2e/clipboard.nu [clipboard-merge-stage clipboard-stage]
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
@@ -36,6 +36,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         system-commands-stage $out
         system-pane $out
         file-actions-stage $out
+        clipboard-merge-stage $out $cli
         scripts-stage $out
         extension-images-stage $out
         extension-hide-stage $out
@@ -66,7 +67,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         launcher-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, selecting several files, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, selecting clipboard history to merge, joining a calendar meeting and fullscreen Settings passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, selecting several files, merging clipboard history on the pasteboard, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, selecting clipboard history to merge, joining a calendar meeting and fullscreen Settings passed'
 }
 
 def main [] {

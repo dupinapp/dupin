@@ -22,6 +22,7 @@ export def file-actions-stage [out: path] {
     let trash_path = documents $out | path join trash-me.dupine2e
     try {
         select-files $out $found
+        refuse-line-break-path $out $found
         file-search $out open-me $found
         let loading = log-count $log 'dupin-trace: action-screen applications loading'
         let ready = log-count $log 'dupin-trace: action-screen applications ready'
@@ -175,6 +176,38 @@ def select-files [out: path, found: closure] {
             msg: $'Expected the paths ($files | to json --raw), but the clipboard holds ($copied | to json --raw)'
         }
     }
+}
+
+def refuse-line-break-path [out: path, found: closure] {
+    let log = $out | path join dupin.log
+    let folder = $out | path join fixtures line-break
+    mkdir $folder
+    'plain' | save ($folder | path join a-plain.txt)
+    'broken' | save ($folder | path join "b-broken\nname.txt")
+    summon $out line-break-summon | ignore
+    poll $out line-break-panel {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
+    type-text $out line-break-folder $'($folder)/' | ignore
+    poll $out line-break-listed $found find --app $DUPIN --name a-plain.txt --first | ignore
+    press $out line-break-first cmd+b | ignore
+    poll $out line-break-one $found find --app $DUPIN --name '1 selected' --exact --first | ignore
+    press $out line-break-second down cmd+b | ignore
+    poll $out line-break-two $found find --app $DUPIN --name '2 selected' --exact --first | ignore
+    let baseline = 'Dupin E2E clipboard baseline'
+    $baseline | ^pbcopy
+    press $out line-break-actions cmd+k | ignore
+    type-text $out line-break-filter 'selected paths' | ignore
+    poll $out line-break-paths $found find --app $DUPIN --name 'Copy selected paths (2)' --first | ignore
+    press $out line-break-copy-paths return | ignore
+    poll $out line-break-refused $found find --app $DUPIN --name 'A file name has a line break' --first | ignore
+    poll $out line-break-kept $found find --app $DUPIN --name '2 selected' --exact --first | ignore
+    if (^pbpaste) != $baseline { error make {msg: 'A refused path copy changed the clipboard'} }
+    evidence $out line-break-refused
+    press $out line-break-files-actions cmd+k | ignore
+    type-text $out line-break-files-filter 'selected files' | ignore
+    poll $out line-break-files $found find --app $DUPIN --name 'Copy selected files (2)' --first | ignore
+    let closed = log-count $log 'dupin-trace: panel closed '
+    press $out line-break-copy-files return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
 }
 
 def open-trash-confirmation [out: path, name: string] {

@@ -109,6 +109,7 @@ impl Ui {
             && matches!(ev.key, Key::Command('b'))
             && self.session.destination().is_none()
             && self.session.renaming().is_none()
+            && self.script_card.is_none()
         {
             if !tx.key_repeat() {
                 self.toggle_collection(tx);

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
 
 use dupin_core::{Action, CommandId, ExtensionRequest, Item, Session, session::Results};
 use dupin_extension_bridge::Generation;
@@ -44,24 +45,30 @@ impl Target {
 }
 
 #[derive(Default)]
-pub(super) struct Collection(Vec<Target>);
+pub(super) struct Collection {
+    rows: Vec<Target>,
+    merge: Weak<()>,
+}
 
 impl Collection {
     pub(super) fn clear(&mut self) {
-        self.0.clear();
+        self.rows.clear();
     }
 
-    pub(super) fn discard_results(&mut self, origin: &CommandId) {
-        match self.0.first() {
-            Some(Target::Clip(..)) if origin.as_str() == CLIPBOARD => self.clear(),
-            Some(Target::Text(command, ..)) if command == origin => self.clear(),
-            _ => {}
+    pub(super) fn discard_stale(&mut self, origin: &CommandId, current: Option<Generation>) {
+        let stale = match self.rows.first() {
+            Some(Target::Clip(held, _)) => origin.as_str() == CLIPBOARD && current != Some(*held),
+            Some(Target::Text(command, held, _)) => command == origin && current != *held,
+            _ => false,
+        };
+        if stale {
+            self.clear();
         }
     }
 
     pub(super) fn reconcile(&mut self, session: &Session) {
         let command = session.command_id().as_str();
-        match self.0.first() {
+        match self.rows.first() {
             Some(Target::Clip(..)) if command != CLIPBOARD => self.clear(),
             Some(Target::File(_)) if !matches!(command, APPS | FILES | CONTENTS | BROWSE | RECENT) => {
                 self.clear()
@@ -71,7 +78,7 @@ impl Collection {
                     .map(|index| session.result_key(index))
                     .collect::<std::collections::HashSet<_>>();
                 if self
-                    .0
+                    .rows
                     .iter()
                     .any(|target| matches!(target, Target::Text(_, _, key) if !current.contains(key)))
                 {
@@ -83,10 +90,10 @@ impl Collection {
     }
 
     fn toggle(&mut self, target: Target) -> bool {
-        if let Some(index) = self.0.iter().position(|value| *value == target) {
-            self.0.remove(index);
-        } else if self.0.len() < LIMIT && self.0.first().is_none_or(|first| first.accepts(&target)) {
-            self.0.push(target);
+        if let Some(index) = self.rows.iter().position(|value| *value == target) {
+            self.rows.remove(index);
+        } else if self.rows.len() < LIMIT && self.rows.first().is_none_or(|first| first.accepts(&target)) {
+            self.rows.push(target);
         } else {
             return false;
         }
@@ -192,11 +199,11 @@ impl Ui {
     }
 
     pub(crate) fn collection_count(&self) -> usize {
-        self.collection.0.len()
+        self.collection.rows.len()
     }
 
     pub(crate) fn collection_label(&self, index: usize) -> Option<String> {
-        let rows = &self.collection.0;
+        let rows = &self.collection.rows;
         rows.first()?;
         let target = self.collection_target(index)?;
         let position = rows.iter().position(|row| *row == target)?;
@@ -205,7 +212,7 @@ impl Ui {
 
     pub(super) fn collection_operations(&self, index: usize) -> Vec<(Operation, String)> {
         let mut actions = Vec::new();
-        let rows = &self.collection.0;
+        let rows = &self.collection.rows;
         let count = rows.len();
         if let Some(target) = self.collection_target(index) {
             if rows.contains(&target) {
@@ -223,10 +230,11 @@ impl Ui {
                     format!("Copy selected files as Markdown links ({count})"),
                 ));
             }
-            Some(Target::Clip(..)) if count >= 2 => actions.push((
-                Operation::Copy,
-                format!("Merge selected clipboard text ({count})"),
-            )),
+            Some(Target::Clip(..)) if count >= 2 && self.collection.merge.strong_count() == 0 => actions
+                .push((
+                    Operation::Copy,
+                    format!("Merge selected clipboard text ({count})"),
+                )),
             Some(Target::Text(..)) => {
                 actions.push((Operation::Copy, format!("Copy selected text ({count})")))
             }
@@ -239,6 +247,10 @@ impl Ui {
     }
 
     pub(super) fn toggle_collection(&mut self, tx: &mut Tx) {
+        let unanswered = matches!(self.session.results(), Results::Searching { replaced: false });
+        if unanswered || self.session.selected_item().is_none() {
+            return;
+        }
         if let Some(target) = self.collection_target(self.session.selected()) {
             if !self.collection.toggle(target) {
                 self.show_notice(
@@ -265,7 +277,7 @@ impl Ui {
 
     fn copy_collection(&mut self, op: Operation, tx: &mut Tx) -> Result<(), String> {
         let unavailable = || "The selection changed or is unavailable. Nothing was copied.".to_owned();
-        let rows = &self.collection.0;
+        let rows = &self.collection.rows;
         let mut paths = Vec::new();
         let mut texts = Vec::new();
         let mut ids = Vec::new();
@@ -280,6 +292,11 @@ impl Ui {
                         texts.push(Cow::Owned(link));
                     } else if op == Operation::Paths {
                         let path = path.to_str().ok_or_else(unavailable)?;
+                        if path.contains(['\n', '\r']) {
+                            return Err(
+                                "A file name has a line break. Use Copy selected files instead.".into()
+                            );
+                        }
                         texts.push(Cow::Borrowed(path));
                     } else {
                         paths.push(path.clone());
@@ -308,16 +325,19 @@ impl Ui {
             {
                 return Err(unavailable());
             }
+            let running = Arc::new(());
+            let merge = Arc::downgrade(&running);
             let started = self.run_selected_extension_action(
                 crate::clipboard::PACKAGE.into(),
                 "merge".into(),
                 serde_json::json!({"ids": ids}),
                 *generation,
+                running,
             );
             if !started {
                 return Err(unavailable());
             }
-            self.collection.clear();
+            self.collection.merge = merge;
             return Ok(());
         }
         if !paths.is_empty() {
@@ -340,6 +360,7 @@ impl Ui {
 mod tests {
     use super::*;
     use dupin_core::ItemAction;
+    use dupin_extension_bridge::{Broker, PackageId, Revision};
 
     #[test]
     fn markdown_links_preserve_file_boundaries_and_escape_the_label() {
@@ -362,11 +383,29 @@ mod tests {
         assert!(rows.toggle(file(0)));
         assert!(!rows.toggle(text("sample.one")));
         assert!(rows.toggle(file(0)));
-        assert_eq!(rows.0.first(), Some(&file(1)));
-        assert_eq!(rows.0.last(), Some(&file(0)));
+        assert_eq!(rows.rows.first(), Some(&file(1)));
+        assert_eq!(rows.rows.last(), Some(&file(0)));
         rows.clear();
         assert!(rows.toggle(text("sample.one")));
         assert!(!rows.toggle(text("sample.two")));
+    }
+
+    #[test]
+    fn a_selection_from_before_access_changed_is_dropped() {
+        let mut broker = Broker::new(Default::default(), Default::default());
+        let id = PackageId::new("sample").unwrap();
+        let mut install = |revision: &str| {
+            broker.install(id.clone(), Revision::new(revision).unwrap(), Default::default());
+            broker.generation(&id).unwrap()
+        };
+        let (before, now) = (install("sha256:one"), install("sha256:two"));
+        let clipboard = CommandId::new(CLIPBOARD).unwrap();
+        let mut rows = Collection::default();
+        assert!(rows.toggle(Target::Clip(before, "record".into())));
+        rows.discard_stale(&clipboard, Some(before));
+        assert_eq!(rows.rows.len(), 1);
+        rows.discard_stale(&clipboard, Some(now));
+        assert!(rows.rows.is_empty());
     }
 
     #[test]

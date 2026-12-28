@@ -88,12 +88,14 @@ impl Extensions {
     }
 
     pub(super) fn starting_search(&mut self, command: &CommandId) {
-        if let Some((extension, _)) = self.registered.get(command)
-            && let Some(generation) = self.bridge.generation(&extension.package)
-        {
-            self.results
-                .insert(command.clone(), (extension.package.clone(), generation));
-        }
+        let started = self.registered.get(command).and_then(|(extension, _)| {
+            let generation = self.bridge.generation(&extension.package)?;
+            Some((extension.package.clone(), generation))
+        });
+        match started {
+            Some(started) => self.results.insert(command.clone(), started),
+            None => self.results.remove(command),
+        };
     }
 
     pub(super) fn result_generation(&self, origin: &CommandId) -> Option<Generation> {
@@ -103,6 +105,13 @@ impl Extensions {
             && self.bridge.is_current(package, Some(*generation))
             && self.bridge.is_enabled(package))
         .then_some(*generation)
+    }
+
+    fn access_generation(&self, origin: &CommandId) -> Option<Generation> {
+        let (extension, _) = self.registered.get(origin)?;
+        self.bridge
+            .generation(&extension.package)
+            .filter(|_| self.bridge.is_enabled(&extension.package))
     }
 
     fn lists_catalogue_of(&self, current: &CommandId, package: &PackageId) -> bool {
@@ -384,9 +393,8 @@ impl Ui {
                 .map(|(command, _)| command.clone())
                 .collect();
             for command in commands {
-                if self.extensions.result_generation(&command).is_none() {
-                    self.collection.discard_results(&command);
-                }
+                self.collection
+                    .discard_stale(&command, self.extensions.access_generation(&command));
                 self.session.forget_rows(&command, |row| {
                     crate::extensions::is_answered_consent_row(row, bridge, id)
                 });
@@ -578,8 +586,9 @@ impl Ui {
         action: String,
         data: serde_json::Value,
         expected: Generation,
+        running: Arc<()>,
     ) -> bool {
-        self.start_extension_action(extension, action, data, None, Some(expected))
+        self.start_extension_action(extension, action, data, None, Some((expected, running)))
     }
 
     pub(super) fn run_bound_extension_action(
@@ -598,7 +607,7 @@ impl Ui {
         action: String,
         data: serde_json::Value,
         bound: Option<dupin_core::Item>,
-        expected: Option<Generation>,
+        selection: Option<(Generation, Arc<()>)>,
     ) -> bool {
         let Some(extension) = self.registered_extension(&extension) else {
             let anchor = self.session.anchor();
@@ -608,6 +617,7 @@ impl Ui {
         let anchor = self.session.anchor();
         let page = self.page_context(&extension);
         let bridge = self.extensions.bridge.clone();
+        let (expected, running) = selection.unzip();
         let Some(call) = bridge
             .begin(&extension.package, &extension.revision, Trigger::Activation)
             .filter(|call| expected.is_none() || call.generation == expected)
@@ -626,6 +636,7 @@ impl Ui {
                 &call.services,
             );
             acting.acted(move |ui, tx| {
+                drop(running);
                 ui.form_answered(&anchor);
                 if !call.services.active() {
                     ui.show_notice(
