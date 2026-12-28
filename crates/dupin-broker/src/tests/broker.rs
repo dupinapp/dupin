@@ -630,7 +630,9 @@ fn activation_and_grants_follow_the_approval_context_but_revocations_survive_it(
 
 #[test]
 fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharing() {
-    let scopes = everything();
+    let mut manifest = example_manifest();
+    manifest["windows"] = json!(["list", "menu"]);
+    let scopes = caps(manifest);
     let (mut broker, package) = enabled(scopes.clone());
     for scope in scopes.scopes() {
         let path = scope.needs_binding().then(|| PathBuf::from("/example"));
@@ -651,6 +653,8 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
             key("clipboard:read"),
             key("clipboard:watch"),
             key("calendar"),
+            key("windows:list"),
+            key("windows:menu"),
         ]
     );
     let pending = broker.check(&package, &rev(R2), &get(API), Trigger::Query);
@@ -1835,6 +1839,26 @@ fn running_in_the_background_widens_a_profile_and_asks_again() {
         broker.check(&package, &rev(R2), &run, Trigger::Activation),
         Decision::NeedsConsent(_)
     );
+}
+
+#[test]
+fn windows_and_menus_are_listed_in_a_search_but_never_in_the_background() {
+    let access = [WindowsAccess::List, WindowsAccess::Menu, WindowsAccess::Read];
+    let (mut broker, package) = enabled(caps(json!({ "windows": ["list", "menu", "read"] })));
+    broker.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    for access in access {
+        let request = Request::Windows(access);
+        broker
+            .approve(&package, &ScopeKey::Windows(access), None)
+            .unwrap();
+        permit(check(&broker, &package, &request, Trigger::Query));
+        let background = check(&broker, &package, &request, Trigger::Background);
+        if access == WindowsAccess::Read {
+            permit(background);
+        } else {
+            assert_eq!(denial(background), Denial::NeedsActivation);
+        }
+    }
 }
 
 #[test]

@@ -26,6 +26,10 @@ pub(super) const CONTACTS: Source<dyn Contacts> =
 pub(super) const DICTIONARY: Source<dyn Dictionary> = Source(Request::DictionaryLookup, |s| &*s.dictionary);
 pub(super) const WINDOWS: Source<dyn Windows> =
     Source(Request::Windows(WindowsAccess::Read), |s| &*s.windows);
+pub(super) const WINDOW_LIST: Source<dyn Windows> =
+    Source(Request::Windows(WindowsAccess::List), |s| &*s.windows);
+pub(super) const WINDOW_MENU: Source<dyn Windows> =
+    Source(Request::Windows(WindowsAccess::Menu), |s| &*s.windows);
 
 impl Host<'_> {
     pub(super) fn read<S: ?Sized, T>(

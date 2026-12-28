@@ -29,6 +29,7 @@ use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
 use e2e/handoff.nu handoff-stage
+use e2e/window-choices.nu window-choices-stage
 use e2e/text-preference.nu text-preference-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
@@ -77,6 +78,14 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         calendar-stage $out
     }
     publish $calendar $out calendar-
+    let choices = $out | path join window-choices
+    run-suite $app $choices --record=$record {|out, cli|
+        launcher-stage $out
+        window-choices-stage $out $cli
+    }
+    for file in (glob ($choices | path join '*.{png,mp4}')) {
+        cp $file ($out | path join $'choices-($file | path basename)')
+    }
     let fullscreen = $out | path join fullscreen
     run-suite $app $fullscreen --record=$record {|out, _cli|
         launcher-stage $out
