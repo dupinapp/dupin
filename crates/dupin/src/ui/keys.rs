@@ -40,7 +40,7 @@ impl Ui {
     }
 
     pub fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        if !self.session.command().private_results {
+        if !self.session.private_results() {
             crate::trace::key(ev);
         }
         let shortcut_arrow = self.configured_arrow(ev, tx);
@@ -101,6 +101,20 @@ impl Ui {
         }
         if self.query.is_composing() {
             return false;
+        }
+        if ev.mods.cmd
+            && !ev.mods.alt
+            && !ev.mods.ctrl
+            && !ev.mods.shift
+            && matches!(ev.key, Key::Command('b'))
+            && self.session.destination().is_none()
+            && self.session.renaming().is_none()
+            && self.script_card.is_none()
+        {
+            if !tx.key_repeat() {
+                self.toggle_collection(tx);
+            }
+            return true;
         }
         if ev.key == Key::Enter && tx.key_repeat() {
             return true;

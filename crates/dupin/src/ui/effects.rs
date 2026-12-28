@@ -6,6 +6,7 @@ use super::{Busy, Ui, query::mark_session_query};
 
 impl Ui {
     pub(super) fn apply(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+        self.collection.reconcile(&self.session);
         if entered(&mut self.entered, &self.session) {
             self.entering = self.on_screen();
             if self.entering {
@@ -110,6 +111,20 @@ impl Ui {
                     Action::RequestClipboardAccess => self.request_clipboard_access(),
                     Action::Extension { extension, request } => {
                         self.run_extension_request(extension, request, tx)
+                    }
+                    Action::PauseHistory => {
+                        let effects = self.session.start_private_search();
+                        self.apply(effects, tx);
+                    }
+                    Action::ForgetUsage => {
+                        let effects = self.session.forget_usage();
+                        let message = if effects.contains(&Effect::SaveHistory) {
+                            "Cleared local usage for this app"
+                        } else {
+                            "No local usage to forget"
+                        };
+                        self.apply(effects, tx);
+                        self.timed_notice(message.into(), tx);
                     }
                     Action::SetPinned { app, pinned } => self.set_app_pinned(app, pinned),
                     Action::Duplicate(path) => self.duplicate_file(path),

@@ -4,6 +4,7 @@
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
 use e2e/bottom.nu bottom-stage
+use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
@@ -19,7 +20,7 @@ use e2e/extension-consent.nu [extension-consent-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
-use e2e/clipboard.nu clipboard-stage
+use e2e/clipboard.nu [clipboard-merge-stage clipboard-stage]
 use e2e/recent-folders.nu recent-folders-stage
 use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
@@ -33,12 +34,15 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
         bottom-stage $out
+        pause-history-stage $out
+        forget-usage-stage $out
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out $cli
         system-commands-stage $out
         system-pane $out
         file-actions-stage $out
+        clipboard-merge-stage $out $cli
         scripts-stage $out
         extension-images-stage $out
         extension-hide-stage $out
@@ -72,7 +76,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         kana-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, extension text preferences, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, recent folders, joining a calendar meeting, kana folder search and fullscreen Settings passed'
+    print 'e2e: Bottom position, pausing search history, forgetting an app’s usage, Quick Look, Calculator, Settings and list keys, Bluetooth, selecting several files, merging clipboard history on the pasteboard, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, extension text preferences, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, selecting clipboard history to merge, recent folders, joining a calendar meeting, kana folder search and fullscreen Settings passed'
 }
 
 def main [] {

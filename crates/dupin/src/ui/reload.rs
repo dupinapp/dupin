@@ -5,6 +5,7 @@ use super::Ui;
 
 impl Ui {
     pub fn apply_config(&mut self, config: &Config, tx: &mut Tx) {
+        self.collection.clear();
         if self.theme.panel_width != config.theme.panel_width {
             tx.resize_window_instant((config.theme.panel_width as f32, crate::app::HEADER_HEIGHT));
         }
@@ -12,7 +13,8 @@ impl Ui {
         let pins_changed = self
             .apps_provider
             .set_pinned(config.pinned_apps.iter().map(std::path::PathBuf::from).collect())
-            | (self.pins_shown != config.show_recent);
+            | (self.pins_shown != config.show_recent)
+            | self.session.set_history_exclusions(&config.history_excluded_apps);
         self.pins_shown = config.show_recent;
         let previous_limit = self.session.command().result_limit;
         let mut registration =
