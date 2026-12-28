@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "{\r\n\t\"é 😀\": [1, 1.00]\r\n}",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Format JSON"
+		},
+		{
+			"activate": "Format JSON",
+			"expect": {
+				"clipboard": ["{\n  \"é 😀\": [\n    1,\n    1.00\n  ]\n}"],
+				"panel": "hide"
+			}
+		}
+	]
+}

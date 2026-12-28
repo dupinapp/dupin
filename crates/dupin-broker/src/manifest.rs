@@ -1010,24 +1010,39 @@ impl Parser {
 }
 
 fn placeholders(arg: &str) -> Result<(), String> {
-    let mut rest = arg;
-    while let Some(start) = rest.find(['{', '}']) {
-        if rest[start..].starts_with('}') {
-            return Err("has a `}` with no matching `{`".into());
+    let mut chars = arg.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' if chars.peek() == Some(&'{') => {
+                chars.next();
+            }
+            '}' if chars.peek() == Some(&'}') => {
+                chars.next();
+            }
+            '}' => return Err("has a `}` with no matching `{`".into()),
+            '{' => {
+                let mut name = String::new();
+                let mut closed = false;
+                for next in chars.by_ref() {
+                    if next == '}' {
+                        closed = true;
+                        break;
+                    }
+                    name.push(next);
+                }
+                if !closed {
+                    return Err("has a `{` with no matching `}`".into());
+                }
+                let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+                if !valid {
+                    return Err(format!("`{{{name}}}` isn't an input name"));
+                }
+            }
+            _ => {}
         }
-        let after = &rest[start + 1..];
-        let Some(end) = after.find('}') else {
-            return Err("has a `{` with no matching `}`".into());
-        };
-        let name = &after[..end];
-        let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-        if !valid {
-            return Err(format!("`{{{name}}}` isn't an input name"));
-        }
-        rest = &after[end + 1..];
     }
     Ok(())
 }

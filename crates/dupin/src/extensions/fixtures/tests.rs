@@ -1162,9 +1162,14 @@ fn every_example_with_fixtures_passes_them() {
         [
             "audio",
             "bluetooth",
+            "bookmarks",
+            "browser-tabs",
+            "ccusage",
             "change-case",
+            "clipboard-queue",
             "colour",
             "date-time",
+            "docker",
             "extension-manager",
             "github-work",
             "identifiers",
@@ -1176,8 +1181,11 @@ fn every_example_with_fixtures_passes_them() {
             "repo",
             "shortcuts",
             "ssh",
+            "t3",
             "tailscale",
+            "text-tools",
             "unicode",
+            "url-router",
             "window-management",
             "window-switcher",
             "worktree",
@@ -1362,4 +1370,758 @@ fn contacts_past_what_a_catalogue_holds_stay_listed_up_to_it_and_say_the_list_wa
         let cut = &steps(&report, 0)[3]["outcome"]["rows"][0]["title"];
         assert_eq!(cut, "Only the first 9999 contacts are listed");
     }
+}
+
+#[test]
+fn clipboard_queue_handles_overlapping_actions_and_refreshes_last_retention() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    use dupin_extension_host::{ActionEffect, HostRequest, PageContext, Services};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, mpsc};
+
+    struct Gate {
+        hit_tx: Mutex<Option<mpsc::Sender<()>>>,
+        go_rx: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    struct Controller {
+        hit_rx: mpsc::Receiver<()>,
+        go_tx: Option<mpsc::Sender<()>>,
+    }
+
+    impl Controller {
+        fn pair() -> (Arc<Gate>, Self) {
+            let (hit_tx, hit_rx) = mpsc::channel();
+            let (go_tx, go_rx) = mpsc::channel();
+            (
+                Arc::new(Gate {
+                    hit_tx: Mutex::new(Some(hit_tx)),
+                    go_rx: Mutex::new(Some(go_rx)),
+                }),
+                Self {
+                    hit_rx,
+                    go_tx: Some(go_tx),
+                },
+            )
+        }
+
+        fn wait_hit(&self) {
+            self.hit_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("worker did not reach intercepted operation");
+        }
+
+        fn release(&mut self) {
+            if let Some(tx) = self.go_tx.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+
+    impl Drop for Controller {
+        fn drop(&mut self) {
+            self.release();
+        }
+    }
+
+    impl Gate {
+        fn pause(&self) {
+            if let Some(tx) = self.hit_tx.lock().unwrap().take() {
+                let _ = tx.send(());
+            }
+            if let Some(rx) = self.go_rx.lock().unwrap().take() {
+                let _ = rx.recv_timeout(Duration::from_secs(10));
+            }
+        }
+    }
+
+    struct Intercept {
+        inner: Arc<dyn Services>,
+        before: Box<dyn Fn(&str) + Send + Sync>,
+    }
+
+    impl Services for Intercept {
+        fn active(&self) -> bool {
+            self.inner.active()
+        }
+
+        fn opens(&self, url: &str) -> bool {
+            self.inner.opens(url)
+        }
+
+        fn call(
+            &self,
+            request: HostRequest,
+            op: &str,
+            args: &[u8],
+            deadline: Instant,
+            cancelled: &AtomicBool,
+        ) -> Vec<u8> {
+            (self.before)(op);
+            self.inner.call(request, op, args, deadline, cancelled)
+        }
+
+        fn ended(&self, run: u64, answered: &[u32]) {
+            self.inner.ended(run, answered);
+        }
+    }
+
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/extensions/clipboard-queue");
+    let extension = load_folder(&package).unwrap();
+    let prefs = Arc::new(Preferences::default());
+    let make_world = |replies: Value| {
+        let parsed = dupin_ext_sdk::fixture::parse(
+            "race.json",
+            json!({ "fixture": 1, "replies": replies, "steps": [{ "query": "" }] })
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap();
+        let now = dupin_ext_sdk::fixture::parse_time(&parsed.environment.now).unwrap();
+        let world =
+            services::Fixture::open(&extension, "race.json", &parsed.replies, &parsed.preferences, now)
+                .unwrap();
+        (parsed, world)
+    };
+    let make_host =
+        |parsed: &Fixture| Host::replaying(Box::new(super::helper_command), Some(guest_environment(parsed)));
+    let search_rows = |host: &Host, world: &services::Fixture| {
+        host.search_with_preferences(
+            &extension.compiled,
+            "",
+            10,
+            &extension.preferences_with(&prefs),
+            host.now() + QUERY_DEADLINE,
+            &|| false,
+            &world.bridge.call(&extension.package, Trigger::Query).services,
+        )
+        .unwrap()
+    };
+    let action_data = |rows: &[Row], row_title: &str, action_title: &str| -> Value {
+        rows.iter()
+            .find(|row| row.title == row_title)
+            .and_then(|row| row.actions.iter().find(|action| action.title == action_title))
+            .and_then(|action| match &action.effect {
+                RowEffect::Run { data, .. } => data.clone(),
+                _ => None,
+            })
+            .unwrap()
+    };
+
+    let (parsed, world) = make_world(json!({ "storage": ["first", "second"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    let clear_data = action_data(&rows, "Paste Next", "Clear Queue");
+    let (gate, mut ctrl) = Controller::pair();
+    let hit = Arc::new(AtomicBool::new(false));
+    let intercept_services: Arc<dyn Services> = Arc::new(Intercept {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        before: Box::new({
+            let gate = gate.clone();
+            let hit = hit.clone();
+            move |op| {
+                if op == "clipboard.write" && !hit.swap(true, Ordering::SeqCst) {
+                    gate.pause();
+                }
+            }
+        }),
+    });
+    let (clear_outcome, paste_outcome) = std::thread::scope(|scope| {
+        let paste_thread = scope.spawn(|| {
+            let paste_host = make_host(&parsed);
+            paste_host
+                .action(
+                    &extension.compiled,
+                    "paste",
+                    &paste_data,
+                    &PageContext::default(),
+                    &extension.preferences_with(&prefs),
+                    paste_host.now() + ACTION_DEADLINE,
+                    &|| false,
+                    &intercept_services,
+                )
+                .unwrap()
+        });
+        ctrl.wait_hit();
+        let clear_outcome = host
+            .action(
+                &extension.compiled,
+                "clear",
+                &clear_data,
+                &PageContext::default(),
+                &extension.preferences_with(&prefs),
+                host.now() + ACTION_DEADLINE,
+                &|| false,
+                &world
+                    .bridge
+                    .call(&extension.package, Trigger::Activation)
+                    .services,
+            )
+            .unwrap();
+        ctrl.release();
+        (clear_outcome, paste_thread.join().unwrap())
+    });
+    assert_eq!(
+        clear_outcome.effect.as_ref().and_then(ActionEffect::toast),
+        Some("The queue changed. Choose again.")
+    );
+    assert!(matches!(paste_outcome.effect, Some(ActionEffect::Paste)));
+    assert_eq!(world.take_effects().clipboard, vec!["first".to_owned()]);
+    assert_eq!(
+        world.storage_values(),
+        vec![json!("second"), json!({ "text": "first", "last": true })]
+    );
+
+    let (parsed, world) =
+        make_world(json!({ "storage": ["next-item", { "text": "old-last", "last": true }] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    let retry_data = action_data(&rows, "Paste Last Again", "Paste Last Again");
+    let (gate, mut ctrl) = Controller::pair();
+    let hit = Arc::new(AtomicBool::new(false));
+    let paste_services: Arc<dyn Services> = Arc::new(Intercept {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        before: Box::new({
+            let gate = gate.clone();
+            let hit = hit.clone();
+            move |op| {
+                if op == "clipboard.write" && !hit.swap(true, Ordering::SeqCst) {
+                    gate.pause();
+                }
+            }
+        }),
+    });
+    let (retry_outcome, paste_outcome) = std::thread::scope(|scope| {
+        let paste_thread = scope.spawn(|| {
+            let paste_host = make_host(&parsed);
+            paste_host
+                .action(
+                    &extension.compiled,
+                    "paste",
+                    &paste_data,
+                    &PageContext::default(),
+                    &extension.preferences_with(&prefs),
+                    paste_host.now() + ACTION_DEADLINE,
+                    &|| false,
+                    &paste_services,
+                )
+                .unwrap()
+        });
+        ctrl.wait_hit();
+        let retry_outcome = host
+            .action(
+                &extension.compiled,
+                "retry",
+                &retry_data,
+                &PageContext::default(),
+                &extension.preferences_with(&prefs),
+                host.now() + ACTION_DEADLINE,
+                &|| false,
+                &world
+                    .bridge
+                    .call(&extension.package, Trigger::Activation)
+                    .services,
+            )
+            .unwrap();
+        ctrl.release();
+        (retry_outcome, paste_thread.join().unwrap())
+    });
+    assert_eq!(
+        retry_outcome.effect.as_ref().and_then(ActionEffect::toast),
+        Some("The queue changed. Choose again.")
+    );
+    assert!(matches!(paste_outcome.effect, Some(ActionEffect::Paste)));
+    assert_eq!(world.take_effects().clipboard, vec!["next-item".to_owned()]);
+    assert_eq!(
+        world.storage_values(),
+        vec![json!({ "text": "next-item", "last": true })]
+    );
+
+    let (parsed, world) = make_world(json!({ "storage": ["first", "second"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    let discard_data = action_data(&rows, "Paste Next", "Discard Next");
+    let (gate, mut ctrl) = Controller::pair();
+    let hit = Arc::new(AtomicBool::new(false));
+    let discard_race_services: Arc<dyn Services> = Arc::new(Intercept {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        before: Box::new({
+            let gate = gate.clone();
+            let hit = hit.clone();
+            move |op| {
+                if op == "storage.delete" && !hit.swap(true, Ordering::SeqCst) {
+                    gate.pause();
+                }
+            }
+        }),
+    });
+    let (mid_rows, discard_outcome, paste_outcome) = std::thread::scope(|scope| {
+        let paste_thread = scope.spawn(|| {
+            let paste_host = make_host(&parsed);
+            paste_host
+                .action(
+                    &extension.compiled,
+                    "paste",
+                    &paste_data,
+                    &PageContext::default(),
+                    &extension.preferences_with(&prefs),
+                    paste_host.now() + ACTION_DEADLINE,
+                    &|| false,
+                    &discard_race_services,
+                )
+                .unwrap()
+        });
+        ctrl.wait_hit();
+        let mid_rows = search_rows(&host, &world);
+        let discard_outcome = host
+            .action(
+                &extension.compiled,
+                "discard",
+                &discard_data,
+                &PageContext::default(),
+                &extension.preferences_with(&prefs),
+                host.now() + ACTION_DEADLINE,
+                &|| false,
+                &world
+                    .bridge
+                    .call(&extension.package, Trigger::Activation)
+                    .services,
+            )
+            .unwrap();
+        ctrl.release();
+        (mid_rows, discard_outcome, paste_thread.join().unwrap())
+    });
+    assert!(!mid_rows.iter().any(|row| row.title == "Paste Last Again"));
+    assert_eq!(
+        discard_outcome.effect.as_ref().and_then(ActionEffect::toast),
+        Some("The queue changed. Choose again.")
+    );
+    assert!(matches!(paste_outcome.effect, Some(ActionEffect::Paste)));
+    assert_eq!(world.take_effects().clipboard, vec!["first".to_owned()]);
+    assert_eq!(
+        world.storage_values(),
+        vec![json!("second"), json!({ "text": "first", "last": true })]
+    );
+
+    let fifteen: Vec<Value> = (0..15).map(|i| json!(format!("item-{i}"))).collect();
+    let (parsed, world) = make_world(json!({
+        "storage": fifteen,
+        "clipboard": { "type": "text", "text": "sixteenth" }
+    }));
+    let (gate, mut ctrl) = Controller::pair();
+    let hit = Arc::new(AtomicBool::new(false));
+    let (first_toast, second_toast) = std::thread::scope(|scope| {
+        let ext = &extension;
+        let prefs_ref = &prefs;
+        let parsed_ref = &parsed;
+        let services_a: Arc<dyn Services> = Arc::new(Intercept {
+            inner: world.bridge.call(&ext.package, Trigger::Activation).services,
+            before: Box::new({
+                let gate = gate.clone();
+                let hit = hit.clone();
+                move |op| {
+                    if op == "storage.list" && !hit.swap(true, Ordering::SeqCst) {
+                        gate.pause();
+                    }
+                }
+            }),
+        });
+        let a = scope.spawn(move || {
+            let add_host = make_host(parsed_ref);
+            let outcome = add_host
+                .action(
+                    &ext.compiled,
+                    "add",
+                    &Value::Null,
+                    &PageContext::default(),
+                    &ext.preferences_with(prefs_ref),
+                    add_host.now() + ACTION_DEADLINE,
+                    &|| false,
+                    &services_a,
+                )
+                .unwrap();
+            outcome
+                .effect
+                .as_ref()
+                .and_then(ActionEffect::toast)
+                .unwrap()
+                .to_owned()
+        });
+        ctrl.wait_hit();
+        let b_host = make_host(parsed_ref);
+        let b_outcome = b_host
+            .action(
+                &ext.compiled,
+                "add",
+                &Value::Null,
+                &PageContext::default(),
+                &ext.preferences_with(prefs_ref),
+                b_host.now() + ACTION_DEADLINE,
+                &|| false,
+                &world.bridge.call(&ext.package, Trigger::Activation).services,
+            )
+            .unwrap();
+        let b_toast = b_outcome
+            .effect
+            .as_ref()
+            .and_then(ActionEffect::toast)
+            .unwrap()
+            .to_owned();
+        ctrl.release();
+        (a.join().unwrap(), b_toast)
+    });
+    let mut toasts = [first_toast, second_toast];
+    toasts.sort();
+    assert_eq!(toasts, ["Added to queue", "The queue changed. Choose again."]);
+    assert_eq!(world.storage_values().len(), 16);
+
+    let (parsed, world) = make_world(json!({ "storage": [{ "lock": true, "at": 0 }, "only"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let only_paste = action_data(&rows, "Paste Next", "Paste Next");
+    let acted = host
+        .action(
+            &extension.compiled,
+            "paste",
+            &only_paste,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &world
+                .bridge
+                .call(&extension.package, Trigger::Activation)
+                .services,
+        )
+        .unwrap();
+    assert!(matches!(acted.effect, Some(ActionEffect::Paste)));
+    assert_eq!(world.take_effects().clipboard, vec!["only".to_owned()]);
+    assert_eq!(
+        world.storage_values(),
+        vec![json!({ "text": "only", "last": true })]
+    );
+
+    let (parsed, world) = make_world(json!({ "storage": ["first", "second"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let first_paste = action_data(&rows, "Paste Next", "Paste Next");
+    let acted = host
+        .action(
+            &extension.compiled,
+            "paste",
+            &first_paste,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &world
+                .bridge
+                .call(&extension.package, Trigger::Activation)
+                .services,
+        )
+        .unwrap();
+    assert!(matches!(acted.effect, Some(ActionEffect::Paste)));
+    world.advance_clock(23 * 60 * 60 * 1000);
+    let rows = search_rows(&host, &world);
+    let second_paste = action_data(&rows, "Paste Next", "Paste Next");
+    let acted = host
+        .action(
+            &extension.compiled,
+            "paste",
+            &second_paste,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &world
+                .bridge
+                .call(&extension.package, Trigger::Activation)
+                .services,
+        )
+        .unwrap();
+    assert!(matches!(acted.effect, Some(ActionEffect::Paste)));
+    world.advance_clock(2 * 60 * 60 * 1000);
+    let rows = search_rows(&host, &world);
+    assert!(rows.iter().any(|row| row.title == "Paste Last Again"));
+    assert_eq!(
+        world.storage_values(),
+        vec![json!({ "text": "second", "last": true })]
+    );
+
+    let (parsed, world) = make_world(json!({
+        "storage": [
+            "second",
+            { "text": "recovered", "last": true, "source": "gone-head-id" }
+        ]
+    }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let retry_recovered = action_data(&rows, "Paste Last Again", "Paste Last Again");
+    let acted = host
+        .action(
+            &extension.compiled,
+            "retry",
+            &retry_recovered,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &world
+                .bridge
+                .call(&extension.package, Trigger::Activation)
+                .services,
+        )
+        .unwrap();
+    assert!(matches!(acted.effect, Some(ActionEffect::Paste)));
+    assert_eq!(world.take_effects().clipboard, vec!["recovered".to_owned()]);
+    assert_eq!(
+        world.storage_values(),
+        vec![json!("second"), json!({ "text": "recovered", "last": true })]
+    );
+
+    struct FailThirdPut {
+        inner: Arc<dyn Services>,
+        puts: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Services for FailThirdPut {
+        fn active(&self) -> bool {
+            self.inner.active()
+        }
+
+        fn opens(&self, url: &str) -> bool {
+            self.inner.opens(url)
+        }
+
+        fn call(
+            &self,
+            request: HostRequest,
+            op: &str,
+            args: &[u8],
+            deadline: Instant,
+            cancelled: &AtomicBool,
+        ) -> Vec<u8> {
+            if op == "storage.put" && self.puts.fetch_add(1, Ordering::SeqCst) == 2 {
+                return br#"{"error":{"code":"quota-exceeded","message":"simulated failure"}}"#.to_vec();
+            }
+            self.inner.call(request, op, args, deadline, cancelled)
+        }
+
+        fn ended(&self, run: u64, answered: &[u32]) {
+            self.inner.ended(run, answered);
+        }
+    }
+
+    let (parsed, world) = make_world(json!({ "storage": ["first", "second"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    let fail_services: Arc<dyn Services> = Arc::new(FailThirdPut {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        puts: std::sync::atomic::AtomicUsize::new(0),
+    });
+    assert!(
+        host.action(
+            &extension.compiled,
+            "paste",
+            &paste_data,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &fail_services,
+        )
+        .is_err()
+    );
+    let rows = search_rows(&host, &world);
+    let retry_recovered = action_data(&rows, "Paste Last Again", "Paste Last Again");
+    let acted = host
+        .action(
+            &extension.compiled,
+            "retry",
+            &retry_recovered,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &world
+                .bridge
+                .call(&extension.package, Trigger::Activation)
+                .services,
+        )
+        .unwrap();
+    assert!(matches!(acted.effect, Some(ActionEffect::Paste)));
+    assert_eq!(world.take_effects().clipboard, vec!["first".to_owned()]);
+    assert_eq!(
+        world.storage_values(),
+        vec![json!("second"), json!({ "text": "first", "last": true })]
+    );
+
+    struct FailSecondDelete {
+        inner: Arc<dyn Services>,
+        deletes: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Services for FailSecondDelete {
+        fn active(&self) -> bool {
+            self.inner.active()
+        }
+
+        fn opens(&self, url: &str) -> bool {
+            self.inner.opens(url)
+        }
+
+        fn call(
+            &self,
+            request: HostRequest,
+            op: &str,
+            args: &[u8],
+            deadline: Instant,
+            cancelled: &AtomicBool,
+        ) -> Vec<u8> {
+            if op == "storage.delete" && self.deletes.fetch_add(1, Ordering::SeqCst) == 1 {
+                return br#"{"error":{"code":"unavailable","message":"interrupted clear"}}"#.to_vec();
+            }
+            self.inner.call(request, op, args, deadline, cancelled)
+        }
+
+        fn ended(&self, run: u64, answered: &[u32]) {
+            self.inner.ended(run, answered);
+        }
+    }
+
+    let (parsed, world) = make_world(json!({ "storage": ["first", "second"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    let clear_data = action_data(&rows, "Paste Next", "Clear Queue");
+    let fail_first_delete: Arc<dyn Services> = Arc::new(FailSecondDelete {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        deletes: std::sync::atomic::AtomicUsize::new(1),
+    });
+    assert!(
+        host.action(
+            &extension.compiled,
+            "paste",
+            &paste_data,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &fail_first_delete,
+        )
+        .is_err()
+    );
+    let interrupt_clear: Arc<dyn Services> = Arc::new(FailSecondDelete {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        deletes: std::sync::atomic::AtomicUsize::new(0),
+    });
+    assert!(
+        host.action(
+            &extension.compiled,
+            "clear",
+            &clear_data,
+            &PageContext::default(),
+            &extension.preferences_with(&prefs),
+            host.now() + ACTION_DEADLINE,
+            &|| false,
+            &interrupt_clear,
+        )
+        .is_err()
+    );
+    let rows = search_rows(&host, &world);
+    assert!(!rows.iter().any(|row| row.title == "Paste Last Again"));
+
+    let (parsed, world) = make_world(json!({ "storage": ["first"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    world.advance_clock(23 * 60 * 60 * 1000);
+    let fail_delete_at_23h: Arc<dyn Services> = Arc::new(FailSecondDelete {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        deletes: std::sync::atomic::AtomicUsize::new(1),
+    });
+    let mut env_23h = guest_environment(&parsed);
+    env_23h.now += 23 * 60 * 60 * 1000;
+    let host_23h = Host::replaying(Box::new(super::helper_command), Some(env_23h));
+    assert!(
+        host_23h
+            .action(
+                &extension.compiled,
+                "paste",
+                &paste_data,
+                &PageContext::default(),
+                &extension.preferences_with(&prefs),
+                host_23h.now() + ACTION_DEADLINE,
+                &|| false,
+                &fail_delete_at_23h,
+            )
+            .is_err()
+    );
+    world.advance_clock(2 * 60 * 60 * 1000);
+    let mut env_25h = guest_environment(&parsed);
+    env_25h.now += 25 * 60 * 60 * 1000;
+    let host_25h = Host::replaying(Box::new(super::helper_command), Some(env_25h));
+    let rows = search_rows(&host_25h, &world);
+    assert!(!rows.iter().any(|row| row.title == "Paste Last Again"));
+
+    let (parsed, world) = make_world(json!({ "storage": ["first"] }));
+    let host = make_host(&parsed);
+    let rows = search_rows(&host, &world);
+    let paste_data = action_data(&rows, "Paste Next", "Paste Next");
+    world.advance_clock(23 * 60 * 60 * 1000);
+    let fail_delete_mid: Arc<dyn Services> = Arc::new(FailSecondDelete {
+        inner: world
+            .bridge
+            .call(&extension.package, Trigger::Activation)
+            .services,
+        deletes: std::sync::atomic::AtomicUsize::new(1),
+    });
+    let mut env_23h = guest_environment(&parsed);
+    env_23h.now += 23 * 60 * 60 * 1000;
+    let host_23h = Host::replaying(Box::new(super::helper_command), Some(env_23h));
+    assert!(
+        host_23h
+            .action(
+                &extension.compiled,
+                "paste",
+                &paste_data,
+                &PageContext::default(),
+                &extension.preferences_with(&prefs),
+                host_23h.now() + ACTION_DEADLINE,
+                &|| false,
+                &fail_delete_mid,
+            )
+            .is_err()
+    );
+    world.advance_clock(60 * 60 * 1000 + 1);
+    let mut env_boundary = guest_environment(&parsed);
+    env_boundary.now += 24 * 60 * 60 * 1000;
+    let host_boundary = Host::replaying(Box::new(super::helper_command), Some(env_boundary));
+    let rows = search_rows(&host_boundary, &world);
+    assert!(!rows.iter().any(|row| row.title == "Paste Last Again"));
 }

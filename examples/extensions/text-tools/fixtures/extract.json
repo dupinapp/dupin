@@ -1,0 +1,113 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "ID-12 and ID-9",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "extract matches"
+		},
+		{
+			"activate": "Regex Extract Matches"
+		},
+		{
+			"fill": {
+				"pattern": "["
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"error": "Use up to 64 characters with literals, character classes, dots and an optional final +.",
+							"id": "pattern",
+							"required": true,
+							"title": "Pattern",
+							"type": "text",
+							"value": "["
+						}
+					],
+					"name": "pattern",
+					"submit": "Replace Clipboard Text",
+					"title": "Regex Extract Matches",
+					"type": "form"
+				},
+				"clipboard": null
+			}
+		},
+		{
+			"fill": {
+				"pattern": "(a+)+"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"error": "Use up to 64 characters with literals, character classes, dots and an optional final +.",
+							"id": "pattern",
+							"required": true,
+							"title": "Pattern",
+							"type": "text",
+							"value": "(a+)+"
+						}
+					],
+					"name": "pattern",
+					"submit": "Replace Clipboard Text",
+					"title": "Regex Extract Matches",
+					"type": "form"
+				},
+				"clipboard": null
+			}
+		},
+		{
+			"fill": {
+				"pattern": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"error": "Use up to 64 characters with literals, character classes, dots and an optional final +.",
+							"id": "pattern",
+							"required": true,
+							"title": "Pattern",
+							"type": "text",
+							"value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+						}
+					],
+					"name": "pattern",
+					"submit": "Replace Clipboard Text",
+					"title": "Regex Extract Matches",
+					"type": "form"
+				},
+				"clipboard": null
+			}
+		},
+		{
+			"fill": {
+				"pattern": "ID-[0-9]+"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"clipboard": ["ID-12\nID-9"],
+				"panel": "hide"
+			}
+		}
+	]
+}

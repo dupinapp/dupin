@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "é 😀\r\n",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "URL Encode Component"
+		},
+		{
+			"activate": "URL Encode Component",
+			"expect": {
+				"clipboard": ["e%CC%81%20%F0%9F%98%80%0D%0A"],
+				"panel": "hide"
+			}
+		}
+	]
+}

@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "A123 B9",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Regex Extract Numbers"
+		},
+		{
+			"activate": "Regex Extract Numbers",
+			"expect": {
+				"clipboard": ["123\n9"],
+				"panel": "hide"
+			}
+		}
+	]
+}

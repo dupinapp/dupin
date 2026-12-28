@@ -1,0 +1,38 @@
+{
+	"name": "t3",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "T3 Code Threads",
+		"keyword": "t3",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"threads": {
+					"args": [
+						"thread",
+						"list",
+						"--project",
+						"{project}",
+						"--json"
+					],
+					"background": true,
+					"output": true,
+					"outputBytes": 1048576
+				}
+			}
+		},
+		"preferences": {
+			"project": {
+				"type": "text",
+				"title": "T3 project ID or absolute path",
+				"default": ""
+			},
+			"hosted": {
+				"type": "text",
+				"title": "Hosted links (on or off)",
+				"default": "off"
+			}
+		}
+	}
+}

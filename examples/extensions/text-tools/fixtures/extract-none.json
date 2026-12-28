@@ -1,0 +1,29 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "plain text",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "extract matches"
+		},
+		{
+			"activate": "Regex Extract Matches"
+		},
+		{
+			"fill": {
+				"pattern": "ID-[0-9]+"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"toasts": ["No matches."],
+				"clipboard": null
+			}
+		}
+	]
+}

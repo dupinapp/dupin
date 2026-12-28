@@ -1,0 +1,172 @@
+{
+	"fixture": 1,
+	"description": "Overlapping window and tab IDs remain distinct. Focus only the selected Brave tab.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "chrome-tabs",
+				"status": 0,
+				"stdout": "[[\"normal\",\"42\",\"7\",\"Guide\",\"https://docs.example.org/guide?q=a&b=2\",\"e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=\"]]",
+				"stderr": ""
+			},
+			{
+				"profile": "brave-tabs",
+				"status": 0,
+				"stdout": "[[\"normal\",\"42\",\"7\",\"Guide\",\"https://docs.example.org/guide?q=a&b=2\",\"e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=\"]]",
+				"stderr": ""
+			},
+			{
+				"profile": "brave-focus",
+				"args": [
+					"-l",
+					"JavaScript",
+					"-e",
+					"const browser = Application('com.brave.Browser');",
+					"-e",
+					"ObjC.import('Foundation');",
+					"-e",
+					"ObjC.bindFunction('CC_SHA256', ['void *', ['void *','unsigned int','void *']]);",
+					"-e",
+					"const hash = s => (d => (out => ($.CC_SHA256(d.bytes, d.length, out.mutableBytes), ObjC.unwrap(out.base64EncodedStringWithOptions(0))))($.NSMutableData.dataWithLength(32)))($(s).dataUsingEncoding($.NSUTF8StringEncoding));",
+					"-e",
+					"const normal = w => w.mode() === 'normal';",
+					"-e",
+					"const matches = (t, args) => String(t.id()) === args[1] && hash(t.url()) === args[2];",
+					"-e",
+					"const select = (w, i, args) => i >= 0 && normal(w) && matches(w.tabs[i], args) && (w.activeTabIndex = i + 1, normal(w) && matches(w.activeTab, args) && (w.index = 1, browser.activate(), true));",
+					"-e",
+					"const focus = (w, args) => select(w, w.tabs().findIndex(t => String(t.id()) === args[1]), args);",
+					"-e",
+					"var run = args => browser.running() && browser.windows().some(w => normal(w) && String(w.id()) === args[0] && focus(w, args)) ? 'focused' : 'stale';",
+					"42",
+					"7",
+					"e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY="
+				],
+				"status": 0,
+				"stdout": "focused\n",
+				"stderr": ""
+			}
+		]
+	},
+	"preferences": {
+		"browsers": "chrome,brave"
+	},
+	"steps": [
+		{
+			"query": "guide",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"text": "Chrome"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "focus",
+									"data": {
+										"browser": "chrome",
+										"digest": "e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=",
+										"tab": "7",
+										"window": "42"
+									}
+								},
+								"title": "Switch to Tab"
+							}
+						],
+						"id": "chrome-42-7",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					},
+					{
+						"accessories": [
+							{
+								"text": "Brave"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "focus",
+									"data": {
+										"browser": "brave",
+										"digest": "e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=",
+										"tab": "7",
+										"window": "42"
+									}
+								},
+								"title": "Switch to Tab"
+							}
+						],
+						"id": "brave-42-7",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "brave docs",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"text": "Brave"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "focus",
+									"data": {
+										"browser": "brave",
+										"digest": "e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=",
+										"tab": "7",
+										"window": "42"
+									}
+								},
+								"title": "Switch to Tab"
+							}
+						],
+						"id": "brave-42-7",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Switch to Tab",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "focus",
+						"data": {
+							"browser": "brave",
+							"digest": "e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=",
+							"tab": "7",
+							"window": "42"
+						}
+					}
+				},
+				"panel": "hide"
+			}
+		}
+	]
+}
