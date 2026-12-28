@@ -1,15 +1,45 @@
+mod kana;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use crate::fuzzy::{self, Match};
 
 pub const FUZZY: &str = "builtin.fuzzy";
+pub const KANA: &str = "builtin.kana";
 const PREFIX: &str = "builtin.prefix";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct IndexedText {
+    text: Box<str>,
+    name: fuzzy::Name,
+}
+
+impl IndexedText {
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+}
+
+impl From<&str> for IndexedText {
+    fn from(text: &str) -> Self {
+        Self {
+            name: fuzzy::Name::new(text),
+            text: text.into(),
+        }
+    }
+}
+
+pub type Scorer<'a> = Box<dyn FnMut(&IndexedText) -> Option<Match> + 'a>;
 
 pub trait Matcher: Send + Sync + 'static {
     fn name(&self) -> &'static str;
 
     fn score(&self, query: &str, text: &str) -> Option<Match>;
+
+    fn scorer<'a>(&'a self, query: &'a str) -> Scorer<'a> {
+        Box::new(move |text| self.score(query, text.as_str()))
+    }
 }
 
 struct Fuzzy;
@@ -21,6 +51,12 @@ impl Matcher for Fuzzy {
 
     fn score(&self, query: &str, text: &str) -> Option<Match> {
         fuzzy::score(query, text)
+    }
+
+    fn scorer<'a>(&'a self, query: &'a str) -> Scorer<'a> {
+        let query = fuzzy::Query::new(query);
+        let mut scratch = fuzzy::Scratch::default();
+        Box::new(move |text| fuzzy::score_prepared(query.as_ref()?, &text.name, &mut scratch))
     }
 }
 
@@ -186,6 +222,7 @@ impl Filters {
         };
         filters.register(Arc::new(Fuzzy));
         filters.register(Arc::new(Prefix));
+        filters.register(Arc::new(kana::Kana));
         filters
     }
 
@@ -214,17 +251,24 @@ mod tests {
     fn the_native_fuzzy_matcher_scores_as_the_fuzzy_scorer_does() {
         let matcher = Filters::native().matcher(FUZZY).unwrap();
         assert_eq!(matcher.name(), FUZZY);
-        for (query, text) in [
-            ("saf", "Safari"),
-            ("", "Safari"),
-            ("xyz", "Safari"),
-            ("ss", "System Settings"),
-        ] {
-            assert_eq!(
-                matcher.score(query, text),
-                fuzzy::score(query, text),
-                "{query} {text}"
-            );
+        let names = [
+            "Safari",
+            "System Settings",
+            "Aperçu Résumé",
+            "あいう",
+            "İstanbul",
+            "",
+            "Safari Technology Preview",
+        ]
+        .map(IndexedText::from);
+        for query in ["saf", "", "xyz", "ss", " r É ", "あ", "İ"] {
+            let mut score = matcher.scorer(query);
+            for name in &names {
+                let text = name.as_str();
+                let expected = fuzzy::score(query, text);
+                assert_eq!(matcher.score(query, text), expected, "{query} {text}");
+                assert_eq!(score(name), expected, "{query} {text}");
+            }
         }
         assert!(Filters::native().matcher("builtin.prefx").is_none());
     }
@@ -272,6 +316,9 @@ mod tests {
         assert_eq!(source.current().matcher.name(), PREFIX);
         assert!(source.set(stages(PREFIX, Sorter::Title)));
         assert_eq!(source.current().sorter, Sorter::Title);
-        assert_eq!(filters.matcher_names().collect::<Vec<_>>(), [FUZZY, PREFIX]);
+        assert_eq!(
+            filters.matcher_names().collect::<Vec<_>>(),
+            [FUZZY, "builtin.kana", PREFIX]
+        );
     }
 }

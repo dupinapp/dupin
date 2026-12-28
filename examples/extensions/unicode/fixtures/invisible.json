@@ -1,0 +1,1320 @@
+{
+	"fixture": 1,
+	"description": "Lists the zero width space and bidi override hidden in a file name, and looks a code point up.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "a​‮é",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+0061 U+200B U+202E U+00E9",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "9 UTF-8 bytes · 4 UTF-16 units",
+						"title": "4 code points, 2 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+200B",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "​",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{200B}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+200B · Invisible · Format (Cf) · UTF-8 E2 80 8B · UTF-16 200B",
+						"title": "Zero width space"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+202E",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "‮",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{202E}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#3",
+						"subtitle": "U+202E · Invisible · Format (Cf) · UTF-8 E2 80 AE · UTF-16 202E",
+						"title": "Right-to-left override"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+00E9",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "é",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{E9}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#4",
+						"subtitle": "U+00E9 · Letter (L) · UTF-8 C3 A9 · UTF-16 00E9",
+						"title": "é"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"select": 2,
+			"expect": {
+				"selected": 2
+			}
+		},
+		{
+			"activate": "Copy Code Point",
+			"expect": {
+				"effect": {
+					"copy": "U+200B"
+				}
+			}
+		},
+		{
+			"query": "U+FEFF",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+FEFF",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "3 UTF-8 bytes · 1 UTF-16 unit",
+						"title": "1 code point, 1 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+FEFF",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "﻿",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{FEFF}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+FEFF · Invisible · Format (Cf) · UTF-8 EF BB BF · UTF-16 FEFF",
+						"title": "Zero width no-break space"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "👩‍💻",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+1F469 U+200D U+1F4BB",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "11 UTF-8 bytes · 5 UTF-16 units",
+						"title": "3 code points, 1 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+1F469",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "👩",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{1F469}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+1F469 · Symbol (S) · UTF-8 F0 9F 91 A9 · UTF-16 D83D DC69",
+						"title": "👩"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+200D",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "‍",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{200D}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+200D · Invisible · Format (Cf) · UTF-8 E2 80 8D · UTF-16 200D",
+						"title": "Zero width joiner"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+1F4BB",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "💻",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{1F4BB}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#3",
+						"subtitle": "U+1F4BB · Symbol (S) · UTF-8 F0 9F 92 BB · UTF-16 D83D DCBB",
+						"title": "💻"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Or look up a code point, such as U+200B",
+						"title": "Type or paste text"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "U+D800",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Not a character on its own",
+						"title": "U+D800 is a surrogate"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "U+110000",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Not a code point",
+						"title": "U+110000 is beyond U+10FFFF"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "U+0041 U+D800 U+110000",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "U+D800 is a surrogate · U+110000 is beyond U+10FFFF",
+						"title": "2 values are not characters"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0041",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#1",
+						"subtitle": "1 UTF-8 byte · 1 UTF-16 unit",
+						"title": "1 code point, 0 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0041",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "A",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{41}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+0041 · Letter (L) · UTF-8 41 · UTF-16 0041",
+						"title": "A"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+0041",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "U+D800 is a surrogate · U+D800 is a surrogate · U+D800 is a surrogate · 47 more",
+						"title": "50 values are not characters"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0041",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#1",
+						"subtitle": "1 UTF-8 byte · 1 UTF-16 unit",
+						"title": "1 code point, 0 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0041",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "A",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{41}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+0041 · Letter (L) · UTF-8 41 · UTF-16 0041",
+						"title": "A"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "U+0061 U+0062 U+0063 U+0064 U+0065 U+0066 U+0067 U+0068 U+0069 U+006A U+0061 U+0062 U+0063 U+0064 U+0065 U+0066 U+0067 U+0068 U+0069 U+006A U+0061 U+0062 U+0063 U+0064 U+0065 U+0066 U+0067 U+0068 U+0069 U+006A U+0061 U+0062 U+0063 U+0064 U+0065 U+0066 U+0067 U+0068 U+0069 U+006A U+0061 U+0062 U+0063 U+0064 U+0065 U+0066 U+0067 U+0068 U+0069",
+								"title": "Copy First 49 Code Points"
+							}
+						],
+						"id": "#0",
+						"subtitle": "50 UTF-8 bytes · 50 UTF-16 units · first 49 listed",
+						"title": "50 code points, 0 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#1",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0062",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "b",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{62}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
+						"subtitle": "U+0062 · Letter (L) · UTF-8 62 · UTF-16 0062",
+						"title": "b"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0063",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "c",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{63}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#3",
+						"subtitle": "U+0063 · Letter (L) · UTF-8 63 · UTF-16 0063",
+						"title": "c"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0064",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "d",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{64}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#4",
+						"subtitle": "U+0064 · Letter (L) · UTF-8 64 · UTF-16 0064",
+						"title": "d"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0065",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "e",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{65}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#5",
+						"subtitle": "U+0065 · Letter (L) · UTF-8 65 · UTF-16 0065",
+						"title": "e"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0066",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "f",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{66}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#6",
+						"subtitle": "U+0066 · Letter (L) · UTF-8 66 · UTF-16 0066",
+						"title": "f"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0067",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "g",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{67}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#7",
+						"subtitle": "U+0067 · Letter (L) · UTF-8 67 · UTF-16 0067",
+						"title": "g"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0068",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "h",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{68}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#8",
+						"subtitle": "U+0068 · Letter (L) · UTF-8 68 · UTF-16 0068",
+						"title": "h"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0069",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "i",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{69}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#9",
+						"subtitle": "U+0069 · Letter (L) · UTF-8 69 · UTF-16 0069",
+						"title": "i"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+006A",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "j",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{6A}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#10",
+						"subtitle": "U+006A · Letter (L) · UTF-8 6A · UTF-16 006A",
+						"title": "j"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#11",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0062",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "b",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{62}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#12",
+						"subtitle": "U+0062 · Letter (L) · UTF-8 62 · UTF-16 0062",
+						"title": "b"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0063",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "c",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{63}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#13",
+						"subtitle": "U+0063 · Letter (L) · UTF-8 63 · UTF-16 0063",
+						"title": "c"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0064",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "d",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{64}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#14",
+						"subtitle": "U+0064 · Letter (L) · UTF-8 64 · UTF-16 0064",
+						"title": "d"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0065",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "e",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{65}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#15",
+						"subtitle": "U+0065 · Letter (L) · UTF-8 65 · UTF-16 0065",
+						"title": "e"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0066",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "f",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{66}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#16",
+						"subtitle": "U+0066 · Letter (L) · UTF-8 66 · UTF-16 0066",
+						"title": "f"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0067",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "g",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{67}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#17",
+						"subtitle": "U+0067 · Letter (L) · UTF-8 67 · UTF-16 0067",
+						"title": "g"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0068",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "h",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{68}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#18",
+						"subtitle": "U+0068 · Letter (L) · UTF-8 68 · UTF-16 0068",
+						"title": "h"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0069",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "i",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{69}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#19",
+						"subtitle": "U+0069 · Letter (L) · UTF-8 69 · UTF-16 0069",
+						"title": "i"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+006A",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "j",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{6A}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#20",
+						"subtitle": "U+006A · Letter (L) · UTF-8 6A · UTF-16 006A",
+						"title": "j"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#21",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0062",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "b",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{62}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#22",
+						"subtitle": "U+0062 · Letter (L) · UTF-8 62 · UTF-16 0062",
+						"title": "b"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0063",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "c",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{63}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#23",
+						"subtitle": "U+0063 · Letter (L) · UTF-8 63 · UTF-16 0063",
+						"title": "c"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0064",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "d",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{64}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#24",
+						"subtitle": "U+0064 · Letter (L) · UTF-8 64 · UTF-16 0064",
+						"title": "d"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0065",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "e",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{65}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#25",
+						"subtitle": "U+0065 · Letter (L) · UTF-8 65 · UTF-16 0065",
+						"title": "e"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0066",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "f",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{66}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#26",
+						"subtitle": "U+0066 · Letter (L) · UTF-8 66 · UTF-16 0066",
+						"title": "f"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0067",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "g",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{67}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#27",
+						"subtitle": "U+0067 · Letter (L) · UTF-8 67 · UTF-16 0067",
+						"title": "g"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0068",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "h",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{68}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#28",
+						"subtitle": "U+0068 · Letter (L) · UTF-8 68 · UTF-16 0068",
+						"title": "h"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0069",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "i",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{69}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#29",
+						"subtitle": "U+0069 · Letter (L) · UTF-8 69 · UTF-16 0069",
+						"title": "i"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+006A",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "j",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{6A}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#30",
+						"subtitle": "U+006A · Letter (L) · UTF-8 6A · UTF-16 006A",
+						"title": "j"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#31",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0062",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "b",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{62}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#32",
+						"subtitle": "U+0062 · Letter (L) · UTF-8 62 · UTF-16 0062",
+						"title": "b"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0063",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "c",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{63}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#33",
+						"subtitle": "U+0063 · Letter (L) · UTF-8 63 · UTF-16 0063",
+						"title": "c"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0064",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "d",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{64}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#34",
+						"subtitle": "U+0064 · Letter (L) · UTF-8 64 · UTF-16 0064",
+						"title": "d"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0065",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "e",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{65}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#35",
+						"subtitle": "U+0065 · Letter (L) · UTF-8 65 · UTF-16 0065",
+						"title": "e"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0066",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "f",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{66}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#36",
+						"subtitle": "U+0066 · Letter (L) · UTF-8 66 · UTF-16 0066",
+						"title": "f"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0067",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "g",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{67}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#37",
+						"subtitle": "U+0067 · Letter (L) · UTF-8 67 · UTF-16 0067",
+						"title": "g"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0068",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "h",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{68}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#38",
+						"subtitle": "U+0068 · Letter (L) · UTF-8 68 · UTF-16 0068",
+						"title": "h"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0069",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "i",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{69}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#39",
+						"subtitle": "U+0069 · Letter (L) · UTF-8 69 · UTF-16 0069",
+						"title": "i"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+006A",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "j",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{6A}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#40",
+						"subtitle": "U+006A · Letter (L) · UTF-8 6A · UTF-16 006A",
+						"title": "j"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0061",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "a",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{61}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#41",
+						"subtitle": "U+0061 · Letter (L) · UTF-8 61 · UTF-16 0061",
+						"title": "a"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0062",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "b",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{62}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#42",
+						"subtitle": "U+0062 · Letter (L) · UTF-8 62 · UTF-16 0062",
+						"title": "b"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0063",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "c",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{63}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#43",
+						"subtitle": "U+0063 · Letter (L) · UTF-8 63 · UTF-16 0063",
+						"title": "c"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0064",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "d",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{64}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#44",
+						"subtitle": "U+0064 · Letter (L) · UTF-8 64 · UTF-16 0064",
+						"title": "d"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0065",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "e",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{65}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#45",
+						"subtitle": "U+0065 · Letter (L) · UTF-8 65 · UTF-16 0065",
+						"title": "e"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0066",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "f",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{66}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#46",
+						"subtitle": "U+0066 · Letter (L) · UTF-8 66 · UTF-16 0066",
+						"title": "f"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0067",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "g",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{67}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#47",
+						"subtitle": "U+0067 · Letter (L) · UTF-8 67 · UTF-16 0067",
+						"title": "g"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0068",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "h",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{68}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#48",
+						"subtitle": "U+0068 · Letter (L) · UTF-8 68 · UTF-16 0068",
+						"title": "h"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0069",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "i",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{69}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#49",
+						"subtitle": "U+0069 · Letter (L) · UTF-8 69 · UTF-16 0069",
+						"title": "i"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

@@ -337,8 +337,9 @@ fn encoded(address: &str) -> String {
 }
 
 fn dialled(number: &str) -> Option<String> {
+    let number = without_trunk_prefix(halfwidth(number));
     let mut dial = String::new();
-    for ch in without_extension(number).chars() {
+    for ch in without_phone_suffix(&number).chars() {
         match ch {
             '0'..='9' => dial.push(ch),
             '+' if dial.is_empty() => dial.push(ch),
@@ -349,6 +350,67 @@ fn dialled(number: &str) -> Option<String> {
     }
     let digits = dial.bytes().filter(u8::is_ascii_digit).count();
     (MIN_DIGITS..=MAX_DIGITS).contains(&digits).then_some(dial)
+}
+
+fn halfwidth(number: &str) -> String {
+    number
+        .chars()
+        .map(|ch| match ch {
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(u32::from(ch) - 0xfee0).unwrap_or(ch),
+            '\u{30fc}' => '-',
+            '\u{3000}' => ' ',
+            _ => ch,
+        })
+        .collect()
+}
+
+const TRUNK_ZERO_COUNTRIES: &[&str] = &[
+    "20", "27", "31", "32", "33", "40", "41", "43", "44", "46", "49", "51", "53", "54", "55", "58", "60",
+    "61", "62", "63", "64", "66", "81", "82", "84", "86", "90", "91", "92", "94", "98", "212", "213", "234",
+    "254", "353", "358", "359", "370", "380", "385", "386", "421", "880", "886", "962", "966", "971", "972",
+];
+
+fn without_trunk_prefix(number: String) -> String {
+    let Some((code, subscriber)) = number
+        .trim_start()
+        .strip_prefix('+')
+        .and_then(|rest| rest.split_once("(0)"))
+    else {
+        return number;
+    };
+    let code = code.trim_end();
+    let subscriber = subscriber.trim_start_matches([' ', '\u{a0}', '-', '.']);
+    let area = subscriber.strip_prefix('(').unwrap_or(subscriber);
+    if !TRUNK_ZERO_COUNTRIES.contains(&code) || !area.starts_with(|ch: char| ch.is_ascii_digit()) {
+        return number;
+    }
+    format!("+{code}{subscriber}")
+}
+
+fn without_phone_suffix(mut number: &str) -> &str {
+    loop {
+        number = without_extension(number.trim_end());
+        let labelled = if let Some(inner) = number.strip_suffix(')') {
+            inner.rsplit_once('(')
+        } else {
+            number.rsplit_once([' ', '\u{a0}'])
+        };
+        let Some((main, label)) = labelled else {
+            return number;
+        };
+        if !["home", "work", "mobile", "代表"]
+            .iter()
+            .any(|word| label.trim().eq_ignore_ascii_case(word))
+        {
+            return number;
+        }
+        let mut keys = main.bytes().filter(u8::is_ascii_alphanumeric).peekable();
+        let minimum = if keys.peek() == Some(&b'1') { 11 } else { 7 };
+        if keys.count() < minimum {
+            return number;
+        }
+        number = main;
+    }
 }
 
 fn without_extension(number: &str) -> &str {

@@ -1,0 +1,361 @@
+{
+	"fixture": 1,
+	"description": "Search linked and detached trees by repository and by each branch or path word, omit unsafe paths and open a folder containing spaces.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "repositories",
+				"args": ["list", "-p"],
+				"status": 0,
+				"stdout": "/Users/dev/ghq/github.com/owner/dupin\n",
+				"stderr": ""
+			},
+			{
+				"profile": "trees",
+				"args": [
+					"--no-pager",
+					"--no-optional-locks",
+					"-c",
+					"core.fsmonitor=false",
+					"-c",
+					"core.hooksPath=/dev/null",
+					"-C",
+					"/Users/dev/ghq/github.com/owner/dupin",
+					"worktree",
+					"list",
+					"--porcelain",
+					"-z"
+				],
+				"status": 0,
+				"stdout": "worktree /Users/dev/ghq/github.com/owner/dupin\u0000HEAD abc\u0000branch refs/heads/main\u0000\u0000worktree /Users/dev/Fix Login\u0000HEAD def\u0000branch refs/heads/fix/login\u0000\u0000worktree /Users/dev/test\u0000HEAD abc\u0000detached\u0000\u0000worktree /bad/../unsafe\u0000detached\u0000\u0000worktree /bad\nfile\u0000detached\u0000\u0000worktree /Users/dev/missing\u0000HEAD abc\u0000branch refs/heads/removed\u0000prunable missing\u0000\u0000worktree /Users/dev/bare\u0000bare\u0000\u0000worktree /Users/dev/別\u0000HEAD def\u0000branch refs/heads/feature/日本語\u0000\u0000",
+				"stderr": ""
+			},
+			{
+				"profile": "editor",
+				"args": ["-b", "com.microsoft.VSCode", "/Users/dev/Fix Login/"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "terminal",
+				"args": ["-b", "com.apple.Terminal", "/Users/dev/Fix Login/"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "dupin",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/ghq/github.com/owner/dupin"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/ghq/github.com/owner/dupin"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/ghq/github.com/owner/dupin",
+								"title": "Copy Path"
+							},
+							{
+								"copy": "main",
+								"title": "Copy Branch"
+							}
+						],
+						"id": "#0",
+						"subtitle": "/Users/dev/ghq/github.com/owner/dupin",
+						"title": "dupin · main"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/Fix Login"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/Fix Login"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/Fix Login",
+								"title": "Copy Path"
+							},
+							{
+								"copy": "fix/login",
+								"title": "Copy Branch"
+							}
+						],
+						"id": "#1",
+						"subtitle": "/Users/dev/Fix Login",
+						"title": "dupin · fix/login"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/test"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/test"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/test",
+								"title": "Copy Path"
+							}
+						],
+						"id": "#2",
+						"subtitle": "/Users/dev/test",
+						"title": "dupin · Detached HEAD"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/別"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/別"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/別",
+								"title": "Copy Path"
+							},
+							{
+								"copy": "feature/日本語",
+								"title": "Copy Branch"
+							}
+						],
+						"id": "#3",
+						"subtitle": "/Users/dev/別",
+						"title": "dupin · feature/日本語"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "owner/dupin fix/login",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/Fix Login"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/Fix Login"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/Fix Login",
+								"title": "Copy Path"
+							},
+							{
+								"copy": "fix/login",
+								"title": "Copy Branch"
+							}
+						],
+						"id": "#0",
+						"subtitle": "/Users/dev/Fix Login",
+						"title": "dupin · fix/login"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Open in VS Code",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "editor",
+						"data": {
+							"path": "/Users/dev/Fix Login"
+						}
+					}
+				},
+				"panel": "hide"
+			}
+		},
+		{
+			"activate": "Open in Terminal",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "terminal",
+						"data": {
+							"path": "/Users/dev/Fix Login"
+						}
+					}
+				},
+				"panel": "hide"
+			}
+		},
+		{
+			"query": "github.com/owner/dupin 日本語",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/別"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/別"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/別",
+								"title": "Copy Path"
+							},
+							{
+								"copy": "feature/日本語",
+								"title": "Copy Branch"
+							}
+						],
+						"id": "#0",
+						"subtitle": "/Users/dev/別",
+						"title": "dupin · feature/日本語"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "dupin login fix",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "editor",
+									"data": {
+										"path": "/Users/dev/Fix Login"
+									}
+								},
+								"title": "Open in VS Code"
+							},
+							{
+								"run": {
+									"action": "terminal",
+									"data": {
+										"path": "/Users/dev/Fix Login"
+									}
+								},
+								"title": "Open in Terminal"
+							},
+							{
+								"copy": "/Users/dev/Fix Login",
+								"title": "Copy Path"
+							},
+							{
+								"copy": "fix/login",
+								"title": "Copy Branch"
+							}
+						],
+						"id": "#0",
+						"subtitle": "/Users/dev/Fix Login",
+						"title": "dupin · fix/login"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "dupin login missing",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "dev",
+			"expect": {
+				"rows": []
+			}
+		}
+	]
+}

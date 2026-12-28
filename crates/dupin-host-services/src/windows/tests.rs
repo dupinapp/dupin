@@ -75,7 +75,7 @@ fn a_frame_off_every_display_or_out_of_bounds_is_refused() {
 }
 
 #[test]
-fn reading_and_moving_need_accessibility_but_displays_do_not() {
+fn reading_moving_and_listing_need_accessibility_but_displays_do_not() {
     let mut backend = Fixture::new(
         vec![display(0.0, 0.0, 1440.0, 900.0)],
         Some(window(Frame::new(10.0, 40.0, 300.0, 200.0))),
@@ -91,6 +91,12 @@ fn reading_and_moving_need_accessibility_but_displays_do_not() {
         windows.set_frame(Frame::new(0.0, 25.0, 720.0, 875.0), Authority::granted()),
         Err(ServiceError::NeedsPermission(OsPermission::Accessibility))
     );
+    for kind in [Catalogue::Windows, Catalogue::Menu] {
+        assert_eq!(
+            windows.choices(kind, Instant::now(), &|| false).err(),
+            Some(ServiceError::NeedsPermission(OsPermission::Accessibility))
+        );
+    }
     assert!(windows.backend.moves.lock().unwrap().is_empty());
 }
 
@@ -125,6 +131,13 @@ fn what_the_backend_reports_is_bounded() {
     let focused = windows.focused().unwrap().unwrap();
     assert_eq!(focused.app.name.len(), MAX_NAME_BYTES);
     assert_eq!(focused.app.bundle_id, None);
+}
+
+#[test]
+fn a_choice_cannot_hide_or_reorder_part_of_its_title() {
+    let mut title = "\u{200e}Delete\u{202e}evaS\u{200b} 資料".to_owned();
+    drop_invisible(&mut title);
+    assert_eq!(title, "DeleteevaS 資料");
 }
 
 #[test]

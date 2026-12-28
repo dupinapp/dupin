@@ -1,0 +1,261 @@
+{
+	"fixture": 1,
+	"description": "Qualifiers that would widen the search and malformed repository names are refused before anything runs.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "search a repository",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Search a repository",
+			"expect": {
+				"effect": {
+					"push": {
+						"state": null,
+						"view": "search"
+					}
+				},
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": ""
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": ""
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"fill": {
+				"repository": "example/widgets",
+				"terms": "repo:example/private"
+			},
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "repo:example/private"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"error": "Use up to 100 letters, numbers, spaces, “_”, “.”, “#” or “-”.",
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "repo:example/private"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"fill": {
+				"repository": "https://github.com/example/widgets",
+				"terms": "crash"
+			},
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "https://github.com/example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"error": "Write it as owner/name.",
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "https://github.com/example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"fill": {
+				"repository": "example/widgets",
+				"terms": "--web"
+			},
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "--web"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"error": "Use up to 100 letters, numbers, spaces, “_”, “.”, “#” or “-”.",
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "--web"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		}
+	]
+}

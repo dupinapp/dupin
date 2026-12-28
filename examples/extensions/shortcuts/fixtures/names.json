@@ -1,0 +1,98 @@
+{
+	"fixture": 1,
+	"description": "Shortcuts with the same name show the start of their identifier, and a bracketed identifier in a name is kept.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "list",
+				"args": ["list", "--show-identifiers"],
+				"status": 0,
+				"stdout": "Same Name (11111111-2222-3333-4444-555555555555)\nSame Name (AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE)\nReport (11111111-2222-3333-4444-555555555555) (CCCCCCCC-DDDD-EEEE-FFFF-000000000000)\n",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "CCCCCCCC-DDDD-EEEE-FFFF-000000000000"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "Report (11111111-2222-3333-4444-555555555555)",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "CCCCCCCC-DDDD-EEEE-FFFF-000000000000",
+						"title": "Report (11111111-2222-3333-4444-555555555555)"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "11111111-2222-3333-4444-555555555555"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "Same Name",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "11111111-2222-3333-4444-555555555555",
+						"subtitle": "11111111",
+						"title": "Same Name"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "Same Name",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+						"subtitle": "AAAAAAAA",
+						"title": "Same Name"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

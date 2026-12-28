@@ -9,14 +9,15 @@ use super::{FileStamp, read_capped};
 pub const PACKAGE_JSON: &str = "package.json";
 pub const WASM_MANIFEST: &str = "extension.toml";
 const MAX_PACKAGE_JSON_BYTES: usize = 64 * 1024;
-const DUPIN_KEYS: &str = "`title`, `keyword`, and optionally `icon`, `main`, `defaultSearch`, `emptyQuery`, `match`, `preferences`, `capabilities`, `provides` and `shaders`";
-const DUPIN_KEY_NAMES: [&str; 11] = [
+const DUPIN_KEYS: &str = "`title`, `keyword`, and optionally `icon`, `main`, `defaultSearch`, `emptyQuery`, `catalogueFirst`, `match`, `preferences`, `capabilities`, `provides` and `shaders`";
+const DUPIN_KEY_NAMES: [&str; 12] = [
     "title",
     "keyword",
     "icon",
     "main",
     "defaultSearch",
     "emptyQuery",
+    "catalogueFirst",
     "match",
     "preferences",
     "capabilities",
@@ -41,6 +42,7 @@ pub(super) struct Manifest {
     pub entry: String,
     pub default_search: bool,
     pub empty_query: bool,
+    pub catalogue_first: bool,
     pub matching: dupin_core::catalogue::Matching,
     pub preferences: super::preferences::Preferences,
     pub capabilities: dupin_broker::Capabilities,
@@ -330,11 +332,19 @@ impl Stamps {
 }
 
 pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
-    let package = stamps
+    read_with_bytes(stamps).map(|(manifest, _)| manifest)
+}
+
+pub(super) fn read_with_bytes(stamps: &Stamps) -> Result<(Manifest, Vec<u8>), Diagnostic> {
+    let bytes = stamps
         .package
         .as_ref()
-        .map(|package| parse_package(&package.path))
+        .map(|package| {
+            read_capped(&package.path, MAX_PACKAGE_JSON_BYTES)
+                .map_err(|error| Diagnostic::new("invalid-manifest", error).file(PACKAGE_JSON))
+        })
         .transpose()?;
+    let package = bytes.as_deref().map(parse_package).transpose()?;
     let declares_dupin = package
         .as_ref()
         .and_then(|package| package.get("dupin"))
@@ -349,7 +359,7 @@ pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
             "Describe the extension in package.json, with `name`, `version` and a `dupin` key holding {DUPIN_KEYS}, export `search` from main.js and delete extension.toml. `dupin ext new` writes a starting point."
         )));
     }
-    let Some(package) = package else {
+    let (Some(package), Some(bytes)) = (package, bytes) else {
         return Err(Diagnostic::new("missing-manifest", "is missing")
             .file(PACKAGE_JSON)
             .hint(
@@ -357,7 +367,7 @@ pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
             ));
     };
     match package.get("dupin") {
-        Some(dupin) => javascript(&package, dupin),
+        Some(dupin) => javascript(&package, dupin).map(|manifest| (manifest, bytes)),
         None => Err(Diagnostic::new("missing-manifest", "has no `dupin` key")
             .file(PACKAGE_JSON)
             .field("dupin")
@@ -367,10 +377,9 @@ pub(super) fn read(stamps: &Stamps) -> Result<Manifest, Diagnostic> {
     }
 }
 
-fn parse_package(path: &Path) -> Result<Map<String, Value>, Diagnostic> {
+fn parse_package(bytes: &[u8]) -> Result<Map<String, Value>, Diagnostic> {
     let invalid = |message: String| Diagnostic::new("invalid-manifest", message).file(PACKAGE_JSON);
-    let bytes = read_capped(path, MAX_PACKAGE_JSON_BYTES).map_err(invalid)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|error| {
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
         let message = error.to_string();
         let message = message.split(" at line ").next().unwrap_or(&message).to_owned();
         let diagnostic = invalid(message).hint("package.json must be valid JSON, without comments.");
@@ -432,6 +441,11 @@ fn javascript(package: &Map<String, Value>, dupin: &Value) -> Result<Manifest, D
         entry: string(dupin, "main", "dupin.main", MAIN_HINT)?.unwrap_or_else(|| DEFAULT_ENTRY.into()),
         default_search: flag(dupin, "defaultSearch", DEFAULT_SEARCH_HINT)?,
         empty_query: flag(dupin, "emptyQuery", EMPTY_QUERY_HINT)?,
+        catalogue_first: flag(
+            dupin,
+            "catalogueFirst",
+            "Set `catalogueFirst` to true to show catalogue matches before computed results, or leave it out.",
+        )?,
         matching: match string(dupin, "match", "dupin.match", MATCH_HINT)?.as_deref() {
             None | Some("fuzzy") => dupin_core::catalogue::Matching::Fuzzy,
             Some("words") => dupin_core::catalogue::Matching::Words,
@@ -693,6 +707,11 @@ mod tests {
                 "dupin.entry",
             ),
             (r#"{"keyword": "wc"}"#, "invalid-manifest", "dupin.title"),
+            (
+                r#"{"title": "W", "keyword": "wc", "catalogueFirst": "yes"}"#,
+                "invalid-manifest",
+                "dupin.catalogueFirst",
+            ),
             (r#"{"title": "W"}"#, "invalid-manifest", "dupin.keyword"),
             (
                 r#"{"title": "W", "keyword": "w c"}"#,

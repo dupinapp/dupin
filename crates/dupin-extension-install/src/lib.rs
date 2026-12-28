@@ -16,13 +16,13 @@ mod version;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-pub use discover::{Found, Manifest, Repository, TOPIC};
+pub use discover::{Found, Manifest, Repository, TOPIC, plain};
 pub use error::Error;
 pub use git::Git;
 pub use github::GitHub;
-pub use hash::content_hash;
+pub use hash::{FileIdentity, PackageHash, content_hash, package_hash};
 pub use integrity::Integrity;
-pub use lock::{Entry, Lock, LockStore, MAX_PACKAGES, MemoryLock, guard_path};
+pub use lock::{Entry, GitHubPublisher, Lock, LockStore, MAX_PACKAGES, MemoryLock, guard_path};
 use manifest::Package;
 use source::Source;
 
@@ -57,7 +57,10 @@ pub struct Change {
 impl Change {
     pub fn unchanged(&self) -> bool {
         self.previous.as_ref().is_some_and(|previous| {
-            previous.content_hash == self.entry.content_hash && previous.commit == self.entry.commit
+            previous.content_hash == self.entry.content_hash
+                && previous.commit == self.entry.commit
+                && previous.source == self.entry.source
+                && previous.github == self.entry.github
         })
     }
 }
@@ -76,14 +79,60 @@ pub struct Listed {
     pub state: State,
 }
 
+#[derive(Debug)]
+pub struct Preview {
+    pub change: Change,
+    pub widened: Vec<String>,
+    pub narrowed: Vec<String>,
+    pub replaced: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Expected {
+    pub name: String,
+    pub content_hash: String,
+}
+
 struct Target<'a> {
     source: Source,
     name: Option<&'a str>,
     locked: Option<&'a Entry>,
+    expected: Option<&'a Expected>,
+}
+
+impl<'a> Target<'a> {
+    fn update(name: &'a str, entry: &Entry) -> Result<Self, Error> {
+        Ok(Self {
+            source: Source::parse(&entry.source, Path::new("/"))?.with_rev(None),
+            name: Some(name),
+            locked: None,
+            expected: None,
+        })
+    }
 }
 
 impl Installer {
     pub fn install(&self, spec: &str, cwd: &Path, taken: Taken<'_>) -> Result<Change, Error> {
+        self.install_checked(spec, cwd, None, taken)
+    }
+
+    pub fn install_expected(
+        &self,
+        spec: &str,
+        cwd: &Path,
+        expected: &Expected,
+        taken: Taken<'_>,
+    ) -> Result<Change, Error> {
+        self.install_checked(spec, cwd, Some(expected), taken)
+    }
+
+    fn install_checked(
+        &self,
+        spec: &str,
+        cwd: &Path,
+        expected: Option<&Expected>,
+        taken: Taken<'_>,
+    ) -> Result<Change, Error> {
         let _guard = Guard::acquire(&self.guard)?;
         let source = Source::parse(spec, cwd)?;
         self.place(
@@ -91,6 +140,7 @@ impl Installer {
                 source,
                 name: None,
                 locked: None,
+                expected,
             },
             taken,
         )
@@ -118,16 +168,7 @@ impl Installer {
             .map(|name| {
                 progress(&name);
                 let entry = &lock.packages[&name];
-                let result = Source::parse(&entry.source, Path::new("/")).and_then(|source| {
-                    self.place(
-                        Target {
-                            source: source.with_rev(None),
-                            name: Some(&name),
-                            locked: None,
-                        },
-                        taken,
-                    )
-                });
+                let result = Target::update(&name, entry).and_then(|target| self.place(target, taken));
                 (name, result)
             })
             .collect())
@@ -172,9 +213,7 @@ impl Installer {
                     name: repo,
                     scratch: &scratch.root,
                 };
-                self.github
-                    .resolve(&repo, None, None)
-                    .map(|fetched| Some(fetched.commit))
+                self.github.latest(&repo).map(|fetched| Some(fetched.commit))
             }
             Source::Git { url, .. } => {
                 let scratch = Stage::outside_extensions()?;
@@ -184,6 +223,55 @@ impl Installer {
                     .map(|fetched| Some(fetched.commit))
             }
         }
+    }
+
+    pub fn preview_update(&self, name: &str, taken: Taken<'_>) -> Result<Preview, Error> {
+        let _guard = Guard::acquire(&self.guard)?;
+        let lock = self.lock.read()?;
+        let entry = lock.packages.get(name).ok_or_else(|| not_installed(name))?;
+        let folder = self.extensions.join(name);
+        let invalid = || {
+            Error::new(
+                "invalid-installation",
+                "Cannot verify the installed declarations against the pin.",
+            )
+            .hint("`dupin ext sync` restores a missing or modified package.")
+        };
+        let hash = package_hash(&folder).map_err(|_| invalid())?;
+        if hash.content != entry.content_hash {
+            return Err(invalid());
+        }
+        let bytes = manifest::read_bytes(&folder)?;
+        if !hash.matches(manifest::PACKAGE_JSON, &bytes) {
+            return Err(invalid());
+        }
+        let before = manifest::parse_bytes(&bytes)?;
+        if before.name != name || before.requested() != entry.requested {
+            return Err(invalid());
+        }
+        let stage = Stage::outside_extensions()?;
+        let (change, _, after) = self.prepare(Target::update(name, entry)?, taken, &stage)?;
+        if change.previous.as_ref() != Some(entry) {
+            return Err(invalid());
+        }
+        let mut preview = Preview {
+            change,
+            widened: Vec::new(),
+            narrowed: Vec::new(),
+            replaced: Vec::new(),
+        };
+        for scope in after.capabilities.scopes() {
+            let key = scope.key();
+            if let Some(old) = before.capabilities.get(&key) {
+                match (old.covers(scope), scope.covers(old)) {
+                    (true, true) => {}
+                    (true, false) => preview.narrowed.push(key.to_string()),
+                    (false, true) => preview.widened.push(key.to_string()),
+                    (false, false) => preview.replaced.push(key.to_string()),
+                }
+            }
+        }
+        Ok(preview)
     }
 
     pub fn sync(&self, taken: Taken<'_>) -> Result<Outcomes, Error> {
@@ -203,6 +291,7 @@ impl Installer {
                             source,
                             name: Some(&name),
                             locked: Some(&entry),
+                            expected: None,
                         },
                         taken,
                     )
@@ -289,11 +378,35 @@ impl Installer {
 
     fn place(&self, target: Target<'_>, taken: Taken<'_>) -> Result<Change, Error> {
         let stage = Stage::new(&self.extensions, "install")?;
+        let (change, mut lock, _) = self.prepare(target, taken, &stage)?;
+        let destination = self.extensions.join(&change.name);
+        if let Some(previous) = &change.previous
+            && change.unchanged()
+            && content_hash(&destination).is_ok_and(|installed| installed == previous.content_hash)
+        {
+            return Ok(Change {
+                entry: previous.clone(),
+                ..change
+            });
+        }
+
+        let before = lock.clone();
+        lock.packages.insert(change.name.clone(), change.entry.clone());
+        self.pin_and_place(&lock, &before, &stage.package(), &destination)?;
+        Ok(change)
+    }
+
+    fn prepare(
+        &self,
+        target: Target<'_>,
+        taken: Taken<'_>,
+        stage: &Stage,
+    ) -> Result<(Change, Lock, Package), Error> {
         let on = target.locked.and_then(|locked| locked.rev.as_deref());
-        let fetched = match &target.source {
+        let (fetched, github) = match &target.source {
             Source::Path(folder) => {
-                copy_folder(folder, &stage)?;
-                None
+                copy_folder(folder, stage)?;
+                (None, None)
             }
             Source::GitHub { owner, repo, rev } => {
                 let scratch = Stage::outside_extensions()?;
@@ -302,16 +415,26 @@ impl Installer {
                     name: repo,
                     scratch: &scratch.root,
                 };
-                let fetched = self.github.resolve(&repo, rev.as_deref(), on)?;
-                self.github.export(&repo, &fetched.commit, &stage)?;
-                Some(fetched)
+                let (fetched, publisher) = self.github.fetch(&repo, rev.as_deref(), on, stage)?;
+                if target
+                    .locked
+                    .and_then(|locked| locked.github.as_ref())
+                    .is_some_and(|locked| *locked != publisher)
+                {
+                    return Err(Error::new(
+                        "source-changed",
+                        "the repository or its owner no longer matches the installed extension",
+                    )
+                    .hint("Review the new source before updating the extension."));
+                }
+                (Some(fetched), Some(publisher))
             }
             Source::Git { url, rev } => {
                 let scratch = Stage::outside_extensions()?;
                 let repo = scratch.root.join("repo.git");
                 let fetched = self.git.resolve(&repo, url, rev.as_deref(), on)?;
-                self.git.export(&repo, &fetched.commit, &stage)?;
-                Some(fetched)
+                self.git.export(&repo, &fetched.commit, stage)?;
+                (Some(fetched), None)
             }
         };
         let staged = stage.package();
@@ -341,8 +464,11 @@ impl Installer {
             )
             .hint("The source no longer has the locked contents; run `dupin ext update` to move to what it has now."));
         }
+        if let Some(expected) = target.expected {
+            check_expected(expected, &package.name, &hash)?;
+        }
 
-        let mut lock = self.lock.read()?;
+        let lock = self.lock.read()?;
         let destination = self.extensions.join(&package.name);
         let previous = lock.packages.get(&package.name).cloned();
         if target.name.is_none()
@@ -393,7 +519,7 @@ impl Installer {
         self.check_keyword(&package, taken)?;
 
         let (mut entry, added, removed) =
-            next_entry(&target.source, fetched, &package, hash, previous.as_ref());
+            next_entry(&target.source, fetched, github, &package, hash, previous.as_ref());
         if let Some(locked) = target.locked {
             entry.rev.clone_from(&locked.rev);
         }
@@ -401,25 +527,11 @@ impl Installer {
             name: package.name.clone(),
             title: package.title.clone(),
             entry,
-            previous: previous.clone(),
+            previous,
             added,
             removed,
         };
-        if let Some(previous) = &previous
-            && change.unchanged()
-            && previous.source == change.entry.source
-            && content_hash(&destination).is_ok_and(|installed| installed == previous.content_hash)
-        {
-            return Ok(Change {
-                entry: previous.clone(),
-                ..change
-            });
-        }
-
-        let before = lock.clone();
-        lock.packages.insert(package.name.clone(), change.entry.clone());
-        self.pin_and_place(&lock, &before, &staged, &destination)?;
-        Ok(change)
+        Ok((change, lock, package))
     }
 
     fn check_keyword(&self, package: &Package, taken: Taken<'_>) -> Result<(), Error> {
@@ -430,7 +542,7 @@ impl Installer {
             Error::new("keyword-taken", format!("`{keyword}` is already used by {owner}"))
             .file(manifest::PACKAGE_JSON)
             .field("dupin.keyword")
-            .hint("Choose another `dupin.keyword`, or free this one in config.toml or by removing the extension that uses it.")
+            .hint("Choose another `dupin.keyword`, or free this one in config.jsonc or by removing the extension that uses it.")
         };
         if let Some(owner) = taken(keyword) {
             return Err(clash(owner));
@@ -451,6 +563,29 @@ impl Installer {
     }
 }
 
+fn check_expected(expected: &Expected, name: &str, content_hash: &str) -> Result<(), Error> {
+    if expected.name != name {
+        return Err(Error::new(
+            "unexpected-package",
+            format!("is `{name}`, not the expected `{}`", expected.name),
+        )
+        .file(manifest::PACKAGE_JSON)
+        .field("name")
+        .hint("Nothing was installed. Check the source and the name you expect."));
+    }
+    if expected.content_hash != content_hash {
+        return Err(Error::new(
+            "hash-mismatch",
+            format!(
+                "fetched {content_hash}, not the expected {}",
+                expected.content_hash
+            ),
+        )
+        .hint("Nothing was installed. Check the source and the content hash you expect."));
+    }
+    Ok(())
+}
+
 fn not_installed(name: &str) -> Error {
     Error::new(
         "not-installed",
@@ -462,11 +597,12 @@ fn not_installed(name: &str) -> Error {
 fn next_entry(
     source: &Source,
     fetched: Option<git::Fetched>,
+    github: Option<GitHubPublisher>,
     package: &Package,
     content_hash: String,
     previous: Option<&Entry>,
 ) -> (Entry, Vec<String>, Vec<String>) {
-    let requested: BTreeSet<_> = package.capabilities.iter().cloned().collect();
+    let requested: BTreeSet<_> = package.requested().into_iter().collect();
     let (added, removed) = match previous {
         None => (Vec::new(), Vec::new()),
         Some(previous) => {
@@ -483,6 +619,7 @@ fn next_entry(
     };
     let entry = Entry {
         source: source.locator(),
+        github,
         rev,
         commit,
         content_hash,

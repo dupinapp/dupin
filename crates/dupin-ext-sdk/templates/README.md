@@ -1,6 +1,6 @@
 # {{title}}
 
-A [Dupin](https://github.com/dupinapp/dupin) extension. Type `{{keyword}}`, a space and a name to greet it; Enter copies the greeting.
+A [Dupin](https://github.com/dupinapp/dupin) extension. Type `{{keyword}}`, a space and {{usage}}
 
 ## Develop
 
@@ -12,7 +12,7 @@ A [Dupin](https://github.com/dupinapp/dupin) extension. Type `{{keyword}}`, a sp
 
 ```sh
 {{build_command}}dupin ext check .
-dupin ext run . --query Dupin
+dupin ext run . --query {{query}}
 ```
 
 ## Test

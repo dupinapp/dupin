@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dupin_core::{Action, Item, ItemAction, View};
 use dupin_host_services::clipboard::{self as service, Limits, Pasteboard, Peek, SOURCE_TYPE, Watch, Write};
-use dupin_host_services::{OsAccess, ServiceError};
+use dupin_host_services::{Authority, OsAccess, ServiceError};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::sel;
@@ -146,45 +146,74 @@ impl Drop for Subscription {
     }
 }
 
+struct Changes {
+    seen: isize,
+    previous: Option<App>,
+    unfinished: Option<(isize, Vec<Option<App>>)>,
+}
+
+impl Changes {
+    fn finished(&mut self, count: isize, empty: bool, current: Option<App>) -> Option<Vec<Option<App>>> {
+        let previous = std::mem::replace(&mut self.previous, current.clone());
+        let unfinished = self.unfinished.take();
+        if count == self.seen {
+            return Some(Vec::new());
+        }
+        let mut apps = unfinished
+            .filter(|(at, _)| *at == count)
+            .map_or_else(Vec::new, |(_, apps)| apps);
+        for app in [previous, current] {
+            apps.retain(|known| *known != app);
+            apps.push(app);
+        }
+        if empty {
+            self.unfinished = Some((count, apps));
+            return None;
+        }
+        self.seen = count;
+        Some(apps)
+    }
+}
+
 fn poll() {
     let board = NSPasteboard::generalPasteboard();
-    let mut seen = board.changeCount();
-    let mut previous = frontmost();
+    let mut changes = Changes {
+        seen: board.changeCount(),
+        previous: frontmost(),
+        unfinished: None,
+    };
     loop {
         std::thread::sleep(INTERVAL);
         let stop = autoreleasepool(|_| {
             let current = frontmost();
             let count = board.changeCount();
-            let apps = if count == seen {
-                [None, None]
-            } else {
-                [previous.take(), current.clone()]
-            };
-            let listeners = {
-                let mut hub = HUB.lock().unwrap();
-                if hub.subscribers.is_empty() {
-                    hub.running = false;
-                    return true;
-                }
-                if count != seen {
-                    hub.origin = Some(Origin {
-                        count,
-                        apps: app_ids(&apps),
-                    });
-                }
-                hub.subscribers
-                    .iter_mut()
-                    .filter_map(|subscriber| {
-                        (std::mem::replace(&mut subscriber.seen, count) != count)
-                            .then(|| subscriber.listener.clone())
-                    })
-                    .collect::<Vec<_>>()
-            };
-            seen = count;
+            let changed = count != changes.seen;
+            let empty = changed && Board::types(&*board).is_empty();
+            let finished = changes.finished(count, empty, current);
+            let mut hub = HUB.lock().unwrap();
+            if hub.subscribers.is_empty() {
+                hub.running = false;
+                return true;
+            }
+            let Some(apps) = finished else { return false };
+            if changed {
+                hub.origin = Some(Origin {
+                    count,
+                    apps: app_ids(&apps),
+                });
+            }
+            let listeners = hub
+                .subscribers
+                .iter_mut()
+                .filter_map(|subscriber| {
+                    (std::mem::replace(&mut subscriber.seen, count) != count)
+                        .then(|| subscriber.listener.clone())
+                })
+                .collect::<Vec<_>>();
+            drop(hub);
             for listener in &listeners {
                 listener(&board, count, &apps);
             }
-            previous = current;
             false
         });
         if stop {
@@ -341,33 +370,46 @@ fn describe(path: PathBuf) -> service::FileRef {
 }
 
 pub fn copy_files(paths: &[PathBuf]) -> Result<(), String> {
-    autoreleasepool(|_| write_files(&NSPasteboard::generalPasteboard(), paths))
-        .ok_or_else(|| "Couldn't copy the files.".to_owned())
+    autoreleasepool(|_| write_files(&NSPasteboard::generalPasteboard(), paths, Authority::granted()))
+        .map_err(|_| "Couldn't copy the files.".to_owned())
 }
 
-fn write_files(board: &NSPasteboard, paths: &[PathBuf]) -> Option<()> {
+fn failed_copy() -> ServiceError {
+    ServiceError::Failed("Couldn't copy to the clipboard.".into())
+}
+
+fn write_files(
+    board: &NSPasteboard,
+    paths: &[PathBuf],
+    authority: Authority<'_>,
+) -> Result<(), ServiceError> {
     let urls = paths
         .iter()
         .map(|path| match path.is_dir() {
             true => NSURL::from_directory_path(path),
             false => NSURL::from_file_path(path),
         })
-        .collect::<Option<_>>()?;
-    write_urls(board, urls)
+        .collect::<Option<_>>()
+        .ok_or_else(failed_copy)?;
+    write_urls(board, urls, authority)
 }
 
-fn write_urls(board: &NSPasteboard, urls: Vec<Retained<NSURL>>) -> Option<()> {
+fn write_urls(
+    board: &NSPasteboard,
+    urls: Vec<Retained<NSURL>>,
+    authority: Authority<'_>,
+) -> Result<(), ServiceError> {
     let objects: Vec<_> = urls
         .into_iter()
         .map(ProtocolObject::<dyn NSPasteboardWriting>::from_retained)
         .collect();
     if objects.is_empty() {
-        return None;
+        return Err(failed_copy());
     }
+    let objects = NSArray::from_retained_slice(&objects);
+    authority.check()?;
     board.clearContents();
-    board
-        .writeObjects(&NSArray::from_retained_slice(&objects))
-        .then_some(())
+    board.writeObjects(&objects).then_some(()).ok_or_else(failed_copy)
 }
 
 pub struct GeneralPasteboard {
@@ -421,34 +463,37 @@ impl Pasteboard for GeneralPasteboard {
         })
     }
 
-    fn write(&self, content: &Write) -> Result<(), ServiceError> {
-        let failed = || ServiceError::Failed("Couldn't copy to the clipboard.".into());
-        match content {
-            Write::Text(text) => autoreleasepool(|_| {
-                let board = NSPasteboard::generalPasteboard();
-                board.clearContents();
-                board
-                    .setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
-                    .then_some(())
-                    .ok_or_else(failed)
-            }),
-            Write::Url(url) => autoreleasepool(|_| {
-                let url = NSURL::URLWithString(&NSString::from_str(url))?;
-                write_urls(&NSPasteboard::generalPasteboard(), vec![url])
-            })
-            .ok_or_else(failed),
-            Write::Image(image) => autoreleasepool(|_| {
-                let board = NSPasteboard::generalPasteboard();
-                board.clearContents();
-                let pasteboard_type = NSString::from_str(image.format.pasteboard_type());
-                board
-                    .setData_forType(Some(&NSData::with_bytes(&image.bytes)), &pasteboard_type)
-                    .then_some(())
-                    .ok_or_else(failed)
-            }),
-            Write::Files(files) => copy_files(files.paths()).map_err(ServiceError::Failed),
-            Write::CopiedFiles(paths) => copy_files(paths).map_err(ServiceError::Failed),
-        }
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError> {
+        autoreleasepool(|_| {
+            let board = NSPasteboard::generalPasteboard();
+            match content {
+                Write::Text(text) => {
+                    let text = NSString::from_str(text);
+                    authority.check()?;
+                    board.clearContents();
+                    board
+                        .setString_forType(&text, unsafe { NSPasteboardTypeString })
+                        .then_some(())
+                        .ok_or_else(failed_copy)
+                }
+                Write::Url(url) => {
+                    let url = NSURL::URLWithString(&NSString::from_str(url)).ok_or_else(failed_copy)?;
+                    write_urls(&board, vec![url], authority)
+                }
+                Write::Image(image) => {
+                    let pasteboard_type = NSString::from_str(image.format.pasteboard_type());
+                    let bytes = NSData::with_bytes(&image.bytes);
+                    authority.check()?;
+                    board.clearContents();
+                    board
+                        .setData_forType(Some(&bytes), &pasteboard_type)
+                        .then_some(())
+                        .ok_or_else(failed_copy)
+                }
+                Write::Files(files) => write_files(&board, files.paths(), authority),
+                Write::CopiedFiles(paths) => write_files(&board, paths, authority),
+            }
+        })
     }
 
     fn watch(&self, changed: Box<dyn Fn(Peek) + Send + Sync>) -> Result<Watch, ServiceError> {

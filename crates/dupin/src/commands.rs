@@ -65,6 +65,27 @@ pub(super) struct Configure {
 }
 
 impl Configure {
+    pub fn default_keyword(
+        &mut self,
+        command: &CommandId,
+        keyword: &str,
+        title: &str,
+    ) -> Result<(), CommandError> {
+        match self.registry.add_keyword(command, keyword) {
+            Err(CommandError::KeywordConflict { .. }) => {
+                self.keyword_taken(keyword, title);
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
+    pub fn keyword_taken(&mut self, keyword: &str, title: &str) {
+        self.notices.push(format!(
+            "{title} has no keyword: `{keyword}` already reaches another command."
+        ));
+    }
+
     pub fn add_keywords(&mut self, command: &CommandId, keywords: &[String], setting: &str) {
         let rejected: Vec<_> = keywords
             .iter()
@@ -73,7 +94,7 @@ impl Configure {
             .collect();
         if !rejected.is_empty() {
             self.notices.push(format!(
-                "Some keywords were not registered. Review {setting} in config.toml: {}",
+                "Some keywords were not registered. Review {setting} in config.jsonc: {}",
                 rejected.join("; "),
             ));
         }
@@ -106,6 +127,7 @@ pub(crate) fn configured_with(
         .registry
         .set_default_providers(std::mem::take(&mut commands.defaults), commands.pinned.take())?;
     append_sources(config, &mut commands);
+    report_missing_preferred_apps(config, &mut commands);
     for feature in MANIFEST {
         (feature.prepare)(config, &mut commands);
     }
@@ -118,6 +140,21 @@ pub(crate) fn configured_with(
         package_aliases: commands.package_aliases,
         alias_problems: commands.alias_problems,
     })
+}
+
+fn report_missing_preferred_apps(config: &Config, commands: &mut Configure) {
+    let missing: Vec<_> = config
+        .preferred_apps
+        .iter()
+        .filter(|(_, bundle)| (commands.application)(bundle).is_none())
+        .map(|(extension, bundle)| format!("`{extension}` names `{bundle}`"))
+        .collect();
+    if !missing.is_empty() {
+        commands.notices.push(format!(
+            "Some preferred apps in config.jsonc aren't installed, so their files open with the system default: {}.",
+            missing.join("; ")
+        ));
+    }
 }
 
 fn append_sources(config: &Config, commands: &mut Configure) {
@@ -266,6 +303,7 @@ mod tests {
                 "files.browse",
                 "files.contents",
                 "files.names",
+                "recent.folders",
                 "recent.items",
                 "scripts.search",
                 "settings.search",
@@ -277,6 +315,7 @@ mod tests {
             ]
         );
         for (keyword, expected) in [
+            ("folders", Some("recent.folders")),
             ("in", Some("files.contents")),
             ("clip", Some("clipboard.history")),
             ("cal", Some("calendar.events")),
@@ -359,6 +398,7 @@ mod tests {
                 ("folder", "files.browse", Some("builtin.fuzzy")),
                 ("apps", "apps.search", Some("builtin.fuzzy")),
                 ("recent", "recent.items", None),
+                ("recent.folders", "recent.folders", None),
             ]
         );
     }
@@ -424,10 +464,14 @@ mod tests {
             let [Effect::Run(Action::System(picked)), ..] = effects.as_slice() else {
                 panic!("expected a system command, got {effects:?}");
             };
-            system_commands::execute(*picked, true, |picked| {
-                assert_eq!(picked, command);
-                Ok(())
-            })
+            system_commands::execute(
+                *picked,
+                config.system_automation,
+                |picked: system_commands::CheckedCommand| {
+                    assert_eq!(picked.into_command(), command);
+                    Ok(())
+                },
+            )
             .unwrap();
             assert!(effects.contains(&Effect::SaveHistory), "{title}");
         }
@@ -485,7 +529,7 @@ mod tests {
     fn disabling_calculator_refreshes_default_search_without_it() {
         use dupin_core::{Delivery, Effect, History, Session};
 
-        let registry = configured(&Config::parse("file_limit = 20").unwrap())
+        let registry = configured(&Config::parse(r#"{ "file_limit": 20 }"#).unwrap())
             .unwrap()
             .registry;
         let mut session = Session::new(History::default(), registry).unwrap();
@@ -500,7 +544,7 @@ mod tests {
             })
             .unwrap();
 
-        let disabled = Config::parse("calculator = false").unwrap();
+        let disabled = Config::parse(r#"{ "calculator": false }"#).unwrap();
         let effects = session
             .set_commands(configured(&disabled).unwrap().registry)
             .unwrap();
@@ -546,7 +590,7 @@ mod tests {
 
         let base = configured(&Config::default()).unwrap();
         assert!(base.registry.keyword("cal").is_none());
-        let enabled = Config::parse("[calendar]\nenabled = true").unwrap();
+        let enabled = Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap();
         let mut session = Session::new(History::default(), configured(&enabled).unwrap().registry).unwrap();
         let calendar = id(CALENDAR);
         let ordinary = session.set_query("cal");
@@ -727,7 +771,7 @@ mod tests {
         assert_eq!(configured.registry.keyword("gh"), None);
         assert_eq!(added.problems.len(), 5, "{:?}", added.problems);
         assert!(
-            added.problems[2].contains("a web search in config.toml"),
+            added.problems[2].contains("a web search in config.jsonc"),
             "{}",
             added.problems[2]
         );
@@ -777,7 +821,7 @@ mod tests {
             ..Config::default()
         };
         for (config, holder) in [
-            (by_alias, "a web search in config.toml"),
+            (by_alias, "a web search in config.jsonc"),
             (by_dictionary, "another command"),
         ] {
             let mut configured = configured(&config).unwrap();
@@ -812,7 +856,7 @@ mod tests {
         assert_eq!((command, *role), (&id(CALCULATOR), Role::MainSearch));
         assert_eq!(on.registry.keyword("calc"), None);
 
-        let mut off = configured(&Config::parse("calculator = false").unwrap()).unwrap();
+        let mut off = configured(&Config::parse(r#"{ "calculator": false }"#).unwrap()).unwrap();
         let added = add_extensions(&mut off, std::slice::from_ref(&calculator));
         assert!(
             added.registered.is_empty(),
@@ -862,7 +906,7 @@ mod tests {
         assert!(added.registered.is_empty() && added.problems.is_empty());
         assert!(off.registry.keyword("cal").is_none());
 
-        let mut on = configured(&Config::parse("[calendar]\nenabled = true").unwrap()).unwrap();
+        let mut on = configured(&Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap()).unwrap();
         let added = add_extensions(&mut on, &calendar);
         assert!(added.problems.is_empty(), "{:?}", added.problems);
         let routes: Vec<_> = added
@@ -1014,12 +1058,36 @@ mod tests {
     }
 
     #[test]
+    fn recent_folders_leaves_a_keyword_the_configuration_assigns() {
+        let of = |source: &str| configured(&Config::parse(source).unwrap()).unwrap();
+        let folders = |configured: &super::ConfiguredCommands| {
+            configured.registry.keyword("folders") == Some(&id("recent.folders"))
+        };
+        assert!(folders(&of(r#"{ "show_recent": true }"#)));
+        for source in [
+            r#"{ "show_recent": true, "aliases": { "folders": "files" } }"#,
+            r#"{ "show_recent": true, "web_searches": { "folders": { "name": "Docs", "url": "https://example.com/?q={query}" } } }"#,
+        ] {
+            let configured = of(source);
+            assert!(!folders(&configured), "{source}");
+            assert!(configured.alias_problems.is_empty(), "{source}");
+            assert!(
+                configured
+                    .notice
+                    .unwrap()
+                    .contains("Recent folders has no keyword")
+            );
+        }
+    }
+
+    #[test]
     fn snippet_keywords_route_to_snippets_and_reserve_web_keywords() {
         use dupin_core::config::Snippet;
         use dupin_core::{Effect, Session};
 
         let config = Config {
-            snippet_keywords: vec!["s".into(), "in".into()],
+            snippet_keywords: vec!["s".into(), "in".into(), "folders".into()],
+            show_recent: true,
             snippets: [(
                 "sig".into(),
                 Snippet {
@@ -1037,11 +1105,13 @@ mod tests {
         };
         let configured = configured(&config).unwrap();
         assert_eq!(configured.registry.keyword("s"), Some(&id(SNIPPETS)));
+        assert_eq!(configured.registry.keyword("folders"), Some(&id(SNIPPETS)));
         assert_eq!(configured.registry.keyword("in"), Some(&id(CONTENTS)));
         assert_eq!(configured.registry.keyword("snip"), None);
         let notice = configured.notice.unwrap();
         assert!(notice.contains("snippet_keywords"));
         assert!(notice.contains("web searches"));
+        assert!(notice.contains("Recent folders has no keyword"));
         assert_eq!(configured.snippets["snippets"].as_array().unwrap().len(), 1);
         let mut session = Session::new(History::default(), configured.registry).unwrap();
         assert_matches!(

@@ -88,7 +88,7 @@ const DEFAULT_SEARCH_ROWS: usize = 8;
 
 pub(super) fn register(ui: &mut Ui, config: &Config, commands: &mut ConfiguredCommands) -> bool {
     ui.watch_extensions(config.extensions);
-    ui.install_extensions(commands)
+    ui.install_extensions(commands, config)
 }
 
 pub(crate) fn provider(
@@ -126,16 +126,16 @@ pub fn add_extensions(configured: &mut ConfiguredCommands, extensions: &[Arc<Ext
             continue;
         };
         let holder = configured.registry.holder(keyword).map(|holder| match holder {
-            dupin_core::KeywordHolder::Web(_) => "a web search in config.toml",
+            dupin_core::KeywordHolder::Web(_) => "a web search in config.jsonc",
             dupin_core::KeywordHolder::Command(_) => "another command",
-            dupin_core::KeywordHolder::Path(_) => "an alias in config.toml",
+            dupin_core::KeywordHolder::Path(_) => "an alias in config.jsonc",
         });
         let holder = holder.or_else(|| {
             configured
                 .package_aliases
                 .iter()
                 .any(|(alias, package)| alias == keyword && *package != extension.id)
-                .then_some("an alias in config.toml")
+                .then_some("an alias in config.jsonc")
         });
         if let Some(holder) = holder {
             added.problems.push(format!(

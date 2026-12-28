@@ -24,6 +24,7 @@ export def cli-stage [out: path, binary: path] {
     let before = file-proof $history
     let archive_before = dir-proof $archive
     try {
+        config-keys-stage $out $binary
         let opened = ^$binary open --query calculator --json | from json
         if $opened != null { error make {msg: 'CLI open returned unexpected data'} }
         wait-for-log $log 'dupin-trace: control open ok=true'
@@ -194,4 +195,37 @@ export def cli-stage [out: path, binary: path] {
         try { evidence $out cli-failure }
         error make $failure
     }
+}
+
+def config-keys-stage [out: path, binary: path] {
+    let config = $out | path join config dupin config.jsonc
+    let original = ^$binary config get --json | from json
+    if 'aliases' in ($original | columns) { error make {msg: 'The fixture configuration already sets aliases'} }
+    let added = $original | insert aliases {e2ec: calendar}
+    config-set $out $binary cli-config-create $original $added
+    if (^$binary config get --json | from json).aliases? != {e2ec: calendar} or not (open --raw $config | str contains e2ec) {
+        error make {msg: 'config set did not create the unset aliases'}
+    }
+    config-set $out $binary cli-config-clear $added $original
+    if 'aliases' in (^$binary config get --json | from json | columns) or (open --raw $config | str contains e2ec) {
+        error make {msg: 'config set did not clear the aliases'}
+    }
+}
+
+def config-set [
+    out: path
+    binary: path
+    name: string
+    base: record
+    desired: record
+] {
+    let files = {
+        base: ($out | path join $'($name)-base.json')
+        desired: ($out | path join $'($name)-desired.json')
+    }
+    $base | to json | save --force $files.base
+    $desired | to json | save --force $files.desired
+    let result = ^$binary config set $files.base $files.desired --json | complete
+    $result | to json | save --force ($out | path join $'($name).json')
+    if $result.exit_code != 0 { error make {msg: $'($name) failed: ($result.stdout)($result.stderr)'} }
 }

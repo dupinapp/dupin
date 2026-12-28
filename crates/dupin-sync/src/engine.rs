@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dupin_storage::{
     BlobHandle, Clock, DeviceId, Error as StorageError, RecordId, Stamp, Storage, Store, VaultKey, Version,
+    hlc_millis,
 };
 
 use crate::descriptor::{self, Descriptor, MAX_DESCRIPTOR_BYTES};
@@ -21,7 +22,6 @@ pub const BLOB_UNREFERENCED_FOR: Duration = Duration::from_hours(7 * 24);
 const DESCRIPTOR_INTERVAL: Duration = Duration::from_secs(60);
 const MAX_RECORD_FILE: u64 = 64 * 1024 * 1024 + 128 * 1024;
 const MAX_BLOB_FILE: u64 = 64 * 1024 * 1024 + 1024;
-const COUNTER_BITS: u32 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -258,7 +258,7 @@ impl Engine {
         let mut devices: Vec<DeviceStatus> = others
             .iter()
             .map(|(id, descriptor)| {
-                let seen = descriptor.seen_at >> COUNTER_BITS;
+                let seen = hlc_millis(descriptor.seen_at);
                 DeviceStatus {
                     id: *id,
                     name: descriptor.name.clone(),

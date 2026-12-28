@@ -180,7 +180,7 @@ mod tests {
             (" 5 km to mi ", "approx. 3.1068559612 mi", "3.1068559612"),
             ("100 f to c", "approx. 37.7777777778 °C", "37.7777777778"),
             ("(20+12) °F in c", "0 °C", "0"),
-            ("2 m^2 in cm^2", "20000 cm^2", "20000"),
+            ("2 m^2 in cm^2", "20,000 cm^2", "20000"),
         ] {
             let found = rows(&calculations, query);
             let [row] = found.as_slice() else {

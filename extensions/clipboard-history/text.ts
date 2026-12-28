@@ -11,50 +11,50 @@ export function cyrb53(text: string): string {
 	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+function width(code: number): number {
+	return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+}
+
 export function utf8(text: string): number {
-	const wide = text.replace(/[^\u0080-￿]+/g, '');
-	let bytes = text.length - wide.length;
-	for (let index = 0; index < wide.length; index++) {
-		const code = wide.charCodeAt(index);
-		if (code < 0x800) bytes += 2;
-		else if (code >= 0xd800 && code < 0xdc00 && (wide.charCodeAt(index + 1) & 0xfc00) === 0xdc00) {
-			bytes += 4;
-			index++;
-		} else bytes += 3;
+	let bytes = 0;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.codePointAt(i) ?? 0;
+		bytes += width(code);
+		if (code > 0xffff) i++;
 	}
 	return bytes;
 }
 
 export function clip(text: string, bytes: number, chars = Infinity, more = ''): string {
-	let end = text.length;
-	if (chars < text.length) {
-		let count = 0;
-		end = 0;
-		for (const char of text) {
-			if (count === chars) break;
-			end += char.length;
-			count++;
-		}
-	}
-	if (end === text.length && utf8(text) <= bytes) return text;
 	const room = bytes - utf8(more);
-	let low = 0;
-	let high = end;
-	while (low < high) {
-		const middle = Math.ceil((low + high) / 2);
-		if (utf8(text.slice(0, middle)) <= room) low = middle;
-		else high = middle - 1;
+	let used = 0;
+	let end = 0;
+	for (let i = 0, shown = 0; i < text.length; shown++) {
+		const code = text.codePointAt(i) ?? 0;
+		used += width(code);
+		if (shown === chars || used > bytes) return end ? text.slice(0, end) + more : '';
+		i += code > 0xffff ? 2 : 1;
+		if (used <= room) end = i;
 	}
-	if (low > 0 && (text.charCodeAt(low - 1) & 0xfc00) === 0xd800) low--;
-	return low === 0 ? '' : `${text.slice(0, low)}${more}`;
+	return text;
 }
 
 export function line(text: string, chars: number): string {
 	let shown = '';
-	for (const word of text.split(/\s+/u)) {
-		if (!word) continue;
-		shown = shown ? `${shown} ${word}` : word;
-		if (shown.length >= chars && Array.from(shown).length >= chars) break;
+	let gap = false;
+	let count = 0;
+	for (const char of text) {
+		if (/\s/u.test(char)) {
+			gap = shown.length > 0;
+			continue;
+		}
+		if (gap) {
+			shown += ' ';
+			count++;
+			gap = false;
+		}
+		shown += char;
+		if (++count > chars) break;
 	}
 	return shown;
 }
@@ -75,7 +75,14 @@ export function finderSize(bytes: number): string {
 	return `${value < 10 ? value.toFixed(1) : value.toFixed(0)} ${units[unit]}`;
 }
 
-export function lines(text: string): number {
-	const parts = text.split(/\r?\n/u);
-	return parts.at(-1) === '' ? parts.length - 1 : parts.length;
+export function lengthLabel(text: string): string {
+	let lines = text.endsWith('\n') ? 0 : 1;
+	let chars = 0;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.codePointAt(i) ?? 0;
+		if (code === 10) lines++;
+		if (code > 0xffff) i++;
+		chars++;
+	}
+	return lines > 1 ? plural(lines, 'line', 'lines') : plural(chars, 'character', 'characters');
 }

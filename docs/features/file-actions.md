@@ -1,15 +1,15 @@
 # File actions
 
-The action screen opens, moves, renames, copies or shares the selected file, folder or app.
+The action screen lets you open, move, rename, copy or share the selected file, folder or app.
 
 ## Open it
 
-<kbd>→</kbd> at the end of an unselected input, <kbd>⌘K</kbd> or <kbd>⌃K</kbd> on a result.
+Press <kbd>→</kbd> at the end of an unselected input, or press <kbd>⌘K</kbd> or <kbd>⌃K</kbd> on a result.
 
 ## What you see
 
 - The result's name beside a field that filters its actions, as you type in a search.
-- The result's actions in this order: Open, Browse (folders), Open with…, Reveal in Finder, Quick Look, Copy, Copy name, Rename…, Move to…, Copy to…, Duplicate, Compress, Move to Trash and Send to….
+- The result's actions in this order: Open, Browse (folders), Open with…, Reveal in Finder, Quick Look, Copy, Copy name, Rename…, Move to…, Copy to…, Duplicate, Compress, Move to Trash, the [Finder tag actions](#finder-tags) you configure, and Send to….
 - App results offer Open, Reveal in Finder, Quick Look, Pin to Recent Items or Unpin from Recent Items (with [recent items](./recent-items.md) on), and Send to….
 - File search, content search, [folder browsing](./folder-browsing.md), [recent items](./recent-items.md) and a renamed result all offer the same file actions in the same order.
 
@@ -39,11 +39,23 @@ The action screen opens, moves, renames, copies or shares the selected file, fol
 | **Copy**                                                           | Copies the item itself, as <kbd>⌘C</kbd> in Finder does: paste it in Finder, a chat or a mail                                                                    |
 | **Copy name**                                                      | Copies the item's name                                                                                                                                           |
 | **Rename…**                                                        | Puts the name in the input, the part before its extension selected; <kbd>↩</kbd> renames it in the same folder, <kbd>Esc</kbd> returns to the search unchanged   |
-| **Move to…**, **Copy to…**                                         | Opens a Spotlight folder search; type a folder name, select it and <kbd>↩</kbd> to confirm, or <kbd>Esc</kbd> to return to the original search                   |
+| **Move to…**, **Copy to…**                                         | Opens a Spotlight folder search; type a folder name, select it and press <kbd>↩</kbd> to confirm, or <kbd>Esc</kbd> to return to the original search             |
 | **Duplicate**                                                      | Copies the item beside itself: `report copy.pdf`, then `report copy 2.pdf`                                                                                       |
 | **Compress**                                                       | Zips the item beside itself: `report.pdf.zip`, then `report.pdf 2.zip`                                                                                           |
 | **Move to Trash**                                                  | Opens a confirmation with Cancel selected; choose Move to Trash explicitly to continue                                                                           |
 | **Send to…**                                                       | Shares or hands the item on ([Send to](./send-to.md))                                                                                                            |
+| **Add Finder tag “…”**, **Remove Finder tag “…”**                  | Adds or removes one of your tags on a file or folder ([Finder tags](#finder-tags))                                                                               |
+
+## Finder tags
+
+List the tags you use in [`advanced.kinds.finder_tags`](./advanced.md#finder-tags) to add or remove them from a file or folder's actions.
+
+- Removing or adding one tag keeps the others and their colours. A new tag gets the colour macOS has for its name, and the old Finder label takes the colour of the last tag that has one.
+- As in Finder's tag list, names that differ only in case, in how accents are encoded, or the way `ß` and `ss` do, are one tag. Accented and unaccented letters stay apart, as do `ı` and `i`, so removing `resume` never takes `resumé`.
+- Symbolic links can't be tagged. Folder browsing and file search don't offer the actions on them; elsewhere, choosing one says why it failed.
+- The volume has to support Finder tags.
+- A file you can't read can't be tagged.
+- macOS can't change a file's tags in one step with other apps, so a change another app makes to the same file at the same moment can be lost.
 
 ## Notes
 
@@ -56,7 +68,7 @@ The action screen opens, moves, renames, copies or shares the selected file, fol
 
 - A name that is empty, `.` or `..`, contains `/` or `:`, or is longer than 255 UTF-16 code units (as APFS counts) shows why and stays editable; <kbd>↩</kbd> does nothing until it is fixed.
 - Renaming never replaces an existing item: if the name is taken, the rename fails and says so.
-- After success the result shows the new name in place.
+- On success, the result shows the new name in place.
 
 </details>
 

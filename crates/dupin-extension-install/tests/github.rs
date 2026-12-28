@@ -297,8 +297,10 @@ impl Fixture {
 
     fn publish(&self) {
         let base = self.repo_path();
-        self.server
-            .set(base.clone(), json_response(&json!({"default_branch": "main"})));
+        self.server.set(
+            base.clone(),
+            json_response(&json!({"id": 91, "owner":{"id": 12}, "default_branch": "main"})),
+        );
         let refs = git(
             &self.repo,
             &["for-each-ref", "--format=%(refname) %(objecttype) %(objectname)"],
@@ -462,6 +464,49 @@ impl Fixture {
 
 fn install(installer: &Installer, spec: &str) -> Result<dupin_extension_install::Change, Error> {
     installer.install(spec, Path::new("/"), &|_| None)
+}
+
+#[test]
+fn a_new_owner_or_repository_changes_the_installation_even_at_the_same_commit() {
+    let fixture = Fixture::new();
+    fixture.package("word-count");
+    fixture.commit("first");
+    fixture.publish();
+    let installer = fixture.without_git("github");
+    let first = install(&installer, SPEC).unwrap();
+    assert!(install(&installer, SPEC).unwrap().unchanged());
+
+    let mut before = first.entry.provenance();
+    for (repository, owner) in [(91, 27), (93, 27)] {
+        fixture.server.set(
+            fixture.repo_path(),
+            json_response(&json!({"id": repository, "owner": {"id": owner}, "default_branch": "main"})),
+        );
+        let change = installer
+            .update(Some("word-count"), &|_| None)
+            .unwrap()
+            .pop()
+            .unwrap()
+            .1
+            .unwrap();
+        assert_eq!(change.entry.commit, first.entry.commit);
+        assert_eq!(change.entry.content_hash, first.entry.content_hash);
+        assert!(!change.unchanged());
+        let saved = installer.lock.read().unwrap();
+        let entry = &saved.packages["word-count"];
+        assert_ne!(entry.provenance(), before);
+        before = entry.provenance();
+    }
+
+    fixture.server.set(
+        fixture.repo_path(),
+        json_response(&json!({"default_branch": "main"})),
+    );
+    assert!(install(&installer, SPEC).is_err());
+    assert_eq!(
+        installer.lock.read().unwrap().packages["word-count"].provenance(),
+        before
+    );
 }
 
 fn leftovers(installer: &Installer) -> Vec<String> {
