@@ -17,12 +17,16 @@ pub(super) fn action_header(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
         ActionStage::Record(recording) => {
             return row()
                 .key("record-shortcut")
+                .role("button")
+                .label(recording.label())
+                .a11y_value(recording.value())
+                .description("Press a shortcut. Escape cancels; Backspace clears.")
                 .focusable(true)
                 .on_physical_input(Ui::record_input)
                 .h(HEADER_H)
                 .px(18.0)
                 .center_y()
-                .child(text(recording.title()).color(t.text));
+                .child(text(recording.title()).color(t.text).a11y_hidden());
         }
         ActionStage::Confirm { .. } => return confirmation_header(s, t),
     };
@@ -284,10 +288,14 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 .children(list_order(prompt.chain(buttons).collect(), s.grows_up()));
         }
         ActionStage::Record(recording) => {
+            let message = match recording.refusal() {
+                Some(refusal) => text(refusal).role("alert").color(t.destructive),
+                None => text(recording.progress()).color(t.text),
+            };
             return col()
                 .padding(16.0)
                 .gap(8.0)
-                .child(text(recording.prompt()).color(t.text).wrap())
+                .child(message.wrap())
                 .child(text("Press a shortcut · ⌫ Clear · ⎋ Cancel").color(t.text_secondary));
         }
         ActionStage::List => {}
@@ -303,7 +311,12 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
             };
             let index = found.index;
             if let Some(title) = screen.recording_title(index) {
-                return row(title, false).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
+                let row = row(title, false).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
+                return if screen.recording_locked() {
+                    row.disabled(true).layer_opacity(0.5)
+                } else {
+                    row
+                };
             }
             let Some(action) = screen.item.actions.get(index) else {
                 return row(SEND_TO, false).on_press_tx(Ui::show_receivers);

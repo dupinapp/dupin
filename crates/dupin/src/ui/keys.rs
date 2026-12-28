@@ -5,6 +5,9 @@ use super::Ui;
 
 impl Ui {
     pub fn unfocused_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        if self.repeats_recorded_key(tx) {
+            return true;
+        }
         if self.picker.is_some() {
             return self.key(ev, tx);
         }
@@ -42,6 +45,9 @@ impl Ui {
     pub fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         if !self.session.command().private_results {
             crate::trace::key(ev);
+        }
+        if self.repeats_recorded_key(tx) {
+            return true;
         }
         let shortcut_arrow = self.configured_arrow(ev, tx);
         let configured_navigation = shortcut_arrow.is_some();

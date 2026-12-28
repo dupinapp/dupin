@@ -350,6 +350,7 @@ impl Ui {
         else {
             return;
         };
+        let recording = self.recording_choice(index, item);
         let mut item = item.clone();
         if item.actions.iter().any(|action| action.condition().is_some()) {
             let running = std::cell::OnceCell::new();
@@ -367,9 +368,29 @@ impl Ui {
             );
         }
         if let Some(mut screen) = ActionScreen::new(id, item, confirmation) {
-            screen.recording = self.recording_choice(index, &screen.item);
+            screen.recording = recording;
             self.action_screen = Some(screen);
             tx.focus("query", false);
+        }
+    }
+
+    pub(super) fn discard_action_screen(&mut self) {
+        let recording = matches!(
+            self.action_screen.as_ref().map(|screen| &screen.stage),
+            Some(ActionStage::Record(_))
+        );
+        if !recording {
+            self.action_screen = None;
+        }
+    }
+
+    pub(super) fn drop_stale_action_screen(&mut self) {
+        if self
+            .action_screen
+            .as_ref()
+            .is_some_and(|screen| !screen.is_current(&self.session))
+        {
+            self.discard_action_screen();
         }
     }
 

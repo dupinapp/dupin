@@ -401,7 +401,7 @@ impl Ui {
     }
 
     pub(super) fn refresh_hotkeys_unless_saving(&mut self) {
-        if self.control_save.is_none() {
+        if self.pending_save.is_none() {
             self.refresh_hotkeys();
         }
     }

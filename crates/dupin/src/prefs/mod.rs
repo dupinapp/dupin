@@ -453,7 +453,7 @@ impl Prefs {
     }
 }
 
-fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
+pub(crate) fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
     if settings
         .base_path()
         .and_then(|path| path.canonicalize().ok())

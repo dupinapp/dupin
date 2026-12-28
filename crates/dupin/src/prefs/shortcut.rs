@@ -94,7 +94,7 @@ impl ShortcutState {
         };
     }
 
-    fn finishing(&self) -> Option<PhysicalKeyCode> {
+    pub(crate) fn finishing(&self) -> Option<PhysicalKeyCode> {
         match self.phase {
             Phase::Capturing { finishing, .. } => finishing,
             Phase::Swallowing { key } => Some(key),
@@ -201,7 +201,7 @@ impl ShortcutState {
         }
     }
 
-    fn finish(&mut self, next: Option<Shortcut>, result: Result<(), ShortcutError>) {
+    pub(crate) fn finish(&mut self, next: Option<Shortcut>, result: Result<(), ShortcutError>) {
         match result {
             Ok(()) => {
                 self.shortcut = next;

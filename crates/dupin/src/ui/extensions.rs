@@ -79,6 +79,12 @@ impl Extensions {
             .any(|package| self.lists_catalogue_of(current, package))
     }
 
+    pub(super) fn id_of(&self, command: &CommandId) -> Option<&str> {
+        self.registered
+            .get(command)
+            .map(|(extension, _)| extension.id.as_str())
+    }
+
     pub(super) fn package(&self, command: &CommandId) -> Option<&str> {
         self.registered
             .get(command)

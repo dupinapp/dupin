@@ -2,6 +2,7 @@ use dupin_core::{Backdrop, Config, DisplaySelection};
 use rune::Tx;
 
 use super::Ui;
+use super::control::Saving;
 
 impl Ui {
     pub fn apply_config(&mut self, config: &Config, tx: &mut Tx) {
@@ -45,7 +46,7 @@ impl Ui {
         if !effects.is_empty() {
             self.apply(effects, tx);
         } else if feature_changed || pins_changed || self.session.command().result_limit != previous_limit {
-            self.action_screen = None;
+            self.discard_action_screen();
             let effects = self.session.refresh();
             self.apply(effects, tx);
         }
@@ -98,7 +99,7 @@ impl Ui {
                 None
             }
             Err(error) => {
-                if self.control_save.is_some() {
+                if self.pending_save.is_some() {
                     self.configuration.hotkey.discard_reservations();
                     self.refresh_hotkeys();
                 }
@@ -124,17 +125,18 @@ impl Ui {
             crate::log::warn(problem);
         }
         self.config_problem = problem.clone();
-        if self
-            .control_save
-            .as_ref()
-            .is_some_and(|(revision, _)| *revision <= update.revision)
+        if let Some((revision, saving)) = self
+            .pending_save
+            .take_if(|(revision, _)| *revision <= update.revision)
         {
-            let (_, call) = self.control_save.take().unwrap();
-            call.finish(match &save_error {
-                Some(error) => Err(error.clone()),
-                None => serde_json::to_value(&*self.configuration.values.borrow())
-                    .map_err(|_| "could not encode settings".into()),
-            });
+            match saving {
+                Saving::Control(call) => call.finish(match &save_error {
+                    Some(error) => Err(error.clone()),
+                    None => serde_json::to_value(&*self.configuration.values.borrow())
+                        .map_err(|_| "could not encode settings".into()),
+                }),
+                Saving::Recording => self.recording_saved(revision, save_error, tx),
+            }
         }
         let config = self.configuration.values.borrow().clone();
         let locked_keys = self.configuration.locked_keys.clone();
