@@ -23,7 +23,8 @@ export def run-suite [
     mkdir $out
     let out = $out | path expand
     let app = $app | path expand
-    let bundle_id = ^plutil -extract CFBundleIdentifier raw -o - ($app | path join Contents Info.plist) | str trim
+    let plist = $app | path join Contents Info.plist
+    let bundle_id = ^plutil -extract CFBundleIdentifier raw -o - $plist | str trim
     if $bundle_id != $DUPIN {
         error make {msg: $"($app) is ($bundle_id), not ($DUPIN)"}
     }
@@ -79,6 +80,7 @@ export def run-suite [
         'rows = "auto"'
         'extensions = true'
         'calculator_currency = true'
+        'auto_update = false'
     ] | append (
         if $recording {
             [

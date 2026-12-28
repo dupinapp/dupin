@@ -43,6 +43,15 @@ export def settings-stage [out: path, cli: record] {
     ) }
     poll $out settings-window $settings list-windows --app $DUPIN
     evidence $out settings-created
+    let updates = poll $out updates $page find --app $DUPIN --name 'Update settings' --exact --first
+    ad $out open-updates click $updates.data.match.ref_id | ignore
+    evidence $out settings-updates
+    let tree = open ($out | path join settings-updates-snapshot.json) | get data.tree
+    for label in ['Last automatic update check', 'Last manual update check'] {
+        if not (row-has-text $tree $label Never) {
+            error make {msg: $'($label) must show Never before a successful check'}
+        }
+    }
     (poll
         $out
         acknowledgements
@@ -717,4 +726,20 @@ export def settings-focus-loss-stage [out: path] {
     activate-app Calculator
     poll $out settings-stays-open-in-regular-space $settings_unfocused list-windows --app $DUPIN
     evidence $out settings-regular-space-unfocused
+}
+
+def node-contains-text [node: record, value: string]: nothing -> bool {
+    if $node.name? == $value or $node.value? == $value { return true }
+    for child in ($node.children? | default []) {
+        if (node-contains-text $child $value) { return true }
+    }
+    false
+}
+
+def row-has-text [node: record, label: string, value: string]: nothing -> bool {
+    if $node.name? == $label { return (node-contains-text $node $value) }
+    for child in ($node.children? | default []) {
+        if (row-has-text $child $label $value) { return true }
+    }
+    false
 }

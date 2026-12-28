@@ -31,40 +31,44 @@ use e2e/action-helpers.nu [action-helpers-stage]
 use e2e/handoff.nu handoff-stage
 use e2e/window-choices.nu window-choices-stage
 use e2e/text-preference.nu text-preference-stage
+use e2e/update-fixture.nu prepare-update-app
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
 def "main run" [app: path, --out: path = 'target/e2e', --record] {
-    run-suite $app $out --record=$record {|out, cli|
-        launcher-stage $out
-        bottom-stage $out
-        pause-history-stage $out
-        forget-usage-stage $out
-        snapshot-stage $out
-        calculator-stage $out
-        settings-stage $out $cli
-        system-commands-stage $out
-        system-pane $out
-        finder-tags-stage $out
-        file-actions-stage $out
-        preferred-apps-stage $out
-        clipboard-merge-stage $out $cli
-        scripts-stage $out
-        extension-images-stage $out
-        extension-hide-stage $out
-        sectioned-list-stage $out
-        digit-word-start-stage $out
-        action-helpers-stage $out
-        traced $out $cli audio audio:read { audio-stage $out }
-        extension-paste-stage $out
-        reminders-stage $out
-        extension-consent-stage $out
-        source-review-stage $out $cli
-        saved-data-stage $out $cli
-        text-preference-stage $out $cli
-        extension-privacy-stage $out $cli
-        with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
-        settings-focus-loss-stage $out
+    let update_app = prepare-update-app $app $out
+    with-env {DUPIN_DISABLE_UPDATES: '1'} {
+        run-suite $update_app $out --record=$record {|out, cli|
+            launcher-stage $out
+            bottom-stage $out
+            pause-history-stage $out
+            forget-usage-stage $out
+            snapshot-stage $out
+            calculator-stage $out
+            settings-stage $out $cli
+            system-commands-stage $out
+            system-pane $out
+            finder-tags-stage $out
+            file-actions-stage $out
+            preferred-apps-stage $out
+            clipboard-merge-stage $out $cli
+            scripts-stage $out
+            extension-images-stage $out
+            extension-hide-stage $out
+            sectioned-list-stage $out
+            digit-word-start-stage $out
+            action-helpers-stage $out
+            traced $out $cli audio audio:read { audio-stage $out }
+            extension-paste-stage $out
+            reminders-stage $out
+            extension-consent-stage $out
+            source-review-stage $out $cli
+            saved-data-stage $out $cli
+            text-preference-stage $out $cli
+            extension-privacy-stage $out $cli
+            with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
+            settings-focus-loss-stage $out
+        }
     }
     let row_shortcut = $out | path join row-shortcut
     run-suite $app $row_shortcut --record=$record {|out, _cli|

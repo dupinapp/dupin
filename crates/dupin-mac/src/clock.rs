@@ -1,8 +1,19 @@
 use dupin_core::snippets::LocalTime;
-use objc2_foundation::{NSCalendar, NSCalendarIdentifierGregorian, NSCalendarUnit, NSDate, NSTimeZone};
+use objc2_foundation::{
+    NSCalendar, NSCalendarIdentifierGregorian, NSCalendarUnit, NSDate, NSDateFormatter, NSString, NSTimeZone,
+};
 
 pub fn now() -> LocalTime {
     local_time(&NSDate::now(), &NSTimeZone::localTimeZone())
+}
+
+pub fn format_timestamp(seconds: u64) -> String {
+    let formatter = NSDateFormatter::new();
+    formatter.setTimeZone(Some(&NSTimeZone::localTimeZone()));
+    formatter.setLocalizedDateFormatFromTemplate(&NSString::from_str("yMMMdjmm"));
+    formatter
+        .stringFromDate(&NSDate::dateWithTimeIntervalSince1970(seconds as f64))
+        .to_string()
 }
 
 fn local_time(date: &NSDate, zone: &NSTimeZone) -> LocalTime {
