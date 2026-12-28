@@ -869,7 +869,10 @@ fn every_example_with_fixtures_passes_them() {
         [
             "audio",
             "change-case",
+            "colour",
+            "date-time",
             "github-work",
+            "identifiers",
             "notes-js",
             "port",
             "proc",
@@ -877,7 +880,8 @@ fn every_example_with_fixtures_passes_them() {
             "repo",
             "ssh",
             "tailscale",
-            "window-management"
+            "unicode",
+            "window-management",
         ]
     );
 }
