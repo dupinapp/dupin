@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -35,8 +35,8 @@ impl Effect for Get {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Failure> {
-    let ContactsPage { after, offset, limit } = op.decode()?;
+pub(super) fn list(host: &impl Handler<List>, args: &[u8]) -> Result<Value, Failure> {
+    let ContactsPage { after, offset, limit } = decode(args)?;
     if let Some(after) = &after {
         bounded(after, "after", MAX_ID_BYTES)?;
     }
@@ -50,8 +50,8 @@ pub(super) fn list(host: &impl Handler<List>, op: &Op<'_>) -> Result<Value, Fail
     })
 }
 
-pub(super) fn get(host: &impl Handler<Get>, op: &Op<'_>) -> Result<Value, Failure> {
-    let ContactId { id } = op.decode()?;
+pub(super) fn get(host: &impl Handler<Get>, args: &[u8]) -> Result<Value, Failure> {
+    let ContactId { id } = decode(args)?;
     bounded(&id, "id", MAX_ID_BYTES)?;
     Ok(json!({ "contact": host.handle(Get(id))? }))
 }

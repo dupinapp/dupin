@@ -3,7 +3,7 @@ use dupin_host_services::windows::Frame;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, Op};
+use super::{Nothing, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -30,8 +30,8 @@ impl Effect for SetFrame {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>, read: Read) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn read(host: &impl Handler<Read>, args: &[u8], read: Read) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     let field = match read {
         Read::Displays => "displays",
         Read::Focused => "window",
@@ -39,8 +39,8 @@ pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>, read: Read) -> Result
     Ok(json!({ (field): host.handle(read)? }))
 }
 
-pub(super) fn set_frame(host: &impl Handler<SetFrame>, op: &Op<'_>) -> Result<Value, Failure> {
-    let FrameArgs { x, y, width, height } = op.decode()?;
+pub(super) fn set_frame(host: &impl Handler<SetFrame>, args: &[u8]) -> Result<Value, Failure> {
+    let FrameArgs { x, y, width, height } = decode(args)?;
     let frame = host.handle(SetFrame(Frame::new(x, y, width, height)))?;
     Ok(json!({ "frame": frame }))
 }

@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, Op, bounded};
+use super::{Nothing, bounded, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -48,23 +48,23 @@ impl Effect for Control {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn devices(host: &impl Handler<Devices>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn devices(host: &impl Handler<Devices>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     host.handle(Devices)
 }
 
-pub(super) fn set_default(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
-    let DefaultArgs { direction, id } = op.decode()?;
+pub(super) fn set_default(host: &impl Handler<Control>, args: &[u8]) -> Result<Value, Failure> {
+    let DefaultArgs { direction, id } = decode(args)?;
     set(host, id, Setting::Default(direction))
 }
 
-pub(super) fn set_volume(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
-    let VolumeArgs { id, volume } = op.decode()?;
+pub(super) fn set_volume(host: &impl Handler<Control>, args: &[u8]) -> Result<Value, Failure> {
+    let VolumeArgs { id, volume } = decode(args)?;
     set(host, id, Setting::Volume(volume))
 }
 
-pub(super) fn set_muted(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
-    let MutedArgs { id, muted } = op.decode()?;
+pub(super) fn set_muted(host: &impl Handler<Control>, args: &[u8]) -> Result<Value, Failure> {
+    let MutedArgs { id, muted } = decode(args)?;
     set(host, id, Setting::Muted(muted))
 }
 

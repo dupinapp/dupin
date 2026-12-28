@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, Op, bounded};
+use super::{Nothing, bounded, decode};
 use crate::services::Failure;
 
 const MAX_APP_PATH_BYTES: usize = 4096;
@@ -48,17 +48,17 @@ impl Effect for Control {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn running(host: &impl Handler<Running>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn running(host: &impl Handler<Running>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     Ok(json!({ "apps": host.handle(Running)? }))
 }
 
-pub(super) fn hide(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
-    let target = op.decode::<AppArgs>()?.target()?;
+pub(super) fn hide(host: &impl Handler<Control>, args: &[u8]) -> Result<Value, Failure> {
+    let target = decode::<AppArgs>(args)?.target()?;
     Ok(json!({ "outcome": host.handle(Control::Hide(target))? }))
 }
 
-pub(super) fn quit(host: &impl Handler<Control>, op: &Op<'_>, force: bool) -> Result<Value, Failure> {
-    let target = op.decode::<AppArgs>()?.target()?;
+pub(super) fn quit(host: &impl Handler<Control>, args: &[u8], force: bool) -> Result<Value, Failure> {
+    let target = decode::<AppArgs>(args)?.target()?;
     Ok(json!({ "outcome": host.handle(Control::Quit { target, force })? }))
 }

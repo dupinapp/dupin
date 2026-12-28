@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::{EventsRead, Failure};
 
 const MAX_EVENTS: usize = 500;
@@ -25,7 +25,7 @@ impl Effect for EventsRead<'_> {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(host: &impl for<'a> Handler<EventsRead<'a>>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn call(host: &impl for<'a> Handler<EventsRead<'a>>, args: &[u8]) -> Result<Value, Failure> {
     let Range {
         from,
         to,
@@ -33,7 +33,7 @@ pub(super) fn call(host: &impl for<'a> Handler<EventsRead<'a>>, op: &Op<'_>) -> 
         limit,
         order,
         joinable,
-    } = op.decode()?;
+    } = decode(args)?;
     if let Some(query) = &query {
         bounded(query, "query", MAX_QUERY_BYTES)?;
     }
