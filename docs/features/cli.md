@@ -75,28 +75,28 @@ To supply your own passphrase, use `dupin sync on --passphrase-stdin`. Both `on`
 
 ### Commands that need no running Dupin
 
-| Command                                                                  | Does                                                                                                                         |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `dupin render VIEW.json OUTPUT.png`                                      | Renders a text, detail or pair view to a PNG. With `--json` the render runs in a separate process with a 30-second deadline. |
-| `dupin ext new DIR [--ts \| --bundle]`                                   | Creates a package. See [Creating a package](./extension-testing.md#creating-a-package).                                      |
-| `dupin ext dev DIR [--sourcemap]`                                        | Publishes a development copy and watches for changes. The last published revision stays installed when you stop the command. |
-| `dupin ext build DIR [--sourcemap]`                                      | Bundles a package. See [Building a bundle](./extension-distribution.md#building-a-bundle).                                   |
-| `dupin ext types DIR [--check]`                                          | Updates the package’s `dupin.d.ts`. `--check` leaves it alone and fails if it is missing or out of date.                     |
-| `dupin ext check DIR`                                                    | Loads and compiles the package and says what it exports.                                                                     |
-| `dupin ext run DIR --query QUERY`                                        | Answers one query as the launcher would.                                                                                     |
-| `dupin ext test DIR [--update]`                                          | Replays the package's fixtures. `--update` rewrites what they expect.                                                        |
-| `dupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR]` | Renders the panel after step `N` of a fixture, counting from 1.                                                              |
-| `dupin ext revision DIR`                                                 | Prints the package's revision, the hash its grants belong to.                                                                |
-| `dupin ext search [QUERY]`                                               | Lists public GitHub repositories tagged `dupin-extension`.                                                                   |
-| `dupin ext install github:OWNER/REPO[@REF] \| URL[@REF] \| DIR`          | Installs a package. See [Installing and updating](./extensions.md#installing-and-updating).                                  |
-| `dupin ext list`                                                         | Lists what `dupin ext install` placed, with each package's state and grants.                                                 |
-| `dupin ext update [NAME]`                                                | Updates one installed package, or all of them.                                                                               |
-| `dupin ext sync`                                                         | Restores the installed packages the list names but the extensions folder lacks.                                              |
-| `dupin ext remove NAME`                                                  | Removes an installed package, its grants and its stored data.                                                                |
-| `dupin ext eject NAME`                                                   | Copies a bundled extension into the extensions folder to edit.                                                               |
-| `dupin ext --help`                                                       | Lists the `dupin ext` commands.                                                                                              |
-| `dupin mcp [--workspace DIR]`                                            | Serves [MCP](./mcp.md) on stdio. Its panel tools need a running Dupin.                                                       |
-| `dupin --help`, `--version`, `--licenses`                                | Print the command list, the version and the third-party notices.                                                             |
+| Command                                                                  | Does                                                                                                                                  |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `dupin render VIEW.json OUTPUT.png`                                      | Renders a text, detail or pair view to a PNG. With `--json` the render runs in a separate process with a 30-second deadline.          |
+| `dupin ext new DIR [--ts \| --bundle \| --template NAME]`                | Creates a package. `NAME` is `keyword`, `catalogue` or `action`. See [Creating a package](./extension-testing.md#creating-a-package). |
+| `dupin ext dev DIR [--sourcemap]`                                        | Publishes a development copy and watches for changes. The last published revision stays installed when you stop the command.          |
+| `dupin ext build DIR [--sourcemap]`                                      | Bundles a package. See [Building a bundle](./extension-distribution.md#building-a-bundle).                                            |
+| `dupin ext types DIR [--check]`                                          | Updates the package’s `dupin.d.ts`. `--check` leaves it alone and fails if it is missing or out of date.                              |
+| `dupin ext check DIR`                                                    | Loads and compiles the package and says what it exports.                                                                              |
+| `dupin ext run DIR --query QUERY`                                        | Answers one query as the launcher would.                                                                                              |
+| `dupin ext test DIR [--update]`                                          | Replays the package's fixtures. `--update` rewrites what they expect.                                                                 |
+| `dupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR]` | Renders the panel after step `N` of a fixture, counting from 1.                                                                       |
+| `dupin ext revision DIR`                                                 | Prints the package's revision, the hash its grants belong to.                                                                         |
+| `dupin ext search [QUERY]`                                               | Lists public GitHub repositories tagged `dupin-extension`.                                                                            |
+| `dupin ext install github:OWNER/REPO[@REF] \| URL[@REF] \| DIR`          | Installs a package. See [Installing and updating](./extensions.md#installing-and-updating).                                           |
+| `dupin ext list`                                                         | Lists what `dupin ext install` placed, with each package's state and grants.                                                          |
+| `dupin ext update [NAME]`                                                | Updates one installed package, or all of them.                                                                                        |
+| `dupin ext sync`                                                         | Restores the installed packages the list names but the extensions folder lacks.                                                       |
+| `dupin ext remove NAME`                                                  | Removes an installed package, its grants and its stored data.                                                                         |
+| `dupin ext eject NAME`                                                   | Copies a bundled extension into the extensions folder to edit.                                                                        |
+| `dupin ext --help`                                                       | Lists the `dupin ext` commands.                                                                                                       |
+| `dupin mcp [--workspace DIR]`                                            | Serves [MCP](./mcp.md) on stdio. Its panel tools need a running Dupin.                                                                |
+| `dupin --help`, `--version`, `--licenses`                                | Print the command list, the version and the third-party notices.                                                                      |
 
 `dupin ext install`, `list`, `update`, `sync` and `remove` read or change the installed package list in [encrypted storage](./storage.md). When the launcher holds the list open, the commands ask it to read or save the list.
 

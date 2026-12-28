@@ -253,10 +253,11 @@ fn query_rows(
     let limit = dupin_js_runtime::MAX_ROWS;
     let mut rows = Vec::new();
     if exports.search && (extension.empty_query || !query.trim().is_empty()) {
-        rows = host.search(
+        rows = host.search_with_preferences(
             &extension.compiled,
             query,
             limit,
+            &extension.preferences_with(preferences),
             host.now() + QUERY_DEADLINE,
             cancelled,
             &call.services,

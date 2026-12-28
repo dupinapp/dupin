@@ -9,7 +9,7 @@ use dupin_js_runtime::{
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 const MAX_HEADER_BYTES: usize = 6 * MAX_PAGE_BYTES + 2 * 1024 * 1024;
 pub const MAX_TAIL_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_HELD_BYTES: usize = 8 * 1024 * 1024;
@@ -51,6 +51,7 @@ pub enum Call {
     Search {
         query: String,
         limit: u32,
+        preferences: Preferences,
     },
     Items {
         cursor: Option<String>,
@@ -454,6 +455,7 @@ mod tests {
             Call::Search {
                 query: "q".into(),
                 limit: 1,
+                preferences: Preferences::encode(&serde_json::json!({"language": "en"})),
             },
             Call::Items {
                 cursor: Some("c".into()),
@@ -641,7 +643,7 @@ mod tests {
         );
         assert_eq!(
             (VERSION, shapes),
-            (13, SHAPES.map(str::to_owned).to_vec()),
+            (14, SHAPES.map(str::to_owned).to_vec()),
             "a message changed shape: raise VERSION and record the new shapes here"
         );
     }
@@ -649,7 +651,7 @@ mod tests {
     const SHAPES: [&str; 27] = [
         r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"compile"},"environment":{"now":3,"seed":4}}"#,
         r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"check"},"environment":{"now":3,"seed":4}}"#,
-        r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"search","query":"q","limit":1},"environment":{"now":3,"seed":4}}"#,
+        r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"search","query":"q","limit":1,"preferences":{"language":"en"}},"environment":{"now":3,"seed":4}}"#,
         r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"items","cursor":"c","reason":"invalidated","preferences":{"a":true}},"environment":{"now":3,"seed":4}}"#,
         r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"view","name":"note","page":{"query":"q","state":{"id":7}},"preferences":{}},"environment":{"now":3,"seed":4}}"#,
         r#"{"kind":"run","id":1,"deadline_ms":2,"processor_time":true,"entry":"main.js","package":5,"modules":[{"name":"main.js","len":1}],"call":{"kind":"action","name":"run","data":null,"page":{"query":"","state":null},"preferences":{}},"environment":{"now":3,"seed":4}}"#,

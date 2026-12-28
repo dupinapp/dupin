@@ -1,0 +1,49 @@
+{
+	"fixture": 1,
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "two words",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "count",
+									"data": 2
+								},
+								"title": "Count"
+							}
+						],
+						"id": "#0",
+						"title": "Count words"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Count",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "count",
+						"data": 2
+					}
+				},
+				"toasts": ["2 words"]
+			}
+		}
+	]
+}

@@ -302,7 +302,7 @@ const { records, next } = await storage.list({ limit: 20 });
 ```
 
 > [!NOTE]
-> Revoking `storage` keeps the data, so allowing it again finds it; `dupin ext remove` deletes it.
+> Revoking `storage` keeps the data, so allowing it again finds it; `dupin ext remove` deletes it. While there is saved data and `storage` isn't allowed, Settings says that allowing it lets the extension read that data. The panel says so too, unless it sends you to Settings for a review.
 
 With `"sync": true` the package also asks for `storage:sync`, which copies what it stores, encrypted, to your [sync](./sync.md) folder and your other Macs.
 
@@ -375,9 +375,9 @@ A record's JSON and the blobs the extension sends are at most 1 MiB combined, wi
 <details>
 <summary>Where it lives and when it is deleted</summary>
 
-Each package has its own [`dupin-storage`](./storage.md) namespace, named by a hash of its package ID and installation source, so no package can read another's data, a native feature's data or that of a bundled package it copies. Everything is sealed with the data key in your Keychain.
+Each package has its own [`dupin-storage`](./storage.md) namespace, named by a hash of its package ID and whether it is bundled, so no package can read another's data, a native feature's data or that of a bundled package it copies. Everything is sealed with the data key in your Keychain.
 
-Revoking `storage` in Settings or the panel stops every request immediately while keeping what the package stored, so allowing it again restores access; Settings → Extensions offers **Delete Data** beside the scope. `dupin ext remove` deletes the package's data too, asking the running Dupin to do so if it has the data open. Because the namespace follows the package name, running `dupin ext install` for a name that isn't currently installed also deletes any data left behind by an earlier package of that name, and refuses to install if that data can't be deleted.
+Revoking `storage` in Settings or the panel stops every request immediately while keeping what the package stored, so allowing it again restores access; Settings → Extensions offers **Delete Data** beside the scope, which clears it from this Mac. `dupin ext remove` deletes the package's data too, asking the running Dupin to do so if it has the data open. Because the namespace follows the package name, running `dupin ext install` for a name that isn't currently installed also deletes any data left behind by an earlier package of that name, and refuses to install if that data can't be deleted.
 
 </details>
 
