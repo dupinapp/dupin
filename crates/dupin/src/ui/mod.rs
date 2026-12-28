@@ -224,7 +224,7 @@ impl Ui {
         });
         currency.set_enabled(config.calculator && config.calculator_currency);
         let clipboard = crate::clipboard::Clipboard::new(&config.clipboard);
-        let registration = crate::commands::register(
+        let mut registration = crate::commands::register(
             &config,
             apps_provider.clone(),
             &composition,
@@ -232,6 +232,9 @@ impl Ui {
             (!rune::tooling::is_headless()).then(|| prompts.clone()),
         )
         .expect("built-in command registration is valid");
+        registration
+            .session
+            .set_history_exclusions(&config.history_excluded_apps);
         let runner = crate::scripts::runner::Runner::new(
             std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)

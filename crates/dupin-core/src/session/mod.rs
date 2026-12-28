@@ -6,6 +6,7 @@ mod paths;
 mod search;
 mod selection;
 mod snapshots;
+mod usage;
 
 pub use keywords::keyword_tag;
 pub use navigation::{Anchor, Navigated};
@@ -104,6 +105,8 @@ pub struct Session {
     last_generation: u64,
     history: Arc<RwLock<History>>,
     own: History,
+    private_search: bool,
+    excluded: Vec<String>,
     others: History,
     clock: fn() -> u64,
     queries: VecDeque<(CommandId, String)>,
@@ -226,6 +229,8 @@ impl Session {
             last_generation: 0,
             history: Arc::new(RwLock::new(history.clone())),
             own: history,
+            private_search: false,
+            excluded: Vec::new(),
             others: History::default(),
             clock: unix_now,
             queries: VecDeque::new(),
@@ -254,6 +259,7 @@ impl Session {
         {
             let previous = self.provider_ids();
             self.commands = commands;
+            self.prune_recall();
             return Ok(if self.provider_ids() == previous {
                 Vec::new()
             } else {
@@ -262,6 +268,7 @@ impl Session {
         }
         let mut effects = vec![Effect::ClearQuery];
         effects.extend(self.reset_to_default(Some(commands)));
+        self.prune_recall();
         Ok(effects)
     }
 
@@ -304,10 +311,17 @@ impl Session {
     }
 
     fn rerank(&mut self) {
-        let ranking = match self.others.is_empty() {
+        if self.private_search {
+            *self.history.write().unwrap() = History::default();
+            return;
+        }
+        let mut ranking = match self.others.is_empty() {
             true => self.own.clone(),
             false => History::merged([&self.own, &self.others], (self.clock)()),
         };
+        for id in &self.excluded {
+            ranking.forget(id);
+        }
         *self.history.write().unwrap() = ranking;
     }
 

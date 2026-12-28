@@ -40,7 +40,7 @@ impl Ui {
                         extension: &extension,
                     },
                 );
-                if !self.session.command().private_results {
+                if !self.session.private_results() {
                     crate::trace::results_done(&self.query.text, self.session.items().len());
                 }
             }

@@ -173,6 +173,7 @@ impl Ui {
     }
 
     pub(super) fn hide(&mut self, tx: &mut Tx) {
+        self.session.end_private_search();
         self.script_entry = None;
         self.script_card = None;
         crate::trace::panel("hide", self.me.is_visible(), self.shown);

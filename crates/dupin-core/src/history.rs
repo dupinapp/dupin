@@ -185,6 +185,14 @@ impl History {
         }
     }
 
+    pub(crate) fn contains(&self, id: &str) -> bool {
+        self.items.contains_key(id)
+    }
+
+    pub(crate) fn forget(&mut self, id: &str) -> bool {
+        self.items.remove(id).is_some()
+    }
+
     pub(crate) fn boost(&self, id: &str, query: &str, now: u64) -> i32 {
         let Some(entry) = self.items.get(id) else { return 0 };
         let query = normalize(query);

@@ -12,7 +12,8 @@ impl Ui {
         let pins_changed = self
             .apps_provider
             .set_pinned(config.pinned_apps.iter().map(std::path::PathBuf::from).collect())
-            | (self.pins_shown != config.show_recent);
+            | (self.pins_shown != config.show_recent)
+            | self.session.set_history_exclusions(&config.history_excluded_apps);
         self.pins_shown = config.show_recent;
         let previous_limit = self.session.command().result_limit;
         let mut registration =

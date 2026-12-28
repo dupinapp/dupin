@@ -185,7 +185,11 @@ impl Session {
     }
 
     fn record_query(&mut self, query: String) {
-        if self.command().private_results {
+        if self.private_results()
+            || self
+                .selected_item()
+                .is_some_and(|item| self.excluded.contains(&item.id))
+        {
             return;
         }
         if self
@@ -199,7 +203,25 @@ impl Session {
         self.queries.retain_back(QUERY_HISTORY_LIMIT);
     }
 
+    pub(super) fn prune_recall(&mut self) {
+        let count = self.queries.len();
+        self.queries.retain(|(id, _)| {
+            self.commands
+                .command(id)
+                .is_some_and(|spec| !spec.private_results)
+        });
+        if count != self.queries.len() {
+            self.search.recalled = None;
+            if let Some(destination) = &mut self.destination {
+                destination.original.recalled = None;
+            }
+        }
+    }
+
     fn recall(&mut self, backwards: bool) -> Vec<Effect> {
+        if self.private_results() {
+            return Vec::new();
+        }
         let (from, from_explicit) = self.search.recalled.as_ref().map_or_else(
             || (self.search.command.clone(), self.search.explicit),
             |recall| (recall.from.clone(), recall.explicit),
@@ -207,7 +229,11 @@ impl Session {
         let every_mode = from == *self.commands.default();
         let recallable = |&i: &usize| {
             let command = &self.queries[i].0;
-            (every_mode || *command == from) && self.commands.command(command).is_some()
+            (every_mode || *command == from)
+                && self
+                    .commands
+                    .command(command)
+                    .is_some_and(|spec| !spec.private_results)
         };
         let current = self.search.recalled.as_ref().map(|recall| recall.index);
         let next = if backwards {

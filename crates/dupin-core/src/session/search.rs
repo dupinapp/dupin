@@ -258,6 +258,11 @@ impl Session {
     }
 
     fn take_delivery(&mut self, origin: &CommandId, delivery: Delivery) {
+        let private = self.private_results()
+            || self
+                .commands
+                .command(origin)
+                .is_some_and(|spec| spec.private_results);
         let state = self.search.providers.get_mut(origin).unwrap();
         let limit = state.candidate_limit;
         let batch = match delivery {
@@ -293,7 +298,10 @@ impl Session {
             } = batch;
             let section: Option<Arc<str>> = section.map(Into::into);
             let shown = self.search.presentations.entry(origin.clone()).or_default();
-            for item in items {
+            for mut item in items {
+                if private {
+                    item.record_usage = false;
+                }
                 if state.items.len() >= limit {
                     break;
                 }

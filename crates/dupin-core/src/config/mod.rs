@@ -57,6 +57,9 @@ pub struct Config {
     pub show_recent: bool,
     #[schemars(description = "Paths of the apps pinned to lead the recent items shown before you type.")]
     pub pinned_apps: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(description = "Absolute app paths excluded from usage learning and ranking on this Mac.")]
+    pub history_excluded_apps: Vec<String>,
     #[schemars(description = "The most file search results shown, capped at 10,000; 0 shows none.")]
     pub file_limit: usize,
     #[schemars(
@@ -166,6 +169,7 @@ impl Default for Config {
             bindings: BTreeMap::new(),
             show_recent: false,
             pinned_apps: Vec::new(),
+            history_excluded_apps: Vec::new(),
             file_limit: files::DEFAULT_LIMIT,
             file_demotions: files::default_demotions(),
             dictionary_keywords: dictionary::default_keywords(),

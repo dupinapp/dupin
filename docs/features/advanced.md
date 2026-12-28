@@ -205,28 +205,29 @@ Dupin locates the script when the action runs, and the script's output mode dete
 
 The IDs are stable: they name the same action in every release.
 
-| Kind   | ID           | Action                                     |
-| ------ | ------------ | ------------------------------------------ |
-| `file` | `open`       | Open, which <kbd>↩</kbd> runs              |
-| `file` | `browse`     | Browse, on folders only                    |
-| `file` | `open-with`  | Open with…                                 |
-| `file` | `reveal`     | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
-| `file` | `quick-look` | Quick Look, which <kbd>⌘Y</kbd> runs       |
-| `file` | `copy`       | Copy                                       |
-| `file` | `copy-name`  | Copy name                                  |
-| `file` | `rename`     | Rename…                                    |
-| `file` | `move-to`    | Move to…                                   |
-| `file` | `copy-to`    | Copy to…                                   |
-| `file` | `duplicate`  | Duplicate                                  |
-| `file` | `compress`   | Compress                                   |
-| `file` | `trash`      | Move to Trash                              |
-| `app`  | `open`       | Open, which <kbd>↩</kbd> runs              |
-| `app`  | `reveal`     | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
-| `app`  | `quick-look` | Quick Look, which <kbd>⌘Y</kbd> runs       |
-| `app`  | `pin`        | Pin to Recent Items                        |
-| `app`  | `unpin`      | Unpin from Recent Items                    |
+| Kind   | ID             | Action                                     |
+| ------ | -------------- | ------------------------------------------ |
+| `file` | `open`         | Open, which <kbd>↩</kbd> runs              |
+| `file` | `browse`       | Browse, on folders only                    |
+| `file` | `open-with`    | Open with…                                 |
+| `file` | `reveal`       | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
+| `file` | `quick-look`   | Quick Look, which <kbd>⌘Y</kbd> runs       |
+| `file` | `copy`         | Copy                                       |
+| `file` | `copy-name`    | Copy name                                  |
+| `file` | `rename`       | Rename…                                    |
+| `file` | `move-to`      | Move to…                                   |
+| `file` | `copy-to`      | Copy to…                                   |
+| `file` | `duplicate`    | Duplicate                                  |
+| `file` | `compress`     | Compress                                   |
+| `file` | `trash`        | Move to Trash                              |
+| `app`  | `open`         | Open, which <kbd>↩</kbd> runs              |
+| `app`  | `reveal`       | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
+| `app`  | `quick-look`   | Quick Look, which <kbd>⌘Y</kbd> runs       |
+| `app`  | `pin`          | Pin to Recent Items                        |
+| `app`  | `unpin`        | Unpin from Recent Items                    |
+| `app`  | `forget-usage` | Forget Usage on This Mac                   |
 
-File rows list these actions in this order by default. `rename` through `compress` appear only for paths with valid UTF-8 names, `browse` only on folders, and `pin` and `unpin` only while [recent items](./recent-items.md) are enabled; listing an ID that a row does not have has no effect on that row.
+File rows list these actions in this order by default. `rename` through `compress` appear only for paths with valid UTF-8 names, `browse` only on folders, `pin` and `unpin` only while [recent items](./recent-items.md) are enabled, and `forget-usage` only for apps with [local history](./apps.md#search-history-controls); listing an ID that a row does not have has no effect on that row.
 
 </details>
 
