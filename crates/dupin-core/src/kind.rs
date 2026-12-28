@@ -55,9 +55,9 @@ pub enum Subject {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Producer {
+pub enum Producer<'a> {
     Dupin,
-    Extension,
+    Extension(&'a str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +69,7 @@ pub enum Availability {
 pub struct Provided {
     pub kind: KindName,
     pub package: String,
+    pub recipient: String,
     pub name: String,
     pub title: Option<String>,
     pub confirm: bool,
@@ -192,7 +193,7 @@ impl Kinds {
         resolved.actions.into_iter().find(|action| action.id == primary)
     }
 
-    pub fn configured(&self, subject: &Subject, title: &str, producer: Producer) -> Vec<ItemAction> {
+    pub fn configured(&self, subject: &Subject, title: &str, producer: Producer<'_>) -> Vec<ItemAction> {
         let configured = self.configured.read().unwrap_or_else(PoisonError::into_inner);
         let provided = self.provided.read().unwrap_or_else(PoisonError::into_inner);
         composed(
@@ -245,7 +246,7 @@ fn composed(
     provided: &[Provided],
     subject: &Subject,
     title: &str,
-    producer: Producer,
+    producer: Producer<'_>,
 ) -> Vec<(Option<String>, ItemAction)> {
     let kind = subject.kind();
     let declared = |reference: Option<&str>| {
@@ -256,13 +257,26 @@ fn composed(
         .actions
         .iter()
         .enumerate()
-        .filter(|(_, action)| producer == Producer::Dupin || action.extension.is_none())
+        .filter(|(_, action)| match producer {
+            Producer::Dupin => action.from_extension.is_none(),
+            Producer::Extension(source) => {
+                action.extension.is_none() || action.from_extension.as_deref() == Some(source)
+            }
+        })
         .filter_map(|(index, action)| {
-            let item = configured_action(action, &configured_id(kind.as_str(), index), subject)?;
-            let item = match declared(action.extension.as_deref()) {
-                Some(declaration) => declaration.shape(item, subject, title),
-                None => item,
-            };
+            let mut item = configured_action(action, &configured_id(kind.as_str(), index), subject)?;
+            let declaration = declared(action.extension.as_deref());
+            if let Some(source) = &action.from_extension {
+                let target = &declaration?.recipient;
+                let field = match subject {
+                    Subject::Text(_) => "text",
+                    Subject::Url(_) => "URL",
+                    _ => return None,
+                };
+                item = item.confirm(&format!("Send this {field} from {source} to {target}?"), "Send");
+            } else if let Some(declaration) = declaration {
+                item = declaration.shape(item, subject, title);
+            }
             Some((action.extension.clone(), item))
         })
         .collect();
@@ -279,6 +293,7 @@ fn composed(
                         &declaration.package,
                         &declaration.name,
                         subject,
+                        None,
                     );
                     Some((
                         Some(format!("{}/{}", declaration.package, declaration.name)),
@@ -323,11 +338,19 @@ fn added(config: &KindConfig, package: &str, name: &str) -> bool {
     config
         .actions
         .iter()
+        .filter(|action| action.from_extension.is_none())
         .filter_map(|action| action.extension.as_deref())
         .any(|reference| crate::config::contribution(reference) == Some((package, name)))
 }
 
-fn package_action(id: &str, title: &str, package: &str, name: &str, subject: &Subject) -> ItemAction {
+fn package_action(
+    id: &str,
+    title: &str,
+    package: &str,
+    name: &str,
+    subject: &Subject,
+    source: Option<String>,
+) -> ItemAction {
     ItemAction::new(
         id,
         title,
@@ -336,6 +359,7 @@ fn package_action(id: &str, title: &str, package: &str, name: &str, subject: &Su
             request: crate::ExtensionRequest::Kind {
                 action: name.to_owned(),
                 subject: subject.clone(),
+                source,
             },
         },
     )
@@ -358,7 +382,14 @@ fn configured_action(action: &KindAction, id: &str, subject: &Subject) -> Option
         },
         (None, None) => {
             let (package, name) = crate::config::contribution(action.extension.as_deref()?)?;
-            return Some(package_action(id, &action.title, package, name, subject));
+            return Some(package_action(
+                id,
+                &action.title,
+                package,
+                name,
+                subject,
+                action.from_extension.clone(),
+            ));
         }
         (None, Some(template)) => {
             let encode = dupin_plugin_protocol::web_search::percent_encode;
@@ -805,6 +836,7 @@ mod tests {
         Provided {
             kind: KindName::App,
             package: "running-apps".into(),
+            recipient: "bundled:running-apps".into(),
             name: name.into(),
             title: Some(title.into()),
             confirm,
@@ -853,6 +885,7 @@ mod tests {
                 request: crate::ExtensionRequest::Kind {
                     action: "quit_forcibly".into(),
                     subject: Subject::App(path.clone()),
+                    source: None,
                 },
             }
         );
@@ -864,7 +897,11 @@ mod tests {
         );
         assert!(
             kinds
-                .configured(&Subject::App(path.clone()), "Safari", Producer::Extension)
+                .configured(
+                    &Subject::App(path.clone()),
+                    "Safari",
+                    Producer::Extension("guest")
+                )
                 .is_empty(),
             "an extension's rows never take a package's action"
         );
@@ -935,6 +972,66 @@ mod tests {
 
     fn configured(source: &str) -> KindActions {
         crate::Config::parse(source).unwrap().advanced.kinds
+    }
+
+    #[test]
+    fn a_handoff_requires_the_configured_producer_receiver_and_field() {
+        let kinds = kinds();
+        kinds.configure(&configured(
+            r#"{"advanced":{"kinds":{"url":{"actions":[{
+            "title":"Choose browser", "from_extension":"bookmarks",
+            "extension":"url-router/choose"
+        }]}}}}"#,
+        ));
+        let url = Subject::Url("https://example.org/".into());
+        let actions = |producer| kinds.configured(&url, "Not the address", producer);
+        assert!(actions(Producer::Extension("bookmarks")).is_empty());
+        kinds.provide(vec![Provided {
+            kind: KindName::Url,
+            package: "url-router".into(),
+            recipient: "bundled:url-router".into(),
+            name: "choose".into(),
+            title: None,
+            confirm: false,
+            availability: None,
+            default: false,
+        }]);
+        assert!(actions(Producer::Dupin).is_empty());
+        assert!(actions(Producer::Extension("other")).is_empty());
+        assert!(actions(Producer::Extension("bundled:bookmarks")).is_empty());
+        let offered = actions(Producer::Extension("bookmarks"));
+        let [action] = offered.as_slice() else {
+            panic!("{offered:?}")
+        };
+        assert_eq!(
+            action.confirmation().unwrap().prompt,
+            "Send this URL from bookmarks to bundled:url-router?"
+        );
+        kinds.configure(&configured(
+            r#"{"advanced":{"kinds":{"url":{"actions":[{
+            "title":"Choose browser", "from_extension":"bundled:bookmarks",
+            "extension":"url-router/choose"
+        }]}}}}"#,
+        ));
+        assert!(actions(Producer::Extension("bookmarks")).is_empty());
+        assert_eq!(actions(Producer::Extension("bundled:bookmarks")).len(), 1);
+        kinds.configure(&configured(
+            r#"{"advanced":{"kinds":{"url":{"actions":[{
+            "title":"Choose browser", "from_extension":"bookmarks",
+            "extension":"url-router/choose"
+        }]}}}}"#,
+        ));
+        assert_eq!(
+            action.action,
+            Action::Extension {
+                extension: "url-router".into(),
+                request: crate::ExtensionRequest::Kind {
+                    action: "choose".into(),
+                    subject: url,
+                    source: Some("bookmarks".into()),
+                },
+            }
+        );
     }
 
     #[test]

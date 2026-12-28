@@ -47,6 +47,7 @@ tempfile = "3"
 toml = { workspace = true, features = ["display"] }
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
+icu_properties = "2"
 naga = { workspace = true, features = ["msl-out"] }
 dupin-shader = { workspace = true }
 dupin-backdrop = { workspace = true }

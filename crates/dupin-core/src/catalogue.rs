@@ -599,7 +599,11 @@ fn action_bytes(action: &Action) -> usize {
                     }
                     ExtensionRequest::TurnOn { revision } => revision.len(),
                     ExtensionRequest::Review => 0,
-                    ExtensionRequest::Kind { action, subject } => action.len() + subject.value_bytes(),
+                    ExtensionRequest::Kind {
+                        action,
+                        subject,
+                        source,
+                    } => action.len() + subject.value_bytes() + source.as_ref().map_or(0, String::len),
                 }
         }
         Action::OpenSnapshots(id) => id.as_ref().map_or(0, String::len),
