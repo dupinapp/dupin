@@ -17,37 +17,57 @@ pub(super) const REFUSED: &str = "The handoff didn't run: an extension in it cha
 const SHOWN_CHARS: usize = 500;
 
 pub struct Legible {
-    pub text: String,
+    pub start: String,
+    pub cut: Option<Cut>,
+}
+
+pub struct Cut {
     pub unshown: usize,
+    pub end: String,
 }
 
 pub fn legible(value: &str) -> Legible {
     let first = value.len() - value.trim_start_matches(' ').len();
     let last = value.trim_end_matches(' ').len();
-    let mut text = String::new();
-    let mut width = 0;
-    for (index, (at, char)) in value.char_indices().enumerate() {
+    let piece = |(at, char): (usize, char)| {
         let unseen = if char == ' ' {
             at < first || at >= last
         } else {
             unseen(char)
         };
-        let piece = if unseen {
+        if unseen {
             format!("⟨U+{:04X}⟩", u32::from(char))
         } else {
             char.to_string()
-        };
-        width += piece.chars().count();
-        if width > SHOWN_CHARS {
-            text.push('…');
-            return Legible {
-                text,
-                unshown: value.chars().count() - index,
-            };
         }
-        text.push_str(&piece);
+    };
+    let whole = fitting(value.char_indices().map(piece), SHOWN_CHARS);
+    let count = value.chars().count();
+    if whole.len() == count {
+        return Legible {
+            start: whole.concat(),
+            cut: None,
+        };
     }
-    Legible { text, unshown: 0 }
+    let start = fitting(value.char_indices().map(piece), SHOWN_CHARS / 2);
+    let mut end = fitting(value.char_indices().rev().map(piece), SHOWN_CHARS / 2);
+    end.reverse();
+    Legible {
+        start: start.concat(),
+        cut: Some(Cut {
+            unshown: count - start.len() - end.len(),
+            end: end.concat(),
+        }),
+    }
+}
+
+fn fitting(pieces: impl Iterator<Item = String>, chars: usize) -> Vec<String> {
+    pieces
+        .scan(0, |width, piece| {
+            *width += piece.chars().count();
+            (*width <= chars).then_some(piece)
+        })
+        .collect()
 }
 
 fn unseen(char: char) -> bool {

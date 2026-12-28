@@ -259,9 +259,10 @@ export def handoff-stage [out: path] {
     (exactly
         $out
         handoff-long-note
-        'Cut here: 106 more characters are sent but not shown.'
+        'Cut here: 106 more characters are sent but not shown. The end is:'
     )
-    absent $out handoff-long-tail 'QQTAIL'
+    shown $out handoff-long-end 'QQTAIL'
+    absent $out handoff-long-middle 'QQMIDDLE'
     evidence $out handoff-long-confirm
     press $out handoff-long-back escape escape | ignore
     shown $out handoff-long-results 'Handoff text'

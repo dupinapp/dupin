@@ -225,6 +225,13 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
             };
             let sent = screen.handed(action_id).map(legible);
             let handoff = action.handoff_recipient().is_some();
+            let value = |shown: &str| {
+                text(shown)
+                    .font(t.font(type_::LABEL))
+                    .color(t.text)
+                    .w_full()
+                    .wrap_anywhere()
+            };
             let prompt = std::iter::once(
                 col()
                     .padding(16.0)
@@ -241,27 +248,26 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                             .color(t.text_secondary)
                             .wrap()
                     }))
-                    .children(sent.as_ref().map(|sent| {
-                        text(&sent.text)
-                            .font(t.font(type_::LABEL))
-                            .color(t.text)
-                            .w_full()
-                            .wrap_anywhere()
-                    }))
-                    .children(sent.as_ref().filter(|sent| sent.unshown > 0).map(|sent| {
-                        let characters = if sent.unshown == 1 {
+                    .children(sent.as_ref().map(|sent| value(&sent.start)))
+                    .children(sent.as_ref().and_then(|sent| sent.cut.as_ref()).map(|cut| {
+                        let characters = if cut.unshown == 1 {
                             "character is"
                         } else {
                             "characters are"
                         };
                         text(format!(
-                            "Cut here: {} more {characters} sent but not shown.",
-                            sent.unshown
+                            "Cut here: {} more {characters} sent but not shown. The end is:",
+                            cut.unshown
                         ))
                         .font(t.font(type_::LABEL))
                         .color(t.destructive)
                         .wrap()
-                    })),
+                    }))
+                    .children(
+                        sent.as_ref()
+                            .and_then(|sent| sent.cut.as_ref())
+                            .map(|cut| value(&cut.end)),
+                    ),
             );
             let buttons = ["Cancel", confirmation.button.as_str()]
                 .into_iter()

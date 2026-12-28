@@ -1,6 +1,6 @@
 const TEXTS = {
 	text: 'alpha\nbeta\u202Egamma\u200B\u00A0 ',
-	long: `${'x'.repeat(600)}QQTAIL`,
+	long: `${'x'.repeat(300)}QQMIDDLE${'x'.repeat(292)}QQTAIL`,
 };
 
 export async function search(query) {

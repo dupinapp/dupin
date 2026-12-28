@@ -210,7 +210,7 @@ Suppose an extension called `bookmarks` lists your links, and another called `ur
 }
 ```
 
-On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose browser…** and confirm sending the URL to `url-router`. The confirmation names both packages and shows the value that will be sent. Control characters, invisible characters and leading or trailing spaces appear as `⟨U+…⟩`. A value too long to show is cut after 500 characters, with a note saying how many more are sent. The recipient needs its own permission for the `url` field of `rows:url`, which you can allow in Settings → Extensions.
+On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose browser…** and confirm sending the URL to `url-router`. The confirmation names both packages and shows the value that will be sent. Control characters, invisible characters and leading or trailing spaces appear as `⟨U+…⟩`. A value over 500 characters is shown as its first and last 250, with a note between them saying how many more are sent. The recipient needs its own permission for the `url` field of `rows:url`, which you can allow in Settings → Extensions.
 
 `from_extension` names one package. Use `bundled:` before the name for a bundled source. Only the first ordinary copy value of a text row or the first open URL of a URL row can cross this boundary. Dupin checks the receiving action's declaration and permission. It sends that one field and leaves behind the original query, page state, file handles and permissions. A recipient with network or command permissions may pass the value on, so review those permissions before confirming.
 
