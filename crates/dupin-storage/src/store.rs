@@ -767,6 +767,14 @@ impl Storage {
         validate_namespace(namespace).is_ok() && self.dir.join(namespace).is_dir()
     }
 
+    pub fn has_records(&self, namespace: &str) -> bool {
+        validate_namespace(namespace).is_ok()
+            && match fs::read_dir(self.dir.join(namespace).join(RECORDS)) {
+                Ok(mut entries) => entries.next().is_some(),
+                Err(error) => error.kind() != io::ErrorKind::NotFound,
+            }
+    }
+
     pub fn discard(&self, namespace: &str) -> Result<(), Error> {
         validate_namespace(namespace)?;
         let dir = self.dir.join(namespace);

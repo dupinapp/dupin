@@ -738,7 +738,11 @@ impl Provider for ExtensionProvider {
             let mut asking: Vec<_> = bridge
                 .pending(Some(id))
                 .iter()
-                .map(|request| consent_row(&self.extension, request))
+                .map(|request| {
+                    let saved_data = matches!(request.scope, dupin_extension_bridge::Scope::Storage { .. })
+                        && bridge.has_saved_data(id);
+                    consent_row(&self.extension, request, saved_data)
+                })
                 .collect();
             asked = !asking.is_empty();
             let refused = os_refused_rows(&self.extension, bridge, id);
@@ -811,9 +815,14 @@ fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemActi
     }
 }
 
-pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> Item {
+pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest, saved_data: bool) -> Item {
     let key = request.key().to_string();
     let question = || format!("Allow {} to {}?", extension.name, request.description);
+    let changed = if request.reason == ConsentReason::Changed {
+        "Extension updated. "
+    } else {
+        ""
+    };
     let (title, subtitle, mut actions) = match (request.reason, &request.review) {
         (ConsentReason::OsAccess(permission), _) => (
             question(),
@@ -831,18 +840,11 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
                 review_action(extension),
             ],
         ),
-        (reason, Some(review)) => {
-            let changed = if reason == ConsentReason::Changed {
-                "Extension updated. "
-            } else {
-                ""
-            };
-            (
-                format!("Review {} for {} · {key}", review.subject, extension.name),
-                format!("{changed}{} ↩ opens Settings.", review.summary),
-                vec![review_action(extension)],
-            )
-        }
+        (_, Some(review)) => (
+            format!("Review {} for {} · {key}", review.subject, extension.name),
+            format!("{changed}{} ↩ opens Settings.", review.summary),
+            vec![review_action(extension)],
+        ),
         _ if request.needs_pick() => (
             question(),
             format!("{key} · Choose what it may use in Settings → Extensions."),
@@ -850,7 +852,13 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
         ),
         (reason, _) => (
             question(),
-            if reason == ConsentReason::Changed {
+            if saved_data {
+                format!(
+                    "{key} · {changed}Allowing lets it read data already saved. ⌘↩ opens Settings to delete it."
+                )
+            } else if matches!(request.scope, dupin_extension_bridge::Scope::StorageSync) {
+                format!("{key} · {changed}Allowing also lets it read what it saved on your other Macs.")
+            } else if reason == ConsentReason::Changed {
                 format!("{key} · The extension changed. Allowing repeats this search.")
             } else {
                 format!("{key} · Allowing repeats this search without repeating an action.")
@@ -1541,7 +1549,7 @@ mod tests {
         search(&provider, "x");
         let mut request = bridge.pending(Some(&id)).remove(0);
         request.reason = ConsentReason::OsAccess(dupin_extension_bridge::OsPermission::Bluetooth);
-        let row = consent_row(&provider.extension, &request);
+        let row = consent_row(&provider.extension, &request, false);
         assert_eq!(row.primary.as_deref(), Some("request-access"), "Enter asks macOS");
         assert_eq!(row.alternate.as_deref(), Some("review"), "⌘Enter opens Settings");
         let ids: Vec<_> = row.actions.iter().map(|action| action.id.as_str()).collect();
@@ -1639,7 +1647,7 @@ mod tests {
             assert!(review.warning.contains(warning));
             assert!(review.warning.contains("panel closed"));
             assert!(!asked.can_allow_in_panel());
-            let row = consent_row(&provider.extension, &asked);
+            let row = consent_row(&provider.extension, &asked, false);
             assert_eq!(row.primary.as_deref(), Some("review"));
             assert!(row.alternate.is_none());
             assert_eq!(
@@ -1689,7 +1697,7 @@ mod tests {
             .find(|scope| scope.needs_pick())
             .unwrap()
             .clone();
-        let row = consent_row(&provider.extension, &request);
+        let row = consent_row(&provider.extension, &request, false);
         assert_eq!(row.primary.as_deref(), Some("review"));
         assert_eq!(row.alternate, None, "⌘Enter has nothing else to open");
         assert!(row.action("deny").is_some());
