@@ -394,7 +394,7 @@ export const actions = {
 };
 ```
 
-In TypeScript, give each `run` name a JSON payload type. Use the same map on the actions you offer and the handlers you export.
+In TypeScript, give each `run` name a JSON payload type. Use the same map on the actions you offer and the handlers you export. Declare the map, and any object type inside it, with `type`, not `interface`: an interface isn't accepted as a JSON object.
 
 ```ts
 import type { Action, Actions } from 'dupin';
