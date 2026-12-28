@@ -37,9 +37,14 @@ impl Bridge for Fixture {
 
 fn with_host(source: &str, query: &str, bridge: &mut Fixture) -> Result<Vec<Row>, RunError> {
     let (_folder, loaded) = package(&[("main.js", source)]);
-    loaded
-        .unwrap()
-        .search_with(&engine(), query, MAX_ROWS, timeout(DEADLINE), bridge)
+    loaded.unwrap().search_with(
+        &engine(),
+        query,
+        MAX_ROWS,
+        &serde_json::json!({}),
+        timeout(DEADLINE),
+        bridge,
+    )
 }
 
 fn titles(rows: &[Row]) -> Vec<String> {
@@ -200,6 +205,7 @@ fn a_request_nobody_answers_ends_at_the_deadline_and_cancelling_ends_it_quietly(
         &engine(),
         "",
         MAX_ROWS,
+        &serde_json::json!({}),
         timeout(Duration::from_millis(100)),
         &mut silent,
     ));
@@ -217,7 +223,14 @@ fn a_request_nobody_answers_ends_at_the_deadline_and_cancelling_ends_it_quietly(
         is_cancelled: Box::new(move || cancelled.load(Ordering::Relaxed)),
     };
     assert_eq!(
-        package.search_with(&engine(), "", MAX_ROWS, control, &mut silent),
+        package.search_with(
+            &engine(),
+            "",
+            MAX_ROWS,
+            &serde_json::json!({}),
+            control,
+            &mut silent
+        ),
         Err(RunError::Cancelled)
     );
 }
