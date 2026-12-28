@@ -6,7 +6,7 @@ mod general;
 mod keywords;
 mod permissions;
 mod search;
-mod shortcut;
+pub(crate) mod shortcut;
 mod snippets;
 mod sync;
 mod undo;
@@ -528,7 +528,7 @@ impl Prefs {
     }
 }
 
-fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
+pub(crate) fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
     if settings
         .base_path()
         .and_then(|path| path.canonicalize().ok())
@@ -1034,6 +1034,9 @@ mod tests {
                 .map(|(chord, target)| (chord.clone(), target.clone()))
                 .collect::<Vec<_>>()
         };
+        let calculator = dupin_mac::workspace::application_name("com.apple.calculator")
+            .unwrap_or_else(|| "com.apple.calculator".into());
+        let calculator = format!("⌃⌥C is assigned to the binding for {calculator}.");
         runtime.update(|s, _| {
             let chord: Shortcut = "ctrl+alt+cmd+d".parse().unwrap();
             assert_eq!(s.change_command_shortcut("dictionary", Some(&chord)), Ok(()));
@@ -1049,10 +1052,7 @@ mod tests {
             );
             for (taken, problem) in [
                 ("cmd+space", "⌘Space is assigned to the panel shortcut."),
-                (
-                    "ctrl+alt+c",
-                    "⌃⌥C is assigned to the binding for com.apple.calculator.",
-                ),
+                ("ctrl+alt+c", calculator.as_str()),
             ] {
                 let taken: Shortcut = taken.parse().unwrap();
                 assert_eq!(
@@ -1161,7 +1161,7 @@ mod tests {
             );
             assert_eq!(
                 s.keywords.shortcut_problems["system/lock-screen"],
-                "⌥⌘S is assigned to the binding for system/sleep."
+                "⌥⌘S is assigned to the binding for Sleep."
             );
             for (address, chord) in [
                 ("system/lock-screen", "ctrl+alt+cmd+l"),

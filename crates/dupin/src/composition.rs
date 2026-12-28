@@ -340,6 +340,7 @@ fn provided(extensions: &[Arc<Extension>]) -> Vec<Provided> {
                 .map(|((kind, name), provision)| Provided {
                     kind: kind_name(*kind),
                     package: extension.id.clone(),
+                    recipient: extension.package.as_str().to_owned(),
                     name: name.clone(),
                     title: provision.title.clone(),
                     confirm: provision.confirm,
@@ -798,6 +799,7 @@ export const filters = {
                     request: ExtensionRequest::Kind {
                         action: "upload".into(),
                         subject: file.clone(),
+                        source: None,
                     },
                 },
             )
@@ -807,9 +809,9 @@ export const filters = {
         assert!(
             composition
                 .kinds()
-                .configured(&text, "Text", Producer::Extension)
+                .configured(&text, "Text", Producer::Extension("guest"))
                 .is_empty(),
-            "another extension's rows never reach a package's kind action"
+            "an action without an explicit source never receives another extension's rows"
         );
         assert_eq!(
             composition

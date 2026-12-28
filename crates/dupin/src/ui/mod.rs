@@ -7,6 +7,7 @@ mod effects;
 mod extensions;
 mod files;
 mod form;
+mod handoff;
 mod hotkeys;
 mod keys;
 mod lifecycle;
@@ -40,6 +41,7 @@ use crate::scripts::catalog::Catalog;
 
 pub use action_screen::{ActionStage, ApplicationState, Found, SEND_TO};
 pub use control::pick_indices;
+pub use handoff::legible;
 pub use restart::Busy;
 pub use search::ICON_SIZE;
 pub use thumbnails::{PREVIEW_HEIGHT, Preview};
@@ -90,7 +92,10 @@ pub struct Configuration {
 pub struct Ui {
     pub picker: Option<Picker>,
     caller_hold: CallerHold,
-    control_save: Option<(u64, crate::control::Call)>,
+    pending_save: Option<(u64, control::Saving)>,
+    recorded_key: Option<rune::PhysicalKeyCode>,
+    shortcut_paths: action_screen::Resolution,
+    save_written: bool,
     pub theme: dupin_core::config::Theme,
     pub active_radius: f32,
     pub script_entry: Option<crate::scripts::entry::Entry>,
@@ -298,7 +303,10 @@ impl Ui {
             runner,
             _scripts_watcher: scripts_watcher,
             picker: None,
-            control_save: None,
+            pending_save: None,
+            recorded_key: None,
+            shortcut_paths: Default::default(),
+            save_written: false,
             theme: config.theme.clone(),
             active_radius: config.theme.corner_radius as f32,
             action_screen: None,
@@ -388,6 +396,7 @@ impl Ui {
             prefs,
         };
         ui.watch_extensions(config.extensions);
+        ui.resolve_shortcut_paths(&config);
         ui
     }
 

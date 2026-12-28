@@ -105,6 +105,7 @@ pub enum ExtensionRequest {
     Kind {
         action: String,
         subject: crate::kind::Subject,
+        source: Option<String>,
     },
 }
 
@@ -174,6 +175,7 @@ pub enum Condition {
 pub struct ItemAction {
     pub id: String,
     pub title: String,
+    pub catalogue_entry: bool,
     pub(crate) action: Action,
     pub(crate) disposition: ActionDisposition,
     pub(crate) confirmation: Option<Confirmation>,
@@ -186,6 +188,7 @@ impl ItemAction {
         Self {
             id: id.into(),
             title: title.into(),
+            catalogue_entry: false,
             action,
             disposition: ActionDisposition::Dismiss,
             confirmation: None,
@@ -196,6 +199,16 @@ impl ItemAction {
 
     pub fn is_listed(&self) -> bool {
         !self.hidden
+    }
+
+    pub fn handoff_recipient(&self) -> Option<&str> {
+        match &self.action {
+            Action::Extension {
+                extension,
+                request: ExtensionRequest::Kind { source: Some(_), .. },
+            } => Some(extension),
+            _ => None,
+        }
     }
 
     pub fn when(mut self, condition: Condition) -> Self {

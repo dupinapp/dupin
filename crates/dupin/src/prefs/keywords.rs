@@ -88,14 +88,6 @@ fn command_shortcuts(config: &Config) -> BTreeMap<String, Shortcut> {
         .collect()
 }
 
-fn command_binding(config: &Config, address: &Address) -> Option<String> {
-    config
-        .bindings
-        .iter()
-        .find(|(_, target)| matches!(target, HotkeyTarget::Dupin { command, query: None } if command == address))
-        .map(|(accelerator, _)| accelerator.clone())
-}
-
 fn keyword_list(text: &str) -> Result<Vec<String>, String> {
     let mut keywords: Vec<String> = Vec::new();
     for keyword in text
@@ -188,7 +180,7 @@ impl Prefs {
     ) -> Result<(), ShortcutError> {
         let address = Address::parse(name).expect("the page names each row by its address");
         let base = self.current.borrow().clone();
-        let existing = command_binding(&base, &address);
+        let existing = crate::hotkey::command_binding(&base, &address);
         self.keywords.shortcut_problems.remove(name);
         if let Some(next) = next {
             let keys = next.keycaps().join("");

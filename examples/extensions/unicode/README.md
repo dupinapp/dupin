@@ -12,24 +12,30 @@ The first row counts them; each row after it gives the code point, general categ
 
 ## Inspect text from another row
 
-The package also offers **Inspect Code Points** for text rows Dupin found itself. It is off until you add it to `config.jsonc`:
+The package also offers **Inspect Code Points** on the text rows of an extension you name, through a [handoff](../../../docs/features/advanced.md#passing-a-result-to-another-extension). It is off until you add it to `config.jsonc`. This offers it on rows from Emoji & Symbols:
 
 ```jsonc
 {
 	"advanced": {
 		"kinds": {
 			"text": {
-				"actions": [{ "title": "Inspect Code Points", "extension": "unicode/inspect" }],
+				"actions": [
+					{
+						"title": "Inspect Code Points",
+						"from_extension": "bundled:emoji",
+						"extension": "unicode/inspect",
+					},
+				],
 			},
 		},
 	},
 }
 ```
 
-Choose it from the row's actions (<kbd>⌘K</kbd>) and allow the package to read the text of text rows (`rows:text`).
+Choose it from the row's actions (<kbd>⌘K</kbd>), allow the package to read the text of text rows (`rows:text`) and confirm sending the text.
 It opens `unicode` with that text as the query, and passes it to no other package or host service.
 It refuses, with a message, text with line breaks or control characters (tabs included) or longer than 1,024 bytes of UTF-8.
-Rows from other extensions never offer it. Text made only of `U+…` code points is read as a lookup.
+Only rows from the extension you name offer it. Text made only of `U+…` code points is read as a lookup.
 
 ## Limits
 

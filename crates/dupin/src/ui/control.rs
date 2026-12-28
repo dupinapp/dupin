@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use dupin_core::Intent;
+use dupin_core::{Config, Intent};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use super::Ui;
@@ -34,6 +34,11 @@ impl CallerHold {
         self.0
             .is_some_and(|shown| (shown..shown + CALLER_HOLD).contains(&now))
     }
+}
+
+pub(super) enum Saving {
+    Control(crate::control::Call),
+    Recording,
 }
 
 pub struct Picker {
@@ -156,39 +161,34 @@ impl Ui {
                     .map_err(|_| "could not encode settings".into()),
             ),
             Command::ConfigSet { base, desired } => {
-                if self.control_save.is_some() {
+                if self.pending_save.is_some() {
                     call.finish(Err("Busy: settings save pending".into()));
                     return;
                 }
-                if let Err(error) =
-                    crate::settings::check_locked(base, desired, &self.configuration.locked_keys)
-                {
-                    call.finish(Err(error));
-                    return;
-                }
-                let commands = self.bound_commands(desired);
-                let previous = self.configuration.values.borrow();
-                {
-                    let scripts = self.scripts.read().unwrap();
-                    if let Err(error) = self.configuration.hotkey.reserve_for_save(
-                        desired,
-                        &previous,
-                        self.scripts_catalog_ready.then_some(&*scripts),
-                        &commands,
-                    ) {
-                        call.finish(Err(error));
-                        return;
-                    }
-                }
-                match self.configuration.files.save(base, desired) {
-                    Ok(revision) => self.control_save = Some((revision, call)),
-                    Err(error) => {
-                        self.configuration.hotkey.discard_reservations();
-                        call.finish(Err(error));
-                    }
+                match self.save_config(base, desired) {
+                    Ok(revision) => self.pending_save = Some((revision, Saving::Control(call))),
+                    Err(error) => call.finish(Err(error)),
                 }
             }
         }
+    }
+
+    pub(super) fn save_config(&mut self, base: &Config, desired: &Config) -> Result<u64, String> {
+        crate::settings::check_locked(base, desired, &self.configuration.locked_keys)?;
+        let commands = self.bound_commands(desired);
+        {
+            let scripts = self.scripts.read().unwrap();
+            self.configuration.hotkey.reserve_for_save(
+                desired,
+                &self.configuration.values.borrow(),
+                self.scripts_catalog_ready.then_some(&*scripts),
+                &commands,
+            )?;
+        }
+        self.configuration
+            .files
+            .save(base, desired)
+            .inspect_err(|_| self.configuration.hotkey.discard_reservations())
     }
 
     pub(super) fn finish_pick(&mut self, value: Option<serde_json::Value>, tx: &mut Tx) {

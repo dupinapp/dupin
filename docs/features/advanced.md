@@ -37,7 +37,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 <summary>More notes</summary>
 
 - Only `apps` and `folder` take a matcher or sorter.
-- Extension rows never receive `file` or `app` actions, and extensions never learn about the `text` and `url` actions you add to their rows.
+- Extension rows never receive `file` or `app` actions. The source cannot see which actions you add. To send a text or URL field to a second extension, name both packages in [a handoff](#passing-a-result-to-another-extension).
 
 </details>
 
@@ -188,6 +188,36 @@ Dupin locates the script when the action runs, and the script's output mode dete
 `file` and `app` actions appear on rows from Dupin's built-in sources: app search, file and content search, folder browsing, and recent items. An [extension](./extensions.md)'s row is treated as text if it copies text as written and as a URL if it opens one, so the first text it copies and the first URL it opens receive `text` and `url` actions. Only you can trigger these actions; the extension never learns they exist. A path named by an extension (`file`) is not verified for extension access, so it receives no `file` or `app` actions.
 
 </details>
+
+### Passing a result to another extension
+
+Suppose an extension called `bookmarks` lists your links, and another called `url-router` provides a `choose` action for URLs. Nothing passes between them until you name both in your configuration.
+
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"url": {
+				"actions": [
+					{
+						"title": "Choose browser…",
+						"from_extension": "bookmarks",
+						"extension": "url-router/choose",
+					},
+				],
+			},
+		},
+	},
+}
+```
+
+On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose browser…** and confirm sending the URL to `url-router`. The confirmation names both packages and shows the value that will be sent. Control characters, invisible characters and leading or trailing spaces appear as `⟨U+…⟩`. A value that takes more than 500 characters to show appears as its first and last 250, with a note between them saying how many more are sent. The recipient needs its own permission for the `url` field of `rows:url`, which you can allow in Settings → Extensions.
+
+`from_extension` names one package. Use `bundled:` before the name for a bundled source. Only the first ordinary copy value of a text row or the first open URL of a URL row can cross this boundary. Dupin checks the receiving action's declaration and permission. It sends that one field and leaves behind the original query, page state, file handles and permissions. A recipient with network or command permissions may pass the value on, so review those permissions before confirming.
+
+If either extension changes, is turned off or blocked, or loses access before you confirm, nothing is sent. If that happens while the action runs, Dupin drops its result and says so. It cannot recall anything the action has already done.
+
+The recipient can report a result, close the panel, paste with permission or enter its own command. Dupin rejects attempts to update the source page, change its navigation or enter a third command.
 
 ## Finder tags
 
@@ -355,7 +385,7 @@ If the package is not running, does not provide that filter for that stage, lack
 <details>
 <summary>How kind actions run</summary>
 
-A kind action is an `actions` export. It appears only on rows from Dupin's built-in sources; extension rows never reach another package's kind action. When you select it, Dupin asks the broker for `rows:<kind>` with that field (as an action you triggered) and runs `actions[name]({ <field>: value })` like any other package action, with its normal effects. If the field is not permitted, Dupin shows why instead.
+A kind action is an `actions` export. It appears on rows from Dupin's built-in sources, and on another extension's rows only where you configure a [handoff](#passing-a-result-to-another-extension). When you select it, Dupin asks the broker for `rows:<kind>` with that field (as an action you triggered) and runs `actions[name]({ <field>: value })` like any other package action. Its effects are the normal ones, except in a handoff. If the field is not permitted, Dupin shows why instead.
 
 </details>
 
@@ -392,6 +422,6 @@ Any mistake in `advanced` makes `config.jsonc` invalid and reports the specific 
 <details>
 <summary>What counts as a problem</summary>
 
-Any of the following makes `config.jsonc` invalid: an unrecognized key; an unknown source, matcher, or sorter; a stage a source does not accept; a script name containing `/`; a URL template violating these rules; or a package filter or action not written as `<package>/<name>`. The same applies if `hide` or `order` names an ID the kind does not have, lists an ID twice, puts the same ID in both lists, or is set on `text` or `url`. During a reload, Dupin keeps the last valid configuration, including its composition. A missing script is reported when its action runs.
+Any of the following makes `config.jsonc` invalid: an unrecognized key; an unknown source, matcher, or sorter; a stage a source does not accept; a script name containing `/`; a URL template violating these rules; a package filter or action not written as `<package>/<name>`; or `from_extension` on an action that isn't a `text` or `url` action with an `extension` target, or that names the receiving package. The same applies if `hide` or `order` names an ID the kind does not have, lists an ID twice, puts the same ID in both lists, or is set on `text` or `url`. During a reload, Dupin keeps the last valid configuration, including its composition. A missing script is reported when its action runs.
 
 </details>

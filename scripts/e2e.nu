@@ -8,7 +8,7 @@ use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
-use e2e/system-commands.nu system-commands-stage
+use e2e/system-commands.nu [system-commands-stage row-shortcut-stage]
 use e2e/system-settings.nu system-pane
 use e2e/files.nu [file-actions-stage finder-tags-stage preferred-apps-stage]
 use e2e/scripts.nu scripts-stage
@@ -28,6 +28,7 @@ use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/handoff.nu handoff-stage
 use e2e/window-choices.nu window-choices-stage
 use e2e/text-preference.nu text-preference-stage
 
@@ -65,6 +66,18 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
     }
+    let row_shortcut = $out | path join row-shortcut
+    run-suite $app $row_shortcut --record=$record {|out, _cli|
+        launcher-stage $out
+        row-shortcut-stage $out
+    }
+    publish $row_shortcut $out row-shortcut-
+    let handoff = $out | path join handoff
+    run-suite $app $handoff --record=$record {|out, _cli|
+        launcher-stage $out
+        handoff-stage $out
+    }
+    publish $handoff $out handoff-
     let calendar = $out | path join calendar
     run-suite $app $calendar --record=$record --recording {|out, cli|
         launcher-stage $out
@@ -72,11 +85,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         recent-folders-stage $out
         calendar-stage $out
     }
-    for file in (glob ($calendar | path join '*.{png,mp4}')) {
-        let name = $file | path basename
-        let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
-        cp $file ($out | path join $name)
-    }
+    publish $calendar $out calendar-
     let choices = $out | path join window-choices
     run-suite $app $choices --record=$record {|out, cli|
         launcher-stage $out
@@ -92,6 +101,14 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         settings-fullscreen-stage $out
     }
     print 'e2e: every stage passed'
+}
+
+def publish [suite: path, out: path, prefix: string] {
+    for file in (glob ($suite | path join '*.{png,mp4}')) {
+        let name = $file | path basename
+        let name = if ($name | str starts-with $prefix) { $name } else { $'($prefix)($name)' }
+        cp $file ($out | path join $name)
+    }
 }
 
 def main [] {
