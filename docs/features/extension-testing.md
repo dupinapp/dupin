@@ -257,8 +257,25 @@ Each step does one thing and may `expect` what it produced; only the keys `expec
 | `{ "back": true }`                    | Closes the page on top, as Esc does.              |
 | `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID.          |
 | `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does.       |
+| `{ "kind": { "action", "input" } }`   | Runs one of your actions for a kind of row.       |
 
-A `kind` step simulates choosing your package's action on a row from another source. For example, this gives the `inspect` action one text field and checks the toast it shows.
+A `kind` step tests an action your package offers for a kind of row. No row in Dupin offers a `text` or `url` action yet: Dupin adds package actions only to rows its own sources find, and those are all apps and files. The step tests the handler ahead of that, and can't test `app` or `file` actions.
+
+<details>
+<summary>What each step does and produces</summary>
+
+| Step                                  | Does                                                                                                                                                                                                         | Its outcome                                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ "query": "…" }`                    | Types the query after the keyword, or on the page on top, replacing the last, and waits for the answer. The first row is selected.                                                                           | `rows`, `selected` when there are rows, `view` on a page, and `error` when the search or view failed.                                    |
+| `{ "select": 2 }`                     | Selects a row, counting from 0.                                                                                                                                                                              | `selected`                                                                                                                               |
+| `{ "activate": "Copy" }`              | Chooses the selected row's action with this title or ID. A `run` action calls the package's `actions` handler as Enter does, and a `push` opens its view; Copy and Open URL are recorded, never carried out. | `effect`, and for `run`, `toasts` or `error`; for a `push`, or a `run` that moved or changed a page, also `rows`, `selected` and `view`. |
+| `{ "event": "clipboard", "data": … }` | Calls `events[event](data)`, as a watch Dupin keeps for the package would.                                                                                                                                   | `invalidated` when the handler invalidated the catalogue, `error` when it failed.                                                        |
+| `{ "back": true }`                    | Closes the page on top, as Esc does.                                                                                                                                                                         | `rows`, `selected` and, if still on a page, `view`.                                                                                      |
+| `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID: a field's text, a checkbox's `true` or `false`, or the `value` of a select's option.                                                                                | `rows` and `view`.                                                                                                                       |
+| `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does: Dupin's own checks first, then the form's `submit` action.                                                                                                       | `view` with each field's `error`, or what the action did, as for `activate`.                                                             |
+| `{ "kind": { "action", "input" } }`   | Calls the `actions` handler that [`provides.kinds`](./advanced.md#extensions) declares, with the one field in `input`, as choosing it on a row would.                                                        | `effect`, with `"confirm": true` when the action declares it, and `toasts`, `panel` or `error`.                                          |
+
+Any step's outcome also includes `clipboard` (the texts the package wrote to the clipboard during it), `windows` (each frame it moved the focused window to) and `storage` (the whole store as each record's `data`, oldest first and without blobs, when the step modified it).
 
 ```json
 {
@@ -273,22 +290,11 @@ A `kind` step simulates choosing your package's action on a row from another sou
 }
 ```
 
-Use exactly one non-empty `text` string or a `url` such as `{ "url": "https://example.org" }`. Web URLs must use HTTP or HTTPS and fit in 2,048 bytes. The input object must fit in 4,096 bytes of compact JSON. The action must appear under the matching `dupin.provides.kinds` entry and the fixture must allow its declared row field. The step uses the same simulated services as `activate`. `test` counts it as one step. It has no keystroke for `render`.
-
-<details>
-<summary>What each step does and produces</summary>
-
-| Step                                  | Does                                                                                                                                                                                                         | Its outcome                                                                                                                              |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `{ "query": "…" }`                    | Types the query after the keyword, or on the page on top, replacing the last, and waits for the answer. The first row is selected.                                                                           | `rows`, `selected` when there are rows, `view` on a page, and `error` when the search or view failed.                                    |
-| `{ "select": 2 }`                     | Selects a row, counting from 0.                                                                                                                                                                              | `selected`                                                                                                                               |
-| `{ "activate": "Copy" }`              | Chooses the selected row's action with this title or ID. A `run` action calls the package's `actions` handler as Enter does, and a `push` opens its view; Copy and Open URL are recorded, never carried out. | `effect`, and for `run`, `toasts` or `error`; for a `push`, or a `run` that moved or changed a page, also `rows`, `selected` and `view`. |
-| `{ "event": "clipboard", "data": … }` | Calls `events[event](data)`, as a watch Dupin keeps for the package would.                                                                                                                                   | `invalidated` when the handler invalidated the catalogue, `error` when it failed.                                                        |
-| `{ "back": true }`                    | Closes the page on top, as Esc does.                                                                                                                                                                         | `rows`, `selected` and, if still on a page, `view`.                                                                                      |
-| `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID: a field's text, a checkbox's `true` or `false`, or the `value` of a select's option.                                                                                | `rows` and `view`.                                                                                                                       |
-| `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does: Dupin's own checks first, then the form's `submit` action.                                                                                                       | `view` with each field's `error`, or what the action did, as for `activate`.                                                             |
-
-Any step's outcome also includes `clipboard` (the texts the package wrote to the clipboard during it), `windows` (each frame it moved the focused window to) and `storage` (the whole store as each record's `data`, oldest first and without blobs, when the step modified it).
+- `input` is exactly one of `text` or `url`, and the action must be declared under that kind with that `field`. The fixture's `consent` must allow `rows:text` or `rows:url`.
+- The input takes what a row could hold: `text` of 1 byte to 64 KiB, or a `url` of at most 2,048 bytes that a row can open, which is an `http`, `https` or `dict` URL, or a calendar event's, reminder's or contact's link such as `mailto:`.
+- The handler's `ctx` has an empty `query` and a `null` `state`, and the step leaves your rows and pages alone: `refresh`, `pop` and `replaceState` change nothing. `push` is an `error`, since Dupin can't show a view from such an action, and so is `fieldErrors`.
+- The step runs the handler without asking, so keep `effect` in `expect` to catch a destructive action losing its `confirm`.
+- `render` presses no keys for the step, so the panel shows neither its toast nor what it stored.
 
 `expect` names any of `rows`, `selected`, `effect`, `toasts`, `panel` (`"hide"` or `"paste"` when an action hides the panel, `{ "enter": { "command", "query" } }` when it enters another command), `clipboard`, `windows`, `storage`, `invalidated`, `error` and `view`. Only the keys it names are compared, each as canonical JSON, and a key the outcome lacks compares as `null`.
 

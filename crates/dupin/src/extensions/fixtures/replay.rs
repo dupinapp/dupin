@@ -6,7 +6,7 @@ use dupin_core::form::{self, FieldKind, Form};
 use dupin_ext_sdk::fixture::{self, Action, Fixture, KindAction, KindInput};
 use dupin_extension_bridge::{Call, ClipboardAccess, Request, Trigger};
 use dupin_extension_host::{ActionEffect, Host};
-use dupin_js_runtime::row::{Row, RowAction, RowEffect};
+use dupin_js_runtime::row::{self, Row, RowAction, RowEffect};
 use dupin_js_runtime::{Diagnostic, PageContext, Preferences, RunError, ViewAnswer};
 use serde_json::{Map, Value, json};
 
@@ -15,6 +15,13 @@ use super::super::{ACTION_DEADLINE, Extension, QUERY_DEADLINE, Role};
 use super::{Held, Press, Replay, StepResult, fixture_host, guest_environment, query_rows, record, services};
 
 const MAX_DEPTH: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Caller {
+    Row,
+    Form,
+    OtherSource,
+}
 
 struct Page {
     view: String,
@@ -461,26 +468,56 @@ impl Replayer<'_> {
     }
 
     fn kind(&mut self, choice: &KindAction, outcome: &mut Map<String, Value>) -> Done {
-        let (kind, field) = match &choice.input {
-            KindInput::Text(text) if !text.is_empty() => (RowKind::Text, RowField::Text),
-            KindInput::Url(url) if dupin_plugin_protocol::is_web_url(url) => (RowKind::Url, RowField::Url),
-            _ => return Done::problem("a kind action needs non-empty text or a web URL".into()),
+        let (kind, field, held) = match &choice.input {
+            KindInput::Text(text) => (
+                RowKind::Text,
+                RowField::Text,
+                RowEffect::Copy { text: text.clone() },
+            ),
+            KindInput::Url(url) => (
+                RowKind::Url,
+                RowField::Url,
+                RowEffect::OpenUrl { url: url.clone() },
+            ),
         };
+        let opens_held = matches!(&held, RowEffect::OpenUrl { url } if row::is_held_link(url));
+        let holding = [RowAction::new("Kind", held)];
+        if opens_held || row::validate_actions(&holding, row::Source::Search).is_err() {
+            return Done::problem(match field {
+                RowField::Url => "`kind.input.url` isn't a URL a row can open: http, https, dict, or a calendar event's, reminder's or contact's link, of at most 2,048 bytes".into(),
+                _ => "`kind.input.text` must be 1 byte to 64 KiB, as a row's copy text is".into(),
+            });
+        }
         let action = &choice.action;
         let provided = self.extension.provides.kinds.get(&(kind, action.clone()));
-        if provided.is_none_or(|entry| entry.field != field) {
+        let Some(confirm) = provided
+            .filter(|entry| entry.field == field)
+            .map(|entry| entry.confirm)
+        else {
             return Done::problem(format!(
                 "no declared {} action called {action} accepts this field",
                 kind.as_str()
             ));
-        }
+        };
         let bridge = &self.world.bridge;
         let request = Request::Rows { kind, field };
         match bridge.authorize(&self.extension.package, &request, Trigger::Activation) {
-            Ok(permit) if bridge.validate(&permit) => Done {
-                problem: self.run(action, &json!(choice.input), outcome, false),
-                ..Done::default()
-            },
+            Ok(permit) if bridge.validate(&permit) => {
+                let data = json!(choice.input);
+                let run = RowEffect::Run {
+                    handler: action.clone(),
+                    data: Some(data.clone()),
+                };
+                let mut effect = fixture::chosen(&RowAction::new(action.clone(), run));
+                if confirm {
+                    effect.insert("confirm".into(), true.into());
+                }
+                outcome.insert("effect".into(), Value::Object(effect));
+                Done {
+                    problem: self.run(action, &data, outcome, Caller::OtherSource),
+                    ..Done::default()
+                }
+            }
             Ok(_) => Done::problem("access to the row changed".into()),
             Err(refused) => Done::problem(refused.to_string()),
         }
@@ -540,7 +577,12 @@ impl Replayer<'_> {
             }
             RowEffect::Run { handler, data } => {
                 done.presses = choose(index, &action);
-                done.problem = self.run(handler, data.as_ref().unwrap_or(&Value::Null), outcome, false);
+                done.problem = self.run(
+                    handler,
+                    data.as_ref().unwrap_or(&Value::Null),
+                    outcome,
+                    Caller::Row,
+                );
             }
             RowEffect::Copy { .. } | RowEffect::OpenUrl { .. } | RowEffect::Reveal { .. } => {}
         }
@@ -552,9 +594,12 @@ impl Replayer<'_> {
         handler: &str,
         data: &Value,
         outcome: &mut Map<String, Value>,
-        submitting: bool,
+        caller: Caller,
     ) -> Option<String> {
-        let page = self.pages.last().map(Page::context).unwrap_or_default();
+        let page = match caller {
+            Caller::OtherSource => PageContext::default(),
+            Caller::Row | Caller::Form => self.pages.last().map(Page::context).unwrap_or_default(),
+        };
         let acted = self.host.action(
             &self.extension.compiled,
             handler,
@@ -590,6 +635,17 @@ impl Replayer<'_> {
             );
         };
         match effect {
+            Some(ActionEffect::Push { .. }) if caller == Caller::OtherSource => refuse(
+                outcome,
+                "Dupin can't show a view a kind action pushes: the page belongs to the row's own source",
+            ),
+            None
+            | Some(
+                ActionEffect::Toast { .. }
+                | ActionEffect::Pop { .. }
+                | ActionEffect::Refresh { .. }
+                | ActionEffect::ReplaceState { .. },
+            ) if caller == Caller::OtherSource => {}
             None | Some(ActionEffect::Toast { .. }) if !self.pages.is_empty() => self.answer(outcome),
             None | Some(ActionEffect::Toast { .. }) => {}
             Some(ActionEffect::Hide) => {
@@ -628,7 +684,7 @@ impl Replayer<'_> {
             },
             Some(ActionEffect::FieldErrors { errors }) => {
                 match self.pages.last_mut().and_then(|page| page.form.as_mut()) {
-                    Some(drafts) if submitting => {
+                    Some(drafts) if caller == Caller::Form => {
                         let known = errors
                             .into_iter()
                             .filter(|(id, _)| drafts.form.fields.iter().any(|field| field.id == *id))
@@ -742,7 +798,7 @@ impl Replayer<'_> {
             Ok(values) => {
                 drafts.errors.clear();
                 let handler = drafts.form.submit.clone();
-                let problem = self.run(&handler, &Value::Object(values), outcome, true);
+                let problem = self.run(&handler, &Value::Object(values), outcome, Caller::Form);
                 Done {
                     problem,
                     presses,

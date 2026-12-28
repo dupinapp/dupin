@@ -319,6 +319,8 @@ A kind action may also declare `title`, `default`, `confirm`, and—for app acti
 | `confirm` | `true` asks before it runs, as Move to Trash does, wherever it is composed: “Force Quit “Safari”?”, with the title as the button. |
 | `when`    | `"running"` offers an app action only while the app runs, wherever it is composed.                                                |
 
+No row offers a package's `text` or `url` action yet, however it is composed: Dupin adds package actions only to rows its own sources find, which are all apps and files, and an extension's text and URLs take only your `script` and `url` actions. [`dupin ext test`](./extension-testing.md#steps) can still run the handler.
+
 A matcher returns `{ index, score?, positions? }` for each matching candidate, and a sorter returns every index once in the desired order. `dupin.d.ts` declares `Provides`, `Filters`, `FilterInput`, `FilterMatch`, and `KindActionData`.
 
 </details>

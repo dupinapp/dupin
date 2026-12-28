@@ -884,14 +884,46 @@ fn kind_steps_run_a_declared_action_only_with_its_row_grant() {
             json!([input.to_string()])
         );
     }
-    for (action, input, consent) in [
-        ("other", json!({ "text": "A" }), "allow"),
-        ("inspect", json!({ "text": "" }), "allow"),
-        ("inspect", json!({ "url": "file:///etc/hosts" }), "allow"),
-        ("inspect", json!({ "text": "A" }), "deny"),
+    for input in [
+        json!({ "url": "mailto:ada@example.com" }),
+        json!({ "text": "A".repeat(5000) }),
+    ] {
+        let report = run("inspect", input, "allow");
+        assert!(report.passed, "{}", report.text);
+    }
+    let long_url = format!("https://example.org/{}", "a".repeat(2048));
+    for (action, input, consent, problem) in [
+        (
+            "other",
+            json!({ "text": "A" }),
+            "allow",
+            "no declared text action",
+        ),
+        ("inspect", json!({ "text": "" }), "allow", "`kind.input.text`"),
+        (
+            "inspect",
+            json!({ "text": "A".repeat(64 * 1024 + 1) }),
+            "allow",
+            "`kind.input.text`",
+        ),
+        (
+            "inspect",
+            json!({ "url": "file:///etc/hosts" }),
+            "allow",
+            "`kind.input.url`",
+        ),
+        ("inspect", json!({ "url": long_url }), "allow", "`kind.input.url`"),
+        (
+            "inspect",
+            json!({ "url": "held://1" }),
+            "allow",
+            "`kind.input.url`",
+        ),
+        ("inspect", json!({ "text": "A" }), "deny", "rows:text"),
     ] {
         let report = run(action, input, consent);
         assert!(!report.passed, "{}", report.text);
+        assert!(report.text.contains(problem), "{}", report.text);
         assert!(steps(&report, 0)[0]["problem"].is_string(), "{}", report.text);
         assert!(
             steps(&report, 0)[0]["outcome"]["toasts"].is_null(),
@@ -899,6 +931,66 @@ fn kind_steps_run_a_declared_action_only_with_its_row_grant() {
             report.text
         );
     }
+}
+
+#[test]
+fn kind_steps_leave_the_open_page_alone_and_say_when_an_action_confirms() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_root, package) = capable(
+        json!({ "rows": { "text": ["text"] } }),
+        "export const search = () => [{ title: 'Row', actions: [{ title: 'Open', push: { view: 'page', state: 1 } }] }];\n\
+         export const views = { page: (ctx) => ({ type: 'list', items: [{ title: `state ${ctx.state}` }] }) };\n\
+         export const actions = { act: (data, ctx) => data.text === 'push' ? { type: 'push', view: 'page' }\n\
+           : data.text === 'fieldErrors' ? { type: 'fieldErrors', errors: { a: 'b' } }\n\
+           : data.text === 'replaceState' ? { type: 'replaceState', state: 2, toast: JSON.stringify([ctx.query, ctx.state]) }\n\
+           : { type: data.text } };\n",
+    );
+    let manifest = package.join("package.json");
+    let mut json: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
+    json["dupin"]["provides"] =
+        json!({ "kinds": { "text": { "act": { "field": "text", "confirm": true } } } });
+    fs::write(&manifest, json.to_string()).unwrap();
+    let kind = |effect: &str| json!({ "kind": { "action": "act", "input": { "text": effect } } });
+    let replay = |steps: Vec<Value>| {
+        write_fixture(
+            &package,
+            "kind.json",
+            json!({ "fixture": 1, "replies": { "consent": { "rows:text": "allow" } }, "steps": steps }),
+        );
+        test(&package, false, &|| false).unwrap()
+    };
+    let effects = ["refresh", "pop", "replaceState", "push"];
+
+    let mut steps_on_a_page = vec![json!({ "query": "a" }), json!({ "activate": "Open" })];
+    steps_on_a_page.extend(effects.map(kind));
+    steps_on_a_page.push(json!({ "back": true }));
+    for (skipped, given) in [(2, steps_on_a_page), (0, effects.map(kind).to_vec())] {
+        let report = replay(given);
+        assert!(report.passed, "{}", report.text);
+        for (step, effect) in steps(&report, 0)[skipped..].iter().zip(effects) {
+            let outcome = &step["outcome"];
+            assert_eq!(
+                outcome["effect"],
+                json!({ "confirm": true, "run": { "action": "act", "data": { "text": effect } } })
+            );
+            assert!(
+                outcome["rows"].is_null() && outcome["view"].is_null(),
+                "{outcome}"
+            );
+            assert_eq!(outcome["error"].is_null(), effect != "push", "{outcome}");
+        }
+        assert_eq!(
+            steps(&report, 0)[skipped + 2]["outcome"]["toasts"],
+            json!([r#"["",null]"#])
+        );
+    }
+    let report = replay(vec![kind("fieldErrors")]);
+    assert_eq!(
+        steps(&report, 0)[0]["outcome"]["error"]["code"],
+        "invalid-effect",
+        "{}",
+        report.text
+    );
 }
 
 #[test]

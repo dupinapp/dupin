@@ -500,7 +500,7 @@ fn line(name: &str, value: &str, cap: usize) -> Result<(), String> {
     }
 }
 
-pub(crate) fn validate_actions(actions: &[RowAction], source: Source) -> Result<(), String> {
+pub fn validate_actions(actions: &[RowAction], source: Source) -> Result<(), String> {
     if actions.len() > MAX_ACTIONS {
         return Err("too many `actions`".into());
     }

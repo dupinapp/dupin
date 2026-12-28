@@ -25,7 +25,6 @@ fn kind_steps_take_one_bounded_typed_input() {
         json!({"text": "hi", "url": "https://example.org"}),
         json!({"path": "/tmp/example"}),
         json!({"text": 42}),
-        json!({"text": "\n".repeat(MAX_QUERY_BYTES / 2)}),
     ] {
         let step = json!({"kind": {"action": "inspect", "input": input}});
         assert!(fixture(json!({"fixture": 1, "steps": [step]})).is_err());

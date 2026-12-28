@@ -417,7 +417,9 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Fixture, Diagnostic> {
     if fixture.steps[0].query.is_none() && fixture.steps[0].kind.is_none() {
         return Err(invalid("must start with a `query` or `kind` step".into())
             .field("steps[0]")
-            .hint("Type a query first: `{ \"query\": \"…\" }`."));
+            .hint(
+                "Type a query first: `{ \"query\": \"…\" }`, or replay a row's action with a `kind` step.",
+            ));
     }
     for (index, step) in fixture.steps.iter().enumerate() {
         let at = |message: String| invalid(message).field(format!("steps[{index}]"));
@@ -453,22 +455,16 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Fixture, Diagnostic> {
         if step.fill.as_ref().is_some_and(Map::is_empty) {
             return Err(at("`fill` names no field".into()));
         }
-        if let Some(kind) = &step.kind {
-            if !(1..=64).contains(&kind.action.len())
+        if let Some(kind) = &step.kind
+            && (!(1..=64).contains(&kind.action.len())
                 || !kind
                     .action
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-            {
-                return Err(at(
-                    "`kind.action` must be 1–64 letters, digits or underscores".into()
-                ));
-            }
-            if json!(kind.input).to_string().len() > MAX_QUERY_BYTES {
-                return Err(at(format!(
-                    "`kind.input` must fit in {MAX_QUERY_BYTES} bytes of JSON"
-                )));
-            }
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
+        {
+            return Err(at(
+                "`kind.action` must be 1–64 letters, digits or underscores".into()
+            ));
         }
         if step.data.is_some() && step.event.is_none() {
             return Err(at("`data` goes with an `event`".into()));
