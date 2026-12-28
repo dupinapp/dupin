@@ -204,7 +204,14 @@ fn catalogue_first_keeps_local_matches_when_search_fails_and_reserves_room_for_i
         })
         .unwrap();
     assert_eq!(titles(&shown), ["Beta docs", "Alpha docs", "Marks failed"]);
-    assert!(shown[1].replaces_earlier);
+    assert_eq!(
+        shown[1].withdrawn,
+        shown[0]
+            .items
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>()
+    );
     let View::Text { subtitle, .. } = &shown[1].items[0].view else {
         panic!("{shown:?}");
     };
@@ -245,54 +252,113 @@ fn catalogue_first_lists_a_request_without_cutting_it_or_the_lookups_row() {
     }
 }
 
+struct BelowItsOwnRow(ExtensionProvider);
+
+impl Provider for BelowItsOwnRow {
+    fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
+        self.search_batches(request, &mut |batch| emit(batch.items))
+    }
+
+    fn search_batches(&self, request: &Request, emit: &mut dyn FnMut(Batch)) -> Result<(), ProviderError> {
+        emit(Batch::from(vec![Item::path(
+            "/own".into(),
+            "Own row".into(),
+            Vec::new(),
+        )]));
+        self.0.search_batches(request, emit)
+    }
+}
+
 #[test]
-fn revoking_access_during_a_search_withdraws_the_matches_already_shown() {
+fn a_dropped_answer_withdraws_only_the_rows_it_showed_ahead() {
     use dupin_core::searcher::{Delivery, Searcher};
     use dupin_core::{CommandId, Config, History, Session, session::Effect};
+    use dupin_extension_bridge::Notice;
 
     dupin_extension_host::skip_inside_a_sandbox!();
+    for catalogue_first in [false, true] {
+        let (_folder, extension) = package(
+            &format!(
+                r#", "catalogueFirst": {catalogue_first}, "capabilities": {{"storage": {{"quotaBytes": 1024}}}}"#
+            ),
+            &[(
+                "main.js",
+                r#"import { storage } from 'dupin';
+                   export function items() { return [{ id: 'a', title: 'Alpha docs' }]; }
+                   export async function search() {
+                     await storage.usage().catch(() => {});
+                     return [{ title: 'Computed' }];
+                   }"#,
+            )],
+        );
+        let mut configured = crate::commands::configured(&Config::default()).unwrap();
+        crate::features::extensions::add_extensions(&mut configured, std::slice::from_ref(&extension));
+        let command = CommandId::new("extension.marks").unwrap();
+        let mut session = Session::new(History::default(), configured.registry).unwrap();
+        let generation = session
+            .enter_command(&command, "docs")
+            .unwrap()
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::Search { generation, .. } => Some(*generation),
+                _ => None,
+            })
+            .unwrap();
+
+        let (provider, bridge) = bridged(&extension, Role::Keyword);
+        bridge.set_enabled(&extension.package, true).unwrap();
+        let (revoking, id) = (bridge.clone(), extension.package.clone());
+        bridge.set_listener(move |notice| {
+            if matches!(notice, Notice::ConsentNeeded(_)) {
+                revoking.revoke(&id, &"storage".parse().unwrap()).unwrap();
+            }
+        });
+        let (sender, deliveries) = std::sync::mpsc::channel();
+        let provider = Arc::new(BelowItsOwnRow(provider));
+        let searcher = Searcher::spawn("test", provider, move |delivery| sender.send(delivery).unwrap());
+        searcher.search(generation, "docs".into(), None, None, 50);
+        loop {
+            let delivery = deliveries.recv_timeout(Duration::from_secs(30)).unwrap();
+            let done = matches!(delivery, Delivery::Done { .. });
+            session.deliver_from(command.clone(), delivery);
+            if done {
+                break;
+            }
+        }
+        let titles: Vec<_> = session.items().iter().map(Item::display_title).collect();
+        assert_eq!(
+            titles,
+            ["Own row", "Marks failed"],
+            "catalogueFirst {catalogue_first}"
+        );
+    }
+}
+
+#[test]
+fn matches_held_back_for_requests_that_never_come_follow_the_lookup() {
+    dupin_extension_host::skip_inside_a_sandbox!();
     let (_folder, extension) = package(
-        r#", "catalogueFirst": true, "capabilities": {"storage": {"quotaBytes": 1024}}"#,
+        r#", "catalogueFirst": true, "capabilities": {"storage": {"quotaBytes": 1024}, "clipboard": ["read"]}"#,
         &[(
             "main.js",
-            r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }]; }
-               export function search() { return [{ title: 'Computed' }]; }"#,
+            r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }, { id: 'b', title: 'Beta docs' }]; }
+               export function search(query) {
+                 if (query === 'do') throw new Error('offline');
+                 return [{ id: 'b', title: 'Computed' }];
+               }"#,
         )],
     );
-    let mut configured = crate::commands::configured(&Config::default()).unwrap();
-    crate::features::extensions::add_extensions(&mut configured, std::slice::from_ref(&extension));
-    let command = CommandId::new("extension.marks").unwrap();
-    let mut session = Session::new(History::default(), configured.registry).unwrap();
-    let generation = session
-        .enter_command(&command, "docs")
-        .unwrap()
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Search { generation, .. } => Some(*generation),
-            _ => None,
-        })
-        .unwrap();
-
     let (provider, bridge) = bridged(&extension, Role::Keyword);
     bridge.set_enabled(&extension.package, true).unwrap();
-    let (sender, deliveries) = std::sync::mpsc::channel();
-    let id = extension.package.clone();
-    let revoked = std::sync::Once::new();
-    let searcher = Searcher::spawn("test", Arc::new(provider), move |delivery| {
-        revoked.call_once(|| bridge.revoke(&id, &"storage".parse().unwrap()).unwrap());
-        sender.send(delivery).unwrap();
-    });
-    searcher.search(generation, "docs".into(), None, None, 50);
-    loop {
-        let delivery = deliveries.recv_timeout(Duration::from_secs(30)).unwrap();
-        let done = matches!(delivery, Delivery::Done { .. });
-        session.deliver_from(command.clone(), delivery);
-        if done {
-            break;
-        }
-    }
-    let titles: Vec<_> = session.items().iter().map(Item::display_title).collect();
-    assert_eq!(titles, ["Marks failed"]);
+    let shown = |query| {
+        let mut shown = Vec::new();
+        provider
+            .search_batches(&Request::detached(query, 3), &mut |batch| shown.push(batch))
+            .unwrap();
+        shown
+    };
+    assert_eq!(titles(&shown("docs")), ["Computed", "Alpha docs"]);
+    assert_eq!(titles(&shown("do")), ["Marks failed", "Beta docs", "Alpha docs"]);
 }
 
 #[test]

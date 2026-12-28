@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
@@ -91,6 +92,7 @@ impl ExtensionProvider {
 struct Ahead<'a> {
     asking: &'a mut dyn FnMut() -> (Vec<Item>, usize),
     emit: &'a mut dyn FnMut(Batch),
+    later: &'a mut Vec<Batch>,
 }
 
 pub fn answer(
@@ -109,6 +111,7 @@ pub fn answer(
             Err(error) => (batches, Err(error)),
         };
     }
+    let mut later = Vec::new();
     let rest = keyword_answer(
         extension,
         query,
@@ -119,9 +122,11 @@ pub fn answer(
         Ahead {
             asking: &mut || (Vec::new(), 0),
             emit: &mut |batch| batches.push(batch),
+            later: &mut later,
         },
     );
     let answered = rest.map(|rest| batches.extend(rest));
+    batches.extend(later);
     (batches, answered)
 }
 
@@ -150,7 +155,13 @@ fn keyword_answer(
             if is_cancelled() || !call.services.active() {
                 return Err(RunError::Cancelled);
             }
-            batch.items.truncate(room);
+            let held = batch.items.split_off(room.min(batch.items.len()));
+            if !held.is_empty() {
+                ahead.later.push(Batch {
+                    items: held,
+                    ..batch.clone()
+                });
+            }
             room -= batch.items.len();
             limit -= batch.items.len();
             listed.extend(batch.items.iter().map(|item| item.id.clone()));
@@ -167,6 +178,10 @@ fn keyword_answer(
         extension.remove_listed(&mut rows, &listed);
         rows.truncate(limit);
         limit = limit.saturating_sub(rows.len());
+        let repeated: HashSet<_> = rows.iter().map(|row| extension.entry_id(&row.id)).collect();
+        for batch in ahead.later.iter_mut() {
+            batch.items.retain(|item| !repeated.contains(&item.id));
+        }
         let rows = rows.into_iter().enumerate().map(|(index, row)| {
             let mut shown = row_item(extension, row, false);
             if exports.items && !first {
@@ -783,7 +798,13 @@ impl Provider for ExtensionProvider {
         } else {
             None
         };
-        let mut shown = HashSet::new();
+        let sent = Cell::new(0);
+        let mut send = |batch: Batch| {
+            sent.set(sent.get() + batch.items.len());
+            emit(batch);
+        };
+        let mut shown = Vec::new();
+        let mut later = Vec::new();
         let answer = match role {
             Role::Keyword => {
                 let cancellation = request.cancellation();
@@ -802,11 +823,14 @@ impl Provider for ExtensionProvider {
                             asking: &mut || {
                                 let (mut rows, refused) = self.asking();
                                 rows.extend(refused);
-                                shown.extend(rows.iter().map(|row| row.id.clone()));
                                 let may_still_ask = self.scopes_that_can_ask().saturating_sub(rows.len());
                                 (rows, may_still_ask)
                             },
-                            emit: &mut *emit,
+                            emit: &mut |batch| {
+                                shown.extend(batch.items.iter().map(|item| item.id.clone()));
+                                send(batch);
+                            },
+                            later: &mut later,
                         },
                     )
                 }
@@ -838,8 +862,8 @@ impl Provider for ExtensionProvider {
                 let dropped = self.problem(
                     "Its access changed while it ran, so its answer was dropped. Type again to retry.".into(),
                 );
-                emit(Batch {
-                    replaces_earlier: true,
+                send(Batch {
+                    withdrawn: shown,
                     ..Batch::from(vec![dropped])
                 });
             }
@@ -856,13 +880,13 @@ impl Provider for ExtensionProvider {
         asking.extend(refused);
         asking.retain(|row| !shown.contains(&row.id));
         if !asking.is_empty() {
-            emit(Batch::from(asking));
+            send(Batch::from(asking));
         }
         match answer {
             Ok(batches) => batches
                 .into_iter()
                 .map(|batch| self.with_package_icon(role, batch))
-                .for_each(emit),
+                .for_each(&mut send),
             Err(RunError::Cancelled) => {}
             Err(RunError::Failed(diagnostic)) => {
                 crate::log::warn(&format!(
@@ -878,9 +902,15 @@ impl Provider for ExtensionProvider {
                     } else {
                         capitalized(&diagnostic.message)
                     };
-                    emit(Batch::from(vec![self.failure(subtitle)]));
+                    send(Batch::from(vec![self.failure(subtitle)]));
                 }
             }
+        }
+        let mut room = request.limit.saturating_sub(sent.get());
+        for mut batch in later {
+            batch.items.truncate(room);
+            room -= batch.items.len();
+            send(batch);
         }
         Ok(())
     }

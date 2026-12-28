@@ -24,7 +24,7 @@ pub struct Batch {
     pub accessories: HashMap<String, Vec<Accessory>>,
     pub empty_text: Option<String>,
     pub form: Option<Arc<Form>>,
-    pub replaces_earlier: bool,
+    pub withdrawn: Vec<String>,
 }
 
 impl Batch {
@@ -48,7 +48,7 @@ impl Batch {
             && self.accessories.is_empty()
             && self.empty_text.is_none()
             && self.form.is_none()
-            && !self.replaces_earlier
+            && self.withdrawn.is_empty()
     }
 }
 

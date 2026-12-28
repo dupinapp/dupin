@@ -131,9 +131,7 @@ fn run(
         let generation = job.generation;
         let mut remaining = job.limit;
         let outcome = provider.search_batches(&request, &mut |mut batch| {
-            if batch.replaces_earlier {
-                remaining = job.limit;
-            }
+            remaining = (remaining + batch.withdrawn.len()).min(job.limit);
             batch.items.truncate(remaining);
             remaining -= batch.items.len();
             if (!batch.items.is_empty() || batch.empty_text.is_some()) && is_current(generation) {
