@@ -87,6 +87,7 @@ impl Ui {
         let limit = spec.candidate_limit();
         let due = tx.clock() + spec.deadline.as_secs_f64();
         if let Some(searcher) = self.searchers.get(&command) {
+            self.extensions.starting_search(&command);
             crate::latency::search_started(&command, generation, self.extensions.package(&command));
             searcher.search(generation, query, folder, page, limit);
             self.deadlines.insert(command, (generation, due));

@@ -1,6 +1,7 @@
 import { clipboard, items as catalogue, storage } from 'dupin';
 import type {
 	Action,
+	ActionContext,
 	ActionEffect,
 	CatalogueItem,
 	ClipboardChange,
@@ -15,6 +16,7 @@ import type { Cursor } from './cursor.ts';
 import { clip, cyrb53, finderSize, lengthLabel, line, plural, utf8 } from './text.ts';
 
 interface Preferences {
+	mergeSeparator: 'newline' | 'comma' | 'space';
 	retention: '1d' | '7d' | '30d' | '90d' | 'forever';
 	includeImages: boolean;
 	includeFiles: boolean;
@@ -51,6 +53,7 @@ const TITLE_CHARS = 200;
 const TITLE_BYTES = 512;
 const SUBTITLE_BYTES = 2048;
 const MATCH_BYTES = 64 * 1024;
+const MAX_MERGE_BYTES = 1024 * 1024;
 const FILE_BYTES = 4096;
 const FILE_PATH_COPIES = 2;
 const METADATA_BYTES = 512;
@@ -223,7 +226,12 @@ function row(record: StoredRecord, copy: Copy, shown: View, room: number): Catal
 	const ref = { id: record.id };
 	const needsFile = copy.kind === 'files' ? { needsFile: true } : {};
 	const actions: Action[] = [
-		{ title: 'Copy', run: 'copy', data: ref, ...needsFile },
+		{
+			title: 'Copy',
+			run: 'copy',
+			data: copy.kind === 'text' ? { ...ref, kind: 'text' } : ref,
+			...needsFile,
+		},
 		{ title: 'Paste', run: 'paste', data: ref, alternate: true, ...needsFile },
 	];
 	if (shown.file) actions.push({ title: 'Reveal in Finder', reveal: shown.file });
@@ -550,7 +558,80 @@ async function putBack(id: string): Promise<ActionEffect | null> {
 	return null;
 }
 
+function decodeText(bytes: Uint8Array): string {
+	const escapes = Array.from({ length: 256 }, (_, i) => '%' + i.toString(16).padStart(2, '0'));
+	let result = '';
+	let chunk = '';
+	for (const byte of bytes) {
+		if (chunk.length >= 12288 && (byte & 0xc0) !== 0x80) {
+			result += decodeURIComponent(chunk);
+			chunk = '';
+		}
+		chunk += escapes[byte];
+	}
+	return result + decodeURIComponent(chunk);
+}
+
 export const actions = {
+	async merge(input: { ids?: unknown } | null, ctx: ActionContext): Promise<ActionEffect> {
+		const ids = input?.ids;
+		if (
+			!Array.isArray(ids) ||
+			ids.length < 2 ||
+			ids.length > 64 ||
+			ids.some((id) => typeof id !== 'string' || !id) ||
+			new Set(ids).size !== ids.length
+		)
+			return { type: 'toast', text: 'Select 2 to 64 different text copies.' };
+		const stale = {
+			type: 'toast',
+			text: 'The selected copies are no longer available.',
+		} satisfies ActionEffect;
+		const large = {
+			type: 'toast',
+			text: 'The combined text exceeds 1 MiB.',
+		} satisfies ActionEffect;
+		const prefs = preferences(ctx);
+		const { checkpoint } = await storage.usage();
+		const parts: string[] = [];
+		let bytes = ids.length - 1;
+		let oldest = Infinity;
+		for (const id of ids) {
+			const record = await storage.get(id);
+			if (!record) return stale;
+			const copy = data(record);
+			if (
+				!copy ||
+				copy.kind !== 'text' ||
+				!Number.isFinite(copy.copiedAt) ||
+				!kept(copy, prefs, cutoffOf(prefs)) ||
+				typeof copy.text !== 'string'
+			)
+				return stale;
+			oldest = Math.min(oldest, copy.copiedAt);
+			const [blob] = record.blobs;
+			if (copy.label && !blob) return stale;
+			bytes += blob ? blob.size : utf8(copy.text);
+			if (bytes > MAX_MERGE_BYTES) return large;
+			let text = copy.text;
+			if (blob) {
+				try {
+					const raw = await storage.readBlob(blob.handle);
+					if (raw.length !== blob.size) return stale;
+					text = decodeText(raw);
+				} catch {
+					return stale;
+				}
+			}
+			if (!text.trim()) return stale;
+			parts.push(text);
+		}
+		if ((await storage.usage()).checkpoint !== checkpoint || oldest < cutoffOf(prefs)) return stale;
+		const separator =
+			prefs.mergeSeparator === 'comma' ? ',' : prefs.mergeSeparator === 'space' ? ' ' : '\n';
+		await clipboard.writeText(parts.join(separator));
+		return { type: 'hide' };
+	},
 	async copy({ id }: { id: string }): Promise<ActionEffect> {
 		return (await putBack(id)) ?? { type: 'hide' };
 	},

@@ -6,6 +6,7 @@ use super::{Busy, Ui, query::mark_session_query};
 
 impl Ui {
     pub(super) fn apply(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+        self.collection.reconcile(&self.session);
         if entered(&mut self.entered, &self.session) {
             self.entering = self.on_screen();
             if self.entering {

@@ -174,6 +174,7 @@ impl Ui {
 
     pub(super) fn hide(&mut self, tx: &mut Tx) {
         let effects = self.session.end_private_search();
+        self.collection.clear();
         self.script_entry = None;
         self.script_card = None;
         crate::trace::panel("hide", self.me.is_visible(), self.shown);
