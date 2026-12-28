@@ -41,6 +41,7 @@ Press <kbd>⌘,</kbd> in the panel, or type `dupin settings` and press <kbd>↩<
 | **Relaunch**                                                   | Restarts Dupin, installing a staged update first                                                                                                                                        |
 | General → Advanced → Configuration → **Open file**             | Opens `config.jsonc` in its default editor                                                                                                                                              |
 | General → Advanced → Configuration → **Open folder**           | Reveals the configuration folder (containing `extensions/` and `shaders/`) in Finder, creating it first if needed                                                                       |
+| <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd>, or **Undo …** / **Redo …**     | Undoes or redoes a change to one of the [settings that can be undone](#undo)                                                                                                            |
 | **Show Welcome**                                               | Reopens the [first-run](#first-run) welcome                                                                                                                                             |
 | **Acknowledgements**                                           | Opens the licences and copyright notices for the open-source code and data Dupin includes                                                                                               |
 
@@ -49,6 +50,18 @@ Press <kbd>⌘,</kbd> in the panel, or type `dupin settings` and press <kbd>↩<
 - Settings saves changes to `config.jsonc` when it is writable. With a read-only file, other edits are saved in Dupin's [encrypted storage](./storage.md); see [Configuration](../configuration.md) for paths and precedence.
 - Search settings matches names and related terms across pages without changing their values. Personal snippet text and Sync passphrases are not searchable.
 - Searching for a macOS settings pane in the launcher does not open it until you choose it.
+
+## Undo
+
+<kbd>⌘Z</kbd> in Settings puts back the last setting you changed there, and <kbd>⇧⌘Z</kbd> applies it again. The **Undo …** and **Redo …** buttons at the bottom of the sidebar name what they will change, and are reached with <kbd>Tab</kbd>. Repeat <kbd>⌘Z</kbd> to step back through up to 20 changes. Dragging a slider counts as one change.
+
+It covers appearance settings (except the backdrop), position, rows, display, input source, calculator results, recent items and the file result limit.
+
+- Nothing else is undone: hotkeys and shortcuts, keywords, aliases, snippets, the backdrop, currency conversion, calendar search, clipboard history, extensions and their permissions, sync, updates, the usage ping, System Command Automation and launch at login all stay as they are.
+- While a text field has focus, <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> undo and redo typing instead.
+- Changing one of these settings again discards what could be redone.
+- A setting's earlier changes are forgotten once something else changes it (an edit to `config.jsonc`, `dupin config`, sync), once it becomes locked, or when a save fails.
+- The history lasts until Dupin quits. It restores a value, not the earlier text of `config.jsonc`.
 
 <details>
 <summary>macOS settings panes</summary>

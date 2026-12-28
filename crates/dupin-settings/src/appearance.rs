@@ -17,6 +17,9 @@ const FAMILY: &str = "family:";
 pub trait Host: Sized + 'static {
     fn theme(&self) -> &Theme;
     fn set_theme(&mut self, change: impl FnOnce(&mut Theme));
+    fn slide_theme(&mut self, _done: bool, change: impl FnOnce(&mut Theme)) {
+        self.set_theme(change);
+    }
     fn locked(&self, key: &str) -> bool;
     fn lock_note(&self, locked: bool) -> Option<&'static str>;
     fn active_radius(&self) -> u16;
@@ -328,9 +331,9 @@ fn theme_card<S: Host>(s: &S, k: &Kit, dark: bool) -> El {
         .value_text(format!("{opacity}%"))
         .width(148.0)
         .disabled(locked)
-        .on_change(|s: &mut S, value, _| {
+        .on_change(|s: &mut S, value, done| {
             let value = value.round().clamp(0.0, 100.0) as u8;
-            s.set_theme(move |theme| theme.background_opacity = value);
+            s.slide_theme(done, move |theme| theme.background_opacity = value);
         })
         .build(k);
     let opacity_control = row()

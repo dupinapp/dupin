@@ -21,6 +21,10 @@ impl Host for Prefs {
         self.set(|c| change(&mut c.theme));
     }
 
+    fn slide_theme(&mut self, done: bool, change: impl FnOnce(&mut Theme)) {
+        self.change(|c| change(&mut c.theme), !done);
+    }
+
     fn locked(&self, key: &str) -> bool {
         Prefs::locked(self, key)
     }

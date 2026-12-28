@@ -9,6 +9,7 @@ mod search;
 mod shortcut;
 mod snippets;
 mod sync;
+mod undo;
 mod updates;
 pub mod welcome;
 
@@ -107,6 +108,7 @@ impl Page {
 
 pub struct Prefs {
     config: Config,
+    history: undo::History,
     current: Rc<RefCell<Config>>,
     page: Page,
     find: find::Find,
@@ -183,6 +185,7 @@ impl Prefs {
             sync: sync::SyncPane::default(),
             panel_screen: crate::ui::PanelScreen::current(config.display),
             config,
+            history: Default::default(),
             current,
             page: Page::General,
             find: Default::default(),
@@ -283,6 +286,7 @@ impl Prefs {
             _ => false,
         }) || self.search_shortcut(ev, tx)
             || self.cancel_search(ev, tx)
+            || self.undo_shortcut(ev, tx)
     }
 
     fn shown_page(&self) -> Option<Page> {
@@ -309,6 +313,7 @@ impl Prefs {
         }
         self.adopt(config);
         self.locked_keys = locked_keys;
+        self.history.forget_stale(&self.config, &self.locked_keys);
         self.lock_note = config_lock_note(&self.settings);
         self.config_problem = problem;
     }
@@ -426,6 +431,10 @@ impl Prefs {
     }
 
     fn set(&mut self, change: impl FnOnce(&mut Config)) {
+        self.change(change, false);
+    }
+
+    fn change(&mut self, change: impl FnOnce(&mut Config), held: bool) {
         let base = self.current.borrow().clone();
         self.adopt(base.clone());
         change(&mut self.config);
@@ -434,7 +443,51 @@ impl Prefs {
             self.set_problem(Some(error));
             return;
         }
+        self.history.record(&base, &self.config, &self.locked_keys, held);
         self.save(&base);
+    }
+
+    fn shows_history(&self) -> bool {
+        self.welcome.is_none() && self.page != Page::Snapshots
+    }
+
+    fn undo_name(&self) -> Option<&'static str> {
+        self.history.undo_name().filter(|_| self.shows_history())
+    }
+
+    fn redo_name(&self) -> Option<&'static str> {
+        self.history.redo_name().filter(|_| self.shows_history())
+    }
+
+    fn undo(&mut self) {
+        self.travel(undo::History::undo);
+    }
+
+    fn redo(&mut self) {
+        self.travel(undo::History::redo);
+    }
+
+    fn travel(&mut self, step: fn(&mut undo::History, &Config) -> Option<Config>) {
+        let base = self.current.borrow().clone();
+        self.history.forget_stale(&base, &self.locked_keys);
+        if let Some(config) = step(&mut self.history, &base) {
+            self.adopt(config);
+            self.save(&base);
+        }
+    }
+
+    fn undo_shortcut(&mut self, event: &rune::KeyEvent, tx: &mut Tx) -> bool {
+        if !matches!(event.key, rune::Key::Command('z' | 'Z')) || tx.text_focused() {
+            return false;
+        }
+        if event.mods.shift && self.redo_name().is_some() {
+            self.redo();
+        } else if !event.mods.shift && self.undo_name().is_some() {
+            self.undo();
+        } else {
+            return false;
+        }
+        true
     }
 
     fn save(&mut self, base: &Config) {
@@ -679,6 +732,15 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
         .child(find::field(s, k, matches))
         .child(pages)
         .child(el().grow(1.0))
+        .children(
+            s.undo_name()
+                .map(|name| footer_link(k, "undo-setting", &format!("Undo {name} ⌘Z")).on_press(Prefs::undo)),
+        )
+        .children(
+            s.redo_name().map(|name| {
+                footer_link(k, "redo-setting", &format!("Redo {name} ⇧⌘Z")).on_press(Prefs::redo)
+            }),
+        )
         .child(
             footer_link(k, "show-welcome", "Show Welcome").on_press(|s: &mut Prefs| {
                 s.find = Default::default();
@@ -740,6 +802,7 @@ fn footer_link(k: &Kit, key: &str, label: &str) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dupin_settings::appearance::Host;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -1837,6 +1900,200 @@ mod tests {
                 assert_eq!(s.welcome, None, "{key} should dismiss Welcome");
             });
         }
+    }
+
+    fn saving_state(source: &str) -> (tempfile::TempDir, Prefs, mpsc::Receiver<crate::settings::Update>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.jsonc");
+        std::fs::write(&path, source).unwrap();
+        let (sent, received) = mpsc::channel();
+        let settings = Arc::new(crate::settings::Service::told(
+            crate::settings::Paths {
+                base: Some(path),
+                overlay: None,
+            },
+            move |update| sent.send(update).unwrap(),
+        ));
+        let current = Rc::new(RefCell::new(Config::parse(source).unwrap()));
+        (dir, state(current, settings, false), received)
+    }
+
+    fn reflect(state: &mut Prefs, received: &mpsc::Receiver<crate::settings::Update>) -> Option<String> {
+        let update = received.recv_timeout(Duration::from_secs(10)).unwrap();
+        let config = update.result.unwrap();
+        *state.current.borrow_mut() = config.clone();
+        state.reflect_config(
+            update.revision,
+            config,
+            Default::default(),
+            update.save_problem.clone(),
+        );
+        update.save_problem
+    }
+
+    fn saved(dir: &tempfile::TempDir) -> Config {
+        Config::parse(&std::fs::read_to_string(dir.path().join("config.jsonc")).unwrap()).unwrap()
+    }
+
+    fn command_z(runtime: &mut rune::Runtime<Prefs>, shift: bool) {
+        runtime.key(rune::KeyEvent {
+            key: rune::Key::Command('z'),
+            mods: rune::Mods {
+                cmd: true,
+                shift,
+                ..Default::default()
+            },
+        });
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn command_z_reverts_recorded_settings_newest_first_and_leaves_text_fields_alone() {
+        let (dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        state.set(|config| config.file_limit = 40);
+        reflect(&mut state, &received);
+        state.set(|config| config.calculator = false);
+        reflect(&mut state, &received);
+        state.set(|config| config.telemetry = false);
+        reflect(&mut state, &received);
+        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        runtime.on_key = Some(Prefs::key);
+        runtime.frame(0.0);
+        assert!(
+            runtime
+                .accessibility_tree()
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some("Undo Calculator ⌘Z"))
+        );
+
+        runtime.update(|_, tx| tx.focus("settings-search", true));
+        runtime.frame(0.0);
+        command_z(&mut runtime, false);
+        runtime.update(|s, _| assert!(!s.config.calculator));
+        runtime.update(|_, tx| tx.focus("page-general", true));
+        runtime.frame(0.0);
+
+        for expected in [(40, true), (30, true)] {
+            command_z(&mut runtime, false);
+            runtime.update(|s, _| {
+                assert_eq!((s.config.file_limit, s.config.calculator), expected);
+                assert!(!s.config.telemetry, "consent is never undone");
+                assert_eq!(reflect(s, &received), None);
+            });
+            runtime.frame(0.0);
+        }
+        assert_eq!((saved(&dir).file_limit, saved(&dir).calculator), (30, true));
+        assert!(!saved(&dir).telemetry);
+        assert!(runtime.find("undo-setting").is_none());
+
+        for expected in [(40, true), (40, false)] {
+            command_z(&mut runtime, true);
+            runtime.update(|s, _| {
+                assert_eq!((s.config.file_limit, s.config.calculator), expected);
+                assert_eq!(reflect(s, &received), None);
+            });
+            runtime.frame(0.0);
+        }
+        assert_eq!((saved(&dir).file_limit, saved(&dir).calculator), (40, false));
+        assert!(runtime.find("redo-setting").is_none());
+
+        command_z(&mut runtime, false);
+        runtime.update(|s, _| {
+            assert_eq!(reflect(s, &received), None);
+            s.set(|config| config.show_recent = true);
+            assert_eq!(s.redo_name(), None, "a new change ends the redo history");
+        });
+    }
+
+    #[test]
+    fn a_slider_drag_is_one_change() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        let start = state.config.theme.background_opacity;
+        for (opacity, done) in [(start + 1, false), (start + 2, false), (start + 2, true)] {
+            state.slide_theme(done, |theme| theme.background_opacity = opacity);
+        }
+        state.undo();
+        assert_eq!(state.config.theme.background_opacity, start);
+        assert_eq!(state.undo_name(), None);
+
+        state.redo();
+        assert_eq!(state.config.theme.background_opacity, start + 2);
+        state.undo();
+        for (opacity, done) in [(start + 1, false), (start, true)] {
+            state.slide_theme(done, |theme| theme.background_opacity = opacity);
+        }
+        assert_eq!(
+            state.undo_name(),
+            None,
+            "a drag back to its start changes nothing"
+        );
+    }
+
+    #[test]
+    fn permissions_sync_extensions_and_clipboard_are_never_recorded() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        state.set(|config| config.system_automation = true);
+        state.set(|config| config.extensions = !config.extensions);
+        state.set(|config| config.sync.folder = "/fixture".into());
+        state.set(|config| config.clipboard.enabled = !config.clipboard.enabled);
+        state.set(|config| config.calendar.enabled = !config.calendar.enabled);
+        state.set(|config| config.calculator_currency = !config.calculator_currency);
+        assert_eq!(state.undo_name(), None);
+    }
+
+    #[test]
+    fn a_setting_changed_elsewhere_or_locked_is_forgotten() {
+        let (_dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        state.set(|config| config.file_limit = 40);
+        reflect(&mut state, &received);
+        state.set(|config| config.show_recent = true);
+        reflect(&mut state, &received);
+        let external = Config {
+            file_limit: 70,
+            ..state.config.clone()
+        };
+        *state.current.borrow_mut() = external.clone();
+        state.reflect_config(
+            state.settings.revision(),
+            external.clone(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(state.undo_name(), Some("Recent Items"));
+        state.reflect_config(
+            state.settings.revision(),
+            external.clone(),
+            ["show_recent".into()].into(),
+            None,
+        );
+        assert_eq!(state.undo_name(), None);
+        state.undo();
+        assert_eq!(state.config, external);
+    }
+
+    #[test]
+    fn undo_never_overwrites_a_change_on_disk_and_is_dropped_with_it() {
+        let (dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        state.set(|config| config.file_limit = 40);
+        reflect(&mut state, &received);
+        std::fs::write(dir.path().join("config.jsonc"), r#"{ "file_limit": 70 }"#).unwrap();
+        state.undo();
+        let problem = reflect(&mut state, &received).unwrap();
+        assert!(problem.contains("conflicting setting"), "{problem}");
+        assert_eq!(saved(&dir).file_limit, 70);
+        assert_eq!(state.config.file_limit, 70);
+        assert_eq!((state.undo_name(), state.redo_name()), (None, None));
+    }
+
+    #[test]
+    fn a_failed_save_leaves_nothing_to_undo() {
+        let (dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        std::fs::write(dir.path().join("config.jsonc"), r#"{ "file_limit": 70 }"#).unwrap();
+        state.set(|config| config.file_limit = 40);
+        assert!(reflect(&mut state, &received).is_some());
+        assert_eq!(state.config.file_limit, 70);
+        assert_eq!(state.undo_name(), None);
     }
 
     #[test]
