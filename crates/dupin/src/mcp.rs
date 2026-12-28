@@ -532,7 +532,7 @@ fn extension_tool(
             }
             let extension =
                 std::sync::Arc::new(crate::extensions::load_folder(&package).map_err(diagnostic)?);
-            let batches = crate::extensions::answer(
+            let (batches, answered) = crate::extensions::answer(
                 &extension,
                 query,
                 None,
@@ -540,9 +540,12 @@ fn extension_tool(
                 crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE),
                 cancelled.clone(),
                 &dupin_extension_bridge::Call::none(),
-            )
-            .map_err(|error| match error {
-                dupin_js_runtime::RunError::Failed(failure) => diagnostic(failure),
+            );
+            answered.map_err(|error| match error {
+                dupin_js_runtime::RunError::Failed(failure) if batches.is_empty() => diagnostic(failure),
+                dupin_js_runtime::RunError::Failed(failure) => {
+                    crate::cli::failed_answer_json(&batches, &failure).to_string()
+                }
                 dupin_js_runtime::RunError::Cancelled => "the query was cancelled".into(),
             })?;
             Ok(Output::Json(crate::cli::answer_json(&batches)))

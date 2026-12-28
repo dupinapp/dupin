@@ -108,7 +108,7 @@ dupin ext run examples/extensions/word-count-js --query 'two words'
 <details>
 <summary>What they do</summary>
 
-`check` loads the folder as the launcher does, has the extension host compile it, runs the module's top-level code, confirms it exports `search` or `items`, and reports which. `run` answers one query from `search` and the `items` catalogue, printing the rows under their sections with their actions. An empty `--query` lists the catalogue. `run` answers no host requests: each fails as `unavailable`. To answer them from a fixture and check multiple steps against stated expectations, use `dupin ext test`.
+`check` loads the folder as the launcher does, has the extension host compile it, runs the module's top-level code, confirms it exports `search` or `items`, and reports which. `run` answers one query from `search` and the `items` catalogue, printing the rows under their sections with their actions. An empty `--query` lists the catalogue. When a [`catalogueFirst`](./extension-api.md#itemsctx) package's `search` fails, the catalogue matches are still printed, with the error. `run` answers no host requests: each fails as `unavailable`. To answer them from a fixture and check multiple steps against stated expectations, use `dupin ext test`.
 
 [`crates/dupin-js-runtime/tests/fixtures`](../../crates/dupin-js-runtime/tests/fixtures) holds extensions that break each limit, for comparison.
 

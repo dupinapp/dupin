@@ -577,7 +577,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
         Action::ExtRun(folder, query) => {
             let extension =
                 std::sync::Arc::new(crate::extensions::load_folder(std::path::Path::new(&folder))?);
-            let batches = crate::extensions::answer(
+            let (batches, answered) = crate::extensions::answer(
                 &extension,
                 &query,
                 None,
@@ -585,7 +585,21 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
                 crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE),
                 || false,
                 &dupin_extension_bridge::Call::none(),
-            )?;
+            );
+            if let Err(error) = answered {
+                if !batches.is_empty() {
+                    match &error {
+                        dupin_js_runtime::RunError::Failed(failure) if json => {
+                            return Err(Failure::Report(
+                                failed_answer_json(&batches, failure),
+                                String::new(),
+                            ));
+                        }
+                        _ => crate::out::out!("{}", describe_answer(&batches)),
+                    }
+                }
+                return Err(error.into());
+            }
             if json {
                 return Ok(answer_json(&batches));
             }
@@ -938,6 +952,16 @@ pub(crate) fn answer_json(batches: &[dupin_core::Batch]) -> Value {
         })
         .collect();
     serde_json::json!({"kind": "results", "items": items})
+}
+
+pub(crate) fn failed_answer_json(
+    batches: &[dupin_core::Batch],
+    failure: &dupin_js_runtime::Diagnostic,
+) -> Value {
+    let mut answer = answer_json(batches);
+    answer["error"] = failure.to_string().into();
+    answer["diagnostic"] = serde_json::json!(failure);
+    answer
 }
 
 fn host_image_json(image: &dupin_core::HostImage) -> Value {
