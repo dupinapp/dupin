@@ -6,7 +6,7 @@ use std::time::Instant;
 use dupin_core::{CommandId, Delivery, Page, Provider, Searcher};
 use rune::{AppHandle, ImageCache, Tx, Waker};
 
-use super::Ui;
+use super::{Ui, handoff};
 
 const ICON_CAP: usize = 512;
 
@@ -86,7 +86,9 @@ impl Ui {
         let limit = spec.candidate_limit();
         let due = tx.clock() + spec.deadline.as_secs_f64();
         if let Some(searcher) = self.searchers.get(&command) {
-            self.extensions.starting_search(&command);
+            if self.extensions.starting_search(&command) {
+                self.session.forget_rows(&command, handoff::is_offered);
+            }
             crate::latency::search_started(&command, generation, self.extensions.package(&command));
             searcher.search(generation, query, folder, page, limit);
             self.deadlines.insert(command, (generation, due));

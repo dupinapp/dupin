@@ -2,7 +2,7 @@ use dupin_core::View;
 use rune::tok::type_;
 use rune::{Color, El, ScrollSpec, col, row, text};
 
-use crate::ui::{ActionStage, ApplicationState, Found, SEND_TO, Ui};
+use crate::ui::{ActionStage, ApplicationState, Found, SEND_TO, Ui, legible};
 
 use super::header::{HEADER_H, mode_chip, query_field};
 use super::results::{LIST_PAD, item_icon, list_order, matched_text, visible_rows};
@@ -237,6 +237,15 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 Some(dupin_core::Action::Trash(path)) => Some(path.to_string_lossy()),
                 _ => None,
             };
+            let sent = screen.handed(action_id).map(legible);
+            let handoff = action.handoff_recipient().is_some();
+            let value = |shown: &str| {
+                text(shown)
+                    .font(t.font(type_::LABEL))
+                    .color(t.text)
+                    .w_full()
+                    .wrap_anywhere()
+            };
             let prompt = std::iter::once(
                 col()
                     .padding(16.0)
@@ -252,16 +261,38 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                             .font(t.font(type_::LABEL))
                             .color(t.text_secondary)
                             .wrap()
-                    })),
+                    }))
+                    .children(sent.as_ref().map(|sent| value(&sent.start)))
+                    .children(sent.as_ref().and_then(|sent| sent.cut.as_ref()).map(|cut| {
+                        let characters = if cut.unshown == 1 {
+                            "character is"
+                        } else {
+                            "characters are"
+                        };
+                        text(format!(
+                            "Cut here: {} more {characters} sent but not shown. The end is:",
+                            cut.unshown
+                        ))
+                        .font(t.font(type_::LABEL))
+                        .color(t.destructive)
+                        .wrap()
+                    }))
+                    .children(
+                        sent.as_ref()
+                            .and_then(|sent| sent.cut.as_ref())
+                            .map(|cut| value(&cut.end)),
+                    ),
             );
             let buttons = ["Cancel", confirmation.button.as_str()]
                 .into_iter()
                 .enumerate()
                 .map(|(index, title)| {
                     let on = index == *selected;
-                    let red = t.destructive;
+                    let red = if handoff { accent } else { t.destructive };
+                    let ink = if handoff { t.text } else { red };
                     row()
                         .key(format!("action-{index}"))
+                        .role("button")
                         .w_full()
                         .h(44.0)
                         .px(12.0)
@@ -275,7 +306,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                         .child(text(title).font(t.font(type_::BODY)).color(if on {
                             t.selected_text
                         } else if index == 1 {
-                            red
+                            ink
                         } else {
                             t.text
                         }))
@@ -329,7 +360,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
             };
             let key = screen.key.clone();
             let id = action.id.clone();
-            let tone = if action.confirmation().is_some() {
+            let tone = if action.confirmation().is_some() && action.handoff_recipient().is_none() {
                 Tone::Destructive
             } else {
                 Tone::Plain

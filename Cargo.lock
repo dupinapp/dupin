@@ -933,6 +933,7 @@ dependencies = [
  "dupin-sync",
  "dupin-telemetry",
  "fend-core",
+ "icu_properties",
  "jsonc-parser",
  "libc",
  "naga",
