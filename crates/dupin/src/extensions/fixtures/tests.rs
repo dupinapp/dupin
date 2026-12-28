@@ -1177,6 +1177,7 @@ fn every_example_with_fixtures_passes_them() {
             "unicode",
             "window-management",
             "window-switcher",
+            "worktree",
         ]
     );
 }
