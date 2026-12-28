@@ -93,6 +93,32 @@ fn a_mismatch_fails_with_the_path_and_both_values_and_update_rewrites_it() {
 }
 
 #[test]
+fn a_catalogue_first_replay_keeps_the_local_rows_beside_a_failed_search() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);
+    let manifest = package.join("package.json");
+    let mut declared: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
+    declared["dupin"]["catalogueFirst"] = json!(true);
+    fs::write(&manifest, declared.to_string()).unwrap();
+    fs::write(
+        package.join("src/main.js"),
+        "export const items = () => [{ id: 'a', title: 'Alpha docs' }];\n\
+         export const search = () => { throw new Error('offline'); };\n",
+    )
+    .unwrap();
+    write_fixture(
+        &package,
+        "search.json",
+        json!({ "fixture": 1, "steps": [{ "query": "docs" }] }),
+    );
+
+    let report = test(&package, true, &|| false).unwrap();
+    let outcome = &steps(&report, 0)[0]["outcome"];
+    assert_eq!(outcome["rows"][0]["title"], "Alpha docs", "{}", report.text);
+    assert_eq!(outcome["error"]["code"], "search-threw");
+}
+
+#[test]
 fn errors_steps_that_cannot_run_and_broken_fixtures_are_reported_apart() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_root, package) = scaffolded(dupin_ext_sdk::Template::JavaScript);

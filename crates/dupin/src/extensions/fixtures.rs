@@ -248,12 +248,18 @@ fn query_rows(
     preferences: &Arc<Preferences>,
     call: &Call,
     cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<Row>, RunError> {
+) -> Result<(Vec<Row>, Option<RunError>), RunError> {
     let exports = host.check(&extension.compiled, host.now() + QUERY_DEADLINE, cancelled)?;
     let limit = dupin_js_runtime::MAX_ROWS;
     let mut rows = Vec::new();
-    if exports.search && (extension.empty_query || !query.trim().is_empty()) {
-        rows = host.search_with_preferences(
+    let search = exports.search && (extension.empty_query || !query.trim().is_empty());
+    let first = search && exports.items && extension.catalogue_first;
+    if first {
+        rows = held.search(host, query, limit - 1, preferences, call, cancelled)?;
+    }
+    let mut failed = None;
+    if search {
+        match host.search_with_preferences(
             &extension.compiled,
             query,
             limit,
@@ -261,13 +267,24 @@ fn query_rows(
             host.now() + QUERY_DEADLINE,
             cancelled,
             &call.services,
-        )?;
+        ) {
+            Ok(mut computed) => {
+                if first {
+                    let listed = rows.iter().map(|row| extension.entry_id(&row.id)).collect();
+                    extension.remove_listed(&mut computed, &listed);
+                }
+                computed.truncate(limit - rows.len());
+                rows.extend(computed);
+            }
+            Err(error) if first => failed = Some(error),
+            Err(error) => return Err(error),
+        }
     }
-    if exports.items {
+    if exports.items && !first && rows.len() < limit {
         let left = limit.saturating_sub(rows.len());
         rows.extend(held.search(host, query, left, preferences, call, cancelled)?);
     }
-    Ok(rows)
+    Ok((rows, failed))
 }
 
 fn item_row(extension: &Extension, item: &dupin_core::Item) -> Row {
