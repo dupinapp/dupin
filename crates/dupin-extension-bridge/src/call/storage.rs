@@ -2,22 +2,18 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use dupin_broker::{Permit, Request, Scope, StorageOp};
 use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::authority::revoked;
 use super::{Nothing, Op};
 use crate::services::Failure;
-use crate::{Asker, Session, failure_for};
 
 const MAX_KEY_BYTES: usize = 256;
 const MAX_BLOBS: usize = 16;
 const DEFAULT_PAGE: usize = 50;
 const MAX_PAGE: usize = 200;
 pub(super) const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
-const FILE_HANDLE_PURPOSE: &str = "clipboard file";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -230,102 +226,6 @@ pub(super) fn read(
     }
 }
 
-impl Session {
-    pub(super) fn open_storage(
-        &self,
-        op: StorageOp,
-        asker: Asker<'_>,
-    ) -> Result<(Permit, Arc<crate::storage::Namespace>), Failure> {
-        let permit = self.permit(&Request::Storage { op }, asker)?;
-        let store = self.open_namespace(&permit)?;
-        Ok((permit, store))
-    }
-
-    fn open_namespace(&self, permit: &Permit) -> Result<Arc<crate::storage::Namespace>, Failure> {
-        let storage = &self.bridge.services.storage;
-        let synced = storage.synced_name(&self.package).filter(|_| {
-            let state = self.bridge.lock();
-            matches!(
-                state
-                    .broker
-                    .check(&self.package, &self.revision, &Request::StorageSync, self.trigger),
-                dupin_broker::Decision::Allow(_)
-            )
-        });
-        storage.open(&self.namespace, storage_limits(permit)?, synced.as_deref())
-    }
-
-    pub(crate) fn file_handle(&self, path: &str) -> Option<String> {
-        let permit = {
-            let state = self.bridge.lock();
-            match state.broker.check(
-                &self.package,
-                &self.revision,
-                &Request::Storage { op: StorageOp::Read },
-                self.trigger,
-            ) {
-                dupin_broker::Decision::Allow(permit) => permit,
-                _ => return None,
-            }
-        };
-        let namespace = self.open_namespace(&permit).ok()?;
-        namespace.with(|store| Ok(handle_for(store, path))).ok()
-    }
-
-    pub(crate) fn read_image<R>(
-        &self,
-        image: &crate::ImageRef<'_>,
-        read: impl FnOnce(crate::ImageData<'_>) -> R,
-    ) -> Result<R, Failure> {
-        let permit = {
-            let state = self.bridge.lock();
-            if state.broker.generation(&self.package) != Some(self.generation) {
-                return Err(revoked());
-            }
-            match state.broker.check(
-                &self.package,
-                &self.revision,
-                &Request::Storage { op: StorageOp::Read },
-                self.trigger,
-            ) {
-                dupin_broker::Decision::Allow(permit) => permit,
-                dupin_broker::Decision::Deny(denial) => return Err(failure_for(&denial)),
-                dupin_broker::Decision::NeedsConsent(_) => {
-                    return Err(
-                        Failure::new("needs-consent", "the package may not read its storage yet")
-                            .scope("storage"),
-                    );
-                }
-            }
-        };
-        let namespace = self.open_namespace(&permit)?;
-        let result = match image {
-            crate::ImageRef::Blob(handle) => {
-                let handle = blob_handle(handle, "not a blob handle")?;
-                let bytes = namespace.with(|store| store.read_blob(&handle))?;
-                self.release(&permit, Asker::dupin())?;
-                read(crate::ImageData::Bytes(&bytes))
-            }
-            crate::ImageRef::File { path, handle } => {
-                let expected = namespace.with(|store| Ok(handle_for(store, path)))?;
-                if expected != *handle {
-                    return Err(Failure::new(
-                        "out-of-scope",
-                        "only files a clipboard watch delivered, with their handles, can be drawn",
-                    ));
-                }
-                self.release(&permit, Asker::dupin())?;
-                read(crate::ImageData::File(std::path::Path::new(path)))
-            }
-        };
-        Ok(result)
-    }
-}
-
-pub(super) fn handle_for(store: &dupin_storage::Store, path: &str) -> String {
-    store.host_tag(FILE_HANDLE_PURPOSE, path)
-}
-
 pub(super) fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_storage::BlobHandle, Failure> {
     text.parse().map_err(|_| Failure::invalid(invalid))
 }
@@ -368,16 +268,6 @@ pub(super) fn new_record(
         return Err(too_large());
     }
     Ok(dupin_storage::NewRecord { data, blobs })
-}
-
-pub(super) fn storage_limits(permit: &Permit) -> Result<dupin_storage::Limits, Failure> {
-    match permit.scope() {
-        Scope::Storage {
-            quota_bytes,
-            retention_days,
-        } => Ok(crate::storage::limits(*quota_bytes, *retention_days)),
-        _ => Err(Failure::new("failed", "the permit isn't for storage")),
-    }
 }
 
 fn record_id(id: &str) -> Result<dupin_storage::RecordId, Failure> {
