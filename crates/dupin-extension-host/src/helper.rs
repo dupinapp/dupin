@@ -314,8 +314,19 @@ fn execute(
             "a compile carries the package's source",
         ))),
         Call::Check => package.check(engine, control).map(Outcome::Checked),
-        Call::Search { query, limit } => package
-            .search_with(engine, &query, limit as usize, control, bridge)
+        Call::Search {
+            query,
+            limit,
+            preferences,
+        } => package
+            .search_with(
+                engine,
+                &query,
+                limit as usize,
+                &preferences.into_value(),
+                control,
+                bridge,
+            )
             .map(Outcome::Rows),
         Call::Items {
             cursor,

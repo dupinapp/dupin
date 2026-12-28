@@ -879,11 +879,15 @@ fn every_example_with_fixtures_passes_them() {
         [
             "audio",
             "change-case",
+            "colour",
+            "date-time",
+            "identifiers",
             "notes-js",
             "port",
             "proc",
             "reminders",
             "repo",
+            "unicode",
             "window-management"
         ]
     );

@@ -16,7 +16,7 @@ use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
 use e2e/audio.nu audio-stage
 use e2e/reminders.nu reminders-stage
-use e2e/extension-consent.nu [extension-consent-stage source-review-stage]
+use e2e/extension-consent.nu [extension-consent-stage saved-data-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
@@ -52,6 +52,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         reminders-stage $out
         extension-consent-stage $out
         source-review-stage $out $cli
+        saved-data-stage $out $cli
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
@@ -74,7 +75,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         kana-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, pausing search history, forgetting an app’s usage, Quick Look, Calculator, Settings and list keys, Bluetooth, selecting several files, merging clipboard history on the pasteboard, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, selecting clipboard history to merge, recent folders, joining a calendar meeting, kana folder search and fullscreen Settings passed'
+    print 'e2e: every stage passed'
 }
 
 def main [] {

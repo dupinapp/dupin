@@ -79,16 +79,31 @@ fn an_engine_runs_one_call_and_refuses_a_second() {
     let engine = engine();
     let mut bridge = Unavailable::default();
     let rows = package
-        .search_with(&engine, "", MAX_ROWS, timeout(DEADLINE), &mut bridge)
+        .search_with(
+            &engine,
+            "",
+            MAX_ROWS,
+            &serde_json::json!({}),
+            timeout(DEADLINE),
+            &mut bridge,
+        )
         .unwrap();
     assert_eq!(text(&rows[0]), ("1", ""));
-    let refused = failure(package.search_with(&engine, "", MAX_ROWS, timeout(DEADLINE), &mut bridge));
+    let refused = failure(package.search_with(
+        &engine,
+        "",
+        MAX_ROWS,
+        &serde_json::json!({}),
+        timeout(DEADLINE),
+        &mut bridge,
+    ));
     assert_eq!(refused.code, "engine-error", "{refused:?}");
     let rows = package
         .search_with(
             &Engine::new().unwrap(),
             "",
             MAX_ROWS,
+            &serde_json::json!({}),
             timeout(DEADLINE),
             &mut bridge,
         )
