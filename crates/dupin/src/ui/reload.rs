@@ -80,6 +80,7 @@ impl Ui {
             self.configuration.locked_keys = locked_keys;
         }
         let previous = self.configuration.values.borrow().clone();
+        let readable = update.result.is_ok();
         let (snapshot, read_problem) = reconcile_snapshot(
             update.result,
             &self.acknowledged_config,
@@ -109,9 +110,12 @@ impl Ui {
                 Some(error)
             }
         };
-        let save_error = problem
-            .clone()
-            .or_else(|| update.save_problem.clone().filter(|_| !self.save_written));
+        let save_error = pending_problem(
+            problem.clone(),
+            update.save_problem.as_deref(),
+            self.save_written,
+            readable,
+        );
         let problems: Vec<_> = [
             problem,
             read_problem,
@@ -146,7 +150,7 @@ impl Ui {
         if !ours || self.save_written {
             return;
         }
-        match update.save_problem.or_else(|| update.result.err()) {
+        match overtaken_problem(update.save_problem, update.result) {
             Some(problem) => {
                 self.configuration.hotkey.discard_reservations();
                 self.finish_save(update.revision, Some(problem), tx);
@@ -177,6 +181,23 @@ pub(super) fn backdrop_source(pick: &Backdrop) -> crate::shader::Source {
         crate::log::warn(problem);
     }
     source
+}
+
+fn overtaken_problem(save_problem: Option<String>, result: Result<Config, String>) -> Option<String> {
+    save_problem.or_else(|| result.err())
+}
+
+fn pending_problem(
+    problem: Option<String>,
+    later_save_problem: Option<&str>,
+    written: bool,
+    readable: bool,
+) -> Option<String> {
+    problem.or_else(|| {
+        later_save_problem
+            .filter(|_| !(written && readable))
+            .map(str::to_owned)
+    })
 }
 
 fn reconcile_snapshot(
@@ -240,6 +261,30 @@ mod tests {
         let (retained, problem) = reconcile_snapshot(invalid, &themed, Some("write failed"));
         assert_eq!(retained.unwrap(), themed);
         assert!(problem.is_some());
+    }
+
+    #[test]
+    fn a_save_overtaken_by_another_is_answered_with_what_became_of_it() {
+        let unreadable = Some("unreadable".to_owned());
+        assert_eq!(
+            overtaken_problem(None, Err("unreadable".into())),
+            unreadable,
+            "its file could not be read back"
+        );
+        assert_eq!(
+            overtaken_problem(None, Ok(Config::default())),
+            None,
+            "it was written"
+        );
+
+        let later = Some("unreadable");
+        assert_eq!(pending_problem(None, later, true, true), None);
+        assert_eq!(
+            pending_problem(None, later, true, false),
+            unreadable,
+            "the old configuration is restored, so what was written is unbound"
+        );
+        assert_eq!(pending_problem(None, later, false, true), unreadable);
     }
 
     #[test]
