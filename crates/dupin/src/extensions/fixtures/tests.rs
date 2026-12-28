@@ -881,14 +881,17 @@ fn every_example_with_fixtures_passes_them() {
             "change-case",
             "colour",
             "date-time",
+            "github-work",
             "identifiers",
             "notes-js",
             "port",
             "proc",
             "reminders",
             "repo",
+            "ssh",
+            "tailscale",
             "unicode",
-            "window-management"
+            "window-management",
         ]
     );
 }

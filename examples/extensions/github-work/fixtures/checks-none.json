@@ -1,0 +1,96 @@
+{
+	"fixture": 1,
+	"description": "A pull request without checks leaves the list as it was.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "checks",
+				"args": [
+					"pr",
+					"checks",
+					"https://github.com/example/widgets/pull/12",
+					"--json=name,bucket,workflow,link"
+				],
+				"status": 1,
+				"stdout": "",
+				"stderr": ""
+			}
+		],
+		"storage": [
+			{
+				"at": 1796125500000,
+				"entries": [
+					{
+						"group": "reviews",
+						"status": [],
+						"title": "Add keyboard navigation",
+						"url": "https://github.com/example/widgets/pull/12"
+					}
+				]
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "keyboard",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/12"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/12",
+								"title": "Copy link"
+							},
+							{
+								"run": {
+									"action": "checks",
+									"data": "https://github.com/example/widgets/pull/12"
+								},
+								"title": "Show checks"
+							},
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"id": "reviews:example/widgets#12",
+						"keywords": ["example/widgets", "12"],
+						"subtitle": "Review requests · example/widgets#12",
+						"title": "Add keyboard navigation"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Show checks",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "checks",
+						"data": "https://github.com/example/widgets/pull/12"
+					}
+				},
+				"toasts": ["No checks to show. There may be none, or gh could not read them."]
+			}
+		}
+	]
+}

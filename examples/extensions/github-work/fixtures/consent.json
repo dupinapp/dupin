@@ -1,0 +1,126 @@
+{
+	"fixture": 1,
+	"description": "Typing never runs gh, and Refresh waits for the commands to be allowed.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"consent": {
+			"exec:assigned": "pending",
+			"exec:authored": "pending",
+			"exec:failing": "pending",
+			"exec:reviews": "pending"
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Nothing saved yet. Reads your open work with gh",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "cache",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Nothing saved yet. Reads your open work with gh",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Refresh from GitHub",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "refresh",
+						"data": null
+					}
+				},
+				"error": {
+					"code": "action-threw",
+					"column": 16,
+					"file": "dupin",
+					"hint": "Catch the error inside the action, or return `{ type: \"toast\", text }` to explain it.",
+					"line": 18,
+					"message": "the action threw DupinError: Allow the extension to run the program you pick for “reviews” with \"search\" \"prs\" \"--review-requested=@me\" \"--state=open\" \"--archived=false\" \"--sort=updated\" \"--limit=30\" \"--json=title,url,isDraft\" and read its output first."
+				}
+			}
+		}
+	]
+}

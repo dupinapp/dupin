@@ -1,0 +1,254 @@
+{
+	"fixture": 1,
+	"description": "Submitting the form searches one repository once, and typing on the result page filters it without another command. Links outside that repository are dropped.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "repository",
+				"args": [
+					"search",
+					"issues",
+					"--repo=example/widgets",
+					"--include-prs",
+					"--match=title",
+					"--state=open",
+					"--sort=updated",
+					"--limit=20",
+					"--json=title,url",
+					"--",
+					"crash on start"
+				],
+				"status": 0,
+				"stdout": "[{\"title\": \"Crash on start with an empty list\", \"url\": \"https://github.com/example/widgets/issues/7\"}, {\"title\": \"Fix the crash on start\", \"url\": \"https://github.com/example/widgets/pull/12\"}, {\"title\": \"Another repository\", \"url\": \"https://github.com/example/gadgets/issues/1\"}, {\"title\": \"Another host\", \"url\": \"https://github.com.evil.example/example/widgets/issues/2\"}]",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "search a repository",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Search a repository",
+			"expect": {
+				"effect": {
+					"push": {
+						"state": null,
+						"view": "search"
+					}
+				},
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": ""
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": ""
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"fill": {
+				"repository": "example/widgets",
+				"terms": "crash on start"
+			},
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash on start"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "issue"
+							}
+						],
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/issues/7"
+							},
+							{
+								"copy": "https://github.com/example/widgets/issues/7",
+								"title": "Copy link"
+							}
+						],
+						"id": "#0",
+						"subtitle": "example/widgets#7",
+						"title": "Crash on start with an empty list"
+					},
+					{
+						"accessories": [
+							{
+								"tag": "pull request"
+							}
+						],
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/12"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/12",
+								"title": "Copy link"
+							}
+						],
+						"id": "#1",
+						"subtitle": "example/widgets#12",
+						"title": "Fix the crash on start"
+					}
+				],
+				"selected": 0,
+				"view": {
+					"depth": 2,
+					"emptyText": "Nothing open matches",
+					"name": "found",
+					"state": {
+						"found": [
+							{
+								"title": "Crash on start with an empty list",
+								"url": "https://github.com/example/widgets/issues/7"
+							},
+							{
+								"title": "Fix the crash on start",
+								"url": "https://github.com/example/widgets/pull/12"
+							}
+						],
+						"repository": "example/widgets"
+					},
+					"title": "Results",
+					"type": "list"
+				}
+			}
+		},
+		{
+			"query": "12",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "pull request"
+							}
+						],
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/12"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/12",
+								"title": "Copy link"
+							}
+						],
+						"id": "#0",
+						"subtitle": "example/widgets#12",
+						"title": "Fix the crash on start"
+					}
+				],
+				"selected": 0,
+				"view": {
+					"depth": 2,
+					"emptyText": "Nothing open matches",
+					"name": "found",
+					"state": {
+						"found": [
+							{
+								"title": "Crash on start with an empty list",
+								"url": "https://github.com/example/widgets/issues/7"
+							},
+							{
+								"title": "Fix the crash on start",
+								"url": "https://github.com/example/widgets/pull/12"
+							}
+						],
+						"repository": "example/widgets"
+					},
+					"title": "Results",
+					"type": "list"
+				}
+			}
+		},
+		{
+			"activate": "open",
+			"expect": {
+				"effect": {
+					"url": "https://github.com/example/widgets/pull/12"
+				}
+			}
+		}
+	]
+}
