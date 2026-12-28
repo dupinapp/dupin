@@ -122,6 +122,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "merge_separator": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MergeSeparator"
+            }
+          ],
+          "default": "newline",
+          "description": "Separates text entries when you merge a selection in clipboard history."
+        },
         "remove_ignored_apps": {
           "default": [],
           "description": "Default exclusions whose copies are read after all.",
@@ -432,6 +441,14 @@
         }
       },
       "type": "object"
+    },
+    "MergeSeparator": {
+      "enum": [
+        "newline",
+        "space",
+        "comma"
+      ],
+      "type": "string"
     },
     "Position": {
       "enum": [

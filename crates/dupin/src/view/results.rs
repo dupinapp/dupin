@@ -377,6 +377,9 @@ pub(super) fn card(
         .fill(t.card)
         .border(1.0, if on { accent } else { Color::TRANSPARENT });
     let mut header = row().w_full().center_y().gap(12.0);
+    if let Some(label) = s.collection_label(index) {
+        header = header.child(text(label).font(t.font(type_::BODY)).color(accent));
+    }
     header = match title {
         Some(title) => header.child(
             text(title)
@@ -486,15 +489,19 @@ fn result_row(s: &Ui, item: &Item, index: usize, on: bool, gutter: bool, t: &Res
         if on { t.selected_text } else { t.text },
     );
     let id = s.session.result_key(index);
-    dupin_panel::result_row(
-        item,
-        t,
-        s.theme.row_height as f32,
-        on,
-        icon,
-        s.session.accessories(index),
-        || crate::extensions::Clock::launcher().now_ms(),
-    )
+    let marked;
+    let accessories = s.session.accessories(index);
+    let accessories = if let Some(label) = s.collection_label(index) {
+        marked = std::iter::once(dupin_core::Accessory::Text(label))
+            .chain(accessories.iter().cloned())
+            .collect::<Vec<_>>();
+        &marked[..]
+    } else {
+        accessories
+    };
+    dupin_panel::result_row(item, t, s.theme.row_height as f32, on, icon, accessories, || {
+        crate::extensions::Clock::launcher().now_ms()
+    })
     .on_press_tx(move |s: &mut Ui, tx| s.open(&id, tx))
 }
 

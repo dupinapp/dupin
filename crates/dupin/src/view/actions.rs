@@ -309,7 +309,11 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 let title = matched_title(title, found, on, t, accent);
                 action_row(title, place, filter_selected, row_height, destructive, t, accent)
             };
-            let Some(action) = screen.item.actions.get(found.index) else {
+            let index = found.index;
+            if let Some(title) = screen.collection_title(index) {
+                return row(title, false).on_press_tx(move |s: &mut Ui, tx| s.pick_operation(index, tx));
+            }
+            let Some(action) = screen.item.actions.get(index) else {
                 return row(SEND_TO, false).on_press_tx(Ui::show_receivers);
             };
             let key = screen.key.clone();

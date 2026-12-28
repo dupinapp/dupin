@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dupin_core::{Anchor, CommandId, ExtensionRequest, Navigated, Page, Provider};
-use dupin_extension_bridge::{Bridge, Notice, PackageId, ScopeKey, Trigger};
+use dupin_extension_bridge::{Bridge, Generation, Notice, PackageId, ScopeKey, Trigger};
 use dupin_extension_host::ActionEffect;
 use dupin_js_runtime::{Acted, PageContext, RunError};
 use rune::Tx;
@@ -19,7 +19,7 @@ pub(crate) struct Extensions {
     packages: Packages,
     active: Vec<Arc<Extension>>,
     registered: HashMap<CommandId, (Arc<Extension>, Role)>,
-    searched: HashMap<CommandId, Party>,
+    results: HashMap<CommandId, (PackageId, Generation)>,
     ports: HashMap<CommandId, Arc<Port>>,
     pub(super) bridge: Bridge,
     search_on_change: HashSet<PackageId>,
@@ -47,7 +47,7 @@ impl Extensions {
             packages: Packages::new(bridge.clone()),
             active: Vec::new(),
             registered: HashMap::new(),
-            searched: HashMap::new(),
+            results: HashMap::new(),
             ports,
             bridge,
             search_on_change: HashSet::new(),
@@ -89,23 +89,39 @@ impl Extensions {
     }
 
     pub(super) fn starting_search(&mut self, command: &CommandId) -> bool {
-        let Some((extension, _)) = self.registered.get(command) else {
-            return false;
+        let started = self.registered.get(command).and_then(|(extension, _)| {
+            let generation = self.bridge.generation(&extension.package)?;
+            Some((extension.package.clone(), generation))
+        });
+        let previous = match &started {
+            Some(started) => self.results.insert(command.clone(), started.clone()),
+            None => self.results.remove(command),
         };
-        let Some(generation) = self.bridge.generation(&extension.package) else {
-            return false;
-        };
-        let party = Party {
-            package: extension.package.clone(),
-            generation,
-        };
-        self.searched
-            .insert(command.clone(), party.clone())
-            .is_some_and(|previous| previous != party)
+        previous.is_some_and(|previous| Some(previous) != started)
     }
 
-    pub(super) fn searched(&self, command: &CommandId) -> Option<&Party> {
-        self.searched.get(command)
+    pub(super) fn searched(&self, command: &CommandId) -> Option<Party> {
+        let (package, generation) = self.results.get(command)?;
+        Some(Party {
+            package: package.clone(),
+            generation: *generation,
+        })
+    }
+
+    pub(super) fn result_generation(&self, origin: &CommandId) -> Option<Generation> {
+        let (extension, _) = self.registered.get(origin)?;
+        let (package, generation) = self.results.get(origin)?;
+        (extension.package == *package
+            && self.bridge.is_current(package, Some(*generation))
+            && self.bridge.is_enabled(package))
+        .then_some(*generation)
+    }
+
+    fn access_generation(&self, origin: &CommandId) -> Option<Generation> {
+        let (extension, _) = self.registered.get(origin)?;
+        self.bridge
+            .generation(&extension.package)
+            .filter(|_| self.bridge.is_enabled(&extension.package))
     }
 
     fn lists_catalogue_of(&self, current: &CommandId, package: &PackageId) -> bool {
@@ -389,6 +405,8 @@ impl Ui {
                 .map(|(command, _)| command.clone())
                 .collect();
             for command in commands {
+                self.collection
+                    .discard_stale(&command, self.extensions.access_generation(&command));
                 self.session.forget_rows(&command, |row| {
                     crate::extensions::is_answered_consent_row(row, bridge, id)
                 });
@@ -521,7 +539,7 @@ impl Ui {
                     Some(party)
                         if party.package.as_str() == sender && party.current(&self.extensions.bridge) =>
                     {
-                        Some(party.clone())
+                        Some(party)
                     }
                     _ => return self.show_handoff_notice(handoff::REFUSED.into(), tx),
                 }
@@ -565,8 +583,14 @@ impl Ui {
                 let mut data = serde_json::Map::new();
                 data.insert(field.as_str().to_owned(), value.into());
                 let transfer = source.map(|source| Transfer { permit, source });
-                let started =
-                    self.start_extension_action(extension.id.clone(), action, data.into(), None, transfer);
+                let started = self.start_extension_action(
+                    extension.id.clone(),
+                    action,
+                    data.into(),
+                    None,
+                    transfer,
+                    None,
+                );
                 if handoff && !started {
                     self.show_handoff_notice(handoff::REFUSED.into(), tx);
                 }
@@ -601,7 +625,18 @@ impl Ui {
         action: String,
         data: serde_json::Value,
     ) {
-        self.start_extension_action(extension, action, data, None, None);
+        self.start_extension_action(extension, action, data, None, None, None);
+    }
+
+    pub(super) fn run_selected_extension_action(
+        &mut self,
+        extension: String,
+        action: String,
+        data: serde_json::Value,
+        expected: Generation,
+        running: Arc<()>,
+    ) -> bool {
+        self.start_extension_action(extension, action, data, None, None, Some((expected, running)))
     }
 
     pub(super) fn run_bound_extension_action(
@@ -611,7 +646,7 @@ impl Ui {
         data: serde_json::Value,
         item: dupin_core::Item,
     ) {
-        self.start_extension_action(extension, action, data, Some(item), None);
+        self.start_extension_action(extension, action, data, Some(item), None, None);
     }
 
     fn start_extension_action(
@@ -621,6 +656,7 @@ impl Ui {
         data: serde_json::Value,
         bound: Option<dupin_core::Item>,
         transfer: Option<Transfer>,
+        selection: Option<(Generation, Arc<()>)>,
     ) -> bool {
         let Some(extension) = self.registered_extension(&extension) else {
             let anchor = self.session.anchor();
@@ -633,7 +669,11 @@ impl Ui {
             None => self.page_context(&extension),
         };
         let bridge = self.extensions.bridge.clone();
-        let Some(call) = bridge.begin(&extension.package, &extension.revision, Trigger::Activation) else {
+        let (expected, running) = selection.unzip();
+        let Some(call) = bridge
+            .begin(&extension.package, &extension.revision, Trigger::Activation)
+            .filter(|call| expected.is_none() || call.generation == expected)
+        else {
             self.form_answered(&anchor);
             return false;
         };
@@ -658,6 +698,7 @@ impl Ui {
                 )
             };
             acting.acted(move |ui, tx| {
+                drop(running);
                 ui.form_answered(&anchor);
                 let handoff = transfer.is_some();
                 let stale = transfer

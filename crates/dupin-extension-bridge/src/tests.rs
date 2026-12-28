@@ -1816,7 +1816,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
     let declares = |value| Capabilities::parse(&value).unwrap();
     let _ = bridge.install(&id, revision(), declares(serde_json::json!({})));
     bridge.set_enabled(&id, true).unwrap();
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "undeclared");
 
     let _ = bridge.install(
@@ -1824,7 +1824,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         revision(),
         declares(serde_json::json!({ "clipboard": ["paste"] })),
     );
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "needs-consent");
     let pending = bridge.pending(Some(&id));
     assert_eq!(pending[0].key().to_string(), "clipboard:paste");
@@ -1833,7 +1833,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         bridge.authorize(&id, &paste, Trigger::Query).unwrap_err().code(),
         "needs-activation"
     );
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "needs-consent");
     assert_eq!(
         bridge.pending(Some(&id))[0].permission,
@@ -1841,20 +1841,20 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
     );
 
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "os-denied");
     assert!(
         bridge.os_refused(&id).is_empty(),
         "Dupin's own paste falls back to copying, so its refusal isn't the package's"
     );
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
-    let permit = bridge.authorize(&id, &paste, Trigger::Activation).unwrap();
-    assert!(bridge.validate(&permit));
+    let permit = bridge.permit_paste(&id).unwrap();
+    assert!(bridge.may_still_paste(&permit));
     bridge
         .revoke(&id, &ScopeKey::Clipboard(ClipboardAccess::Paste))
         .unwrap();
     assert!(
-        !bridge.validate(&permit),
+        !bridge.may_still_paste(&permit),
         "a revocation reaches a paste not yet made"
     );
     let missing = PackageId::new("missing").unwrap();
