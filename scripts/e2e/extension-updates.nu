@@ -9,6 +9,7 @@ use driver.nu [
     type-text
 ]
 use ../e2e-state.nu has-match
+use extension-consent.nu press-settings-button
 
 export def extension-updates-stage [out: path] {
     let focused = {|r| $r.ok and $r.data?.match?.ref_id? != null }
@@ -36,10 +37,7 @@ export def extension-updates-stage [out: path] {
     ad $out extension-updates-run-check click $check.data.match.ref_id | ignore
     let available = {|r| mentions $r 'Update available' }
     poll $out extension-updates-available-status $available snapshot --app $DUPIN
-    let update = poll $out extension-updates-update-again $focused find --app $DUPIN --role button --name Update --exact --first
-    ad $out extension-updates-scroll-update scroll-to $update.data.match.ref_id | ignore
-    let update = poll $out extension-updates-visible-update $focused find --app $DUPIN --role button --name Update --exact --first
-    ad $out extension-updates-update-one click $update.data.match.ref_id | ignore
+    press-settings-button $out extension-updates-update-one Update pagedown
     let updated = {|r| mentions $r 'Updated · 0.2.0' }
     poll $out extension-updates-updated-status $updated snapshot --app $DUPIN
     evidence $out extension-updated
