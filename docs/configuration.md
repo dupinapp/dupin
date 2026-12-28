@@ -50,7 +50,7 @@ Each feature's configuration keys are documented on its own page; see [Feature c
 <details>
 <summary>Errors and reloads</summary>
 
-Any unrecognized key at any depth, such as one from a newer version of Dupin, is reported as an error and otherwise ignored. The rest of the file still applies at launch and on reload, and Settings keeps that key and the rest of the file when saving changes. At launch, any other parse error causes Dupin to report the problem and fall back to the defaults for what it can't read: each invalid top-level key or object falls back on its own, and the rest of the file still applies. The file stays invalid until it's fixed, and Settings will not save to it in the meantime. On reload, such an error or an unavailable new hotkey keeps the previous configuration active. Errors appear in Settings and the next time the panel is shown (a reload never opens the panel on its own), and clear as soon as you fix the file.
+Any unrecognized key at any depth, such as one from a newer version of Dupin, is reported as an error and otherwise ignored. The rest of the file still applies at launch and on reload, and Settings keeps that key and the rest of the file when saving changes. At launch, any other parse error causes Dupin to report the problem and fall back to the defaults for what it can't read: each invalid top-level key or object falls back on its own, and the rest of the file still applies; in `preferred_apps`, only the invalid entry is dropped. The file stays invalid until it's fixed, and Settings will not save to it in the meantime. On reload, such an error or an unavailable new hotkey keeps the previous configuration active. Errors appear in Settings and the next time the panel is shown (a reload never opens the panel on its own), and clear as soon as you fix the file.
 
 Dupin reloads changes automatically while running, including atomic replacements and symlink retargets.
 
@@ -201,6 +201,7 @@ The module installs this flake's `packages.<system>.dupin` by default. Because t
 - [Dictionary](./features/dictionary.md#configuration)
 - [Extensions](./features/extensions.md#turning-them-on)
 - [File ranking](./features/files.md#file-ranking)
+- [Preferred applications](./features/files.md#preferred-applications): `preferred_apps`, the app each file type opens with
 - [Hotkeys](./features/hotkeys.md#configuration)
 - [Keywords and aliases](./features/keywords.md#aliases)
 - [Launch at login](./features/settings.md#launch-at-login)

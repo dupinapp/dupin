@@ -71,8 +71,7 @@ impl Ui {
             }
             Address::Alias(AliasTarget::File(path)) => {
                 self.dismiss(tx);
-                let path = crate::features::aliases::expand(&path);
-                self.run_workspace_action(dupin_mac::workspace::Action::Open(path));
+                self.open_file(crate::features::aliases::expand(&path));
             }
             Address::Row { command, row } if command == crate::features::system::BINDING_NAME => {
                 self.run_bound_system_row(&keys, &row, tx);
@@ -106,8 +105,7 @@ impl Ui {
             None => self.session.search_main(query),
         };
         self.action_screen = None;
-        self.apply(effects, tx);
-        self.show(tx);
+        self.show_with(tx, |ui, tx| ui.apply(effects, tx));
     }
 
     fn run_bound_system_row(&mut self, keys: &str, row: &str, tx: &mut Tx) {
@@ -137,7 +135,7 @@ impl Ui {
                 tx,
             );
         };
-        if !self.shown {
+        if !self.shown && !self.show_after_close {
             self.front.capture();
         }
         let bridge = self.extensions.bridge.clone();

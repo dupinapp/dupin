@@ -716,7 +716,7 @@ impl Broker {
         if let Some(reason) = request.exceeds(declared) {
             return Decision::Deny(Denial::OutOfScope { key, reason });
         }
-        if request.needs_activation(declared) && trigger != Trigger::Activation {
+        if !request.may_run(declared, trigger) {
             return Decision::Deny(Denial::NeedsActivation);
         }
         let needs = |reason| {

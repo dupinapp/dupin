@@ -10,7 +10,7 @@ use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
 use e2e/system-commands.nu system-commands-stage
 use e2e/system-settings.nu system-pane
-use e2e/files.nu [file-actions-stage finder-tags-stage]
+use e2e/files.nu [file-actions-stage finder-tags-stage preferred-apps-stage]
 use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
@@ -28,6 +28,7 @@ use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/window-choices.nu window-choices-stage
 use e2e/text-preference.nu text-preference-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
@@ -45,6 +46,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         system-pane $out
         finder-tags-stage $out
         file-actions-stage $out
+        preferred-apps-stage $out
         clipboard-merge-stage $out $cli
         scripts-stage $out
         extension-images-stage $out
@@ -74,6 +76,14 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         let name = $file | path basename
         let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
         cp $file ($out | path join $name)
+    }
+    let choices = $out | path join window-choices
+    run-suite $app $choices --record=$record {|out, cli|
+        launcher-stage $out
+        window-choices-stage $out $cli
+    }
+    for file in (glob ($choices | path join '*.{png,mp4}')) {
+        cp $file ($out | path join $'choices-($file | path basename)')
     }
     let fullscreen = $out | path join fullscreen
     run-suite $app $fullscreen --record=$record {|out, _cli|
