@@ -225,6 +225,19 @@ impl World {
         records.into_iter().map(|record| record.data).collect()
     }
 
+    fn watched_file(&self, id: &PackageId, path: &str) -> serde_json::Value {
+        let (send, receive) = std::sync::mpsc::channel();
+        self.bridge
+            .watch_clipboard(id, &revision(), move |event, _| send.send(event).unwrap());
+        self.clipboard.pending_event(serde_json::json!({
+            "type": "files", "files": [{ "path": path }]
+        }))();
+        let event = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        self.bridge.unwatch_clipboard(id);
+        assert_eq!(event["files"][0]["path"], path);
+        event["files"][0].clone()
+    }
+
     fn grant(&self, key: &str) {
         let key: ScopeKey = key.parse().unwrap();
         let scope = self
@@ -1409,7 +1422,7 @@ fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
 fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
-        serde_json::json!({ "clipboard": ["write"], "storage": { "quotaBytes": 4096 } }),
+        serde_json::json!({ "clipboard": ["watch", "write"], "storage": { "quotaBytes": 4096 } }),
         &guest(
             "export const search = () => [];
              export const actions = {
@@ -1425,10 +1438,16 @@ fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     );
     world.enable();
     world.grant("clipboard:write");
-    world.grant("storage");
+    world.grant("clipboard:watch");
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
     let secret = world.folder.path().join("id_ed25519");
     std::fs::write(&secret, "key").unwrap();
     let path = secret.to_string_lossy().into_owned();
+    assert!(world.watched_file(&world.id, &path).get("handle").is_none());
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    world.grant("storage");
     let toast = |name: &str, data: serde_json::Value| match world.act(name, data).unwrap().effect {
         Some(ActionEffect::Toast { text }) => text,
         other => panic!("{other:?}"),
@@ -1440,12 +1459,8 @@ fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     );
     assert_eq!(*world.clipboard.text.lock().unwrap(), None);
 
-    let handle = world
-        .bridge
-        .inner
-        .access(&world.id, Trigger::Background)
-        .and_then(|access| access.file_handle(&path))
-        .unwrap();
+    let file = world.watched_file(&world.id, &path);
+    let handle = file["handle"].as_str().unwrap();
     assert_eq!(
         toast("write", serde_json::json!({ "path": path, "handle": handle })),
         "ok undefined"
@@ -1855,7 +1870,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
 #[test]
 fn a_row_draws_only_images_from_its_own_package() {
     dupin_extension_host::skip_inside_a_sandbox!();
-    let capabilities = serde_json::json!({ "storage": { "quotaBytes": 4096 } });
+    let capabilities = serde_json::json!({ "clipboard": ["watch"], "storage": { "quotaBytes": 4096 } });
     let world = world(
         capabilities.clone(),
         &guest(
@@ -1880,6 +1895,10 @@ fn a_row_draws_only_images_from_its_own_package() {
     );
 
     world.grant("storage");
+    world.grant("clipboard:watch");
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
     let handle = world.first("");
     assert_eq!(
         draw(&world.id, ImageRef::Blob(&handle)).unwrap(),
@@ -1891,8 +1910,12 @@ fn a_row_draws_only_images_from_its_own_package() {
         .bridge
         .install(&other, revision(), Capabilities::parse(&capabilities).unwrap());
     world.bridge.set_enabled(&other, true).unwrap();
-    let scope = world.bridge.scopes(&other).remove(0).scope;
-    world.bridge.allow(&other, &revision(), &scope, None).unwrap();
+    for entry in world.bridge.scopes(&other) {
+        world
+            .bridge
+            .allow(&other, &revision(), &entry.scope, None)
+            .unwrap();
+    }
     assert_eq!(
         draw(&other, ImageRef::Blob(&handle)).unwrap_err().code(),
         "not-found",
@@ -1908,12 +1931,10 @@ fn a_row_draws_only_images_from_its_own_package() {
     let path = world.folder.path().join("Screenshot.png");
     let path = path.to_string_lossy().into_owned();
     let handle_of = |id: &PackageId| {
-        world
-            .bridge
-            .inner
-            .access(id, Trigger::Background)
-            .and_then(|access| access.file_handle(&path))
+        world.watched_file(id, &path)["handle"]
+            .as_str()
             .unwrap()
+            .to_owned()
     };
     let delivered = handle_of(&world.id);
     assert_eq!(
