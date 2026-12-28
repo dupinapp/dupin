@@ -640,6 +640,18 @@ fn name_of(s: &Prefs, id: &PackageId) -> String {
         .map_or_else(|| id.to_string(), |extension| extension.title.clone())
 }
 
+fn storage_note(bridge: &Bridge, id: &PackageId, scope: &Scope) -> Option<&'static str> {
+    match scope {
+        Scope::Storage { .. } if bridge.has_saved_data(id) => Some(
+            "Data already saved is still here. Allowing this lets the extension read it. Delete Data removes it from this Mac.",
+        ),
+        Scope::StorageSync => {
+            Some("Allowing this also lets the extension read what it saved on your other Macs.")
+        }
+        _ => None,
+    }
+}
+
 fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El {
     let (id, revision, scope) = (
         request.package.clone(),
@@ -657,6 +669,14 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         }
         ConsentReason::Changed => "The extension changed. Review this permission again.".into(),
         ConsentReason::NotGranted => request.key().to_string(),
+    };
+    let note = s
+        .access
+        .as_ref()
+        .and_then(|bridge| storage_note(bridge, &request.package, &request.scope));
+    let detail = match note {
+        Some(note) => format!("{detail} · {note}"),
+        None => detail,
     };
     let allow = if let ConsentReason::OsAccess(permission) = request.reason {
         request_access_button(k, &format!("pending-{index}-request"), permission)
@@ -769,6 +789,9 @@ fn build_row(k: &Kit, index: usize, extension: &Listed, blocked: bool) -> El {
                     .set_blocked(&id, &revision, !blocked)
                     .err()
                     .map(|e| e.to_string());
+                if s.extension_problem.is_none() {
+                    s.forget_history();
+                }
             }
         })
         .build(k)
@@ -853,6 +876,12 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     }
     for input in dupin_extension_bridge::exec_inputs(&scope) {
         detail.push_str(&format!(" · input {{{input}}} is one line of text"));
+    }
+    if !granted
+        && state != ConsentState::DeniedByBase
+        && let Some(note) = storage_note(bridge, &extension.package, &scope)
+    {
+        detail.push_str(&format!(" · {note}"));
     }
     stacked(
         k,
@@ -1145,6 +1174,9 @@ impl Prefs {
         };
         let picked = binding.as_deref().map(shown_path);
         let result = bridge.allow(id, revision, scope, binding);
+        if result.is_ok() {
+            self.forget_history();
+        }
         self.extension_problem = match result {
             Ok(()) => picked.map(|path| format!("Allowed {path}.")),
             Err(error) => Some(error.to_string()),
@@ -1153,7 +1185,11 @@ impl Prefs {
 
     fn revoke(&mut self, id: &PackageId, key: &dupin_extension_bridge::ScopeKey) {
         let Some(bridge) = self.access.clone() else { return };
-        self.extension_problem = match bridge.revoke(id, key) {
+        let result = bridge.revoke(id, key);
+        if result.is_ok() {
+            self.forget_history();
+        }
+        self.extension_problem = match result {
             Ok(()) if *key == dupin_extension_bridge::ScopeKey::Storage => Some(format!(
                 "Revoked. {}'s stored data is kept until you delete it or remove the extension.",
                 name_of(self, id)
@@ -1167,6 +1203,7 @@ impl Prefs {
         let Some(bridge) = self.access.clone() else { return };
         let (id, origin) = (id.clone(), bridge.origin(id));
         self.extension_problem = Some(format!("Deleting {}'s stored data.", name_of(self, &id)));
+        self.forget_history();
         std::thread::spawn(move || {
             if let Err(failure) = bridge.delete_data(&id, origin) {
                 crate::log::warn(&format!("couldn't delete {id}'s stored data: {failure}"));
@@ -1185,6 +1222,9 @@ impl Prefs {
             .set_enabled_for(id, revision, enabled)
             .err()
             .map(|error| error.to_string());
+        if self.extension_problem.is_none() {
+            self.forget_history();
+        }
         if enabled && self.extension_problem.is_none() {
             for permission in os_access_to_request(&bridge, id) {
                 self.request_os_access(permission);

@@ -868,7 +868,7 @@ impl Ui {
             ExtensionRequest::Review => {
                 self.prefs.update(move |prefs, tx| prefs.show_extensions(id, tx));
                 self.prepare_settings();
-                self.hide(tx);
+                self.hide_and_reset(tx);
                 return;
             }
         };
