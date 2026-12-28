@@ -62,6 +62,15 @@ pub struct Config {
     pub history_excluded_apps: Vec<String>,
     #[schemars(description = "The most file search results shown, capped at 10,000; 0 shows none.")]
     pub file_limit: usize,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(
+        description = "Lowercase file extensions without dots mapped to application bundle identifiers for Open.",
+        extend(
+            "propertyNames" = {"pattern": r"^[^./\sA-Z]+$"},
+            "additionalProperties" = {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"}
+        )
+    )]
+    pub preferred_apps: BTreeMap<String, String>,
     #[schemars(
         description = "Directories whose files rank lower in file search without being excluded; an empty list turns this off."
     )]
@@ -177,6 +186,7 @@ impl Default for Config {
             pinned_apps: Vec::new(),
             history_excluded_apps: Vec::new(),
             file_limit: files::DEFAULT_LIMIT,
+            preferred_apps: BTreeMap::new(),
             file_demotions: files::default_demotions(),
             dictionary_keywords: dictionary::default_keywords(),
             display: DisplaySelection::default(),
@@ -211,6 +221,22 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn preferred_app(&self, path: &std::path::Path) -> Option<&str> {
+        let extension = path.extension()?.to_str()?.to_lowercase();
+        self.preferred_apps.get(&extension).map(String::as_str)
+    }
+
+    pub fn check_preferred_apps(&self) -> Result<(), String> {
+        self.preferred_apps
+            .iter()
+            .try_for_each(|(extension, bundle)| check_preferred_app(extension, bundle))
+    }
+
+    pub fn drop_invalid_preferred_apps(&mut self) {
+        self.preferred_apps
+            .retain(|extension, bundle| check_preferred_app(extension, bundle).is_ok());
+    }
+
     pub fn parse(src: &str) -> Result<Config, source::SourceError> {
         Self::from_object(source::read(src)?).map_err(|error| error.located_in(src))
     }
@@ -237,6 +263,20 @@ impl Config {
 
 fn is_app_path(path: &str) -> bool {
     path.starts_with('/') && !path.ends_with('/')
+}
+
+fn check_preferred_app(extension: &str, bundle: &str) -> Result<(), String> {
+    let refused = |ch: char| matches!(ch, '.' | '/') || ch.is_whitespace() || ch.is_control();
+    if extension.is_empty() || extension != extension.to_lowercase() || extension.contains(refused) {
+        return Err(format!(
+            "a `preferred_apps` key is a lowercase file extension without a dot, such as `md`, not {extension:?}"
+        ));
+    }
+    AliasTarget::parse(&format!("app:{bundle}")).map(drop).map_err(|_| {
+        format!(
+            "`preferred_apps.{extension}` takes a bundle identifier such as `com.apple.TextEdit`, not {bundle:?}"
+        )
+    })
 }
 
 const SHARED_KEYS: &[&str] = &[
@@ -269,6 +309,38 @@ impl<'de> Deserialize<'de> for Retired {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preferred_apps_match_only_the_final_extension() {
+        let config = super::Config::parse(r#"{ "preferred_apps": { "md": "org.example.Editor" } }"#).unwrap();
+        assert_eq!(
+            config.preferred_app("notes.MD".as_ref()),
+            Some("org.example.Editor")
+        );
+        assert_eq!(config.preferred_app("notes.md.txt".as_ref()), None);
+        assert_eq!(config.preferred_app(".md".as_ref()), None);
+    }
+
+    #[test]
+    fn a_preferred_app_that_cant_match_is_named_and_the_others_kept() {
+        for (entry, expected) in [
+            (r#""MD": "org.example.Editor""#, "not \"MD\""),
+            (r#"".md": "org.example.Editor""#, "not \".md\""),
+            (r#""": "org.example.Editor""#, "not \"\""),
+            (r#""txt": """#, "`preferred_apps.txt` takes a bundle identifier"),
+            (
+                r#""txt": "app:org.example.Editor""#,
+                "`preferred_apps.txt` takes a bundle identifier",
+            ),
+        ] {
+            let source = format!(r#"{{ "preferred_apps": {{ "rs": "org.example.Editor", {entry} }} }}"#);
+            let mut config = super::Config::parse(&source).unwrap();
+            let problem = config.check_preferred_apps().unwrap_err();
+            assert!(problem.contains(expected), "{source}: {problem}");
+            config.drop_invalid_preferred_apps();
+            assert_eq!(config.preferred_apps.keys().collect::<Vec<_>>(), ["rs"]);
+        }
+    }
+
     use super::Config;
 
     #[test]

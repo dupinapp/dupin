@@ -194,6 +194,24 @@ mod tests {
     }
 
     #[test]
+    fn an_invalid_preferred_app_leaves_the_others_applied() {
+        let dir = scratch("preferred-apps");
+        let path = dir.join("config.jsonc");
+        let source = r#"{ "preferred_apps": { "md": "org.example.Editor", "TXT": "org.example.Editor" } }"#;
+        std::fs::write(&path, source).unwrap();
+
+        let (config, _, problem) = load(&Paths {
+            base: Some(path),
+            overlay: None,
+        });
+        assert_eq!(config.preferred_apps.keys().collect::<Vec<_>>(), ["md"]);
+        let problem = problem.unwrap();
+        assert!(problem.contains("\"TXT\""), "{problem}");
+        assert!(check(source).unwrap_err().contains("TXT"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn an_excluded_app_that_cant_match_leaves_the_others_excluded() {
         let dir = scratch("excluded-apps");
         let path = dir.join("config.jsonc");

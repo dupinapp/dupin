@@ -173,6 +173,7 @@ impl Layers {
             config.up_key.clear();
             config.down_key.clear();
         }
+        config.drop_invalid_preferred_apps();
         config.drop_unmatchable_excluded_apps();
         (config, locked_keys)
     }
@@ -181,6 +182,7 @@ impl Layers {
 pub(super) fn check_values(config: &Config) -> Result<(), String> {
     crate::composition::check(&config.advanced)?;
     crate::list_keys::check(config)?;
+    config.check_preferred_apps()?;
     config.check_history_excluded_apps()
 }
 
