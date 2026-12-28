@@ -19,7 +19,7 @@ impl SnippetRun {
 pub(super) enum Delivery {
     Copy,
     Paste,
-    Extension(dupin_extension_bridge::Permit),
+    Extension(dupin_extension_bridge::PastePermit),
 }
 
 pub(super) enum RowText {
@@ -90,7 +90,7 @@ impl Ui {
     fn finish_snippet(&self, text: String, delivery: Delivery, tx: &mut Tx) {
         match delivery {
             Delivery::Paste => self.post_paste(Some(text), None),
-            Delivery::Extension(permit) if self.extensions.bridge.validate(&permit) => {
+            Delivery::Extension(permit) if self.extensions.bridge.may_still_paste(&permit) => {
                 self.post_paste(Some(text), Some(permit));
             }
             Delivery::Copy | Delivery::Extension(_) => tx.copy(text),

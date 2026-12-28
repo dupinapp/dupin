@@ -4,6 +4,7 @@
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
 use e2e/bottom.nu bottom-stage
+use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
@@ -14,6 +15,7 @@ use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
 use e2e/audio.nu audio-stage
+use e2e/paste.nu extension-paste-stage
 use e2e/reminders.nu reminders-stage
 use e2e/extension-consent.nu [extension-consent-stage saved-data-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
@@ -32,6 +34,8 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
         bottom-stage $out
+        pause-history-stage $out
+        forget-usage-stage $out
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out $cli
@@ -46,6 +50,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         digit-word-start-stage $out
         action-helpers-stage $out
         audio-stage $out
+        extension-paste-stage $out
         reminders-stage $out
         extension-consent-stage $out
         source-review-stage $out $cli

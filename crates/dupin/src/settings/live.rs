@@ -396,6 +396,7 @@ fn save_to_disk(
             &effective.locked_keys,
         )?;
     }
+    super::layers::check_values(&current)?;
     if layers.base_read_only {
         let stored = paths
             .overlay
@@ -1368,6 +1369,29 @@ mod tests {
         };
         let result = save_to_disk(&paths, &[save], None, |path, source| fs::write(path, source));
         (result, fs::read_to_string(path).unwrap())
+    }
+
+    #[test]
+    fn a_save_that_adds_an_excluded_app_that_cant_match_writes_nothing() {
+        let unmatchable = |config: &mut Config| config.history_excluded_apps = vec!["Notes.app".into()];
+        let source = "{ \"file_limit\": 20 }\n";
+        let (result, saved) = save_over(source, unmatchable);
+        assert!(result.unwrap_err().contains("\"Notes.app\""));
+        assert_eq!(saved, source);
+
+        let temp = TempDir::new();
+        let (paths, _, overlay) = linked_base(&temp, r#"{ "position": "top" }"#);
+        let (base, _, _) = super::super::layers::load(&paths);
+        let mut desired = base.clone();
+        unmatchable(&mut desired);
+        let save = Save {
+            revision: 1,
+            base,
+            desired,
+        };
+        let result = save_to_disk(&paths, &[save], None, |path, source| fs::write(path, source));
+        assert!(result.unwrap_err().contains("\"Notes.app\""));
+        assert_eq!(stored(&overlay), None);
     }
 
     #[test]
