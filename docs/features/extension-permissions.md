@@ -130,6 +130,16 @@ Calendars, reminders, contacts, reading or watching the clipboard, pasting, wind
 
 </details>
 
+## Inspecting permission checks
+
+With Dupin running, use `dupin ext trace start weather` to start an empty trace for the package named `weather`. A name that no loaded package has is an error and leaves a running trace as it was. A bundled package's name starts with `bundled:`. Use the extension, then run `dupin ext trace show`, which gives the traced `package` with its events. Run `dupin ext trace stop` to stop recording and erase the trace.
+
+The launcher keeps the latest 128 checks in memory until you stop, start another trace or quit. Each event gives the time in Unix milliseconds, the capability and the broker decision (`allowed`, `denied` or `needs_consent`). A denied event also gives the [error code](#errors) as `code`. An allowed check means the broker issued a permit. The operation may still fail or be cancelled. One action can trigger several checks.
+
+An empty trace doesn't mean the extension made no request. Turn the package on first, as one that is off doesn't run. A call with malformed arguments, or one dropped because the package's access changed, fails before the check and isn't recorded. Neither are checks that Dupin makes for itself, such as when it draws an image in a row.
+
+Events omit package and scope names, destinations, paths, arguments and content. For example, all HTTP GET checks appear as `http:GET`. The trace starts off and is never saved or synced.
+
 ## Errors
 
 A failed request rejects with a `DupinError` whose `code` the extension can branch on, such as `needs-consent`, `needs-activation` or `out-of-scope`.

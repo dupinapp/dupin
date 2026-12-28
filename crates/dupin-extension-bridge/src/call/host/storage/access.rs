@@ -74,9 +74,12 @@ impl PackageAccess {
         let synced = storage.synced_name(&self.package).filter(|_| {
             let state = self.bridge.lock();
             matches!(
-                state
-                    .broker
-                    .check(&self.package, &self.revision, &Request::StorageSync, self.trigger),
+                state.broker.check_unrecorded(
+                    &self.package,
+                    &self.revision,
+                    &Request::StorageSync,
+                    self.trigger
+                ),
                 dupin_broker::Decision::Allow(_)
             )
         });
@@ -91,7 +94,7 @@ impl PackageAccess {
             {
                 return None;
             }
-            match state.broker.check(
+            match state.broker.check_unrecorded(
                 &self.package,
                 &self.revision,
                 &Request::Storage { op: StorageOp::Read },
@@ -115,7 +118,7 @@ impl PackageAccess {
             if state.broker.generation(&self.package) != Some(self.generation) {
                 return Err(revoked());
             }
-            match state.broker.check(
+            match state.broker.check_unrecorded(
                 &self.package,
                 &self.revision,
                 &Request::Storage { op: StorageOp::Read },
