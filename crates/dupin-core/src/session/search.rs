@@ -283,6 +283,8 @@ impl Session {
                 Batch::default()
             }
         };
+        state.ids.retain(|id| !batch.withdrawn.contains(id));
+        state.items.retain(|item| !batch.withdrawn.contains(&item.id));
         if batch.empty_text.is_some() {
             state.empty_text.clone_from(&batch.empty_text);
         }
@@ -295,6 +297,7 @@ impl Session {
                 mut accessories,
                 empty_text: _,
                 form,
+                withdrawn: _,
             } = batch;
             let section: Option<Arc<str>> = section.map(Into::into);
             let shown = self.search.presentations.entry(origin.clone()).or_default();
