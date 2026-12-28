@@ -110,12 +110,12 @@ Shaders are shared as packages, using the same mechanism as [extension distribut
 
 Tag a version and add the `dupin-extension` topic so `dupin ext search` lists it; anyone can then install it with `dupin ext install github:someone/neon-shaders`. **Backdrop** then lists **Neon Grid**, and picking it sets `"backdrop": "ext:neon-shaders/grid"`. An extension with a `keyword` can contribute shaders the same way, alongside its code.
 
-| Rule         | Limit                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Shaders      | Up to 16, each named with 1–64 lowercase letters, digits or hyphens                                                        |
-| `title`      | 1–80 characters                                                                                                            |
-| `file`       | A `.wgsl` file inside the package, at most 32 KB                                                                           |
-| No `keyword` | Cannot include code-only keys: `main`, `defaultSearch`, `emptyQuery`, `match`, `preferences`, `capabilities` or `provides` |
+| Rule         | Limit                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shaders      | Up to 16, each named with 1–64 lowercase letters, digits or hyphens                                                                          |
+| `title`      | 1–80 characters                                                                                                                              |
+| `file`       | A `.wgsl` file inside the package, at most 32 KB                                                                                             |
+| No `keyword` | Cannot include code-only keys: `main`, `defaultSearch`, `emptyQuery`, `catalogueFirst`, `match`, `preferences`, `capabilities` or `provides` |
 
 Shaders require no capabilities because they read only `b` and bind no resources. `dupin ext check <dir>` compiles each shader the same way the backdrop does and reports the first error with its file, line and column; installing only checks that each referenced file exists. See [Extension manifest](./extension-manifest.md#shaders) for the key itself.
 

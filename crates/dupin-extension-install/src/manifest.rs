@@ -248,6 +248,12 @@ mod tests {
         let mut extra = base();
         extra["dupin"]["entry"] = json!("x.js");
         assert_eq!(parsed(extra).unwrap_err().field.as_deref(), Some("dupin.entry"));
+        let mut unflagged = base();
+        unflagged["dupin"]["catalogueFirst"] = json!("yes");
+        assert_eq!(
+            parsed(unflagged).unwrap_err().field.as_deref(),
+            Some("dupin.catalogueFirst")
+        );
         let mut spaced = base();
         spaced["dupin"]["keyword"] = json!("w c");
         assert_eq!(

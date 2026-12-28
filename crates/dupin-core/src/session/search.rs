@@ -278,6 +278,11 @@ impl Session {
                 Batch::default()
             }
         };
+        if batch.replaces_earlier {
+            state.items.clear();
+            state.ids.clear();
+            state.empty_text = None;
+        }
         if batch.empty_text.is_some() {
             state.empty_text.clone_from(&batch.empty_text);
         }
@@ -290,6 +295,7 @@ impl Session {
                 mut accessories,
                 empty_text: _,
                 form,
+                replaces_earlier: _,
             } = batch;
             let section: Option<Arc<str>> = section.map(Into::into);
             let shown = self.search.presentations.entry(origin.clone()).or_default();

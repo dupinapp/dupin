@@ -5,6 +5,11 @@
 		"title": "E2E Catalogue First",
 		"keyword": "firsttest",
 		"main": "main.js",
-		"catalogueFirst": true
+		"catalogueFirst": true,
+		"capabilities": {
+			"storage": {
+				"quotaBytes": 1024
+			}
+		}
 	}
 }

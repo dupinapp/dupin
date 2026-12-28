@@ -20,7 +20,7 @@ An extension's manifest is the `dupin` key of its `package.json`, keeping config
 | `dupin.main`           | `main.js` | The module that exports `search` or `items`: a `.js`, `.mjs`, `.ts`, `.mts` or `.tsx` file inside the folder, such as `dist/index.js` or `src/main.ts`.                                                    |
 | `dupin.defaultSearch`  | `false`   | `true` lists the package's [`items()`](./extension-api.md#itemsctx) catalogue in the [main search](./extension-api.md#the-main-search) too, ranked alongside apps.                                         |
 | `dupin.emptyQuery`     | `false`   | `true` calls [`search`](./extension-api.md#searchquery-ctx) with an empty query as soon as the keyword is typed, for a package with something to show before anything is typed, such as upcoming events.   |
-| `dupin.catalogueFirst` | `false`   | Show [catalogue matches](./extension-api.md#itemsctx) under the keyword before running `search`.                                                                                                           |
+| `dupin.catalogueFirst` | `false`   | With both `items` and `search`, `true` lists [catalogue matches](./extension-api.md#itemsctx) under the keyword before running `search`.                                                                   |
 | `dupin.match`          | `"fuzzy"` | `"words"` matches the catalogue the way a history is searched; see [Matching words](./extension-api.md#matching-words).                                                                                    |
 | `dupin.preferences`    | None      | Choices every call receives as `ctx.preferences`; see [Preferences](#preferences).                                                                                                                         |
 | `dupin.capabilities`   | None      | What the extension may ask to use; see [Extension capabilities](./extension-permissions.md).                                                                                                               |
@@ -78,7 +78,7 @@ A built-in feature that ships as a package reads these values from its Settings 
 }
 ```
 
-Settings → Appearance lists them under **Backdrop**, and `config.jsonc` selects one with `"backdrop": "ext:<package>/<name>"`. A package without a `keyword` is a shader pack: Dupin never runs code from it, so it needs no `main` and may not declare `main`, `defaultSearch`, `emptyQuery`, `match`, `preferences`, `capabilities` or `provides`. [Sharing shaders](./shaders.md#sharing-shaders) has the rest.
+Settings → Appearance lists them under **Backdrop**, and `config.jsonc` selects one with `"backdrop": "ext:<package>/<name>"`. A package without a `keyword` is a shader pack: Dupin never runs code from it, so it needs no `main` and may not declare `main`, `defaultSearch`, `emptyQuery`, `catalogueFirst`, `match`, `preferences`, `capabilities` or `provides`. [Sharing shaders](./shaders.md#sharing-shaders) has the rest.
 
 ## Modules and TypeScript
 

@@ -163,7 +163,7 @@ fn catalogue_first_keeps_local_matches_when_search_fails_and_reserves_room_for_i
             r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }, { id: 'b', title: 'Beta docs' }]; }
                export async function search(query, ctx) {
                  if (query === 'Beta') throw new Error('offline');
-                 return [{ title: 'Limit ' + ctx.limit }, { id: 'b', title: 'Duplicate' }];
+                 return [{ id: 'b', title: 'Duplicate' }, { title: 'Limit ' + ctx.limit }];
                }"#,
         )],
     );
@@ -173,13 +173,24 @@ fn catalogue_first_keeps_local_matches_when_search_fails_and_reserves_room_for_i
         .search_batches(&Request::detached("docs", 2), &mut |batch| shown.push(batch))
         .unwrap();
     assert_eq!(shown.len(), 2);
-    assert_eq!(titles(&shown), ["Beta docs", "Limit 1"]);
+    assert_eq!(titles(&shown), ["Beta docs", "Limit 2"]);
     assert_eq!(
         titles_of(&provider, "docs"),
-        ["Beta docs", "Alpha docs", "Limit 48"]
+        ["Beta docs", "Alpha docs", "Limit 50"]
     );
     assert_eq!(titles_of(&provider, "Beta"), ["Beta docs", "Marks failed"]);
     assert_eq!(titles_of(&provider, ""), ["Alpha docs", "Beta docs"]);
+    let (answered, failed) = super::answer(
+        &extension,
+        "Beta",
+        None,
+        50,
+        super::deadline_in(QUERY_DEADLINE),
+        || false,
+        &Call::none(),
+    );
+    assert_eq!(titles(&answered), ["Beta docs"]);
+    assert_matches!(failed, Err(dupin_js_runtime::RunError::Failed(_)));
 
     let (provider, bridge) = bridged(&extension, Role::Keyword);
     bridge.set_enabled(&extension.package, true).unwrap();
@@ -193,10 +204,95 @@ fn catalogue_first_keeps_local_matches_when_search_fails_and_reserves_room_for_i
         })
         .unwrap();
     assert_eq!(titles(&shown), ["Beta docs", "Alpha docs", "Marks failed"]);
+    assert!(shown[1].replaces_earlier);
     let View::Text { subtitle, .. } = &shown[1].items[0].view else {
         panic!("{shown:?}");
     };
     assert!(subtitle.contains("access changed"));
+}
+
+#[test]
+fn catalogue_first_lists_a_request_without_cutting_it_or_the_lookups_row() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    const ASKED: &str = "Allow Marks to keep up to 1024 bytes of encrypted data?";
+    for (items_asks, expected) in [
+        (true, [ASKED, "Beta docs", "Computed"]),
+        (false, ["Beta docs", ASKED, "Computed"]),
+    ] {
+        let source = format!(
+            r#"import {{ storage }} from 'dupin';
+               const ask = () => storage.usage().catch(() => {{}});
+               export async function items() {{
+                 if ({items_asks}) await ask();
+                 return [{{ id: 'a', title: 'Alpha docs' }}, {{ id: 'b', title: 'Beta docs' }}];
+               }}
+               export async function search() {{
+                 if (!{items_asks}) await ask();
+                 return [{{ title: 'Computed' }}];
+               }}"#
+        );
+        let (_folder, extension) = package(
+            r#", "catalogueFirst": true, "capabilities": {"storage": {"quotaBytes": 1024}}"#,
+            &[("main.js", source.as_str())],
+        );
+        let (provider, bridge) = bridged(&extension, Role::Keyword);
+        bridge.set_enabled(&extension.package, true).unwrap();
+        let mut shown = Vec::new();
+        provider
+            .search_batches(&Request::detached("docs", 3), &mut |batch| shown.push(batch))
+            .unwrap();
+        assert_eq!(titles(&shown), expected);
+    }
+}
+
+#[test]
+fn revoking_access_during_a_search_withdraws_the_matches_already_shown() {
+    use dupin_core::searcher::{Delivery, Searcher};
+    use dupin_core::{CommandId, Config, History, Session, session::Effect};
+
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "catalogueFirst": true, "capabilities": {"storage": {"quotaBytes": 1024}}"#,
+        &[(
+            "main.js",
+            r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }]; }
+               export function search() { return [{ title: 'Computed' }]; }"#,
+        )],
+    );
+    let mut configured = crate::commands::configured(&Config::default()).unwrap();
+    crate::features::extensions::add_extensions(&mut configured, std::slice::from_ref(&extension));
+    let command = CommandId::new("extension.marks").unwrap();
+    let mut session = Session::new(History::default(), configured.registry).unwrap();
+    let generation = session
+        .enter_command(&command, "docs")
+        .unwrap()
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Search { generation, .. } => Some(*generation),
+            _ => None,
+        })
+        .unwrap();
+
+    let (provider, bridge) = bridged(&extension, Role::Keyword);
+    bridge.set_enabled(&extension.package, true).unwrap();
+    let (sender, deliveries) = std::sync::mpsc::channel();
+    let id = extension.package.clone();
+    let revoked = std::sync::Once::new();
+    let searcher = Searcher::spawn("test", Arc::new(provider), move |delivery| {
+        revoked.call_once(|| bridge.revoke(&id, &"storage".parse().unwrap()).unwrap());
+        sender.send(delivery).unwrap();
+    });
+    searcher.search(generation, "docs".into(), None, None, 50);
+    loop {
+        let delivery = deliveries.recv_timeout(Duration::from_secs(30)).unwrap();
+        let done = matches!(delivery, Delivery::Done { .. });
+        session.deliver_from(command.clone(), delivery);
+        if done {
+            break;
+        }
+    }
+    let titles: Vec<_> = session.items().iter().map(Item::display_title).collect();
+    assert_eq!(titles, ["Marks failed"]);
 }
 
 #[test]

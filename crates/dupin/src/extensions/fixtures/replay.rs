@@ -344,7 +344,7 @@ impl Replayer<'_> {
     fn answer(&mut self, outcome: &mut Map<String, Value>) {
         self.changed = true;
         let answered = match self.pages.last() {
-            Some(_) => self.render(),
+            Some(_) => self.render().map(|rows| (rows, None)),
             None => query_rows(
                 &self.host,
                 self.extension,
@@ -355,18 +355,15 @@ impl Replayer<'_> {
                 self.cancelled,
             ),
         };
-        self.rows = match answered {
-            Ok(rows) => rows,
-            Err(error) => {
-                if record(error, outcome).is_none()
-                    && let Some(page) = self.pages.last_mut()
-                {
-                    page.answer = None;
-                    page.form = None;
-                }
-                Vec::new()
-            }
-        };
+        let (rows, failed) = answered.unwrap_or_else(|error| (Vec::new(), Some(error)));
+        if let Some(error) = failed
+            && record(error, outcome).is_none()
+            && let Some(page) = self.pages.last_mut()
+        {
+            page.answer = None;
+            page.form = None;
+        }
+        self.rows = rows;
         if self.selected.is_some_and(|index| index >= self.rows.len()) {
             self.selected = (!self.rows.is_empty()).then_some(0);
         }

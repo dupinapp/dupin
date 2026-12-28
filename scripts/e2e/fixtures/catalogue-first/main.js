@@ -1,6 +1,9 @@
-const LOOKUP_MS = 1600;
+import { storage } from 'dupin';
 
-export function items() {
+const LOOKUP_MS = 1200;
+
+export async function items() {
+	await storage.usage().catch(() => {});
 	return [
 		{ id: 'one', title: 'Match entry one' },
 		{ id: 'two', title: 'Match entry two' },

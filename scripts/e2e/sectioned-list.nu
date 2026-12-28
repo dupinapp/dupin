@@ -78,21 +78,49 @@ def catalogue-first [out: path] {
     press $out catalogue-first-turn-on return | ignore
     poll $out catalogue-first-listed $ready find --app $DUPIN --name 'Other entry' --first | ignore
 
+    let log = $out | path join dupin.log
+    let start = open --raw $log | lines | length
+    let local = 'dupin-trace: results partial query="match" items=3'
+    let before_local = log-count $log $local
+    let done = 'dupin-trace: results done query="match" items=4'
+    let before_done = log-count $log $done
     type-text $out catalogue-first-query 'match' | ignore
-    let local = ['Match entry one' 'Match entry two']
-    let during = (entries
-        $out
-        catalogue-first-during
-        {|names| 'Match entry two' in $names and 'Other entry' not-in $names }
-    )
-    if $during != $local {
-        error make {msg: $'Expected ($local) while the lookup ran, not ($during)'}
+    for _ in 1..200 {
+        if (log-count $log $local) > $before_local { break }
+        sleep 20ms
     }
-    evidence $out catalogue-first-during
-    let after = entries $out catalogue-first-after {|names| 'Computed entry' in $names }
-    let expected = $local | append 'Computed entry'
-    if $after != $expected {
-        error make {msg: $'Expected ($expected) after the lookup, not ($after)'}
+    let during = $out | path join catalogue-first-during.png
+    ^screencapture -x $during
+    if (log-count $log $done) > $before_done { rm $during }
+    wait-for-log --after $before_done $log $done
+    let traced = open --raw $log
+    | lines
+    | skip $start
+    | parse --regex 'dupin-trace: results (?<phase>partial|done) query="match" items=(?<items>\d+)'
+    | each {|line| $'($line.phase) ($line.items)' }
+    let order = ['partial 1' 'partial 3' 'partial 4' 'done 4']
+    if $traced != $order {
+        error make {
+            msg: $'Expected the request, then the local matches, then the lookup: ($order), not ($traced)'
+        }
+    }
+
+    let listed = (rows-named
+        $out
+        catalogue-first-after
+        entry
+        {|names| 'Computed entry' in $names }
+    )
+    let expected = ['Match entry one' 'Match entry two' 'Computed entry']
+    if $listed.name != $expected {
+        error make {msg: $'Expected ($expected) after the lookup, not ($listed.name)'}
+    }
+    let asked = 'Allow E2E Catalogue First'
+    let request = rows-named $out catalogue-first-request $asked {|names|
+        $names | is-not-empty
+    }
+    if $request.0.bounds.y >= $listed.0.bounds.y {
+        error make {msg: 'The permission request must be listed above the local matches'}
     }
     evidence $out catalogue-first-after
 
@@ -100,13 +128,18 @@ def catalogue-first [out: path] {
     poll $out catalogue-first-cleared {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
 }
 
-def entries [out: path, name: string, done: closure] {
-    mut names = []
+def rows-named [
+    out: path
+    name: string
+    containing: string
+    done: closure
+] {
+    mut rows = []
     for _ in 1..50 {
-        let reply = ad $out $name find --app $DUPIN --role statictext --name entry --limit 0
-        $names = $reply.data?.matches? | default [] | sort-by bounds.y | get name
-        if (do $done $names) { return $names }
+        let reply = ad $out $name find --app $DUPIN --role statictext --name $containing --limit 0
+        $rows = $reply.data?.matches? | default [] | sort-by bounds.y
+        if (do $done ($rows | get --optional name | default [])) { return $rows }
         sleep 100ms
     }
-    error make {msg: $'timed out waiting for ($name): ($names)'}
+    error make {msg: $'timed out waiting for ($name): ($rows)'}
 }

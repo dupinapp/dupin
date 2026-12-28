@@ -707,6 +707,11 @@ mod tests {
                 "dupin.entry",
             ),
             (r#"{"keyword": "wc"}"#, "invalid-manifest", "dupin.title"),
+            (
+                r#"{"title": "W", "keyword": "wc", "catalogueFirst": "yes"}"#,
+                "invalid-manifest",
+                "dupin.catalogueFirst",
+            ),
             (r#"{"title": "W"}"#, "invalid-manifest", "dupin.keyword"),
             (
                 r#"{"title": "W", "keyword": "w c"}"#,

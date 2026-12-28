@@ -541,6 +541,8 @@ declare module 'dupin' {
 		defaultSearch?: boolean;
 		/** Call `search` with an empty query as soon as the keyword is typed, for a package with something to show before anything is typed. */
 		emptyQuery?: boolean;
+		/** List the `items` matches under the keyword before `search` runs. Needs both `items` and `search`. */
+		catalogueFirst?: boolean;
 		/**
 		 * How the `items` catalogue is matched: `fuzzy` ranks items as apps are ranked, and
 		 * `words` keeps the items that hold every word typed, ignoring case, in the catalogue's
