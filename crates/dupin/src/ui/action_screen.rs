@@ -1,5 +1,7 @@
 mod recording;
 
+pub(super) use recording::Paths as ShortcutPaths;
+
 use std::sync::atomic::Ordering;
 
 use dupin_core::{Intent, ItemAction, Session};

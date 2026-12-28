@@ -222,7 +222,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                         let index = found.index;
                         let title =
                             matched_title(&actions[index].title, found, place == filter_selected, t, accent);
-                        action_row(title, place, filter_selected, row_height, false, t, accent)
+                        action_row(title, place, filter_selected, row_height, Tone::Plain, t, accent)
                             .on_press_tx(move |s: &mut Ui, tx| s.pick_receiver(index, tx))
                     })
                     .collect(),
@@ -305,29 +305,36 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
         .enumerate()
         .map(|(place, found)| {
             let on = place == filter_selected;
-            let row = |title: &str, destructive| {
+            let row = |title: &str, tone| {
                 let title = matched_title(title, found, on, t, accent);
-                action_row(title, place, filter_selected, row_height, destructive, t, accent)
+                action_row(title, place, filter_selected, row_height, tone, t, accent)
             };
             let index = found.index;
             if let Some(title) = screen.recording_title(index) {
-                let row = row(title, false).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
-                return if screen.recording_locked() {
+                let locked = screen.recording_locked();
+                let tone = if locked { Tone::Disabled } else { Tone::Plain };
+                let row = row(title, tone).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
+                return if locked {
                     row.disabled(true).layer_opacity(0.5)
                 } else {
                     row
                 };
             }
             if let Some(title) = screen.collection_title(index) {
-                return row(title, false).on_press_tx(move |s: &mut Ui, tx| s.pick_operation(index, tx));
+                return row(title, Tone::Plain)
+                    .on_press_tx(move |s: &mut Ui, tx| s.pick_operation(index, tx));
             }
             let Some(action) = screen.item.actions.get(index) else {
-                return row(SEND_TO, false).on_press_tx(Ui::show_receivers);
+                return row(SEND_TO, Tone::Plain).on_press_tx(Ui::show_receivers);
             };
             let key = screen.key.clone();
             let id = action.id.clone();
-            row(&action.title, action.confirmation().is_some())
-                .on_press_tx(move |s: &mut Ui, tx| s.pick_action(&key, &id, tx))
+            let tone = if action.confirmation().is_some() {
+                Tone::Destructive
+            } else {
+                Tone::Plain
+            };
+            row(&action.title, tone).on_press_tx(move |s: &mut Ui, tx| s.pick_action(&key, &id, tx))
         })
         .collect();
     action_options("actions", s, row_height, t, rows)
@@ -356,12 +363,19 @@ fn matched_title(title: &str, found: &Found, on: bool, t: &ResolvedTheme, accent
     matched_text(title, &found.matched, if on { t.selected_text } else { accent })
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Tone {
+    Plain,
+    Destructive,
+    Disabled,
+}
+
 fn action_row(
     title: El,
     index: usize,
     selected: usize,
     height: f32,
-    destructive: bool,
+    tone: Tone,
     t: &ResolvedTheme,
     accent: Color,
 ) -> El {
@@ -386,7 +400,7 @@ fn action_row(
                         .font(t.font(type_::BODY))
                         .color(if on {
                             t.selected_text
-                        } else if destructive {
+                        } else if tone == Tone::Destructive {
                             t.destructive
                         } else {
                             t.text
@@ -396,7 +410,7 @@ fn action_row(
                         .truncate(),
                 )
                 .child(
-                    text(if on { "↩" } else { "" })
+                    text(if on && tone != Tone::Disabled { "↩" } else { "" })
                         .font(t.font(type_::LABEL))
                         .color(t.selected_text.alpha(0.78)),
                 ),

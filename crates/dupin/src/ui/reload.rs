@@ -7,6 +7,7 @@ use super::control::Saving;
 impl Ui {
     pub fn apply_config(&mut self, config: &Config, tx: &mut Tx) {
         self.collection.clear();
+        self.resolve_shortcut_paths(config);
         if self.theme.panel_width != config.theme.panel_width {
             tx.resize_window_instant((config.theme.panel_width as f32, crate::app::HEADER_HEIGHT));
         }
@@ -72,7 +73,8 @@ impl Ui {
 
     pub fn reload_config(&mut self, update: crate::settings::Update, tx: &mut Tx) {
         if update.revision != self.configuration.files.revision() {
-            return;
+            let saved = update.result.ok();
+            return self.finish_save(update.revision, update.save_problem, saved, tx);
         }
         if let Some(locked_keys) = update.locked_keys {
             self.configuration.locked_keys = locked_keys;
@@ -81,7 +83,7 @@ impl Ui {
         let (snapshot, read_problem) = reconcile_snapshot(
             update.result,
             &self.acknowledged_config,
-            update.save_problem.is_some(),
+            update.save_problem.as_deref(),
         );
         let accepted = snapshot.and_then(|config| {
             self.apply_hotkeys(&config, &previous).map_err(|error| {
@@ -126,24 +128,26 @@ impl Ui {
             crate::log::warn(problem);
         }
         self.config_problem = problem.clone();
-        if let Some((revision, saving)) = self
-            .pending_save
-            .take_if(|(revision, _)| *revision <= update.revision)
-        {
-            match saving {
-                Saving::Control(call) => call.finish(match &save_error {
-                    Some(error) => Err(error.clone()),
-                    None => serde_json::to_value(&*self.configuration.values.borrow())
-                        .map_err(|_| "could not encode settings".into()),
-                }),
-                Saving::Recording => self.recording_saved(revision, save_error, tx),
-            }
-        }
+        self.finish_save(update.revision, save_error, None, tx);
         let config = self.configuration.values.borrow().clone();
         let locked_keys = self.configuration.locked_keys.clone();
         self.prefs.update(move |prefs, _| {
             prefs.reflect_config(update.revision, config, locked_keys, problem);
         });
+    }
+
+    fn finish_save(&mut self, revision: u64, problem: Option<String>, saved: Option<Config>, tx: &mut Tx) {
+        let Some((pending, saving)) = self.pending_save.take_if(|(pending, _)| *pending <= revision) else {
+            return;
+        };
+        match saving {
+            Saving::Control(call) => call.finish(match problem {
+                Some(error) => Err(error),
+                None => serde_json::to_value(saved.as_ref().unwrap_or(&self.configuration.values.borrow()))
+                    .map_err(|_| "could not encode settings".into()),
+            }),
+            Saving::Recording => self.recording_saved(pending, problem, tx),
+        }
     }
 }
 
@@ -158,10 +162,13 @@ pub(super) fn backdrop_source(pick: &Backdrop) -> crate::shader::Source {
 fn reconcile_snapshot(
     snapshot: Result<Config, String>,
     acknowledged: &Config,
-    save_failed: bool,
+    save_problem: Option<&str>,
 ) -> (Result<Config, String>, Option<String>) {
     match snapshot {
-        Err(error) if save_failed => (Ok(acknowledged.clone()), Some(error)),
+        Err(error) if save_problem.is_some() => {
+            let unreported = (save_problem != Some(error.as_str())).then_some(error);
+            (Ok(acknowledged.clone()), unreported)
+        }
         snapshot => (snapshot, None),
     }
 }
@@ -210,7 +217,7 @@ mod tests {
         );
         assert!(session.pending(&origin, generation));
         let invalid = Config::parse(r#"{ "theme": { "panel_width": "wide" } }"#).map_err(|e| e.to_string());
-        let (retained, problem) = reconcile_snapshot(invalid, &themed, true);
+        let (retained, problem) = reconcile_snapshot(invalid, &themed, Some("write failed"));
         assert_eq!(retained.unwrap(), themed);
         assert!(problem.is_some());
     }
@@ -218,21 +225,22 @@ mod tests {
     #[test]
     fn a_failed_save_and_invalid_snapshot_restore_acknowledged_values() {
         let acknowledged = Config::default();
-        let (restored, problem) = reconcile_snapshot(Err("invalid JSON".into()), &acknowledged, true);
+        let invalid = || Err("invalid JSON".to_owned());
+        let (restored, problem) = reconcile_snapshot(invalid(), &acknowledged, Some("write failed"));
         assert_eq!(restored, Ok(acknowledged.clone()));
         assert_eq!(problem.as_deref(), Some("invalid JSON"));
+        assert_eq!(
+            reconcile_snapshot(invalid(), &acknowledged, Some("invalid JSON")),
+            (Ok(acknowledged.clone()), None)
+        );
         let disk = Config {
             file_limit: 30,
             ..acknowledged.clone()
         };
         assert_eq!(
-            reconcile_snapshot(Ok(disk.clone()), &acknowledged, true),
+            reconcile_snapshot(Ok(disk.clone()), &acknowledged, Some("write failed")),
             (Ok(disk), None)
         );
-        assert!(
-            reconcile_snapshot(Err("invalid JSON".into()), &acknowledged, false)
-                .0
-                .is_err()
-        );
+        assert!(reconcile_snapshot(invalid(), &acknowledged, None).0.is_err());
     }
 }

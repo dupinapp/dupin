@@ -92,6 +92,7 @@ pub struct Ui {
     caller_hold: CallerHold,
     pending_save: Option<(u64, control::Saving)>,
     recorded_key: Option<rune::PhysicalKeyCode>,
+    shortcut_paths: action_screen::ShortcutPaths,
     pub theme: dupin_core::config::Theme,
     pub active_radius: f32,
     pub script_entry: Option<crate::scripts::entry::Entry>,
@@ -298,6 +299,7 @@ impl Ui {
             picker: None,
             pending_save: None,
             recorded_key: None,
+            shortcut_paths: Default::default(),
             theme: config.theme.clone(),
             active_radius: config.theme.corner_radius as f32,
             action_screen: None,
@@ -387,6 +389,7 @@ impl Ui {
             prefs,
         };
         ui.watch_extensions(config.extensions);
+        ui.resolve_shortcut_paths(&config);
         ui
     }
 

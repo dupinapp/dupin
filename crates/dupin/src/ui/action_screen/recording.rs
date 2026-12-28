@@ -1,4 +1,5 @@
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use dupin_core::config::{Address, AliasTarget, HotkeyTarget};
 use dupin_core::session::Results;
@@ -10,11 +11,20 @@ use crate::features::{aliases, apps, files, system};
 use crate::prefs::shortcut::{ShortcutState, Step};
 use crate::ui::control::Saving;
 
+pub(in crate::ui) type Paths = HashMap<AliasTarget, PathBuf>;
+
+#[derive(Clone, Debug)]
+struct Opens {
+    written: PathBuf,
+    canonical: PathBuf,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Choice {
     pub(super) title: String,
     address: Address,
-    opens: Option<PathBuf>,
+    opens: Option<Opens>,
+    paths: Paths,
     existing: Option<(String, Address)>,
     locked: bool,
 }
@@ -31,16 +41,11 @@ pub struct Recording {
 
 impl Recording {
     pub fn title(&self) -> String {
-        let written = self
-            .choice
-            .existing
-            .as_ref()
-            .map_or(&self.choice.address, |(_, written)| written);
-        format!("{} · {written}", self.choice.title)
+        format!("{} · {}", self.choice.title, self.subject)
     }
 
     pub fn label(&self) -> String {
-        format!("Global shortcut for {}", self.subject)
+        format!("Record Global Shortcut · {}", self.subject)
     }
 
     pub fn value(&self) -> String {
@@ -130,30 +135,62 @@ fn address(origin: &str, item: &Item, package: Option<&str>) -> Option<Address> 
     Address::parse(&name).ok()
 }
 
-fn same_file(left: &Path, right: &Path) -> bool {
-    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    left == right || canonical(left) == canonical(right)
+impl Opens {
+    fn new(written: PathBuf) -> Self {
+        let canonical = written.canonicalize().unwrap_or_else(|_| written.clone());
+        Self { written, canonical }
+    }
 }
 
-fn resolves(target: &AliasTarget, opens: &Path) -> bool {
-    let path = match target {
-        AliasTarget::App(bundle) => dupin_mac::workspace::application_path(bundle),
-        AliasTarget::File(path) => Some(aliases::expand(path)),
+fn path_targets(config: &Config) -> HashSet<AliasTarget> {
+    let bound = config.bindings.values().filter_map(|target| match target {
+        HotkeyTarget::Dupin {
+            command: Address::Alias(alias),
+            query: None,
+        } => Some(alias),
         _ => None,
-    };
-    path.is_some_and(|path| same_file(&path, opens))
+    });
+    bound
+        .chain(config.aliases.0.values())
+        .filter(|target| matches!(target, AliasTarget::App(_) | AliasTarget::File(_)))
+        .cloned()
+        .collect()
 }
 
-fn aliased(config: &Config, opens: &Path) -> Option<Address> {
+fn resolve_path(target: &AliasTarget) -> Option<PathBuf> {
+    let path = match target {
+        AliasTarget::App(bundle) => dupin_mac::workspace::application_path(bundle)?,
+        AliasTarget::File(path) => aliases::expand(path),
+        _ => return None,
+    };
+    path.canonicalize().ok()
+}
+
+fn reaches(target: &AliasTarget, opens: &Opens, paths: &Paths) -> bool {
+    if let AliasTarget::File(path) = target {
+        let path = aliases::expand(path);
+        if path == opens.written || path == opens.canonical {
+            return true;
+        }
+    }
+    paths.get(target) == Some(&opens.canonical)
+}
+
+fn aliased(config: &Config, opens: &Opens, paths: &Paths) -> Option<Address> {
     config
         .aliases
         .0
         .values()
-        .find(|target| resolves(target, opens))
+        .find(|target| reaches(target, opens, paths))
         .map(|target| Address::Alias(target.clone()))
 }
 
-fn existing(config: &Config, address: &Address, opens: Option<&Path>) -> Option<(String, Address)> {
+fn existing(
+    config: &Config,
+    address: &Address,
+    opens: Option<&Opens>,
+    paths: &Paths,
+) -> Option<(String, Address)> {
     if let Some(chord) = crate::hotkey::command_binding(config, address) {
         return Some((chord, address.clone()));
     }
@@ -165,17 +202,23 @@ fn existing(config: &Config, address: &Address, opens: Option<&Path>) -> Option<
         let Address::Alias(alias) = command else {
             return None;
         };
-        resolves(alias, opens).then(|| (chord.clone(), command.clone()))
+        reaches(alias, opens, paths).then(|| (chord.clone(), command.clone()))
     })
 }
 
 impl Choice {
-    fn new(config: &Config, address: Address, opens: Option<PathBuf>, lock_note: Option<&str>) -> Self {
-        let existing = existing(config, &address, opens.as_deref());
+    fn new(
+        config: &Config,
+        address: Address,
+        opens: Option<Opens>,
+        paths: Paths,
+        lock_note: Option<&str>,
+    ) -> Self {
+        let existing = existing(config, &address, opens.as_ref(), &paths);
         let address = opens
-            .as_deref()
+            .as_ref()
             .filter(|_| existing.is_none())
-            .and_then(|path| aliased(config, path))
+            .and_then(|opens| aliased(config, opens, &paths))
             .unwrap_or(address);
         let mut title = "Record Global Shortcut".to_owned();
         if let Some((chord, _)) = &existing {
@@ -188,27 +231,38 @@ impl Choice {
             title,
             address,
             opens,
+            paths,
             existing,
             locked: lock_note.is_some(),
         }
     }
 
+    fn bound(&self, config: &Config) -> Option<(String, Address)> {
+        existing(config, &self.address, self.opens.as_ref(), &self.paths)
+    }
+
     fn edited(&self, base: &Config, next: Option<&Shortcut>) -> Result<Config, String> {
-        if existing(base, &self.address, self.opens.as_deref()) != self.existing {
+        if self.bound(base) != self.existing {
             return Err("The shortcut changed. Reopen the actions list.".into());
         }
+        let command = self
+            .existing
+            .as_ref()
+            .map_or(&self.address, |(_, written)| written)
+            .clone();
         let mut desired = base.clone();
-        let mut command = self.address.clone();
-        if let Some((chord, written)) = &self.existing {
-            desired.bindings.remove(chord);
-            command = written.clone();
+        while let Some((chord, _)) = self.bound(&desired) {
+            desired.bindings.remove(&chord);
         }
         let Some(next) = next else {
-            while let Some((chord, _)) = existing(&desired, &self.address, self.opens.as_deref()) {
-                desired.bindings.remove(&chord);
-            }
             return Ok(desired);
         };
+        if "cmd+b".parse::<Shortcut>().ok().as_ref() == Some(next) {
+            return Err(format!(
+                "{} is assigned to the selection.",
+                next.keycaps().join("")
+            ));
+        }
         if let Some(holder) = crate::hotkey::holder(&desired, next, None) {
             return Err(format!("{} is assigned to {holder}.", next.keycaps().join("")));
         }
@@ -220,6 +274,27 @@ impl Choice {
 }
 
 impl Ui {
+    pub(in crate::ui) fn resolve_shortcut_paths(&self, config: &Config) {
+        let targets = path_targets(config);
+        if targets.is_empty() {
+            return;
+        }
+        let me = self.me.clone();
+        std::thread::spawn(move || {
+            for target in targets {
+                let path = resolve_path(&target);
+                me.update(move |ui, _| match path {
+                    Some(path) => {
+                        ui.shortcut_paths.insert(target, path);
+                    }
+                    None => {
+                        ui.shortcut_paths.remove(&target);
+                    }
+                });
+            }
+        });
+    }
+
     pub(super) fn recording_choice(&self, index: usize, item: &Item) -> Option<Choice> {
         let origin = &self.session.origins()[index];
         let address = address(origin.as_str(), item, self.extensions.id_of(origin))?;
@@ -227,7 +302,7 @@ impl Ui {
             .primary
             .as_deref()
             .and_then(|primary| match item.action(primary)? {
-                Action::Open(path) => Some(path.clone()),
+                Action::Open(path) => Some(Opens::new(path.clone())),
                 _ => None,
             });
         let lock_note = self
@@ -239,6 +314,7 @@ impl Ui {
             &self.configuration.values.borrow(),
             address,
             opens,
+            self.shortcut_paths.clone(),
             lock_note,
         ))
     }
@@ -414,13 +490,19 @@ mod tests {
         let base = Config::default();
         let chord = "ctrl+alt+t".parse().unwrap();
         let row = Address::parse("system/sleep").unwrap();
-        let choice = Choice::new(&base, row.clone(), None, None);
+        let choice = Choice::new(&base, row.clone(), None, Paths::new(), None);
         let saved = choice.edited(&base, Some(&chord)).unwrap();
-        let other = Choice::new(&saved, Address::parse("system/lock-screen").unwrap(), None, None);
+        let other = Choice::new(
+            &saved,
+            Address::parse("system/lock-screen").unwrap(),
+            None,
+            Paths::new(),
+            None,
+        );
         assert!(other.edited(&saved, Some(&chord)).is_err());
         assert!(choice.edited(&saved, None).is_err());
         assert_eq!(
-            Choice::new(&saved, row, None, None)
+            Choice::new(&saved, row, None, Paths::new(), None)
                 .edited(&saved, None)
                 .unwrap()
                 .bindings,
@@ -434,7 +516,7 @@ mod tests {
         let mut state = ShortcutState::default();
         state.begin();
         let mut recording = Recording {
-            choice: Choice::new(&Config::default(), row, None, None),
+            choice: Choice::new(&Config::default(), row, None, Paths::new(), None),
             origin: CommandId::new(system::SYSTEM).unwrap(),
             subject: "Sleep".into(),
             state,
@@ -472,9 +554,15 @@ mod tests {
                 query: None,
             };
             let row = Address::parse(&format!("file:{}", opens.display())).unwrap();
+            let choose = |base: &Config| {
+                let paths = path_targets(base)
+                    .into_iter()
+                    .filter_map(|target| Some((target.clone(), resolve_path(&target)?)))
+                    .collect();
+                Choice::new(base, row.clone(), Some(Opens::new(opens.clone())), paths, None)
+            };
             let recorded = |base: &Config| {
-                let choice = Choice::new(base, row.clone(), Some(opens.clone()), None);
-                let edited = choice.edited(base, Some(&next)).unwrap().bindings;
+                let edited = choose(base).edited(base, Some(&next)).unwrap().bindings;
                 edited.into_iter().collect::<Vec<_>>()
             };
             let written_back = [(next.to_string(), binding.clone())];
@@ -493,8 +581,11 @@ mod tests {
                     query: None,
                 },
             );
-            let choice = Choice::new(&bound, row.clone(), Some(opens.clone()), None);
-            assert!(choice.edited(&bound, None).unwrap().bindings.is_empty());
+            assert_eq!(
+                choose(&bound).edited(&bound, Some(&next)).unwrap().bindings.len(),
+                1
+            );
+            assert!(choose(&bound).edited(&bound, None).unwrap().bindings.is_empty());
         }
     }
 }

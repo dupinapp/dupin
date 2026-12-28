@@ -77,7 +77,7 @@ export def row-shortcut-stage [out: path] {
             --role
             button
             --name
-            $'Global shortcut for ($title)'
+            $'Record Global Shortcut · ($title)'
             --exact
             --first
         ]
@@ -216,8 +216,16 @@ export def row-shortcut-stage [out: path] {
     do $start row-shortcut-failed Clock
     press $out row-shortcut-failed-chord ctrl+alt+j | ignore
     poll $out row-shortcut-failed-kept {|r| $r.ok and $r.data?.match?.value? == '⌃⌥J' } ...(do $recorder Clock) | ignore
+    poll $out row-shortcut-failed-once $gone find --app $DUPIN --name 'column 2; config.jsonc' --first | ignore
     evidence $out row-shortcut-save-failed
     do $hide row-shortcut-failed-close [escape escape escape]
+    let released = 'dupin-trace: hotkey fired ctrl+alt+j '
+    let released_before = log-count $log $released
+    press $out row-shortcut-failed-released ctrl+alt+j | ignore
+    sleep 1sec
+    if (log-count $log $released) != $released_before {
+        error make {msg: 'Dupin still holds the chord whose save failed'}
+    }
 
     let settings = $original | from json
     let by_hand = $settings
@@ -280,13 +288,79 @@ export def row-shortcut-stage [out: path] {
     let title = 'Record Global Shortcut · ⌃⌥J · Set in config.jsonc'
     do $search_clock row-shortcut-locked
     do $open_actions row-shortcut-locked
-    do $choose row-shortcut-locked $title
+    type-text $out row-shortcut-locked-filter 'record global' | ignore
+    poll $out row-shortcut-locked-choice $found find --app $DUPIN --role button --name $title --exact --first | ignore
     press $out row-shortcut-locked-start return | ignore
-    poll $out row-shortcut-locked-kept $found find --app $DUPIN --role button --name $'($title) ↩' --exact --first | ignore
+    poll $out row-shortcut-locked-kept $found find --app $DUPIN --role button --name $title --exact --first | ignore
     poll $out row-shortcut-locked-recorder $gone ...(do $recorder Clock) | ignore
     evidence $out row-shortcut-locked
     do $hide row-shortcut-locked-close [escape escape]
+
+    let picked = $out | path join row-selection
+    mkdir $picked
+    for name in [a.txt b.txt] {
+        'fixture' | save --force ($picked | path join $name)
+    }
+    let mark_and_open = {|name: string|
+        do $search $name $'($picked)/'
+        poll $out $'($name)-listed' $found find --app $DUPIN --name 'b.txt' --first | ignore
+        press $out $'($name)-mark' cmd+b | ignore
+        poll $out $'($name)-one' $found find --app $DUPIN --name '1 selected' --exact --first | ignore
+        press $out $'($name)-actions' down cmd+k | ignore
+    }
+    let run_operation = {|name: string, filter: string, title: string|
+        type-text $out $'($name)-filter' $filter | ignore
+        poll $out $'($name)-offered' $found find --app $DUPIN --role button --name $title --first | ignore
+        press $out $'($name)-run' return | ignore
+    }
+    let selected = {|name: string, count: int|
+        poll $out $name $found find --app $DUPIN --name $'($count) selected' --exact --first | ignore
+    }
+
+    do $mark_and_open row-shortcut-locked-selection
+    type-text $out row-shortcut-locked-dimmed-filter 'record global' | ignore
+    poll $out row-shortcut-locked-dimmed $found find --app $DUPIN --role button --name 'Record Global Shortcut · Set in config.jsonc' --exact --first | ignore
+    press $out row-shortcut-locked-dimmed-clear cmd+a backspace | ignore
+    (do
+        $run_operation
+        row-shortcut-locked-add
+        'add to selection'
+        'Add to selection'
+    )
+    do $selected row-shortcut-locked-two 2
+    do $hide row-shortcut-locked-selection-close [alt+space]
     do $replace_config $original '644'
+
+    do $mark_and_open row-shortcut-selection
+    do $choose row-shortcut-selection 'Record Global Shortcut'
+    do $start row-shortcut-selection b.txt
+    press $out row-shortcut-selection-toggle cmd+b | ignore
+    poll $out row-shortcut-selection-refused $found find --app $DUPIN --name '⌘B is assigned to the selection.' --first | ignore
+    evidence $out row-shortcut-selection-refused
+    press $out row-shortcut-selection-back escape escape | ignore
+    do $selected row-shortcut-selection-kept 1
+    press $out row-shortcut-selection-add-actions cmd+k | ignore
+    (do
+        $run_operation
+        row-shortcut-selection-add
+        'add to selection'
+        'Add to selection'
+    )
+    do $selected row-shortcut-selection-two 2
+    evidence $out row-shortcut-selection
+    press $out row-shortcut-selection-send-actions cmd+k | ignore
+    do $run_operation row-shortcut-selection-send 'send to' 'Send to…'
+    poll $out row-shortcut-selection-receivers $gone find --app $DUPIN --role button --name 'Send to…' --first | ignore
+    press $out row-shortcut-selection-receivers-back escape escape | ignore
+    press $out row-shortcut-selection-remove-actions cmd+k | ignore
+    (do
+        $run_operation
+        row-shortcut-selection-remove
+        'remove from selection'
+        'Remove from selection'
+    )
+    do $selected row-shortcut-selection-removed 1
+    do $hide row-shortcut-selection-close [alt+space]
 
     let folder = $out | path join row-gone
     mkdir $folder
