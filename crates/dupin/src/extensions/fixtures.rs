@@ -17,9 +17,11 @@ use serde_json::{Map, Value, json};
 use super::catalogue::{Asking, Cached, Convert};
 use super::{Extension, QUERY_DEADLINE, bundled, helper_command, load_folder, manifest};
 
+mod bench;
 mod replay;
 mod services;
 
+pub use bench::bench;
 use replay::replay;
 
 pub(super) use services::headless;
@@ -63,6 +65,13 @@ fn load_as_launched(folder: &Path) -> Result<Arc<Extension>, Diagnostic> {
     load_folder(folder)
 }
 
+fn uncancelled(cancelled: &dyn Fn() -> bool) -> Result<(), Diagnostic> {
+    if cancelled() {
+        return Err(Diagnostic::new("cancelled", "the run was cancelled"));
+    }
+    Ok(())
+}
+
 pub fn test(folder: &Path, update: bool, cancelled: &dyn Fn() -> bool) -> Result<Report, Diagnostic> {
     let extension = load_as_launched(folder)?;
     let found = fixture::discover(folder)?;
@@ -70,14 +79,16 @@ pub fn test(folder: &Path, update: bool, cancelled: &dyn Fn() -> bool) -> Result
     let mut text = String::new();
     let mut failed = 0;
     for (name, path) in &found {
-        if cancelled() {
-            return Err(Diagnostic::new("cancelled", "the run was cancelled"));
-        }
+        uncancelled(cancelled)?;
         let result = fixture::read(name, path).and_then(|parsed| {
             let replayed = replay(&extension, name, &parsed, cancelled)?;
             Ok(replayed.finish(parsed, name, path, update))
         });
-        let outcome = result.unwrap_or_else(|diagnostic| FixtureResult::invalid(name, diagnostic));
+        let outcome = match result {
+            Ok(outcome) => outcome,
+            Err(diagnostic) if diagnostic.code == "cancelled" => return Err(diagnostic),
+            Err(diagnostic) => FixtureResult::invalid(name, diagnostic),
+        };
         if !outcome.passed {
             failed += 1;
         }
@@ -128,6 +139,7 @@ struct Replay {
 }
 
 struct StepResult {
+    elapsed: Duration,
     action: String,
     outcome: Map<String, Value>,
     differences: Vec<Difference>,

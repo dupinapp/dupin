@@ -3,7 +3,7 @@ mod doctor;
 use crate::control::{self, Command, Request, exchange};
 use serde_json::Value;
 use std::io::{self, Read};
-const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]    # while writing: exports and full errors\ndupin ext doctor DIR [--json]   # before sharing: permissions and dupin.d.ts\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
+const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]    # while writing: exports and full errors\ndupin ext doctor DIR [--json]   # before sharing: permissions and dupin.d.ts\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext bench DIR [--iterations N] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
 fn ext_help() -> String {
     HELP.lines()
         .filter(|line| line.starts_with("dupin ext "))
@@ -28,6 +28,7 @@ enum Action {
     ExtDoctor(String),
     ExtRun(String, String),
     ExtTest(String, bool),
+    ExtBench(String, usize),
     ExtRender(String, String, String, Option<usize>, Option<String>),
     ExtRevision(String),
     ExtPackages(crate::extension_install::Command),
@@ -232,6 +233,11 @@ fn parse(args: &[String]) -> Result<Action, String> {
             Ok(Action::ExtPackages(Packages::Remove(name.to_string())))
         }
         ["ext", "eject", name] if !name.starts_with('-') => Ok(Action::ExtEject(name.to_string())),
+        ["ext", "bench", folder] if !folder.starts_with('-') => Ok(Action::ExtBench(folder.to_string(), 5)),
+        ["ext", "bench", folder, "--iterations", count] if !folder.starts_with('-') => Ok(Action::ExtBench(
+            folder.to_string(),
+            count.parse().unwrap_or_default(),
+        )),
         ["ext", "doctor", folder] if !folder.starts_with('-') => Ok(Action::ExtDoctor(folder.to_string())),
         ["ext", "check", folder] if !folder.starts_with('-') => Ok(Action::ExtCheck(folder.to_string())),
         ["ext", "revision", folder] if !folder.starts_with('-') => {
@@ -611,6 +617,10 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
             crate::out::out!("{}", describe_answer(&batches));
             Ok(Value::Null)
         }
+        Action::ExtBench(folder, iterations) => show_report(
+            crate::extensions::bench(std::path::Path::new(&folder), iterations)?,
+            json,
+        ),
         Action::ExtTest(folder, update) => {
             let report = crate::extensions::test(std::path::Path::new(&folder), update, &|| false)?;
             show_report(report, json)
@@ -1587,6 +1597,17 @@ mod tests {
         assert!(owns_arguments(&["invalid-subcommand".into()]));
         assert!(parse(&["open".into(), "--bad".into()]).is_err());
         let args = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            parse(&args(&["ext", "bench", "greeter", "--iterations", "3", "--json"])).unwrap(),
+            Action::ExtBench("greeter".into(), 3)
+        );
+        for bad in ["-1", "many"] {
+            assert_eq!(
+                parse(&args(&["ext", "bench", "greeter", "--iterations", bad])).unwrap(),
+                Action::ExtBench("greeter".into(), 0)
+            );
+        }
+        assert!(parse(&args(&["ext", "bench", "greeter", "--update"])).is_err());
         assert_eq!(
             parse(&args(&["ext", "doctor", "word-count", "--json"])).unwrap(),
             Action::ExtDoctor("word-count".into())

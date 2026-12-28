@@ -174,6 +174,15 @@ pub(super) fn replay(
     fixture: &Fixture,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Replay, Diagnostic> {
+    replay_with_host(extension, name, fixture, cancelled).map(|(result, _)| result)
+}
+
+pub(super) fn replay_with_host(
+    extension: &Extension,
+    name: &str,
+    fixture: &Fixture,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(Replay, Host), Diagnostic> {
     let mut replayer = Replayer {
         extension,
         host: fixture_host(name, fixture)?,
@@ -195,9 +204,12 @@ pub(super) fn replay(
     };
     let mut steps = Vec::new();
     for step in &fixture.steps {
+        super::uncancelled(cancelled)?;
         let action = step.action();
         let mut outcome = Map::new();
+        let started = std::time::Instant::now();
         let done = replayer.step(&action, &mut outcome);
+        let elapsed = started.elapsed();
         let effects = replayer.world.take_effects();
         if !effects.clipboard.is_empty() {
             outcome.insert("clipboard".into(), effects.clipboard.into());
@@ -217,6 +229,7 @@ pub(super) fn replay(
         };
         let stop = done.problem.is_some();
         steps.push(StepResult {
+            elapsed,
             action: action.describe(),
             outcome,
             differences,
@@ -227,7 +240,8 @@ pub(super) fn replay(
             break;
         }
     }
-    Ok(Replay { steps })
+    super::uncancelled(cancelled)?;
+    Ok((Replay { steps }, replayer.host))
 }
 
 impl Replayer<'_> {
