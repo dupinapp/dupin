@@ -16,15 +16,24 @@ struct Pane {
     bundle: PathBuf,
 }
 
+impl SettingsProvider {
+    fn panes(&self) -> &[Pane] {
+        self.panes.get_or_init(|| {
+            autoreleasepool(|_| discover(Path::new("/System/Library/ExtensionKit/Extensions")))
+        })
+    }
+}
+
 impl Provider for SettingsProvider {
+    fn warm(&self) {
+        self.panes();
+    }
+
     fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
         if request.limit == 0 || request.query.trim().is_empty() || request.is_cancelled() {
             return Ok(());
         }
-        let panes = self.panes.get_or_init(|| {
-            autoreleasepool(|_| discover(Path::new("/System/Library/ExtensionKit/Extensions")))
-        });
-        let items = rank(panes, &request.query, request.limit);
+        let items = rank(self.panes(), &request.query, request.limit);
         if !request.is_cancelled() && !items.is_empty() {
             emit(items);
         }
@@ -73,6 +82,13 @@ fn discover(root: &Path) -> Vec<Pane> {
                         .ok()
                         .map(|name| name.to_string())
                 })?;
+            let bundle_name = bundle
+                .objectForInfoDictionaryKey(&NSString::from_str("CFBundleName"))
+                .and_then(|name| name.downcast::<NSString>().ok())
+                .map(|name| name.to_string());
+            if bundle_name.as_deref() == Some(title.as_str()) && title.ends_with("Extension") {
+                return None;
+            }
             Some(Pane {
                 id,
                 title,

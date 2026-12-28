@@ -16,7 +16,7 @@ use dupin_host_services::{
     Authority, apps, audio, bluetooth, calendar, contacts, context, exec, extensions, reminders, windows,
 };
 use dupin_js_runtime::Diagnostic;
-use dupin_storage::{Limits, MemoryKey, NewRecord, Store};
+use dupin_storage::{Limits, NewRecord, Store};
 use serde_json::Value;
 
 use super::super::Extension;
@@ -160,7 +160,13 @@ impl Replier {
                 )
             })?;
         let key = dupin_storage::DataKey::from_slice(&[0x5a; 32]).expect("32 bytes make a key");
-        let storage = dupin_storage::Storage::new(scratch.path().join(STORAGE_DIR), MemoryKey::new(key))
+        let storage = dupin_storage::Storage::for_fixture(scratch.path().join(STORAGE_DIR), key)
+            .map_err(|error| {
+                Diagnostic::new(
+                    "fixtures-unreadable",
+                    format!("couldn't set up fixture storage: {error}"),
+                )
+            })?
             .with_clock(FixtureClock(now));
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
@@ -199,6 +205,7 @@ impl Replier {
     fn services(&self) -> Services {
         let shared = || Box::new(Shared(self.state.clone()));
         Services {
+            private_files: crate::extensions::access::private_files(),
             http: shared(),
             exec: shared(),
             storage: shared(),
@@ -667,6 +674,7 @@ impl services::Http for Shared {
         request: http::Request,
         _scope: &http::HttpScope,
         _cancel: &http::CancelToken,
+        authority: Authority<'_>,
     ) -> Result<http::Response, http::HttpError> {
         let method = request.method.as_str();
         let reply = self
@@ -680,6 +688,7 @@ impl services::Http for Shared {
             .ok_or_else(|| {
                 http::HttpError::Network(format!("the fixture has no reply for {method} {}", request.url))
             })?;
+        authority.check().map_err(|_| http::HttpError::Revoked)?;
         Ok(http::Response {
             status: reply.response.status,
             url: request.url,
@@ -701,6 +710,7 @@ impl services::Exec for Shared {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         _cancel: &AtomicBool,
+        authority: Authority<'_>,
     ) -> Result<exec::Outcome, exec::ExecError> {
         let args = profile.bind(values)?;
         let names = match profile.target() {
@@ -721,6 +731,7 @@ impl services::Exec for Shared {
                     profile.name()
                 ))
             })?;
+        authority.check().map_err(|_| exec::ExecError::Revoked)?;
         Ok(exec::Outcome {
             exit: exec::Exit::Code(reply.status),
             output: profile.options().return_output.then(|| exec::Output {
@@ -768,6 +779,10 @@ impl services::Storage for Shared {
     fn discard(&self, namespace: &str) -> Result<(), Failure> {
         self.0.storage.discard(namespace)
     }
+
+    fn has_records(&self, namespace: &str) -> bool {
+        self.0.storage.has_records(namespace)
+    }
 }
 
 impl services::Clipboard for Shared {
@@ -779,8 +794,21 @@ impl services::Clipboard for Shared {
         }
     }
 
-    fn write_text(&self, text: &str) -> Result<(), Failure> {
-        lock(&self.0.effects).clipboard.push(text.into());
+    fn write(
+        &self,
+        content: dupin_host_services::clipboard::Write,
+        authority: Authority<'_>,
+    ) -> Result<(), Failure> {
+        use dupin_host_services::clipboard::Write;
+
+        let text = match content {
+            Write::Text(text) => text,
+            Write::Image(_) => return Err(Failure::new("unavailable", "images can't be copied here")),
+            _ => return Err(Failure::new("unavailable", "files can't be copied here")),
+        };
+        let mut effects = lock(&self.0.effects);
+        authority.check()?;
+        effects.clipboard.push(text);
         Ok(())
     }
 
@@ -818,7 +846,12 @@ impl services::Calculator for Shared {
 }
 
 impl services::Snippets for Shared {
-    fn save(&self, draft: services::SnippetDraft, replaces: Option<&str>) -> Result<Value, Failure> {
+    fn save(
+        &self,
+        draft: services::SnippetDraft,
+        replaces: Option<&str>,
+        authority: Authority<'_>,
+    ) -> Result<Value, Failure> {
         let draft = dupin_core::snippets::Snippet {
             keyword: draft.keyword,
             name: draft.name,
@@ -829,6 +862,7 @@ impl services::Snippets for Shared {
         let problems =
             dupin_core::snippets::check_save(&snippets.declared, &snippets.stored, &draft, replaces);
         if problems.is_empty() {
+            authority.check()?;
             snippets.stored.retain(|snippet| {
                 Some(snippet.keyword.as_str()) != replaces && snippet.keyword != draft.keyword
             });
@@ -839,8 +873,9 @@ impl services::Snippets for Shared {
         serde_json::to_value(problems).map_err(|error| Failure::new("failed", error.to_string()))
     }
 
-    fn delete(&self, keyword: &str) -> Result<bool, Failure> {
+    fn delete(&self, keyword: &str, authority: Authority<'_>) -> Result<bool, Failure> {
         let mut snippets = lock(&self.0.snippets);
+        authority.check()?;
         let before = snippets.stored.len();
         snippets.stored.retain(|snippet| snippet.keyword != keyword);
         let deleted = snippets.stored.len() != before;
@@ -1039,9 +1074,9 @@ impl services::Bluetooth for Shared {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(self.bluetooth()?.set_connected(address, connect, proceed)?)
+        encoded(self.bluetooth()?.set_connected(address, connect, authority)?)
     }
 }
 

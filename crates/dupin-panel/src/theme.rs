@@ -26,11 +26,14 @@ pub struct Icons {
 
 const FALLBACK_SEARCH_GLYPH: &str = "⌕";
 
+#[derive(Clone)]
 pub struct ResolvedTheme {
     palette: tok::Theme,
     pub(crate) background_opacity: f32,
     pub accent: Color,
     pub selected_text: Color,
+    pub card_text: Color,
+    pub card_secondary: Color,
     pub destructive: Color,
     pub(crate) warning: Color,
     scale: f32,
@@ -58,6 +61,8 @@ impl ResolvedTheme {
         palette.text_secondary = color(&c.secondary, palette.text_secondary);
         palette.hover = color(&c.hover, palette.hover);
         palette.separator = color(&c.separator, palette.separator);
+        let card_text = palette.text;
+        let card_secondary = palette.text_secondary;
         let background_opacity = f32::from(theme.background_opacity) / 100.0;
         if backdrop && background_opacity < 0.5 {
             if c.text.is_none() {
@@ -72,6 +77,8 @@ impl ResolvedTheme {
             background_opacity,
             accent: color(&c.accent, tok::accent(0, dark)),
             selected_text: color(&c.selected_text, Color::WHITE),
+            card_text,
+            card_secondary,
             destructive: rune::color::hex(if dark { "#FF453A" } else { "#FF3B30" }).unwrap(),
             warning: rune::color::hex(if dark { "#FF9F0A" } else { "#C93400" }).unwrap(),
             scale: theme.font_size as f32 / 15.0,
@@ -145,6 +152,9 @@ mod tests {
     #[test]
     fn defaults_and_mode_overrides_resolve_independently() {
         let mut theme = dupin_core::config::Theme::default();
+        let glass = ResolvedTheme::new(&theme, false, true);
+        assert_eq!(glass.card_text, tok::theme(false).text);
+        assert_eq!(glass.card_secondary, tok::theme(false).text_secondary);
         assert_eq!(
             ResolvedTheme::new(&theme, false, false).text,
             tok::theme(false).text
@@ -154,6 +164,10 @@ mod tests {
             tok::theme(true).card
         );
         theme.light.text = Some("#123456".into());
+        assert_eq!(
+            ResolvedTheme::new(&theme, false, true).card_text,
+            rune::color::hex("#123456").unwrap()
+        );
         assert_ne!(
             ResolvedTheme::new(&theme, false, false).text,
             tok::theme(false).text

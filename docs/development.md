@@ -38,6 +38,45 @@ Dev builds keep full debug info only for workspace crates; dependencies carry li
 
 For rebuild times and the sccache decision, see [Build caching](#build-caching).
 
+## Verifying Rust
+
+`nix build --no-link .#checks.aarch64-darwin.verify-rust` runs Verus on the same Rust modules that the app compiles. The verifier uses its own Rust toolchain. Normal builds omit the specifications under `verus_keep_ghost`.
+
+Register each Rust file in `crates/` that uses `verus_keep_ghost` in [the verification check](../nix/verify-rust.nix). List each verified function and constant once. `just ci-check` compares the source files, the names in Verus's solver report and the number of verified items. A helper definition with no verification obligation cannot stand in for a proof. Verus runs with `--no-cheating` so an assumption or an admitted proof fails the check.
+
+The [row calculations](../crates/dupin/src/view/results/window.rs) map each valid slot to the right result in either direction. The reported range contains exactly those results, and the icon ranges cover the requested rows once, even after the list shrinks. The proof starts with the slots Rune reports. The scrolling and wraparound cases in the native E2E suite check what appears on screen.
+
+The [refresh state](../crates/dupin/src/extensions/catalogue/refresh.rs) permits only one outstanding refresh and rejects superseded answers. The [storage journal](../crates/dupin-storage/src/store/journal.rs) keeps a bounded suffix of changed IDs. A read returns exactly the requested suffix or asks for a reload if it cannot cover the interval. Tests exercise the surrounding locks, storage operations and clipboard extension.
+
+The [hybrid logical clock](../crates/dupin-storage/src/hlc.rs) orders writes even when the wall clock goes backwards. Verus checks how milliseconds and the 16-bit counter share a stamp, including saturation. After observing another device's stamp, the next local stamp exceeds both previous values unless one is already at `u64::MAX`. Storage tests cover saving and reloading the clock.
+
+Only the millisecond part of an incoming stamp counts towards [clock drift](./design/sync.md#hybrid-logical-clock). Verus checks that writing cannot change whether the local clock needs correction, even when the counter carries at the five-minute limit. Tests cover the correction after a restart and an edit reaching the other Mac.
+
+Import and regular sweeps use the same [age limit](./features/storage.md). Verus checks that local records age from creation and synced records from the winning version. Expiry starts strictly after the limit. A duration longer than the timestamp range cannot expire a record.
+
+The [control socket](../crates/dupin/src/control/frame.rs) limits JSON payloads to 512 KiB. Verus checks that a rejected write leaves the buffer intact and that the reader accepts the exact length of every successful write. Socket tests cover the big-endian header and JSON encoding.
+
+For [extension commands](../crates/dupin/src/scripts/runner/bounded.rs), each output stream keeps the first bytes up to its own limit. Verus checks arbitrary pairs of chunks, including empty writes and zero capacity. Once either stream drops a byte, later writes cannot clear the truncation flag.
+
+The [script line decoder](../crates/dupin-core/src/script/decoder.rs) retains up to 8 KiB of raw bytes per line. Verus checks byte handling and reset, including a carriage return and line feed arriving in separate reads. Tests cover the displayed text, including invalid UTF-8 and the truncation marker.
+
+For [telemetry](../crates/dupin/src/telemetry/policy.rs), Verus checks the precedence of opt-outs and build restrictions. It also checks that the launch showing the notice stays quiet. While the day of the last attempt is stored, a second check on the same or an earlier UTC day cannot schedule another ping. Tests exercise persistence and delivery against a local collector.
+
+### Extension permissions and system commands
+
+The [broker](./capability-broker.md) decides which requests an extension may make. Verus checks the following decisions in the code that the broker and host use.
+
+- [Calendar](../crates/dupin-broker/src/calendar.rs) rejects reversed day ranges and offsets outside the range its day counts can represent. If a grant covers the declaration and the declaration covers the request, both ends of the request lie inside the grant.
+- [Storage](../crates/dupin-broker/src/storage.rs) preserves the order of two quotas and retention periods when applying the host limits. If a grant sets a retention period, the host limit for a covered declaration stays finite.
+- [Command profiles](../crates/dupin-broker/src/exec.rs) can narrow a grant repeatedly without gaining output capture, background execution, SSH agent access or a larger output budget. The broker separately checks the profile name, program and arguments.
+- [Grant renewal](../crates/dupin-broker/src/renewal.rs) drops local grants when the approval context changes. Only a covered scope that does not require fresh review can carry over to a different revision. A grant held for review gives no access under the new declaration. The proof takes the revision and context comparisons, scope coverage and review requirement as inputs.
+- [Enablement](../crates/dupin-broker/src/enablement.rs) distinguishes an explicit disable from an unset choice. With the installed revision, block status, local choice and bundled default held fixed, a configuration reload cannot turn on a package that the launch settings kept off. A block overrides every choice. Lifting it leaves the package explicitly off, even if the configuration or bundled default would turn it on.
+- [macOS access](../crates/dupin-broker/src/os_access.rs) invalidates work when the state leaves Allowed or a pending request changes from Not Determined to Denied or Restricted. Repeating a refusal does not invalidate work again. Once the broker advances the [generation](../crates/dupin-broker/src/generation.rs), every later generation rejects old permits and old sessions. At the maximum, allocating another generation fails instead of wrapping.
+
+These proofs start with the day offsets, settings and permission states supplied to the checks. The OS reports, atomic update and locks are outside the proofs. Broker and bridge tests exercise which packages get a new generation and when the bridge withholds a result.
+
+Search, shortcut validation and execution share the [system command check](../crates/dupin-core/src/item/system_command.rs). With automation off, only Sleep, Lock Screen, Sleep Displays and Toggle Dark Mode pass. Tests use a stand-in runner so they can check refusals without restarting the Mac or emptying the Trash.
+
 ## What CI runs
 
 Every workflow step that builds, tests, measures, or formats calls a `just` recipe, so the same command runs locally from the development shell. A workflow passes only what belongs to its runner, such as `$RUNNER_TEMP` paths and the commit; the rest lives in the justfile. Jobs outside the development shell run recipes with `nix run --inputs-from . nixpkgs#just -- <recipe>`. Executable Nushell scripts use a Nix shebang to run the interpreter pinned by the repository without loading user configuration. Jobs that need the development toolchain run `nix develop --command just …`.
@@ -102,6 +141,18 @@ On macOS that is `blacksmith-12vcpu-macos-26`, not the same-sized macOS 27 runne
 extension-host test build 18–19% longer. On 12 vCPU runners an extension's whole host call
 (the socket, the sandboxed helper, QuickJS, and the host service) took 560–653 µs at p95 on 27
 and 639–675 µs on 26. Measure again, `latency`'s parity included, before moving to a newer macOS.
+
+The development shell's `blacksmith` uses your usual credentials by default.
+To share a separate login and Testbox state across all Dupin worktrees, create
+the directory below under your own account and sign in once. The wrapper
+uses that profile only if you own the directory. Git still runs with your
+usual home so Testbox sync respects your global ignore rules.
+
+```bash
+state_home=${XDG_STATE_HOME:-}
+if [[ $state_home != /* ]]; then state_home=${HOME:?}/.local/state; fi
+[[ $state_home == /* ]] && mkdir -p -m 700 "$state_home/dupin" "$state_home/dupin/.blacksmith" && blacksmith auth login
+```
 
 After this workflow is available on the repository's default branch, start a box
 from the root of the worktree you want to test:
@@ -319,7 +370,7 @@ The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on 
 
 ## Native E2E evidence
 
-The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show, by host alone, that macOS took the held link to `meet.google.com`. A recording alone traces that host, since elsewhere even a host such as a company's own `acme.zoom.us` is the user's. Which app then opens the link is the Mac's choice, so the stage only screenshots what came to the front. Its screenshots and video sit beside the first launch's under `calendar-` names.
+The suite runs in six launches of the app. The second records a row's global shortcut, under `row-shortcut-` names, and the third hands rows from one extension to another, under `handoff-` names. The fourth is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show, by host alone, that macOS took the held link to `meet.google.com`. A recording alone traces that host, since elsewhere even a host such as a company's own `acme.zoom.us` is the user's. Which app then opens the link is the Mac's choice, so the stage only screenshots what came to the front. Its screenshots and video sit beside the first launch's under `calendar-` names. The fifth switches to a window of the fixture viewer app and runs one of its menu commands with the Window Switcher and Menu Search examples, under `choices-` names. The sixth finds a folder by its kana reading and checks Settings over a full-screen app.
 
 CI collects screenshots and any MP4, MOV, or WebM recordings in `e2e-media`, with
 logs and detailed replies in `e2e`. The reporting workflow uses the same body
@@ -440,7 +491,7 @@ budget_ms = 5.0
 
 A headless run has no display, so the panel lays out its default 416-point list (eight rows). An implementation's `display` simulates one: `run` sets `DUPIN_HEADLESS_DISPLAY` to it, `<width>x<height>` points of usable area, and the panel sizes its list from that area as it would from a real display's, through the same placement. `search-tall` measures the main search on a 1728×2560 display, whose list reaches the 832-point maximum (16 rows), so drawing more rows can't slow every keypress unnoticed. `display` is set outside `scripts/latency/measure.nu`, so it doesn't change any scenario's `benchmark` fingerprint.
 
-The latency gate has a behavioral twin in the `dupin` crate's tests: `extensions::parity::Parity` holds the native provider and the port's to the same rows, sections, details, and actions for a list of queries. `scripts/latency/catalogue.extensions` holds a 5,000-item `items()` package, measured under its keyword (`catalogue`) and in the main search (`search-catalogue`); neither replaces a built-in, so neither has a native implementation to hold to parity, and both are held to a 5 ms budget.
+The latency gate has a behavioral twin in the `dupin` crate's tests: `extensions::parity::Parity` holds the native provider and the port's to the same rows, sections, details, and actions for a list of queries. `scripts/latency/catalogue.extensions` holds a 5,000-item `items()` package, measured under its keyword (`catalogue`) and in the main search (`search-catalogue`); neither replaces a built-in, so neither has a native implementation to hold to parity, and both are held to a 5 ms budget. The `fixture` setting groups these scenarios separately. Before timing starts, `scripts/latency.nu` asks the binary for the package revision and passes it to the headless fixture so both searches run the approved catalogue. The fixture provides mock services for this group and activates only the matching package and revision. The timing probe still requires the expected provider and rows.
 
 ### Native baselines
 
@@ -448,7 +499,9 @@ Once a port lands and its native implementation is deleted, CI has no native run
 
 Each recorded result also carries the `benchmark` fingerprint of what measured it: `scripts/latency/measure.nu` (its code, not its blank lines), the shared clipboard fixture, the scenario's `prefix` and `typed`, and the run's settings. Every `run` result carries the fingerprint of the benchmark it ran, and `parity` refuses a recorded baseline whose fingerprint differs from the port's, so changing how scenarios are measured can't leave a port held to a figure the new benchmark would not reproduce. Each implementation's own config is not part of it, since that is what parity compares.
 
-A recorded figure comes from another run, and machines of one runner class differ in speed by more than the tolerance: the same native scenario's p95 has differed by a quarter between runs, which on its own decides whether a port passes. So each entry also records its `control`: the p95 of each native `search` scenario (`CONTROL` in `scripts/latency.nu`) in the same results, and the median of those. `parity` multiplies the recorded p95 by this run's median control p95 over the recorded one before applying the tolerance, and its table shows the recorded p95, that `scale` and the resulting `limit_ms`. The control is the median of every `search` scenario rather than one, since each has its own noise. An entry recorded without a control, or a run missing one of its control scenarios, fails `parity`, as does a control scenario measured by another benchmark than the recorded one. A pair held to its run's own native result is not scaled.
+Machines of one runner class differ enough for the same native scenario's p95 to vary by a quarter. Each recorded result therefore includes a `control` with the p95 of each native `search` scenario and their median. Before applying the tolerance, `parity` multiplies the recorded p95 by this run's median control p95 divided by the recorded one. Its table shows the recorded p95, that `scale` and the resulting `limit_ms`. A missing control or a different benchmark fingerprint fails the check. A direct comparison with a native implementation in the same run uses its actual p95 without scaling.
+
+The Latency workflow repeats the native `search` scenarios on the same runner with a fixed build of Dupin (`18660a49`). This keeps a change to search speed from changing the allowance for an unrelated extension. To reproduce it locally, pass `--control-bin <path to that build's bin/dupin>` to `run`. Each native search result keeps the candidate's own timings and records the fixed build's p95 separately in `control_p95_ms`. Only the runner adjustment uses that field. Older reports and local runs without a fixed build use their own native search times.
 
 Record a feature's baseline in the pull request that deletes its native implementation, and re-record it when `parity` reports it stale, or when the runner class or what a fair comparison means changes:
 
@@ -463,15 +516,23 @@ gh run download <run id> --name latency --dir target/latency/native-1
 
 Only the app comes from `ref`. The workflow, its `just` recipes, `scripts/latency.nu`, `scripts/latency/measure.nu`, the clipboard fixture, and the scenarios come from the branch the workflow runs on, so the commit needs none of them. The workflow checks `ref` out into `target/native-at`, builds that checkout's `.#dupin-latency` (`just latency-build ./target/native-at`), and runs `scripts/latency.nu run --native-at target/native-at`, which measures the native implementations the checkout's `scripts/latency/scenarios.toml` declares, with their configs and `extensions` folders read from it, under the branch's scenarios, `prefix`, and `typed`. The results name that commit, and each carries the fingerprint of the branch's benchmark, which is the one `parity` compares a port's with. Every commit since the latency benchmark landed (#233) builds `.#dupin-latency` and declares its implementations in that file; an older one has nothing to measure, and `run` says so.
 
-A Blacksmith Testbox measures the same way: warm a box up, check out your branch and the commit beside it, run `nix run --inputs-from . nixpkgs#just -- latency-build <checkout>` and then `./scripts/latency.nu run --bin result-latency/bin/dupin --native-at <checkout>` once per result. The control makes either machine's figures usable, so long as each result measures the feature and the control together.
+On a Blacksmith Testbox, check out the last native commit and the fixed commit from the Latency workflow beside your branch. From the branch's development shell, build both once and give each measurement its own output directory.
+
+```sh
+just latency-build ./target/native-at
+just latency-build ./target/latency-control result-latency-control
+just latency-measure --native-at target/native-at --control-bin result-latency-control/bin/dupin --out target/latency/native-1/results.json
+```
+
+`baseline` requires the fixed measurement in every input. Otherwise, a change in search speed on the native commit would change the allowance for its port. If the workflow changes the fixed commit, re-record the native baselines with that build.
 
 `baseline` replaces only that feature's entries and records the commit, fingerprint, and control they came from; `parity` names the commit in its table. It refuses results that carry no fingerprint, or more than one for a scenario, and results that do not all measure the feature and the same `search` scenarios. Commit the file with the change that needs it.
 
-A baseline goes stale when the benchmark changes after the native implementation is gone. Dispatch the workflow on the branch that changes the benchmark, with the same `ref`, and record the results: the old commit is measured by the branch's benchmark. Branch from the old commit only to change its app, such as moving it onto a dependency the port now runs on, and dispatch with that branch's head as `ref`; the native implementations it measures are still the ones its `scripts/latency/scenarios.toml` declares, so the benchmark needs no patching there. The binary it builds must still run the branch's harness: a benchmark that needs something new from the app can't measure a commit that predates it. Some of how a run is measured lives in the app, behind `rune::tooling::is_headless()`, such as headless searches settling inside the frame's `poll` (`settle_headless` in `crates/dupin/src/ui/search.rs`). When that changes, carry the change onto each baseline's branch too and record them again, since a baseline measured through the old path is a different measurement however its fingerprint reads. Scaling by the control can't make up for it: the control pays the same path, but what it adds is a wait of its own rather than a share of the work, so the scale shrinks the scenario's real work along with it.
+A baseline goes stale when the benchmark changes after the native implementation is gone. Dispatch the workflow on the branch that changes the benchmark, with the same `ref`, and record the results: the old commit is measured by the branch's benchmark. Branch from the old commit only to change its app, such as moving it onto a dependency the port now runs on, and dispatch with that branch's head as `ref`; the native implementations it measures are still the ones its `scripts/latency/scenarios.toml` declares, so the benchmark needs no patching there. The binary it builds must still run the branch's harness: a benchmark that needs something new from the app can't measure a commit that predates it. Some of how a run is measured lives in the app, behind `rune::tooling::is_headless()`, such as headless searches settling inside the frame's `poll` (`take_headless_deliveries` in `crates/dupin/src/ui/search.rs`). When that changes, carry the change onto each baseline's branch too and record them again, since a baseline measured through the old path is a different measurement however its fingerprint reads. Scaling by the control can't make up for it: the control pays the same path, but what it adds is a wait of its own rather than a share of the work, so the scale shrinks the scenario's real work along with it.
 
 CI runs the Latency workflow as its `latency` job whenever the app could have changed (any pull request that touches more than `docs/`, `experiments/`, `website/`, `telemetry/`, and the top-level Markdown files; see the `changes` job in `.github/workflows/ci.yml`), and on `main`. It uploads `results.json` as the `latency` artifact. The parity check fails the job, and the required `e2e` job fails unless `latency` passed, so a port that falls behind its native implementation can't merge. Dispatch `latency.yml` on its own only to record a baseline, as above.
 
-A pull request is compared with `main` but never fails on it, since a shared runner's noise is larger than many real changes and a slowdown can be worth what it buys. `scripts/latency.nu fetch-main` downloads the results of the CI run on the `main` commit the pull request's merge commit sits on, or, when that run measured nothing, of the latest `main` run that did (the same choice as the size report's, in `scripts/main-build.nu`), and the job uploads them in its `latency` artifact as `main.json`. `scripts/latency.nu report` holds each scenario to them with `compare`'s tolerance, 10% or 1 ms of main's p95, whichever is larger, after multiplying main's figures by this run's median native `search` p95 over main's, as `parity` scales a recorded baseline, so a slower runner does not read as a slower pull request. The `search` scenarios themselves are held to main's unscaled, since the scale is made of them; when they are slower, the comment says that scaling may hide a slowdown every keypress pays for.
+The comparison with `main` is advisory. `scripts/latency.nu fetch-main` downloads the results from the CI run on the `main` commit the pull request builds on, or the latest measured `main` run if that commit has none. The job includes them as `main.json` in the `latency` download. `scripts/latency.nu report` applies the same runner adjustment as `parity` to main's figures, then uses `compare`'s tolerance of 10% or 1 ms, whichever is larger. With a fixed control the adjustment also applies to search itself. When the candidate supplies its own control, its native search scenarios are compared unscaled.
 
 The comparison goes to the job's summary, and the Latency comment workflow (`latency-comment.yml`) keeps one comment (`<!-- dupin-latency -->`) on the pull request up to date with it. When nothing is slower it is one line, with every scenario's figures collapsed. When something is, it names each slower scenario with its change in milliseconds and percent and the stage most of it is in, shows each stage's p95 against main's, and says what to do: look at the pull request's changes on the per-keystroke path, starting with that stage; re-run the job to rule out noise; measure both commits on one machine with `run --only <feature>` and `compare`; or say in the pull request why the slowdown is intended. A collapsed JSON block repeats the slower scenarios, their deltas and stages, for an agent to parse. Like the size comment, the workflow runs on `workflow_run`, executes only the default branch's code, and `report` refuses results whose names are not scenario names or whose figures are not times.
 
@@ -521,6 +582,24 @@ CI's `search-quality` job builds `.#dupin-search-quality` on the checks' depende
 The comparison goes to the job's summary, and the Search quality comment workflow (`search-quality-comment.yml`) keeps one comment (`<!-- dupin-search-quality -->`) on the pull request up to date with it: the summary line against main's, the cases that regressed with their ranks on main and here and what to do, then the hardest cases, every case, and a JSON block of the same for an agent to parse, collapsed. Like the size and latency comments, the workflow runs on `workflow_run`, executes only the default branch's code, and `report` refuses results whose names, queries, or intents are not ones a case could have or whose ranks are not ranks.
 
 Agents working on or reviewing a pull request that touches ranking, matching, the history, or the session's merging should read its search-quality comment and explain any case it flags before calling the work done. When a change is meant to trade one case for another, or a case no longer asks for what a person would want, change `cases.toml` in the same pull request and say why; keep a case's `id` while its intent stays the same, so it is compared with main's.
+
+## Host effects
+
+The [dictionary decoder](../crates/dupin-extension-bridge/src/call/lookup.rs) needs one operation. Its handler must accept a word borrowed for the duration of the lookup (`for<'a> Handler<Lookup<'a>>`). Passing a calculator request to that handler is a type error. A test can supply a closure that answers lookups without starting a session.
+
+An [`Effect`](../crates/dupin-host-services/src/effects.rs) pairs a request with its result type. Keep the constructor private when a check must come first. For example, [system commands](../crates/dupin-mac/src/system_commands.rs) check the automation setting before passing a `CheckedCommand` to the runner. The runner consumes it. The separate [`dupin_core::Effect`](../crates/dupin-core/src/session/mod.rs) enum describes what the launcher should do next, such as starting a search.
+
+Add each public method to [dispatch](../crates/dupin-extension-bridge/src/call/mod.rs). An unknown name fails before decoding. Give the decoder the argument bytes and a handler for one effect. For example, [listing apps](../crates/dupin-extension-bridge/src/call/apps.rs) takes `Handler<Running>`. Asking that handler to quit an app fails to compile because quitting needs `Handler<Control>`.
+
+Keep the broker check and the native operation together in the [host](../crates/dupin-extension-bridge/src/call/host.rs).
+
+- For a [read](../crates/dupin-extension-bridge/src/call/host/read.rs), pair the request with the service it selects. The callback receives that service. Check the permit again before releasing the result. Only the [result handlers](../crates/dupin-extension-bridge/src/call/host/links.rs) for calendars, reminders and contacts can add links to the call.
+- For a [change with a fixed permission](../crates/dupin-extension-bridge/src/call/host/change.rs), implement `Change`. Its `Service` selects both the native service and its control permission. Pass the supplied `Authority` through to the operation that changes state. When the scope depends on the arguments, derive it from the operation itself, as [HTTP](../crates/dupin-extension-bridge/src/call/host/http.rs) does with the outgoing method and URL.
+- For [storage](../crates/dupin-extension-bridge/src/call/host/storage.rs), a shared reference to a store can still clear it. Use [`Reader`](../crates/dupin-extension-bridge/src/storage.rs) for record queries. A clipboard copy gets only `Attachments`, which can read a blob or check a file handle. Keep writes and deletions behind their own permit checks.
+
+Rust checks which operations these interfaces expose. The host still chooses the right broker request and must check [live consent](./capability-broker.md#the-broker-bridge). The [Verus proofs](#extension-permissions-and-system-commands) cover individual policy decisions. Tests exercise cancellation, revocation, OS refusals and whether a background operation prompts the user.
+
+This design follows the ccusage experiment in Blood, where a report [declares the service it needs](https://github.com/ccusage/ccusage/blob/63a3dd78fe6de286aece4ffe71d5d8548b708f1b/blood/report.blood#L358) and [the caller provides it](https://github.com/ccusage/ccusage/blob/63a3dd78fe6de286aece4ffe71d5d8548b708f1b/blood/pricing.blood#L282-L312). Like [ccusage-effects](https://github.com/ccusage/ccusage/blob/71f97ca51166a6a438c2b2cf577c4338bf94f441/rust/crates/ccusage-effects/README.md), Dupin expresses that relationship with two Rust traits. They live in `dupin-host-services` and add no dependency.
 
 ## Rust visibility
 

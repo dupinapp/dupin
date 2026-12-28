@@ -8,6 +8,7 @@ use ../latency.nu [
     CONTROL
     PARITY_FLOOR
     against-main
+    attach-control
     checked-main
     checked-results
     display-groups
@@ -249,6 +250,28 @@ def test-control-scaling [] {
         (result s2 native 2.0 | insert benchmark s2)
     ]
     assert equal (stale (parity-pairs $other_control $controlled)) ["b [extension]"]
+
+    let current_search = do $measured 1.0 1.2 | insert feature $CONTROL
+    let reference = do $measured 1.9 2.1 | insert feature $CONTROL
+    let measured_with_control = attach-control $current_search $reference
+    assert equal ($measured_with_control | get p95_ms) [1.0 1.2]
+    let pairs = parity-pairs ($measured_with_control ++ [
+        (do $port 2.4)
+        (result s1 running-apps 1.6)
+    ]) $controlled
+    assert equal (verdicts $pairs 10.0 $PARITY_FLOOR | get verdict) [ok regressed]
+    assert equal ($pairs | get 0.control.scale) 1.0
+    assert equal ($pairs | get 1.baseline.p95_ms) 1.0
+    assert equal (
+        verdicts (parity-pairs ($measured_with_control ++ [
+            (do $port 2.6)
+        ]) $controlled) 10.0 $PARITY_FLOOR
+        | get 0.verdict
+    ) regressed
+    assert error { attach-control $current_search ($reference | first 1) }
+    assert error { attach-control $current_search ($reference | update 0.benchmark different) }
+    let partial = $measured_with_control | update 0 { reject control_p95_ms }
+    assert error { parity-pairs ($partial ++ [(do $port 2.4)]) $controlled }
 }
 
 def test-baseline-command [] {
@@ -279,8 +302,9 @@ def test-baseline-command [] {
         (do $native s1 $CONTROL 2.2)
         (do $native s2 $CONTROL 2.6)
     ]
-    $first | to json | save ($tmp | path join first.json)
-    $second | to json | save ($tmp | path join second.json)
+    $first | to json | save ($tmp | path join unfixed.json)
+    $first | update results { attach-control $in $second.results } | to json | save ($tmp | path join first.json)
+    $second | update results { attach-control $in $first.results } | to json | save ($tmp | path join second.json)
     let script = $env.FILE_PWD | path dirname | path join latency.nu
     let out = $tmp | path join baseline.json
     ^$nu.current-exe $script baseline b ($tmp | path join first.json) ($tmp | path join second.json) --out $out
@@ -293,6 +317,20 @@ def test-baseline-command [] {
         ]
         p95_ms: 2.3
     }
+    ^$nu.current-exe $script baseline b ($tmp | path join first.json) --out $out
+    let entry = open $out | get results.0
+    assert equal $entry.p95_ms 1.5
+    assert equal ($entry.control.scenarios | get p95_ms) [2.2 2.6]
+    let unfixed = do {
+        ^$nu.current-exe $script baseline b ($tmp | path join unfixed.json) --out $out
+    } | complete
+    assert not equal $unfixed.exit_code 0
+    assert ($unfixed.stderr | str contains "--control-bin")
+    assert equal (open $out | get results.0) $entry
+    let mixed = do {
+        ^$nu.current-exe $script baseline b ($tmp | path join first.json) ($tmp | path join unfixed.json) --out $out
+    } | complete
+    assert not equal $mixed.exit_code 0
     $first | update results { where feature != $CONTROL } | to json | save ($tmp | path join bare.json)
     let bare = do { ^$nu.current-exe $script baseline b ($tmp | path join bare.json) --out $out } | complete
     assert not equal $bare.exit_code 0
@@ -435,6 +473,7 @@ def test-resolve [] {
     assert equal (display-groups $features running-apps) [
         {
             display: ""
+            fixture: null
             features: {
                 search: {
                     running-apps: {
@@ -453,6 +492,11 @@ def test-resolve [] {
         [tall]
     ]
     assert equal (display-groups $features absent) []
+    let groups = display-groups ($features | insert catalogue {
+        extension: {package: catalogue, extensions: catalogue.extensions, fixture: demo.json}
+    })
+    assert equal ($groups | get 0.features | columns) [search]
+    assert equal ($groups | last | get fixture) {name: catalogue, folder: 'catalogue.extensions/catalogue', file: demo.json}
 }
 
 def test-native-at [] {
@@ -628,6 +672,27 @@ def pull-request-report [] {
     assert equal ($slower_runner.rows | where id == fresh.k | get 0.pr_p95_ms) 1.0
     assert equal ($slower_runner.rows | where id == gone.k | get 0.main_p95_ms) 1.0
 
+    let calibrated = do $run 1.0 3.2 1.5 | each {|row|
+        if $row.feature == $CONTROL { $row | upsert control_p95_ms 3.0 } else { $row }
+    } | checked-results
+    let fixed = against-main $calibrated $main $tolerance $floor
+    assert equal $fixed.scale 1.5
+    assert equal ($fixed.rows | where id == search.a | get 0.pr_p95_ms) 1.0
+    assert equal ($fixed.rows | where id == search.a | get 0.held_p95_ms) 3.0
+    assert equal ($fixed.rows | where id == x.k | get 0.verdict) ok
+    assert equal (against-main $calibrated $calibrated $tolerance $floor | get scale) 1.0
+    assert equal (against-main (do $run 1.0 3.2 1.5) $calibrated $tolerance $floor | get scale) 1.0
+    assert error { $calibrated | update 0.control_p95_ms "3.0" | checked-results }
+    for invalid in [
+        NaN
+        inf
+        (-inf)
+    ] {
+        assert error { $calibrated | update 0.control_p95_ms $invalid | checked-results }
+        assert error { $calibrated | update 0.p95_ms $invalid | checked-results }
+        assert error { $calibrated | update 0.stages.merge_ms.p95 $invalid | checked-results }
+    }
+
     let slower_pr = against-main (do $run 3.0 4.3 2.9) $main $tolerance $floor
     let x = $slower_pr.rows | where id == x.k | first
     assert equal $x.verdict regressed
@@ -670,6 +735,7 @@ def pull-request-report [] {
         run_url: "https://example.com/run"
     }
 
+    assert (render $fixed $run_record $context | str contains "on a fixed build")
     let quiet = render $slower_runner $run_record $context
     let lines = $quiet | lines
     assert equal $lines.0 "<!-- dupin-latency -->"

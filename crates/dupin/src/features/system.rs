@@ -54,9 +54,9 @@ pub(crate) fn unavailable(row: &str, automation: bool, updates: bool) -> Option<
     let address = format!("{BINDING_NAME}/{row}");
     match self::row(row).map(|row| row.action) {
         None => Some(format!("names `{address}`, which is no system command")),
-        Some(Action::System(command)) if !automation && system_commands::needs_automation(command) => Some(
-            format!("names `{address}`, which runs only with System Command Automation on"),
-        ),
+        Some(Action::System(command)) if !command.is_available(automation) => Some(format!(
+            "names `{address}`, which runs only with System Command Automation on"
+        )),
         Some(Action::App(AppCommand::Update)) if !updates => {
             Some(format!("names `{address}`, which this build doesn't offer"))
         }

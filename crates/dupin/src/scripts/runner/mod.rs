@@ -14,6 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod bounded;
 mod capture;
 mod group;
 

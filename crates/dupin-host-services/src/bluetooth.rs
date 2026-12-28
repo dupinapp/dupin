@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use dupin_broker::{OsAccess, OsPermission};
 use serde::{Deserialize, Serialize};
 
-use crate::service::{ServiceError, bounded};
+use crate::service::{Authority, ServiceError, bounded};
 
 const MAX_NAME_BYTES: usize = 256;
 const MAX_DEVICES: usize = 256;
@@ -120,23 +120,23 @@ impl<B: Bluetooth> Service<B> {
         Ok(self.listed())
     }
 
-    pub fn set_connected<E: From<ServiceError>>(
+    pub fn set_connected(
         &self,
         address: &Address,
         connect: bool,
-        proceed: impl FnOnce() -> Result<(), E>,
-    ) -> Result<Option<Outcome>, E> {
+        authority: Authority<'_>,
+    ) -> Result<Option<Outcome>, ServiceError> {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         self.allowed()?;
         if self.find(address).is_none() {
             return Ok(None);
         }
-        let mut proceed = Some(proceed);
+        let mut authority = Some(authority);
         let mut stopped = None;
         self.backend.set_connected(
             address,
             connect,
-            &mut || match proceed.take().map(|proceed| proceed()) {
+            &mut || match authority.take().map(Authority::check) {
                 Some(Ok(())) => true,
                 Some(Err(error)) => {
                     stopped = Some(error);
@@ -266,10 +266,6 @@ mod tests {
         Address::parse(text).unwrap()
     }
 
-    fn go() -> Result<(), ServiceError> {
-        Ok(())
-    }
-
     fn device(name: &str, text: &str, connected: bool) -> Device {
         Device {
             name: name.into(),
@@ -314,17 +310,17 @@ mod tests {
     fn a_request_reaches_only_a_paired_device_and_reports_it_as_it_ended() {
         let service = service(Vec::new());
         assert_eq!(
-            service.set_connected(&address("AA:BB:CC:DD:EE:99"), true, go),
+            service.set_connected(&address("AA:BB:CC:DD:EE:99"), true, Authority::granted()),
             Ok(None),
             "an unpaired address"
         );
         let connected = service
-            .set_connected(&address("aa:bb:cc:dd:ee:01"), true, go)
+            .set_connected(&address("aa:bb:cc:dd:ee:01"), true, Authority::granted())
             .unwrap()
             .unwrap();
         assert_eq!((connected.device.connected, connected.done), (true, true));
         let disconnected = service
-            .set_connected(&address("AA:BB:CC:DD:EE:02"), false, go)
+            .set_connected(&address("AA:BB:CC:DD:EE:02"), false, Authority::granted())
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -353,34 +349,39 @@ mod tests {
         let first = {
             let service = service.clone();
             std::thread::spawn(move || {
-                service.set_connected(&headphones(), true, || {
-                    entered.send(()).unwrap();
-                    let _ = held.recv();
-                    go()
-                })
+                service.set_connected(
+                    &headphones(),
+                    true,
+                    Authority::new(&|| {
+                        entered.send(()).unwrap();
+                        let _ = held.recv();
+                        Ok(())
+                    }),
+                )
             })
         };
         holding.recv().unwrap();
         let second = {
             let service = service.clone();
             std::thread::spawn(move || {
-                service.set_connected(&headphones(), false, || {
-                    assert!(
-                        service.backend.paired()[0].connected,
-                        "the first request's outcome is read before this one is checked"
-                    );
-                    Err(ServiceError::Failed("revoked".into()))
-                })
+                service.set_connected(
+                    &headphones(),
+                    false,
+                    Authority::new(&|| {
+                        assert!(
+                            service.backend.paired()[0].connected,
+                            "the first request's outcome is read before this one is checked"
+                        );
+                        Err(ServiceError::Withdrawn)
+                    }),
+                )
             })
         };
         std::thread::sleep(std::time::Duration::from_millis(50));
         release.send(()).unwrap();
         let connected = first.join().unwrap().unwrap().unwrap();
         assert_eq!((connected.device.connected, connected.done), (true, true));
-        assert_eq!(
-            second.join().unwrap(),
-            Err(ServiceError::Failed("revoked".into()))
-        );
+        assert_eq!(second.join().unwrap(), Err(ServiceError::Withdrawn));
         assert!(
             service.backend.paired()[0].connected,
             "the refused request changed nothing"
@@ -391,7 +392,7 @@ mod tests {
     fn a_device_that_refuses_stays_as_it_was_and_isnt_done() {
         let service = service(vec![address("AA:BB:CC:DD:EE:01")]);
         let refused = service
-            .set_connected(&address("AA:BB:CC:DD:EE:01"), true, go)
+            .set_connected(&address("AA:BB:CC:DD:EE:01"), true, Authority::granted())
             .unwrap()
             .unwrap();
         assert_eq!((refused.device.connected, refused.done), (false, false));
@@ -403,7 +404,7 @@ mod tests {
         fixture.unpair = vec![address("AA:BB:CC:DD:EE:01")];
         let service = Service::new(fixture);
         assert_eq!(
-            service.set_connected(&address("AA:BB:CC:DD:EE:01"), true, go),
+            service.set_connected(&address("AA:BB:CC:DD:EE:01"), true, Authority::granted()),
             Ok(None)
         );
         assert_eq!(service.devices(), Ok(Vec::new()));
@@ -425,7 +426,7 @@ mod tests {
             let service = Service::new(fixture);
             assert_eq!(service.devices(), Err(error.clone()));
             assert_eq!(
-                service.set_connected(&address("AA:BB:CC:DD:EE:01"), true, go),
+                service.set_connected(&address("AA:BB:CC:DD:EE:01"), true, Authority::granted()),
                 Err(error)
             );
             assert!(!service.backend.paired()[0].connected);

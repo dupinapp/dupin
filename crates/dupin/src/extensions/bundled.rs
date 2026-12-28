@@ -33,17 +33,22 @@ impl Seals {
         )
     }
 
-    pub fn check(&self, folder: &Path) -> Option<String> {
-        let name = folder.file_name()?.to_string_lossy();
+    #[cfg(test)]
+    fn check(&self, folder: &Path) -> Option<String> {
+        self.verify(folder).err()
+    }
+
+    pub fn verify(&self, folder: &Path) -> Result<dupin_extension_install::PackageHash, String> {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
         let Some((_, expected)) = self.0.iter().find(|(shipped, _)| *shipped == name) else {
-            return Some("isn't an extension this build of Dupin shipped, so it stays off".into());
+            return Err("isn't an extension this build of Dupin shipped, so it stays off".into());
         };
-        match dupin_extension_install::content_hash(folder) {
-            Ok(hash) if hash == *expected => None,
+        match dupin_extension_install::package_hash(folder) {
+            Ok(hash) if hash.content == *expected => Ok(hash),
             Ok(_) => {
-                Some("its files differ from the ones this build of Dupin shipped, so it stays off".into())
+                Err("its files differ from the ones this build of Dupin shipped, so it stays off".into())
             }
-            Err(error) => Some(format!("Couldn't check its files, so it stays off: {error}")),
+            Err(error) => Err(format!("Couldn't check its files, so it stays off: {error}")),
         }
     }
 }

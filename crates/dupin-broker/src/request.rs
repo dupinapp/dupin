@@ -5,6 +5,7 @@ use crate::scope::{
     ExtensionsAccess, FilesAccess, Method, Origin, RemindersAccess, RowField, RowKind, Scope, ScopeKey,
     ScopeName, StorageOp, WindowsAccess,
 };
+use crate::{CalendarBounds, Trigger};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
@@ -95,13 +96,27 @@ impl Request {
         })
     }
 
+    pub(crate) fn may_run(&self, declared: &Scope, trigger: Trigger) -> bool {
+        match trigger {
+            Trigger::Activation => true,
+            Trigger::Query => !self.needs_activation(declared),
+            Trigger::Background => {
+                !self.needs_activation(declared)
+                    && !matches!(self, Self::Windows(WindowsAccess::List | WindowsAccess::Menu))
+            }
+        }
+    }
+
     pub(crate) fn needs_activation(&self, declared: &Scope) -> bool {
         match self {
             Self::Http { method, .. } => method.mutates(),
             Self::Exec { .. } => !matches!(declared, Scope::Exec { background: true, .. }),
             Self::Script { .. } | Self::SnippetsWrite | Self::RemindersComplete => true,
-            Self::Clipboard(access) => *access != ClipboardAccess::Watch,
-            Self::Windows(access) => *access == WindowsAccess::Arrange,
+            Self::Clipboard(access) => !matches!(access, ClipboardAccess::Watch | ClipboardAccess::FullText),
+            Self::Windows(access) => matches!(
+                access,
+                WindowsAccess::Arrange | WindowsAccess::Focus | WindowsAccess::Press
+            ),
             Self::Apps(access) => *access == AppsAccess::Control,
             Self::Audio(access) => *access == AudioAccess::Control,
             Self::Bluetooth(access) => *access == BluetoothAccess::Connect,
@@ -154,8 +169,9 @@ impl Request {
                     past_days: past,
                     future_days: future,
                 },
-            ) => (past_days > past || future_days > future)
-                .then(|| format!("calendar reads are limited to {past} days back and {future} days ahead")),
+            ) => (!CalendarBounds::new(*past, *future)
+                .covers(&CalendarBounds::new(*past_days, *future_days)))
+            .then(|| format!("calendar reads are limited to {past} days back and {future} days ahead")),
             (
                 Self::RemindersRead { completed_days },
                 Scope::Reminders {

@@ -104,6 +104,7 @@ fn run(
     current: &Arc<AtomicU64>,
     deliver: &dyn Fn(Delivery),
 ) {
+    provider.warm();
     loop {
         let job = {
             let mut mailbox = rx.0.lock().unwrap();
@@ -130,6 +131,7 @@ fn run(
         let generation = job.generation;
         let mut remaining = job.limit;
         let outcome = provider.search_batches(&request, &mut |mut batch| {
+            remaining = (remaining + batch.withdrawn.len()).min(job.limit);
             batch.items.truncate(remaining);
             remaining -= batch.items.len();
             if (!batch.items.is_empty() || batch.empty_text.is_some()) && is_current(generation) {

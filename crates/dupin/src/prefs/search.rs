@@ -1,4 +1,4 @@
-use dupin_core::config::Retention;
+use dupin_core::config::{MergeSeparator, Retention};
 use rune::{El, Tx, col, text};
 use rune_kit::{Kit, Switch};
 
@@ -11,6 +11,7 @@ use crate::icons;
 const FILE_LIMITS: [usize; 4] = [50, 100, 200, 500];
 const FILE_LIMIT: &str = "file-limit";
 const CLIPBOARD_RETENTION: &str = "clipboard-retention";
+const CLIPBOARD_SEPARATOR: &str = "clipboard-merge-separator";
 
 pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     let mut rows = vec![
@@ -22,6 +23,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
         clipboard_setting(s, k),
         clipboard_shortcut_setting(s, k),
         clipboard_retention_setting(s, k),
+        clipboard_separator_setting(s, k),
         clipboard_images_setting(s, k),
         clipboard_files_setting(s, k),
         snippet_paste_setting(s, k),
@@ -237,6 +239,37 @@ fn pick_clipboard_retention(s: &mut Prefs, tx: &mut Tx) {
             s.set(|c| c.clipboard.retention = retention);
         }
     });
+}
+
+fn clipboard_separator_setting(s: &Prefs, k: &Kit) -> El {
+    let locked = s.locked("clipboard");
+    let separator = menu_value(
+        locked || !s.config.clipboard.enabled,
+        k,
+        CLIPBOARD_SEPARATOR,
+        "Separate merged copies with",
+        s.config.clipboard.merge_separator.label(),
+        |s: &mut Prefs, tx| {
+            let options = MergeSeparator::ALL
+                .iter()
+                .map(|separator| (separator.label().to_owned(), separator.label().to_owned()))
+                .collect();
+            let selected = s.config.clipboard.merge_separator.label();
+            choose(tx, CLIPBOARD_SEPARATOR, options, selected, |s: &mut Prefs, id| {
+                if let Some(separator) = MergeSeparator::ALL.into_iter().find(|value| value.label() == id) {
+                    s.set(|c| c.clipboard.merge_separator = separator);
+                }
+            });
+        },
+    );
+    searchable_setting_with_lock(
+        k,
+        &icons::CLIPBOARD,
+        "Separate merged copies with",
+        Some("Select text entries with ⌘B, then choose Merge in ⌘K"),
+        separator,
+        s.lock_note(locked),
+    )
 }
 
 fn clipboard_images_setting(s: &Prefs, k: &Kit) -> El {

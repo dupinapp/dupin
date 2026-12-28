@@ -229,11 +229,16 @@ fn item(job: &SearchJob<'_>, result: &AnyObject, path: PathBuf) -> Option<Item> 
         }
     };
     // SAFETY: The content type key is a valid immutable Foundation metadata key.
-    let folder = result
+    let kind = result
         .valueForAttribute(unsafe { NSMetadataItemContentTypeKey })
         .and_then(|kind| kind.downcast::<NSString>().ok())
-        .is_some_and(|kind| kind.to_string() == "public.folder");
-    let found = Found { path, dates, folder };
+        .map(|kind| kind.to_string());
+    let found = Found {
+        path,
+        dates,
+        folder: kind.as_deref() == Some("public.folder"),
+        link: kind.as_deref() == Some("public.symlink"),
+    };
     item_for_path(job.kinds, target, found, job.query_terms, job.now, job.demotions)
 }
 
@@ -241,6 +246,7 @@ struct Found {
     path: PathBuf,
     dates: FileDates,
     folder: bool,
+    link: bool,
 }
 
 fn item_for_path(
@@ -251,7 +257,12 @@ fn item_for_path(
     now: u64,
     demotions: &[PathBuf],
 ) -> Option<Item> {
-    let Found { path, dates, folder } = found;
+    let Found {
+        path,
+        dates,
+        folder,
+        link,
+    } = found;
     let title = path.file_name()?.to_string_lossy().into_owned();
     let (score, matched) = match target {
         Target::Names => {
@@ -266,6 +277,9 @@ fn item_for_path(
         }
     };
     let mut item = kinds.file(path, title, matched, folder);
+    if link {
+        item = item.without_finder_tags();
+    }
     item.score = score;
     Some(item)
 }
@@ -404,6 +418,7 @@ fn eligible_query(target: Target, query: &FileQuery) -> bool {
         return false;
     }
     !query.terms.is_empty()
+        || query.tag.is_some()
         || query.kind.is_some()
         || query.extension.is_some()
         || query.folder.is_some()
@@ -443,6 +458,9 @@ fn query_string(target: Target, query: &FileQuery) -> Option<String> {
         })
         .collect();
 
+    if let Some(tag) = &query.tag {
+        clauses.push(format!("kMDItemUserTags == \"{}\"cd", escape(tag)));
+    }
     if let Some(kind) = query.kind {
         clauses.push(format!("kMDItemContentTypeTree == \"{}\"", kind_uti(kind)));
     }
@@ -541,6 +559,17 @@ mod tests {
 
     fn kinds() -> Kinds {
         crate::kinds::native()
+    }
+
+    #[test]
+    fn tag_queries_match_a_literal_finder_tag() {
+        let query = FileQuery::parse(r#"tag:"Work *""#).unwrap();
+        assert_eq!(
+            query_string(Target::Names, &query).unwrap(),
+            r#"kMDItemUserTags == "Work \*"cd"#
+        );
+        assert!(FileQuery::parse("tag:\"a\nb\"").is_err());
+        assert!(!eligible_query(Target::Contents, &query));
     }
 
     #[test]
@@ -782,6 +811,7 @@ mod tests {
             path,
             dates,
             folder: false,
+            link: false,
         };
         let item = item_for_path(&kinds(), Target::Names, found, "saf", 1_700_000_100, &[]).unwrap();
 
@@ -805,6 +835,7 @@ mod tests {
             path: path.clone(),
             dates,
             folder: false,
+            link: false,
         };
         let ranked = item_for_path(&kinds(), Target::Names, found, &terms, 1_700_000_100, &[]).unwrap();
         let expected = file_rank::score("saf", "Safari.pdf", &path, dates, 1_700_000_100, &[]);
@@ -822,6 +853,7 @@ mod tests {
                 modified: Some(1_699_000_000),
             },
             folder: false,
+            link: false,
         };
         let item = item_for_path(&kinds(), Target::Contents, found, "gde", 1_700_000_100, &[]).unwrap();
 

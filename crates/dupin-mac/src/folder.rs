@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
 
+use dupin_core::filter::IndexedText;
 use dupin_core::{Item, Provider, ProviderError, Request};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::NSWorkspace;
@@ -23,6 +24,7 @@ struct Entry {
     path: PathBuf,
     name: String,
     folder: bool,
+    link: bool,
     score: Option<i32>,
     matched: Vec<usize>,
 }
@@ -46,6 +48,7 @@ impl Provider for FolderProvider {
             }
             entries.push(Entry {
                 folder: is_folder(&entry),
+                link: entry.file_type().is_ok_and(|kind| kind.is_symlink()),
                 path: entry.path(),
                 name,
                 score: None,
@@ -55,9 +58,10 @@ impl Provider for FolderProvider {
         if !filter.is_empty() {
             let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
             let found = stages.batch_matches(filter, &names).unwrap_or_else(|| {
+                let mut score = stages.matcher.scorer(filter);
                 names
                     .iter()
-                    .map(|name| stages.matcher.score(filter, name))
+                    .map(|name| score(&IndexedText::from(*name)))
                     .collect()
             });
             entries = entries
@@ -111,6 +115,9 @@ fn item(kinds: &dupin_core::kind::Kinds, entry: Entry) -> Item {
         subtitle.clear();
     }
     item.score = entry.score;
+    if entry.link {
+        item = item.without_finder_tags();
+    }
     item
 }
 

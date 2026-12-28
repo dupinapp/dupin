@@ -1,5 +1,7 @@
 use std::assert_matches;
 
+use dupin_broker::Scope;
+
 use super::*;
 
 const HOUR: Millis = 3_600_000;
@@ -265,6 +267,44 @@ fn a_range_beyond_the_declared_window_is_out_of_scope() {
     let today = Query::new(TODAY, TODAY + DAY, None, None, None).unwrap();
     assert_eq!(calendar.days(&today).unwrap(), today_only);
     assert_eq!(calendar.events(&today, today_only).unwrap().len(), 2);
+}
+
+#[test]
+fn invalid_day_offsets_stop_the_read_before_fetching_events() {
+    struct Offsets(i64, i64);
+
+    impl Calendars for Offsets {
+        fn access(&self) -> OsAccess {
+            OsAccess::Allowed
+        }
+
+        fn day_offset(&self, at: Millis) -> Result<i64, ServiceError> {
+            Ok(match at {
+                0 => self.0,
+                1 => self.1,
+                _ => panic!("expected the first or last millisecond of the query"),
+            })
+        }
+
+        fn events(&self, _: Millis, _: Millis) -> Result<Vec<Event>, ServiceError> {
+            panic!("invalid offsets must stop the read")
+        }
+    }
+
+    let query = Query::new(0, 2, None, None, None).unwrap();
+    let bounds = Bounds {
+        past_days: u32::MAX,
+        future_days: u32::MAX,
+    };
+    let too_far = "the range is too far from today";
+    for (offsets, message) in [
+        (Offsets(i64::MIN, 0), too_far),
+        (Offsets(0, i64::from(u32::MAX) + 1), too_far),
+        (Offsets(1, 0), "the range ends before it starts"),
+    ] {
+        let error = Calendar::new(offsets).events(&query, bounds).unwrap_err();
+        assert_eq!(error, ServiceError::OutOfScope(message.into()));
+    }
 }
 
 #[test]

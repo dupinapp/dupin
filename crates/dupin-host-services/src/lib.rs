@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod contacts;
 pub mod context;
 pub mod dictionary;
+pub mod effects;
 pub mod exec;
 pub mod extensions;
 pub mod files;

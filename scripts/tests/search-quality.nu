@@ -58,7 +58,7 @@ def main [] {
     )
 
     let good = results [
-        (case one "ard" [5 2 1])
+        (case one "ard" [null 2 1])
     ]
     assert equal (($good | checked-results).cases.0.keystrokes) 3
     assert error { results [(case one "ard" [5 2])] | checked-results }

@@ -44,9 +44,23 @@ pub fn key_code() -> u16 {
     crate::input_source::command_v_key()
 }
 
-pub fn paste(key: u16, text: &str) -> Result<(), String> {
-    copy_synchronously(text)?;
-    press(key)
+pub fn paste(key: u16, text: Option<&str>, allowed: impl FnOnce() -> bool) -> Result<(), String> {
+    deliver(text, copy_synchronously, allowed, || press(key))
+}
+
+fn deliver(
+    text: Option<&str>,
+    copy: impl FnOnce(&str) -> Result<(), String>,
+    allowed: impl FnOnce() -> bool,
+    press: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if let Some(text) = text {
+        copy(text)?;
+    }
+    if !allowed() {
+        return Err("Copied instead. The extension no longer has permission to paste.".into());
+    }
+    press()
 }
 
 fn copy_synchronously(text: &str) -> Result<(), String> {
@@ -62,7 +76,7 @@ fn copy_synchronously(text: &str) -> Result<(), String> {
     })
 }
 
-pub fn press(key: u16) -> Result<(), String> {
+fn press(key: u16) -> Result<(), String> {
     for down in [true, false] {
         // SAFETY: A null source is allowed; the event is released after it is posted.
         unsafe {
@@ -76,4 +90,36 @@ pub fn press(key: u16) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::deliver;
+
+    #[test]
+    fn revocation_during_a_copy_keeps_the_copy_without_posting_paste() {
+        let allowed = Cell::new(true);
+        let mut copied = String::new();
+        deliver(
+            Some("expanded"),
+            |text| {
+                copied.push_str(text);
+                allowed.set(false);
+                Ok(())
+            },
+            || allowed.get(),
+            || panic!("paste was revoked while copying"),
+        )
+        .unwrap_err();
+        assert_eq!(copied, "expanded");
+        deliver(
+            None,
+            |_| panic!("the row already copied its data"),
+            || allowed.get(),
+            || panic!("paste was revoked while the panel closed"),
+        )
+        .unwrap_err();
+    }
 }

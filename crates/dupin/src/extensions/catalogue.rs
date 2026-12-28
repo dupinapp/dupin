@@ -1,4 +1,3 @@
-use std::mem::DropGuard;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -11,6 +10,9 @@ use dupin_js_runtime::web_search::WebSearch;
 use dupin_js_runtime::{CataloguePage, Diagnostic, Preferences, Reason, Row, RunError};
 
 use super::{Clock, Role};
+
+mod refresh;
+use refresh::Refresh;
 
 pub const LIMITS: Limits = Limits {
     rows: 10_000,
@@ -47,6 +49,14 @@ struct Shared {
     forgotten: AtomicU64,
 }
 
+pub(super) struct Reservation(Arc<Shared>);
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        self.0.lock().refresh = Refresh::Idle;
+    }
+}
+
 struct State {
     catalogue: Catalogue,
     cursor: Option<String>,
@@ -57,7 +67,7 @@ struct State {
     generation: Option<Generation>,
     forgotten: u64,
     failed: Option<Arc<Preferences>>,
-    refreshing: bool,
+    refresh: Refresh,
 }
 
 impl Default for Cached {
@@ -85,7 +95,7 @@ impl Cached {
                 generation: None,
                 forgotten: 0,
                 failed: None,
-                refreshing: false,
+                refresh: Refresh::Idle,
             }),
             bytes: AtomicUsize::new(0),
             used: AtomicU64::new(0),
@@ -103,6 +113,7 @@ impl Cached {
 
     pub fn invalidate(&self) {
         let mut state = self.shared.lock();
+        state.refresh.supersede();
         state.failed = None;
         if state.due.is_none() {
             state.due = Some(Reason::Invalidated);
@@ -143,7 +154,7 @@ impl Cached {
         current.then(|| held_web_searches(&state.catalogue))
     }
 
-    pub fn stale(&self, asking: Asking<'_>) -> Option<bool> {
+    pub(super) fn reserve_refresh(&self, asking: Asking<'_>) -> Option<Reservation> {
         let mut state = self.shared.lock();
         let current = state.generation == asking.generation
             && state.forgotten == self.shared.forgotten.load(Ordering::Acquire)
@@ -154,19 +165,22 @@ impl Cached {
                 .as_ref()
                 .is_some_and(|held| Arc::ptr_eq(held, asking.preferences))
             && state.expires.is_some_and(|expires| Instant::now() >= expires);
-        current.then(|| !std::mem::replace(&mut state.refreshing, true))
+        (current && state.refresh.begin()).then(|| Reservation(self.shared.clone()))
     }
 
-    pub fn refresh_stale(
+    pub(super) fn refresh_stale(
         &self,
+        release: Reservation,
         preferences: &Arc<Preferences>,
         generation: Option<Generation>,
         fetch: &mut Fetch<'_>,
         convert: &dyn Convert,
     ) -> bool {
-        let release = DropGuard::new(&self.shared, |shared| shared.lock().refreshing = false);
         let (mut cursor, forgotten) = {
             let state = self.shared.lock();
+            if !matches!(state.refresh, Refresh::Pending) {
+                return false;
+            }
             (state.cursor.clone(), state.forgotten)
         };
         let now = Instant::now();
@@ -200,7 +214,7 @@ impl Cached {
                 .preferences
                 .as_ref()
                 .is_some_and(|held| Arc::ptr_eq(held, preferences));
-        if !unchanged {
+        if !state.refresh.accepts(unchanged) {
             return false;
         }
         let applied = fetched.and_then(|()| {
@@ -316,6 +330,7 @@ fn held_web_searches(catalogue: &Catalogue) -> Vec<(Item, WebSearch)> {
 
 impl State {
     fn forget(&mut self) {
+        self.refresh.supersede();
         self.catalogue = Catalogue::new(self.catalogue.matching());
         self.cursor = None;
         self.expires = None;
@@ -346,7 +361,7 @@ impl State {
         if reason == Reason::Load {
             self.forget();
         }
-        if reason == Reason::Expired && self.refreshing {
+        if reason == Reason::Expired && !matches!(self.refresh, Refresh::Idle) {
             return Ok(());
         }
         for _ in 0..MAX_PARTS {
@@ -392,6 +407,7 @@ impl State {
             self.forget();
             return Err(RunError::Failed(rejected(&problem)));
         }
+        self.refresh.supersede();
         self.cursor = page.cursor;
         self.expires = page
             .ttl
@@ -724,12 +740,16 @@ mod tests {
         cached
             .search("", 10, keyword(&preferences), &mut |_, _, _| answer("Old"), ENTRY)
             .unwrap();
-        assert_eq!(cached.stale(keyword(&preferences)), None, "it is fresh");
+        assert!(
+            cached.reserve_refresh(keyword(&preferences)).is_none(),
+            "it is fresh"
+        );
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
-        assert_eq!(
-            cached.stale(keyword(&preferences)),
-            Some(false),
+        let abandoned = cached.reserve_refresh(keyword(&preferences)).unwrap();
+        drop(abandoned);
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
+        assert!(
+            cached.reserve_refresh(keyword(&preferences)).is_none(),
             "only one caller asks again"
         );
         assert_eq!(
@@ -742,6 +762,7 @@ mod tests {
         );
         let mut reasons = Vec::new();
         cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, reason, _| {
@@ -751,7 +772,7 @@ mod tests {
             ENTRY,
         );
         assert_eq!(reasons, [Reason::Expired]);
-        assert_eq!(cached.stale(keyword(&preferences)), None);
+        assert!(cached.reserve_refresh(keyword(&preferences)).is_none());
         assert_eq!(
             titles(
                 &cached
@@ -762,8 +783,9 @@ mod tests {
         );
 
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
         cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, _, _| {
@@ -793,15 +815,46 @@ mod tests {
         assert_eq!(asked, [Reason::Invalidated]);
 
         cached.shared.lock().expires = Some(Instant::now());
-        assert_eq!(cached.stale(keyword(&preferences)), Some(true));
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
+        assert!(!cached.refresh_stale(
+            reservation,
+            &preferences,
+            None,
+            &mut |_, _, _| {
+                cached.invalidate();
+                cached
+                    .search(
+                        "",
+                        10,
+                        keyword(&preferences),
+                        &mut |_, _, _| answer("Current"),
+                        ENTRY,
+                    )
+                    .unwrap();
+                answer("Superseded")
+            },
+            ENTRY,
+        ));
+        assert_eq!(
+            titles(
+                &cached
+                    .search("", 10, keyword(&preferences), &mut never, ENTRY)
+                    .unwrap()
+            ),
+            ["Current"]
+        );
+
+        cached.shared.lock().expires = Some(Instant::now());
+        let reservation = cached.reserve_refresh(keyword(&preferences)).unwrap();
         cached.refresh_stale(
+            reservation,
             &preferences,
             None,
             &mut |_, _, _| Err(RunError::Failed(Diagnostic::new("items-threw", "boom"))),
             ENTRY,
         );
         assert_eq!(cached.len(), 0);
-        assert_eq!(cached.stale(keyword(&preferences)), None);
+        assert!(cached.reserve_refresh(keyword(&preferences)).is_none());
     }
 
     #[test]

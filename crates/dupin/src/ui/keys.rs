@@ -5,6 +5,9 @@ use super::Ui;
 
 impl Ui {
     pub fn unfocused_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        if self.repeats_recorded_key(tx) {
+            return true;
+        }
         if self.picker.is_some() {
             return self.key(ev, tx);
         }
@@ -40,11 +43,16 @@ impl Ui {
     }
 
     pub fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        if !self.session.command().private_results {
+        if !self.session.private_results() {
             crate::trace::key(ev);
         }
+        if self.repeats_recorded_key(tx) {
+            return true;
+        }
+        let shortcut_arrow = self.configured_arrow(ev, tx);
+        let configured_navigation = shortcut_arrow.is_some();
         let mapped;
-        let ev = match self.configured_arrow(ev, tx) {
+        let ev = match shortcut_arrow {
             Some(key) => {
                 mapped = KeyEvent { key, ..ev.clone() };
                 &mapped
@@ -99,6 +107,20 @@ impl Ui {
         }
         if self.query.is_composing() {
             return false;
+        }
+        if ev.mods.cmd
+            && !ev.mods.alt
+            && !ev.mods.ctrl
+            && !ev.mods.shift
+            && matches!(ev.key, Key::Command('b'))
+            && self.session.destination().is_none()
+            && self.session.renaming().is_none()
+            && self.script_card.is_none()
+        {
+            if !tx.key_repeat() {
+                self.toggle_collection(tx);
+            }
+            return true;
         }
         if ev.key == Key::Enter && tx.key_repeat() {
             return true;
@@ -171,8 +193,17 @@ impl Ui {
             _ => None,
         };
         let previous = self.session.selected();
-        let Some(effects) = self.session.intent(intent) else {
-            return false;
+        let selection_only = configured_navigation
+            && self.configuration.values.borrow().list_keys_stop_at_ends
+            && self.session.destination().is_none()
+            && self.session.page().is_none();
+        let effects = if selection_only {
+            self.session.step_selection(intent == Intent::Down)
+        } else {
+            let Some(effects) = self.session.intent(intent) else {
+                return false;
+            };
+            effects
         };
         self.apply(effects, tx);
         if let Some(direction) = direction {

@@ -65,7 +65,23 @@ impl fmt::Debug for GitHub {
 
 #[derive(Deserialize)]
 struct Repository {
+    id: std::num::NonZeroU64,
+    owner: Owner,
     default_branch: String,
+}
+
+#[derive(Deserialize)]
+struct Owner {
+    id: std::num::NonZeroU64,
+}
+
+impl Repository {
+    fn publisher(&self) -> crate::GitHubPublisher {
+        crate::GitHubPublisher {
+            repository: self.id,
+            owner: self.owner.id,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -131,22 +147,45 @@ impl Repo<'_> {
 }
 
 impl GitHub {
-    pub(crate) fn resolve(
+    pub(crate) fn fetch(
         &self,
         repo: &Repo<'_>,
         rev: Option<&str>,
         on: Option<&str>,
-    ) -> Result<Fetched, Error> {
+        stage: &Stage,
+    ) -> Result<(Fetched, crate::GitHubPublisher), Error> {
         if rev.into_iter().chain(on).any(|rev| !valid_rev(rev)) {
             return Err(Error::new(
                 "invalid-source",
                 "is not a GitHub source Dupin can fetch",
             ));
         }
-        let repository: Repository = self.api(repo, &repo.path())?.ok_or_else(|| {
+        let metadata = || {
+            self.api::<Repository>(repo, &repo.path())?.ok_or_else(|| {
             Error::new("unknown-source", format!("{} doesn't exist", repo.locator()))
                 .hint("Check the owner and name. If the repository is private, set GITHUB_TOKEN to a token that can read it.")
-        })?;
+        })
+        };
+        let repository = metadata()?;
+        let fetched = self.resolve(repo, rev, on, &repository)?;
+        self.export(repo, &fetched.commit, stage)?;
+        let publisher = repository.publisher();
+        if metadata()?.publisher() != publisher {
+            return Err(Error::new(
+                "source-changed",
+                "the repository or its owner changed during installation",
+            ));
+        }
+        Ok((fetched, publisher))
+    }
+
+    fn resolve(
+        &self,
+        repo: &Repo<'_>,
+        rev: Option<&str>,
+        on: Option<&str>,
+        repository: &Repository,
+    ) -> Result<Fetched, Error> {
         match rev {
             Some(commit) if is_full_commit(commit) => {
                 let found: Option<Object> =
@@ -220,7 +259,7 @@ impl GitHub {
         }
     }
 
-    pub(crate) fn export(&self, repo: &Repo<'_>, commit: &str, stage: &Stage) -> Result<(), Error> {
+    fn export(&self, repo: &Repo<'_>, commit: &str, stage: &Stage) -> Result<(), Error> {
         let tree: Tree = self
             .api(repo, &format!("{}/git/trees/{commit}?recursive=1", repo.path()))?
             .ok_or_else(|| {

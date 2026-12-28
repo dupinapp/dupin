@@ -65,6 +65,30 @@ pub struct Platform {
     pub calculator: crate::calculator::Calculator,
 }
 
+pub(super) fn private_files() -> dupin_host_services::files::PrivatePaths {
+    let config = crate::settings::path();
+    let debug_key = std::env::var_os(DEBUG_KEY_FILE_ENV)
+        .filter(|_| cfg!(debug_assertions))
+        .map(PathBuf::from);
+    dupin_host_services::files::PrivatePaths::new(
+        [
+            config
+                .as_ref()
+                .and_then(|path| path.parent().map(std::path::Path::to_owned)),
+            config,
+            base_path(),
+            super::directory(),
+            super::bundled::directory(),
+            crate::store::data_dir(),
+            crate::store::support_dir(),
+            storage_path(),
+            debug_key,
+        ]
+        .into_iter()
+        .flatten(),
+    )
+}
+
 pub fn open(platform: Platform) -> Bridge {
     if cfg!(test) {
         return Bridge::new(
@@ -79,6 +103,7 @@ pub fn open(platform: Platform) -> Bridge {
             return Bridge::new(Broker::new(base, Local::default()), None, fixture.services());
         }
         let services = Services {
+            private_files: private_files(),
             calendar: Box::new(Calendars(calendar::Calendar::new(
                 dupin_mac::EventStore::fixtures(),
             ))),
@@ -98,6 +123,7 @@ pub fn open(platform: Platform) -> Bridge {
         return bridge;
     }
     let services = Services {
+        private_files: private_files(),
         http: Box::new(HttpService::new(HttpConfig {
             limits: Limits {
                 max_response_bytes: MAX_GUEST_RESPONSE_BYTES,
@@ -289,23 +315,9 @@ impl services::Clipboard for Pasteboard {
         clip.map(|clip| encoded(clip.content)).transpose()
     }
 
-    fn write_text(&self, text: &str) -> Result<(), Failure> {
-        let content = clipboard::Write::text(text.to_owned()).map_err(Failure::from)?;
+    fn write(&self, content: clipboard::Write, authority: Authority<'_>) -> Result<(), Failure> {
         self.service()
-            .write(Trigger::Activation, &content)
-            .map_err(Failure::from)
-    }
-
-    fn write_image(&self, image: clipboard::Image) -> Result<(), Failure> {
-        self.service()
-            .write(Trigger::Activation, &clipboard::Write::Image(image))
-            .map_err(Failure::from)
-    }
-
-    fn write_files(&self, paths: &[PathBuf]) -> Result<(), Failure> {
-        let content = clipboard::Write::copied_files(paths.to_vec()).map_err(Failure::from)?;
-        self.service()
-            .write(Trigger::Activation, &content)
+            .write(Trigger::Activation, &content, authority)
             .map_err(Failure::from)
     }
 
@@ -382,6 +394,21 @@ impl services::Reminders for Reminders {
 struct Windows(windows::Service<dupin_mac::window_management::Windows>);
 
 impl services::Windows for Windows {
+    fn choices(
+        &self,
+        kind: windows::Catalogue,
+        until: std::time::Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<windows::Listing, Failure> {
+        if crate::recording::active() {
+            return Err(Failure::new(
+                "unsupported",
+                "A recording cannot inspect windows or menus.",
+            ));
+        }
+        Ok(self.0.choices(kind, until, stop)?)
+    }
+
     fn displays(&self) -> Result<Value, Failure> {
         encoded(self.0.displays().map_err(Failure::from)?)
     }
@@ -439,9 +466,9 @@ impl services::Bluetooth for PairedDevices {
         &self,
         address: &bluetooth::Address,
         connect: bool,
-        proceed: &mut dyn FnMut() -> Result<(), Failure>,
+        authority: Authority<'_>,
     ) -> Result<Value, Failure> {
-        encoded(self.0.set_connected(address, connect, proceed)?)
+        encoded(self.0.set_connected(address, connect, authority)?)
     }
 }
 
@@ -477,8 +504,16 @@ impl services::Exec for Programs {
         profile: &exec::Profile,
         values: &BTreeMap<String, exec::Value>,
         cancel: &AtomicBool,
+        authority: Authority<'_>,
     ) -> Result<exec::Outcome, exec::ExecError> {
-        exec::run(profile, values, &Lookup(&self.scripts), &self.runner, cancel)
+        exec::run_authorized(
+            profile,
+            values,
+            &Lookup(&self.scripts),
+            &self.runner,
+            cancel,
+            authority,
+        )
     }
 }
 

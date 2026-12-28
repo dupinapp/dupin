@@ -327,6 +327,7 @@ mod tests {
     fn entry(source: &str, commit: Option<&str>) -> Entry {
         Entry {
             source: source.into(),
+            github: None,
             rev: commit.map(|_| "v1.0.0".into()),
             commit: commit.map(str::to_owned),
             content_hash: "blake3:00".into(),

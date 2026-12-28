@@ -54,10 +54,10 @@ export def extensions-stage [out: path] {
         $out
         extensions-after-install-consent
         $present
-        find --app $DUPIN --role statictext --name 'port' --exact --first
+        find --app $DUPIN --role statictext --name 'colour' --exact --first
     ) | ignore
     press $out extensions-update-again return | ignore
-    poll $out extensions-updated $present find --app $DUPIN --name 'port is already up to date' --exact --first | ignore
+    poll $out extensions-updated $present find --app $DUPIN --name 'colour is already up to date' --exact --first | ignore
     sleep 500ms
     evidence $out extensions-updated
 
@@ -65,7 +65,7 @@ export def extensions-stage [out: path] {
     type-text $out extensions-filter 'remove' | ignore
     poll $out extensions-remove-action $present find --app $DUPIN --role statictext --name 'Remove' --exact --first | ignore
     press $out extensions-choose-remove return | ignore
-    poll $out extensions-remove-confirm $present find --app $DUPIN --name 'Remove port, with everything it was allowed and stored?' --exact --first | ignore
+    poll $out extensions-remove-confirm $present find --app $DUPIN --name 'Remove colour, with everything it was allowed and stored?' --exact --first | ignore
     sleep 500ms
     evidence $out extensions-remove-confirm
     press $out extensions-confirm-remove down | ignore
@@ -83,20 +83,20 @@ export def extensions-stage [out: path] {
         $out
         extensions-after-remove-consent
         $present
-        find --app $DUPIN --role statictext --name 'port' --exact --first
+        find --app $DUPIN --role statictext --name 'colour' --exact --first
     ) | ignore
     press $out extensions-open-actions-again cmd+k | ignore
     type-text $out extensions-filter-again 'remove' | ignore
     poll $out extensions-remove-action-again $present find --app $DUPIN --role statictext --name 'Remove' --exact --first | ignore
     press $out extensions-choose-remove-again return | ignore
-    poll $out extensions-remove-confirm-again $present find --app $DUPIN --name 'Remove port, with everything it was allowed and stored?' --exact --first | ignore
+    poll $out extensions-remove-confirm-again $present find --app $DUPIN --name 'Remove colour, with everything it was allowed and stored?' --exact --first | ignore
     press $out extensions-confirm-remove-again down | ignore
     press $out extensions-run-remove-again return | ignore
-    poll $out extensions-removed $present find --app $DUPIN --name 'Removed port, with everything it was allowed and stored' --exact --first | ignore
+    poll $out extensions-removed $present find --app $DUPIN --name 'Removed colour, with everything it was allowed and stored' --exact --first | ignore
     sleep 500ms
     evidence $out extensions-removed
     (
-        poll $out extensions-port-gone $absent find --app $DUPIN --role statictext --name 'port' --exact --first
+        poll $out extensions-colour-gone $absent find --app $DUPIN --role statictext --name 'colour' --exact --first
     ) | ignore
     poll $out extensions-word-count-kept $present find --app $DUPIN --role statictext --name 'word-count' --exact --first | ignore
     let closed = log-count $log 'dupin-trace: panel closed '

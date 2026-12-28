@@ -1,6 +1,6 @@
 use dupin_extension_bridge::{
     Bridge, ConsentReason, ConsentRequest, ConsentState, GrantSource, OsAccess, OsPermission, PackageId,
-    Scope, ScopeEntry,
+    Review, Scope, ScopeEntry,
 };
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, Kit, Switch};
@@ -12,7 +12,39 @@ use crate::icons;
 
 const LIST_WIDTH: f32 = 240.0;
 
+#[derive(Clone)]
+pub(crate) struct TextPreference {
+    pub package: String,
+    pub name: String,
+    pub title: String,
+    pub default: String,
+    pub saved: String,
+}
+
+impl TextPreference {
+    fn store(self, config: &mut dupin_core::Config, value: String, declared: &[String]) {
+        let packages = &mut config.extension_preferences;
+        if let Some(fields) = packages.get_mut(&self.package) {
+            fields.retain(|name, _| declared.contains(name));
+        }
+        if value != self.default {
+            packages.entry(self.package).or_default().insert(self.name, value);
+        } else if let Some(fields) = packages.get_mut(&self.package) {
+            fields.remove(&self.name);
+            if fields.is_empty() {
+                packages.remove(&self.package);
+            }
+        }
+    }
+}
+
+struct Field {
+    preference: TextPreference,
+    edit: TextEdit,
+}
+
 pub(super) struct Browser {
+    fields: Vec<Field>,
     pub(super) query: TextEdit,
     pub(super) selected: Option<PackageId>,
 }
@@ -20,6 +52,7 @@ pub(super) struct Browser {
 impl Browser {
     pub(super) fn new() -> Self {
         Self {
+            fields: Vec::new(),
             query: TextEdit::new(""),
             selected: None,
         }
@@ -119,7 +152,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                     ),
             );
             rows.push(
-                card(k, package_rows(bridge, k, index, extension)).key(format!("extension-{index}-card")),
+                card(k, package_rows(s, bridge, k, index, extension)).key(format!("extension-{index}-card")),
             );
         }
         if shown.is_empty() {
@@ -225,7 +258,9 @@ fn list(
         let on = current == Some(index);
         let id = extension.package.clone();
         let waiting = pending.iter().any(|request| request.package == extension.package);
-        let state = if bridge.is_turned_off(&extension.package) || !bridge.is_enabled(&extension.package) {
+        let state = if bridge.is_blocked(&extension.package) {
+            "Blocked"
+        } else if bridge.is_turned_off(&extension.package) || !bridge.is_enabled(&extension.package) {
             "Off"
         } else {
             "On"
@@ -437,8 +472,76 @@ fn detail(
             .selectable(true),
         )
         .children(waiting.into_iter().flatten())
-        .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
+        .child(card(k, package_rows(s, bridge, k, index, extension)).key("extension-card"))
         .children(explanations(k))
+}
+
+fn text_preference(s: &Prefs, k: &Kit, extension: &Listed, index: usize, field: &Field) -> El {
+    let Field { preference, edit } = field;
+    let locked = s.locked("extension_preferences");
+    let input = if locked {
+        text(&preference.saved).font(k.ty.ui).color(k.c.text_muted)
+    } else {
+        let id = extension.package.clone();
+        let revision = extension.revision.clone();
+        let name = preference.name.clone();
+        text_input(edit, k.ty.ui)
+            .key(format!("preference-{}-{}", preference.package, preference.name))
+            .label(&preference.title)
+            .single_line()
+            .color(k.c.text_base)
+            .px(8.0)
+            .py(6.0)
+            .radius(k.radius.sm)
+            .fill(k.c.layer_02)
+            .on_edit(move |p: &mut Prefs| &mut p.extension_browser.fields[index].edit)
+            .on_input_key(move |p: &mut Prefs, ev: &KeyEvent, _: &mut Tx| {
+                if ev.key != Key::Enter {
+                    return false;
+                }
+                let Some(field) = p.extension_browser.fields.get(index) else {
+                    return true;
+                };
+                if field.preference.package != id.as_str()
+                    || field.preference.name != name
+                    || p.locked("extension_preferences")
+                    || !p.access.as_ref().is_some_and(|bridge| {
+                        bridge.revision(&id).as_ref() == Some(&revision) && !bridge.is_blocked(&id)
+                    })
+                {
+                    return true;
+                }
+                let value = field.edit.text.clone();
+                if dupin_core::config::extensions::valid_text(&value) && value != field.preference.saved {
+                    let preference = field.preference.clone();
+                    let declared: Vec<_> = p
+                        .extension_browser
+                        .fields
+                        .iter()
+                        .filter(|field| field.preference.package == preference.package)
+                        .map(|field| field.preference.name.clone())
+                        .collect();
+                    p.set(move |config| preference.store(config, value, &declared));
+                }
+                true
+            })
+    };
+    let hint = if locked {
+        s.lock_note
+    } else if !dupin_core::config::extensions::valid_text(&edit.text) {
+        "Enter one line of up to 1024 bytes."
+    } else if edit.text != preference.saved {
+        "Press Return to save. Never enter secrets."
+    } else {
+        "Plain text shared with this extension. Never enter secrets."
+    };
+    col()
+        .gap(4.0)
+        .mx(ROW_PX)
+        .py(10.0)
+        .child(text(&preference.title).font(k.ty.ui).color(k.c.text_base))
+        .child(input)
+        .child(text(hint).font(k.ty.small).color(k.c.text_muted).wrap())
 }
 
 fn explanations(k: &Kit) -> [El; 2] {
@@ -537,6 +640,18 @@ fn name_of(s: &Prefs, id: &PackageId) -> String {
         .map_or_else(|| id.to_string(), |extension| extension.title.clone())
 }
 
+fn storage_note(bridge: &Bridge, id: &PackageId, scope: &Scope) -> Option<&'static str> {
+    match scope {
+        Scope::Storage { .. } if bridge.has_saved_data(id) => Some(
+            "Data already saved is still here. Allowing this lets the extension read it. Delete Data removes it from this Mac.",
+        ),
+        Scope::StorageSync => {
+            Some("Allowing this also lets the extension read what it saved on your other Macs.")
+        }
+        _ => None,
+    }
+}
+
 fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El {
     let (id, revision, scope) = (
         request.package.clone(),
@@ -552,13 +667,21 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         ConsentReason::OsAccess(permission) => {
             format!("macOS hasn't allowed Dupin {} yet.", permission.name())
         }
-        ConsentReason::Changed => "An update changed what it asks for.".into(),
+        ConsentReason::Changed => "The extension changed. Review this permission again.".into(),
         ConsentReason::NotGranted => request.key().to_string(),
+    };
+    let note = s
+        .access
+        .as_ref()
+        .and_then(|bridge| storage_note(bridge, &request.package, &request.scope));
+    let detail = match note {
+        Some(note) => format!("{detail} · {note}"),
+        None => detail,
     };
     let allow = if let ConsentReason::OsAccess(permission) = request.reason {
         request_access_button(k, &format!("pending-{index}-request"), permission)
     } else {
-        Button::new(if scope.needs_pick() { "Choose…" } else { "Allow" })
+        Button::new(allow_label(&scope))
             .variant(ButtonVariant::Submit)
             .on_press(move |s: &mut Prefs| s.allow(&id, &revision, &scope))
             .build(k)
@@ -575,29 +698,54 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         glyph(&request.scope),
         &title,
         &detail,
+        request.review.as_ref(),
+        false,
         row().gap(8.0).center_y().child(deny).child(allow),
     )
 }
 
-fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> Vec<El> {
+fn package_rows(s: &Prefs, bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> Vec<El> {
     let enabled = bridge.is_enabled(&extension.package);
     let runs = !bridge.is_turned_off(&extension.package);
     let id = extension.package.clone();
+    let revision = extension.revision.clone();
     let switch = Switch::new(enabled)
         .label(extension.title.clone())
         .hide_label()
-        .on_toggle(move |s: &mut Prefs| s.set_extension_enabled(&id, !enabled))
+        .on_toggle(move |s: &mut Prefs| s.set_extension_enabled(&id, &revision, !enabled))
         .build(k)
         .key(format!("extension-{index}-enabled"));
-    let status = status(extension, enabled, runs);
-    let mut rows = vec![setting(k, &icons::PUZZLE, "On", Some(&status), switch)];
+    let status = if runs && bridge.needs_reactivation(&extension.package) {
+        "Check the source before turning this extension on again. Its source or sandbox needs a fresh review."
+            .to_owned()
+    } else {
+        status(extension, enabled, runs)
+    };
+    let blocked = bridge.is_blocked(&extension.package);
+    let mut rows = Vec::new();
+    if !blocked {
+        rows.push(setting(k, &icons::PUZZLE, "On", Some(&status), switch));
+    }
+    if blocked || matches!(extension.kind, Kind::User | Kind::Modified) {
+        rows.push(build_row(k, index, extension, blocked));
+    }
+    if !blocked {
+        rows.extend(
+            s.extension_browser
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| field.preference.package == extension.package.as_str())
+                .map(|(index, field)| text_preference(s, k, extension, index, field)),
+        );
+    }
     let scopes = bridge.scopes(&extension.package);
     if scopes.is_empty() {
         rows.push(setting(
             k,
             &icons::INFO,
             "Declares nothing",
-            Some("It runs on what you type alone."),
+            Some("Once on, it receives what you type after its keyword."),
             row(),
         ));
     }
@@ -613,12 +761,61 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
     rows
 }
 
+fn build_row(k: &Kit, index: usize, extension: &Listed, blocked: bool) -> El {
+    let id = extension.package.clone();
+    let revision = extension.revision.clone();
+    let content = revision.content();
+    let digest = content.strip_prefix("blake3:").unwrap_or(content);
+    let (title, detail, action) = if blocked {
+        (
+            "Blocked on this Mac",
+            format!("Build {digest:.12} stays blocked across reinstalls. Unblocking leaves it off."),
+            "Unblock This Build",
+        )
+    } else {
+        (
+            "Installed build",
+            format!(
+                "Blocking {digest:.12} stops this build and clears local permissions. Other builds can still run."
+            ),
+            "Block This Build",
+        )
+    };
+    let button = Button::new(action)
+        .variant(ButtonVariant::Outline)
+        .on_press(move |s: &mut Prefs| {
+            if let Some(bridge) = &s.access {
+                s.extension_problem = bridge
+                    .set_blocked(&id, &revision, !blocked)
+                    .err()
+                    .map(|e| e.to_string());
+                if s.extension_problem.is_none() {
+                    s.forget_history();
+                }
+            }
+        })
+        .build(k)
+        .key(format!("extension-{index}-block"));
+    setting(k, &icons::INFO, title, Some(&detail), button)
+}
+
+fn allow_label(scope: &Scope) -> &'static str {
+    match scope {
+        _ if scope.needs_pick() => "Choose…",
+        Scope::Exec { background: true, .. } => "Allow Background Runs",
+        Scope::Exec { .. } => "Allow Command",
+        Scope::Script { .. } => "Allow Script",
+        _ => "Allow",
+    }
+}
+
 fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: ScopeEntry) -> El {
     let ScopeEntry {
         scope,
         state,
         description,
         permission,
+        review,
     } = entry;
     let (label, variant) = match state {
         ConsentState::Granted(GrantSource::Local) => ("Allowed", BadgeVariant::Accent),
@@ -651,11 +848,13 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
             controls = controls.child(request_access_button(k, &format!("{key}-request"), permission));
         }
     } else if state != ConsentState::DeniedByBase
-        && let Some(revision) = bridge.revision(&extension.package)
+        && bridge.is_enabled(&extension.package)
+        && bridge.revision(&extension.package).as_ref() == Some(&extension.revision)
     {
+        let revision = extension.revision.clone();
         let scope_for_allow = scope.clone();
         controls = controls.child(
-            Button::new(if scope.needs_pick() { "Choose…" } else { "Allow" })
+            Button::new(allow_label(&scope))
                 .on_press(move |s: &mut Prefs| s.allow(&id, &revision, &scope_for_allow))
                 .build(k)
                 .key(format!("{key}-allow")),
@@ -678,10 +877,38 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     for input in dupin_extension_bridge::exec_inputs(&scope) {
         detail.push_str(&format!(" · input {{{input}}} is one line of text"));
     }
-    stacked(k, glyph(&scope), &capitalized(&description), &detail, controls)
+    if !granted
+        && state != ConsentState::DeniedByBase
+        && let Some(note) = storage_note(bridge, &extension.package, &scope)
+    {
+        detail.push_str(&format!(" · {note}"));
+    }
+    stacked(
+        k,
+        glyph(&scope),
+        &capitalized(&description),
+        &detail,
+        review.as_ref(),
+        granted,
+        controls,
+    )
 }
 
-fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: El) -> El {
+fn stacked(
+    k: &Kit,
+    glyph: &'static Icon,
+    label: &str,
+    detail: &str,
+    review: Option<&Review>,
+    granted: bool,
+    controls: El,
+) -> El {
+    let warning = |review: &Review| {
+        text(&review.warning)
+            .font(k.ty.ui_medium)
+            .color(k.c.text_base)
+            .wrap()
+    };
     row()
         .w_full()
         .px(ROW_PX)
@@ -694,6 +921,7 @@ fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: E
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
+                .children(review.filter(|_| !granted).map(warning))
                 .child(text(label.to_owned()).font(k.ty.ui).color(k.c.text_base).wrap())
                 .child(
                     text(detail.to_owned())
@@ -701,7 +929,8 @@ fn stacked(k: &Kit, glyph: &'static Icon, label: &str, detail: &str, controls: E
                         .color(k.c.text_muted)
                         .wrap(),
                 )
-                .child(controls.mt(6.0).flex_wrap()),
+                .child(controls.mt(6.0).flex_wrap())
+                .children(review.filter(|_| granted).map(warning)),
         )
 }
 
@@ -719,9 +948,7 @@ fn status(extension: &Listed, enabled: bool, runs: bool) -> String {
             (true, true, true) => {
                 format!("{origin}. Answers its built-in command; it can use what you allow below.")
             }
-            (true, true, false) => format!(
-                "{origin}. Answers its built-in command; it can use nothing below until you turn it on."
-            ),
+            (true, true, false) => format!("{origin}. Turn it on before it can answer its built-in command."),
         };
     };
     match (runs, extension.registered, enabled) {
@@ -731,7 +958,7 @@ fn status(extension: &Listed, enabled: bool, runs: bool) -> String {
             format!("{origin}. Type {keyword} then Space; it can use what you allow below.")
         }
         (true, true, false) => {
-            format!("{origin}. Type {keyword} then Space; it can use nothing below until you turn it on.")
+            format!("{origin}. Type {keyword} then Space to turn it on before it can see your query.")
         }
     }
 }
@@ -779,6 +1006,25 @@ pub(super) fn shown_path(path: &std::path::Path) -> String {
 }
 
 impl Prefs {
+    pub(crate) fn reflect_text_preferences(&mut self, preferences: Vec<TextPreference>) {
+        let mut previous = std::mem::take(&mut self.extension_browser.fields);
+        self.extension_browser.fields = preferences
+            .into_iter()
+            .map(|preference| {
+                let edit = previous
+                    .iter()
+                    .position(|Field { preference: old, .. }| {
+                        old.package == preference.package
+                            && old.name == preference.name
+                            && old.saved == preference.saved
+                    })
+                    .map(|index| previous.swap_remove(index).edit)
+                    .unwrap_or_else(|| TextEdit::new(&preference.saved));
+                Field { preference, edit }
+            })
+            .collect();
+    }
+
     pub(super) fn extensions_key(&mut self, ev: &KeyEvent, tx: &mut Tx, selection_shown: bool) -> bool {
         match ev.key {
             Key::Command('f') => tx.focus("extension-search", false),
@@ -893,7 +1139,12 @@ impl Prefs {
             Some(index) => tx.scroll_into_view(format!("pending-{index}-deny")),
             None => {
                 if let Some((index, _)) = selected(self, &shown(self)) {
-                    tx.scroll_into_view(format!("extension-{index}-enabled"));
+                    let control = if self.access.as_ref().is_some_and(|bridge| bridge.is_blocked(&id)) {
+                        "block"
+                    } else {
+                        "enabled"
+                    };
+                    tx.scroll_into_view(format!("extension-{index}-{control}"));
                 }
             }
         }
@@ -924,6 +1175,9 @@ impl Prefs {
         };
         let picked = binding.as_deref().map(shown_path);
         let result = bridge.allow(id, revision, scope, binding);
+        if result.is_ok() {
+            self.forget_history();
+        }
         self.extension_problem = match result {
             Ok(()) => picked.map(|path| format!("Allowed {path}.")),
             Err(error) => Some(error.to_string()),
@@ -932,7 +1186,11 @@ impl Prefs {
 
     fn revoke(&mut self, id: &PackageId, key: &dupin_extension_bridge::ScopeKey) {
         let Some(bridge) = self.access.clone() else { return };
-        self.extension_problem = match bridge.revoke(id, key) {
+        let result = bridge.revoke(id, key);
+        if result.is_ok() {
+            self.forget_history();
+        }
+        self.extension_problem = match result {
             Ok(()) if *key == dupin_extension_bridge::ScopeKey::Storage => Some(format!(
                 "Revoked. {}'s stored data is kept until you delete it or remove the extension.",
                 name_of(self, id)
@@ -946,6 +1204,7 @@ impl Prefs {
         let Some(bridge) = self.access.clone() else { return };
         let (id, origin) = (id.clone(), bridge.origin(id));
         self.extension_problem = Some(format!("Deleting {}'s stored data.", name_of(self, &id)));
+        self.forget_history();
         std::thread::spawn(move || {
             if let Err(failure) = bridge.delete_data(&id, origin) {
                 crate::log::warn(&format!("couldn't delete {id}'s stored data: {failure}"));
@@ -953,12 +1212,20 @@ impl Prefs {
         });
     }
 
-    fn set_extension_enabled(&mut self, id: &PackageId, enabled: bool) {
+    fn set_extension_enabled(
+        &mut self,
+        id: &PackageId,
+        revision: &dupin_extension_bridge::Revision,
+        enabled: bool,
+    ) {
         let Some(bridge) = self.access.clone() else { return };
         self.extension_problem = bridge
-            .set_enabled(id, enabled)
+            .set_enabled_for(id, revision, enabled)
             .err()
             .map(|error| error.to_string());
+        if self.extension_problem.is_none() {
+            self.forget_history();
+        }
         if enabled && self.extension_problem.is_none() {
             for permission in os_access_to_request(&bridge, id) {
                 self.request_os_access(permission);
@@ -1033,6 +1300,7 @@ mod tests {
     #[test]
     fn a_row_says_whether_its_keyword_reaches_it_and_what_it_may_use() {
         let listed = |registered| Listed {
+            revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
             package: PackageId::new("help").unwrap(),
             title: "Help".into(),
             keyword: Some("help".into()),
@@ -1048,7 +1316,7 @@ mod tests {
         );
         assert_eq!(
             status(&listed(true), false, true),
-            "From the extensions folder. Type help then Space; it can use nothing below until you turn it on."
+            "From the extensions folder. Type help then Space to turn it on before it can see your query."
         );
         assert_eq!(
             status(&listed(false), true, true),
@@ -1099,6 +1367,7 @@ mod tests {
                 serde_json::json!({ "calendar": { "access": ["read"], "pastDays": 1, "futureDays": 1 } }),
             ),
         );
+        bridge.set_enabled(&granted, true).unwrap();
         for entry in bridge.scopes(&granted) {
             bridge.allow(&granted, &revision, &entry.scope, None).unwrap();
         }
@@ -1128,6 +1397,7 @@ mod tests {
     #[test]
     fn a_built_in_row_says_its_command_is_what_answers() {
         let listed = |kind, registered| Listed {
+            revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
             package: PackageId::new("bundled:calendar").unwrap(),
             title: "Calendar".into(),
             keyword: Some("cal".into()),
@@ -1147,7 +1417,7 @@ mod tests {
         );
         assert_eq!(
             status(&listed(Kind::Modified, true), false, true),
-            "Replaces a bundled extension of the same name, without its grants. Answers its built-in command; it can use nothing below until you turn it on."
+            "Replaces a bundled extension of the same name, without its grants. Turn it on before it can answer its built-in command."
         );
         assert_eq!(
             status(&listed(Kind::Bundled, true), true, false),

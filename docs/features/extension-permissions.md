@@ -9,26 +9,26 @@ An extension has no access to host services by default. It declares the services
 }
 ```
 
-| Capability                         | Scope names                                                  | While you type        | Needs an action you chose      | macOS access  |
-| ---------------------------------- | ------------------------------------------------------------ | --------------------- | ------------------------------ | ------------- |
-| [`http`](#http)                    | `http:<origin>`                                              | GET and HEAD          | Any other method               |               |
-| [`files`](#files)                  | `files:<name>`                                               | Reading, listing      |                                |               |
-| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                               | `background` profiles | Running any other program      |               |
-| [`storage`](#storage)              | `storage`, `storage:sync`                                    | Everything            |                                |               |
-| [`dictionary`](#dictionary)        | `dictionary`                                                 | Lookups               |                                |               |
-| [`calculator`](#calculator)        | `calculator`                                                 | Evaluating            |                                |               |
-| [`snippets`](#snippets)            | `snippets`                                                   |                       | Changing snippets              |               |
-| [`calendar`](#calendar)            | `calendar`                                                   | Reading events        |                                | Calendars     |
-| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`                       | Reading               | Completing one                 | Reminders     |
-| [`contacts`](#contacts)            | `contacts:read`                                              | Reading               |                                | Contacts      |
-| [`windows`](#windows)              | `windows:read`, `windows:arrange`                            | Reading               | Moving a window                | Accessibility |
-| [`context`](#context)              | `context:frontmost`, `context:document`                      | Reading               |                                |               |
-| [`apps`](#apps)                    | `apps:read`, `apps:control`                                  | Reading               | Hiding, quitting               |               |
-| [`audio`](#audio)                  | `audio:read`, `audio:control`                                | Reading               | Choosing, volume, mute         |               |
-| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`                        | Reading               | Connecting, disconnecting      | Bluetooth     |
-| [`extensions`](#extensions)        | `extensions:read`, `extensions:install`, `extensions:remove` | Reading               | Installing, updating, removing |               |
-| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:paste`               | Watching              | Reading, writing, pasting      | Yes           |
-| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                                       | Filters               | Kind actions                   |               |
+| Capability                         | Scope names                                                      | While you type        | Needs an action you chose                           | macOS access  |
+| ---------------------------------- | ---------------------------------------------------------------- | --------------------- | --------------------------------------------------- | ------------- |
+| [`http`](#http)                    | `http:<origin>`                                                  | GET and HEAD          | Any other method                                    |               |
+| [`files`](#files)                  | `files:<name>`                                                   | Reading, listing      |                                                     |               |
+| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                                   | `background` profiles | Running any other program                           |               |
+| [`storage`](#storage)              | `storage`, `storage:sync`                                        | Everything            |                                                     |               |
+| [`dictionary`](#dictionary)        | `dictionary`                                                     | Lookups               |                                                     |               |
+| [`calculator`](#calculator)        | `calculator`                                                     | Evaluating            |                                                     |               |
+| [`snippets`](#snippets)            | `snippets`                                                       |                       | Changing snippets                                   |               |
+| [`calendar`](#calendar)            | `calendar`                                                       | Reading events        |                                                     | Calendars     |
+| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`                           | Reading               | Completing one                                      | Reminders     |
+| [`contacts`](#contacts)            | `contacts:read`                                                  | Reading               |                                                     | Contacts      |
+| [`windows`](#windows)              | `windows:read`, `:list`, `:menu`, `:arrange`, `:focus`, `:press` | Reading, listing      | Moving or focusing a window, running a menu command | Accessibility |
+| [`context`](#context)              | `context:frontmost`, `context:document`                          | Reading               |                                                     |               |
+| [`apps`](#apps)                    | `apps:read`, `apps:control`                                      | Reading               | Hiding, quitting                                    |               |
+| [`audio`](#audio)                  | `audio:read`, `audio:control`                                    | Reading               | Choosing, volume, mute                              |               |
+| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`                            | Reading               | Connecting, disconnecting                           | Bluetooth     |
+| [`extensions`](#extensions)        | `extensions:read`, `extensions:install`, `extensions:remove`     | Reading               | Installing, updating, removing                      |               |
+| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:fulltext`, `:paste`      | Watching              | Reading, writing, pasting                           | Yes           |
+| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                                           | Filters               | Kind actions                                        |               |
 
 <details>
 <summary>Every capability declared</summary>
@@ -66,8 +66,8 @@ Watching the clipboard runs in the background; `windows:read` covers the display
 Dupin checks every request against the declaration, the version you allowed and your choices.
 
 - A declaration is the most an extension can get; each item in it is a scope you allow individually.
-- An extension that declares capabilities starts off, and each scope prompts once: **Allow _Name_ to …?**, with **Allow** and **Deny**.
-- An update that widens a scope prompts again.
+- Turning an extension on grants nothing. When it asks for access, you can allow it or deny it.
+- Review commands, scripts and network access in **Settings → Extensions**. If the extension declares HTTP, review the data it can read there too. A new revision needs your approval for these again.
 
 [Permissions](./permissions.md#extensions) and [Capability broker](../capability-broker.md) have the full rules.
 
@@ -76,24 +76,26 @@ Dupin checks every request against the declaration, the version you allowed and 
 
 - **A declaration is the most an extension can get.** Anything malformed, unknown or out of range rejects the package with a diagnostic naming the field, such as `dupin.capabilities.http[0].origin`.
 - **Each item is a scope you allow individually**: one origin, one named folder or one profile. Its name, such as `http:https://api.github.com`, `files:notes`, `exec:git-status`, `script:open-in-zed`, `storage`, `clipboard:read`, `dictionary`, `calculator`, `snippets`, `calendar`, `contacts:read`, `windows:arrange`, `context:document`, `rows:file` or `query`, is what errors, Settings and grant files call it.
-- **It starts off.** An extension that declares capabilities starts off. Its first request while off fails with `disabled`, and the panel offers **Turn on _Name_?** in place of the failure; <kbd>↩</kbd> turns it on. Turning it on grants no scopes.
-- **Each scope prompts once.** A request for a scope you haven't decided on fails with `needs-consent`, and the panel shows **Allow _Name_ to …?** above the extension's rows in place of the failure, with **Allow** on <kbd>↩</kbd> and **Deny** in <kbd>⌘K</kbd>, until you answer. A request that needs macOS access offers **Request Access** on <kbd>↩</kbd> instead, and for a files or exec scope whose path you pick, <kbd>↩</kbd> opens Settings. **Answering in the panel** below lists every key.
+- **It starts off.** A new third-party extension waits for you to turn it on, even if it declares no capabilities. Dupin shows **Turn on _Name_?** from its manifest without evaluating the module. Press <kbd>↩</kbd> to turn it on and search with the text you typed. This grants no scopes. You can also turn it on in Settings → Extensions.
+- **Each scope needs its own decision.** A request for a scope you haven't decided on fails with `needs-consent`. The panel shows a request above the extension's results. Use <kbd>↩</kbd> to take the action shown or <kbd>⌘K</kbd> to deny the request.
 - **Requests end with their call.** A request still running when its call ends, by returning, failing, being cancelled or timing out, prompts for nothing, stores nothing and runs nothing, and any prompt the extension never saw is withdrawn.
-- **Choices belong to a version.** A change to `package.json` or any module is a new revision: one that declares no wider scope keeps your choice, one that widens it prompts again, and one that drops it forgets it.
+- **Check the source when asked to turn an extension on again.** If its [source identity](./extension-distribution.md#the-installed-extensions-list) or Dupin's sandbox policy changes, local approval to run and grants expire. Explicit denials and the off switch stay in force. Existing approvals without this information need a one-off review. Recheck access to stored data before allowing it again.
+- **[Block This Build](./extension-distribution.md#blocking-a-build-on-this-mac)** stops a specific build and remembers the decision across reinstalls on this Mac. Use the switch to turn off the whole extension instead.
+- **Updates can ask again.** A change to `package.json` or any module creates a new revision. It needs fresh approval for commands, scripts, HTTP, local data it can share over HTTP and any wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes and keeps revocations.
 
 </details>
 
 <details>
 <summary>Answering in the panel</summary>
 
-| Row                                                                   | <kbd>↩</kbd>        | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
-| --------------------------------------------------------------------- | ------------------- | ----------------- | ------------------------ |
-| **Turn on _Name_?**                                                   | **Turn On**         | **Open Settings** |                          |
-| **Allow _Name_ to …?**                                                | **Allow**           | **Open Settings** | **Deny**                 |
-| **Allow _Name_ to …?**, for a files or exec scope whose path you pick | **Open Settings**   |                   | **Deny**                 |
-| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access    | **Request Access**  | **Open Settings** | **Deny**                 |
-| **_Name_ failed**                                                     | **Open Settings**   |                   |                          |
-| **_Name_ failed**, when its access changed while it ran               | nothing; type again |                   |                          |
+| Row                                                                | <kbd>↩</kbd>        | <kbd>⌘↩</kbd>     | <kbd>⌘K</kbd> also lists |
+| ------------------------------------------------------------------ | ------------------- | ----------------- | ------------------------ |
+| **Turn on _Name_?**                                                | **Turn On**         | **Open Settings** |                          |
+| **Allow _Name_ to …?**                                             | **Allow**           | **Open Settings** | **Deny**                 |
+| **Review …** or a file or folder you need to pick                  | **Open Settings**   |                   | **Deny**                 |
+| **Allow _Name_ to …?**, when macOS hasn't allowed Dupin the access | **Request Access**  | **Open Settings** | **Deny**                 |
+| **_Name_ failed**                                                  | **Open Settings**   |                   |                          |
+| **_Name_ failed**, when its access changed while it ran            | nothing; type again |                   |                          |
 
 **Deny** is never on <kbd>↩</kbd> or <kbd>⌘↩</kbd>, since it revokes the scope until you allow it in Settings. While the keyword shows a question for an extension, its **failed** row is hidden; the failure is still logged.
 
@@ -102,7 +104,15 @@ Dupin checks every request against the declaration, the version you allowed and 
 <details>
 <summary>Allowing, denying and revoking</summary>
 
-Settings → Extensions marks an extension with a pending request as **Waiting**. Select it to see the same requests as in the panel, along with every declared scope, its current state and the **Allow**, **Revoke** and **Request Access** controls. A files or exec scope that doesn't name its file, folder or program is allowed from Settings, where you pick the path. Choosing **Allow** or **Turn On** in the panel re-runs the search so the extension's rows or next prompt appear without retyping; it never re-runs an action. Allowing in Settings runs nothing; use the extension again. **Deny** revokes the scope until you allow it in Settings.
+Settings → Extensions marks an extension with a pending request as **Waiting**. Open it to see each request and every declared scope. Choosing **Allow** or **Turn On** in the panel repeats the search. Turn an extension on before granting access. Turning it off cancels outstanding requests. After allowing a request in Settings, use the extension again. A [keyboard shortcut](./hotkeys.md#notes) can resume its row if you grant access within two minutes of pressing it. **Deny** cancels the waiting shortcut and revokes that scope until you allow it in Settings.
+
+- **Commands and scripts** run with your full user access. Check the program, arguments and when it can run before allowing it. If the extension leaves the program, file or folder up to you, pick it here.
+- **Data sharing** appears for every HTTP destination. An extension can send the text you enter after its keyword, submitted form values and extension preferences without requesting another permission. The `query` scope controls access to search text in a filter. It does not guard an extension's own keyword. Review each destination, the methods it accepts and when each can run.
+- **Other permissions** can add data to that list. For example, granting storage as well as HTTP lets an extension send saved records to a permitted site. You can allow one without the other.
+
+Background commands and GET or HEAD requests can run without a separate action. This can happen as you type or, with clipboard watching allowed, when you copy something while the panel is closed.
+
+Local data includes saved and synced records, command or script output, files and folders, clipboard contents, calendars, contacts, reminders, the app or document in use, window titles, menu commands, window and device information, running apps, search results and search text. Dupin checks each operation. The warning describes possible flows. Dupin does not track which values an extension sends.
 
 Revoking a scope or turning an extension off takes effect immediately: any in-flight request finishes, but its result and the query's rows are dropped, and re-allowing the scope doesn't bring them back.
 
@@ -111,7 +121,7 @@ Revoking a scope or turning an extension off takes effect immediately: any in-fl
 <details>
 <summary>What needs an action you chose</summary>
 
-While you type, an extension may use allowed read capabilities: GET and HEAD, files, the dictionary, the calculator, calendars, reminders, contacts, the displays and focused window, the app and file you were using, its `storage` (including writes) and any program whose profile you allowed to run in the background. Any other HTTP method, any other program or script, reading, writing or pasting from the clipboard, moving a window, completing a reminder and changing your snippets all require an action you chose. Dupin, not the extension, determines whether a call comes from a query, an event or a user-chosen action.
+While you type, an extension may use allowed read capabilities: GET and HEAD, files, the dictionary, the calculator, calendars, reminders, contacts, the displays and focused window, window titles and menu commands you search for, the app and file you were using, its `storage` (including writes) and any program whose profile you allowed to run in the background. Any other HTTP method, any other program or script, reading, writing or pasting from the clipboard, moving or focusing a window, running a menu command, completing a reminder and changing your snippets all require an action you chose. Dupin, not the extension, determines whether a call comes from a query, an event or a user-chosen action.
 
 </details>
 
@@ -121,6 +131,16 @@ While you type, an extension may use allowed read capabilities: GET and HEAD, fi
 Calendars, reminders, contacts, reading or watching the clipboard, pasting, windows and Bluetooth devices also need macOS access. Dupin never asks macOS on its own: not at startup, on opening Settings, on reload or while an extension runs. Turning on a bundled extension that ships off enables its feature and asks for the macOS access its grants need; turning on any other extension never asks. A request that needs macOS access fails with `needs-consent` and `permission` set, and **Request Access** in the panel or Settings asks macOS once.
 
 </details>
+
+## Inspecting permission checks
+
+With Dupin running, use `dupin ext trace start weather` to start an empty trace for the package named `weather`. A name that no loaded package has is an error and leaves a running trace as it was. A bundled package's name starts with `bundled:`. Use the extension, then run `dupin ext trace show`, which gives the traced `package` with its events. Run `dupin ext trace stop` to stop recording and erase the trace.
+
+The launcher keeps the latest 128 checks in memory until you stop, start another trace or quit. Each event gives the time in Unix milliseconds, the capability and the broker decision (`allowed`, `denied` or `needs_consent`). A denied event also gives the [error code](#errors) as `code`. An allowed check means the broker issued a permit. The operation may still fail or be cancelled. One action can trigger several checks.
+
+An empty trace doesn't mean the extension made no request. Turn the package on first, as one that is off doesn't run. A call with malformed arguments, or one dropped because the package's access changed, fails before the check and isn't recorded. Neither are checks that Dupin makes for itself, such as when it draws an image in a row.
+
+Events omit package and scope names, destinations, paths, arguments and content. For example, all HTTP GET checks appear as `http:GET`. The trace starts off and is never saved or synced.
 
 ## Errors
 
@@ -155,7 +175,7 @@ export const actions = {
 
 | `code`             | Meaning                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs-consent`    | You haven't allowed the scope, an update widened it, or macOS hasn't been asked. Dupin shows the request.                              |
+| `needs-consent`    | The scope needs your approval, the revision needs a fresh review, or macOS hasn't been asked. Dupin shows the request.                 |
 | `needs-activation` | Only an action you chose may do this.                                                                                                  |
 | `disabled`         | The extension is off.                                                                                                                  |
 | `revoked`          | You revoked the scope, or its access changed while the request ran and the result was dropped.                                         |
@@ -231,7 +251,9 @@ Dupin sends no cookies or credentials of its own, connects only to the permitted
 
 A files scope's name uses lowercase letters, digits, `-` and `_`. Paths are relative to the scope using `/`; the [files capability](../extension-capabilities.md#files) describes how they are validated.
 
-`"path": "~/src"` names a folder or file (absolute or under your home folder) so allowing the scope binds it there without a picker, and consent displays it: **Allow _Name_ to list the folder ~/src?** While a scope with `path` is undecided and the folder doesn't exist on this Mac, a request fails with `not-found` without prompting, allowing an extension to declare several candidate folders and ask only about those you have. `files.root(scope)` requires the scope's grant and returns where it is bound, so the extension can pass paths to Dupin actions like Reveal or to its programs.
+`"path": "~/src"` names a folder or file (absolute or under your home folder) so allowing the scope binds it there without a picker, and consent displays it: **Allow _Name_ to list the folder ~/src?** Dupin asks before it checks whether a declared location exists. Missing folders and existing ones produce the same request. You may see more requests from an extension that declares several possible locations. `files.root(scope)` requires the scope's grant and returns where it is bound, so the extension can pass paths to Dupin actions like Reveal or to its programs.
+
+The files API hides Dupin's configuration, installed and bundled extensions, and application data even if you allow a parent folder. They are absent from listings. Direct requests return `not-found`. A program or script you separately allow runs with your own user access and can read outside these boundaries.
 
 ```js
 import { files } from 'dupin';
@@ -260,7 +282,7 @@ Each profile's `{input}` placeholders take one line of text. A script requires n
 | `args`        | Required. The argument template.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `output`      | Requests access to stdout and stderr.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `program`     | The program's absolute path, such as `/usr/bin/git`. Allowing the profile binds it to that program without a picker, and consent names it. Leave it out for programs installed in different locations on each Mac (such as via Homebrew or Nix) so you pick it when allowing the profile: an app does not inherit your shell `PATH`, and profiles run with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. The bundled [Repositories](./repo.md) asks for `ghq` this way. |
-| `background`  | Lets the profile run while you type, in `items` and in event handlers, not only in an action you chose. Consent says so: **…, even while you type and without an action you chose**. Declaring it later widens the scope and prompts again.                                                                                                                                                                                                                     |
+| `background`  | Lets the profile run while you type, in `items` and in event handlers. The panel offers **Review background execution**.                                                                                                                                                                                                                                                                                                                                        |
 | `outputBytes` | With `output`, the maximum bytes received from each stream: 1 byte to 1 MiB (64 KiB by default). Declaring more later prompts again.                                                                                                                                                                                                                                                                                                                            |
 | `sshAgent`    | Passes your `SSH_AUTH_SOCK` to the program so `ssh` can use your agent's keys; the extension never sees the socket or keys.                                                                                                                                                                                                                                                                                                                                     |
 
@@ -278,7 +300,7 @@ export const actions = {
 };
 ```
 
-Programs and scripts run with your user permissions and without a shell, as the [exec capability](../extension-capabilities.md#exec) describes; consent shows the program and every argument in full, each in quotes. Declare `background` only for read-only profiles such as `git status`, since they run without you triggering them. An argument may not contain control or invisible formatting characters, which could hide or reorder what consent displays.
+Programs and scripts run with your user permissions and without a shell, as the [exec capability](../extension-capabilities.md#exec) describes. Settings shows the program and each quoted argument in full. Declare `background` only for read-only profiles such as `git status`, since they run without you triggering them. An argument may not contain control or invisible formatting characters, which could hide or reorder what consent displays.
 
 </details>
 
@@ -292,7 +314,7 @@ const { records, next } = await storage.list({ limit: 20 });
 ```
 
 > [!NOTE]
-> Revoking `storage` keeps the data, so allowing it again finds it; `dupin ext remove` deletes it.
+> Revoking `storage` keeps the data, so allowing it again finds it; `dupin ext remove` deletes it. While there is saved data and `storage` isn't allowed, Settings says that allowing it lets the extension read that data. The panel says so too, unless it sends you to Settings for a review.
 
 With `"sync": true` the package also asks for `storage:sync`, which copies what it stores, encrypted, to your [sync](./sync.md) folder and your other Macs.
 
@@ -310,14 +332,21 @@ It is granted separately on each Mac; packages copied from a folder, declared wi
 
 It works while you type, in actions and in event handlers once you allow it.
 
-| Function                    | Does                                                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `put(data, { blobs, key })` | Stores a record and returns it: `{ id, createdAt, data, blobs: [{ handle, size }] }`. With `key`, it replaces the record stored under that key. |
-| `get(id)`                   | The record, or `undefined`.                                                                                                                     |
-| `list({ before, limit })`   | Up to `limit` records (50 by default, 200 at most) older than `before`, newest first, and `next` to pass as `before` for the following page.    |
-| `readBlob(handle)`          | The blob's bytes as a `Uint8Array`, while a record still carries it.                                                                            |
-| `delete(id)`, `clear()`     | Delete one record, or all of them. A blob goes with the last record that carries it.                                                            |
-| `usage()`                   | `{ entries, bytes, quotaBytes, retentionDays }`.                                                                                                |
+| Function                               | Does                                                                                                                                                           |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `put(data, { blobs, key, evict })`     | Stores a record and returns `{ id, version, createdAt, data, blobs: [{ handle, size }] }`. With `key`, it replaces the record stored under that key.           |
+| `get(id)`                              | The record, or `undefined`.                                                                                                                                    |
+| `list({ before, limit, oldestFirst })` | Up to `limit` records (50 by default, 200 at most), newest first unless `oldestFirst` is true. Pass `next` as `before` with the same ordering to continue.     |
+| `changes(checkpoint)`                  | The changes since a previous read, or `undefined` when a fresh list is needed.                                                                                 |
+| `readBlob(handle)`                     | The blob's bytes as a `Uint8Array`, while a record still carries it.                                                                                           |
+| `delete(id, { ifVersion })`, `clear()` | Delete one record, or all of them. Pass a record’s `version` as `ifVersion` to leave any replacement intact. A blob goes with the last record that carries it. |
+| `usage()`                              | `{ entries, bytes, quotaBytes, retentionDays, checkpoint }`.                                                                                                   |
+
+By default, a write that exceeds the quota fails. To make room for a new record, pass `evict` an ordered list of up to 10,000 record versions. Dupin skips stale and repeated versions and the record being replaced. It checks how much space the remaining candidates would free, counting shared blobs only once their last reference goes. If the write fits, it saves the new record and removes only as many candidates as needed. If it cannot fit, the candidates stay in place.
+
+To keep a list up to date, take the opaque `checkpoint` from `usage()` before reading the first page. `changes(checkpoint)` returns `{ records, removed, entries, checkpoint }`. Drop the IDs in `removed` and any previous rows with the IDs in `records`, then prepend `records` in the order returned. Keep the new checkpoint only when you apply the result. Reading a change leaves it available to other readers.
+
+Dupin remembers the last 200 changes in memory. If the store has reopened, the checkpoint has fallen behind, the changed rows exceed 2 MiB or prepending them would give the wrong order, `changes` returns `undefined`. Start again with `usage()` and `list()`.
 
 | Declaration     | Range        | Meaning                                                                  |
 | --------------- | ------------ | ------------------------------------------------------------------------ |
@@ -341,7 +370,7 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 
 - Blobs are typed arrays, `ArrayBuffer`s or the `blob` token of the latest [clipboard change](./extension-api.md#events).
 - A `key` is up to 256 bytes. The record stored under it is replaced, keeps its ID and is listed as the newest.
-- A `list` page also ends before 2 MiB of JSON.
+- A `list` page also ends before 2 MiB of JSON. Its `entries` counts all records in the store at the time of the read.
 - Record IDs and blob handles are opaque strings. IDs are random, so they don't sort by when the record was stored; `list` provides that order.
 - The same blob stored twice is kept once and counts once.
 - Writes, reads and deletes all require the grant; none requires an action you chose.
@@ -351,16 +380,16 @@ const bytes = await storage.readBlob(record.blobs[0].handle);
 <details>
 <summary>Limits</summary>
 
-A record's JSON and the blobs the extension sends are at most 1 MiB combined, with at most 16 blobs; a larger write fails with `too-large`. A clipboard image stored by its token may add up to 32 MiB, though `readBlob` returns at most 4 MiB. The package keeps up to 10,000 records and `quotaBytes` in total. A `put` that doesn't fit fails with `quota-exceeded` without deleting anything; Dupin checks available space and writes atomically, so concurrent writes can't exceed the quota together. An update that lowers the quota or retention deletes the oldest records that no longer fit.
+A record's JSON and the blobs the extension sends are at most 1 MiB combined, with at most 16 blobs; a larger write fails with `too-large`. A clipboard token can add up to 32 MiB for an image or 1 MiB for text. `readBlob` returns at most 4 MiB. The package keeps up to 10,000 records and `quotaBytes` in total. A `put` that doesn't fit fails with `quota-exceeded` without deleting anything; Dupin checks available space and writes atomically, so concurrent writes can't exceed the quota together. An update that lowers the quota or retention deletes the oldest records that no longer fit.
 
 </details>
 
 <details>
 <summary>Where it lives and when it is deleted</summary>
 
-Each package has its own [`dupin-storage`](./storage.md) namespace, named by a hash of its package ID and installation source, so no package can read another's data, a native feature's data or that of a bundled package it copies. Everything is sealed with the data key in your Keychain.
+Each package has its own [`dupin-storage`](./storage.md) namespace, named by a hash of its package ID and whether it is bundled, so no package can read another's data, a native feature's data or that of a bundled package it copies. Everything is sealed with the data key in your Keychain.
 
-Revoking `storage` in Settings or the panel stops every request immediately while keeping what the package stored, so allowing it again restores access; Settings → Extensions offers **Delete Data** beside the scope. `dupin ext remove` deletes the package's data too, asking the running Dupin to do so if it has the data open. Because the namespace follows the package name, running `dupin ext install` for a name that isn't currently installed also deletes any data left behind by an earlier package of that name, and refuses to install if that data can't be deleted.
+Revoking `storage` in Settings or the panel stops every request immediately while keeping what the package stored, so allowing it again restores access; Settings → Extensions offers **Delete Data** beside the scope, which clears it from this Mac. `dupin ext remove` deletes the package's data too, asking the running Dupin to do so if it has the data open. Because the namespace follows the package name, running `dupin ext install` for a name that isn't currently installed also deletes any data left behind by an earlier package of that name, and refuses to install if that data can't be deleted.
 
 </details>
 
@@ -427,7 +456,7 @@ const answer = await calculator.evaluate('5 km to mi');
 
 `calculator.evaluate(expression)` takes up to 512 bytes on one line and responds within 50 ms, returning `null` for anything it can't evaluate. `parts` breaks the answer into ordered pieces: numbers, `ident`s (units and currencies, with their adjacent space) and everything else.
 
-An empty expression, a longer one or one containing a line break or another control character fails with `invalid` before evaluation. It returns `null` for unbalanced brackets or brackets nested more than 17 levels deep, characters other than letters, digits, spaces, `+ - − * × / ÷ ∕ ^ % ! . , _ °`, brackets and `$ € £ ¥ ₺`, an evaluation error or an answer longer than 256 bytes.
+An empty expression, a longer one or one containing a line break or another control character fails with `invalid` before evaluation. It returns `null` for unbalanced brackets or brackets nested more than 18 levels deep, characters other than letters, digits, spaces, `+ - − * × / ÷ ∕ ^ % ! . , _ °`, brackets and `$ € £ ¥ ₺`, an evaluation error or an answer longer than 256 bytes.
 
 </details>
 
@@ -652,12 +681,12 @@ Contacts are the unified cards Contacts displays, in your sort order. A card wit
 
 ## Windows
 
-`"windows": ["read", "arrange"]` lets an extension read the displays and the focused window (`windows.displays()`, `windows.focused()`) and move it (`windows.setFrame(frame)`). Both need macOS Accessibility access. The [Window Management](./window-management.md) example is written this way.
+`"windows": ["read", "arrange"]` lets an extension read the displays and the focused window (`windows.displays()`, `windows.focused()`) and move it (`windows.setFrame(frame)`). `list` and `focus` let it find open windows and switch to one; `menu` and `press` let it find the front app's menu commands and run one. All need macOS Accessibility access. The [Window Management](./window-management.md), [Window Switcher](../../examples/extensions/window-switcher/) and [Menu Search](../../examples/extensions/menu-search/) examples are written this way.
 
 <details>
 <summary>Functions, frames and an example</summary>
 
-Each kind of access is declared separately. Both act on the focused window of the app that was in front when the panel opened, and Accessibility access is asked for only by **Request Access**, or by turning on a bundled extension that ships off.
+Each kind of access is declared separately. `read` and `arrange` act on the focused window of the app that was in front when the panel opened, and Accessibility access is asked for only by **Request Access**, or by turning on a bundled extension that ships off.
 
 ```ts
 import { windows } from 'dupin';
@@ -681,6 +710,27 @@ export const actions: Actions = {
 Frames are in points, in a single coordinate space across all displays: the origin is the primary display's top-left corner and `y` grows downwards. The extension computes where a window goes; Dupin only reads and moves it.
 
 A frame that lies completely off every display fails with `out-of-scope`, and one that isn't finite, starts more than 1,000,000 points from the origin, or isn't above 0 and up to 100,000 points wide and tall fails with `invalid`.
+
+</details>
+
+<details>
+<summary>Switching windows and running menu commands</summary>
+
+| Access  | Function            | Does                                                                                                                                               |
+| ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`  | `windows.list()`    | Open standard windows that have a title, leaving out those reduced to the Dock.                                                                    |
+| `focus` | `windows.focus(id)` | Brings the chosen window forward. Also needs `list`.                                                                                               |
+| `menu`  | `windows.menu()`    | Enabled menu commands of the app that was in front when the panel opened, except the Apple menu's. Some apps fill in a menu only once you open it. |
+| `press` | `windows.press(id)` | Runs the chosen command, which can change or delete data in that app. Also needs `menu`.                                                           |
+
+Both searches return `{ choices, truncated }`. Each choice has a `title`, a `subtitle` and an opaque `id`; `truncated` is `true` when Dupin reached its limits before it had read everything, so tell the user when it is. Show both labels unchanged on a text row and give it a single action, so that you can see what Dupin will do:
+
+- For a window, `{ title: 'Focus Window', run: 'focus', data: id }`.
+- For a menu command, `{ title: 'Run Command', run: 'press', data: id }`.
+
+In that handler, pass the same `id` to `windows.focus` or `windows.press`. It works once, and only for the row you chose.
+
+Only a search can list choices. A new search, leaving the command, closing the panel or changing the extension's access discards them. A row that changes either label, or has another action, fails with `invalid`. An old choice fails with `not-found`, as does a window or command that has changed since; search again.
 
 </details>
 
@@ -807,28 +857,30 @@ Listing may run while you type. Installing, updating and removing require an act
 
 ## Clipboard
 
-`"clipboard": ["read", "write", "watch", "paste"]` declares each kind of access separately.
+`"clipboard": ["read", "write", "watch", "fulltext", "paste"]` declares each kind of access separately.
 
-| Access  | Allows                                                                           |
-| ------- | -------------------------------------------------------------------------------- |
-| `read`  | `clipboard.read()` and `clipboard.readText()`, in an action you chose.           |
-| `write` | `clipboard.writeText(text)` and `clipboard.write(copy)`, in an action you chose. |
-| `paste` | A row's [`paste` action](./extension-api.md#actions).                            |
-| `watch` | [`events.clipboard`](./extension-api.md#events), for each new copy.              |
+| Access     | Allows                                                                           |
+| ---------- | -------------------------------------------------------------------------------- |
+| `read`     | `clipboard.read()` and `clipboard.readText()`, in an action you chose.           |
+| `write`    | `clipboard.writeText(text)` and `clipboard.write(copy)`, in an action you chose. |
+| `paste`    | A row's [`paste` action](./extension-api.md#actions).                            |
+| `watch`    | [`events.clipboard`](./extension-api.md#events), for each new copy.              |
+| `fulltext` | Text past 64 KiB in watched copies. Requires `watch`.                            |
 
 <details>
 <summary>What each access does</summary>
 
-| Access  | What it allows                                                                                                                                                                                             |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`  | `clipboard.read()` returns the current copy when you choose an action, or `null` when the clipboard is empty or the copy is one Dupin never reads; `clipboard.readText()` returns its text, if it is text. |
-| `write` | `clipboard.writeText(text)` puts up to 1 MiB of text on the clipboard when you choose an action. `clipboard.write(copy)` also takes a stored image or files a watch handed over.                           |
-| `paste` | A row's `paste` action puts its text in the app in front of Dupin when you choose it.                                                                                                                      |
-| `watch` | `events.clipboard` receives each new copy, without your choosing anything.                                                                                                                                 |
+| Access     | What it allows                                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`     | `clipboard.read()` returns the current copy when you choose an action, or `null` when the clipboard is empty or the copy is one Dupin never reads; `clipboard.readText()` returns its text, if it is text. |
+| `write`    | `clipboard.writeText(text)` puts up to 1 MiB of text on the clipboard when you choose an action. `clipboard.write(copy)` also takes stored text or image blobs and files a watch handed over.              |
+| `paste`    | A row's `paste` action puts its text in the app in front of Dupin when you choose it.                                                                                                                      |
+| `watch`    | `events.clipboard` receives each new copy automatically, with text limited to 64 KiB.                                                                                                                      |
+| `fulltext` | With `watch`, the handler receives all the text up to `clipboard.max_entry_bytes` (at most 1 MiB). Granting `watch` alone keeps the 64 KiB limit.                                                          |
 
 Reading and watching need macOS to let Dupin paste from other apps without asking (**Always Allow**); pasting needs Accessibility access; writing needs no macOS permission.
 
-- `clipboard.write(copy)` takes `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob handle, or `{ type: "files", files: [{ path, handle }] }` for files previously delivered by a watch whose handles are still valid; any other file fails with `out-of-scope`.
+- `clipboard.write(copy)` takes `{ type: "text", blob }` for a stored UTF-8 text blob, `{ type: "image", blob }`, a stored PNG, JPEG, TIFF, HEIC, HEIF, GIF, WebP or SVG image by its blob handle, or `{ type: "files", files: [{ path, handle }] }` for files previously delivered by a watch whose handles are still valid; any other file fails with `out-of-scope`.
 - For an image, `clipboard.write` checks the format signature (or the SVG root) and the 32 MiB size limit. This is format detection only: it does not decode or prove that the bytes form a valid image. Dupin decodes images when it displays thumbnails; invalid image data may still be copied successfully and then fail to display elsewhere.
 - For a paste, Dupin presses ⌘V, which requires macOS Accessibility access; until both are allowed, choosing it copies the text, explains why and leaves the request in the panel and Settings. The extension's code never pastes directly: the action is declarative data, and `clipboard:paste` only authorizes Dupin to carry it out.
 - Dupin's clipboard monitor delivers watched changes, so the extension never polls, and reads each copy once regardless of how many watches are active (up to 16 at once). Keeping a history is up to the extension, using its `storage`.
@@ -851,9 +903,11 @@ Files are described, never read, and Finder's names for them are never read as t
 
 ## Rows and query
 
-`rows` and `query` control what the package's [filters and kind actions](./advanced.md#extensions) may see of rows Dupin found (`rows:app`, `rows:file`, and so on, limited to the declared fields) and of what you type. `query` is also what the bundled Calculator sees of the main search.
+`rows` and `query` control what the package's [filters and kind actions](./advanced.md#extensions) may see of rows Dupin found (`rows:app`, `rows:file`, and so on, limited to the declared fields) and of what you type. Kind actions also receive the text or URL of another extension's row where you configure a [handoff](./advanced.md#passing-a-result-to-another-extension). `query` is also what the bundled Calculator sees of the main search.
 
 ## Security model
+
+[Extension security](../design/extension-security.md) explains why these checks exist, which risks remain and how to respond to a bad release.
 
 Extension code runs in a sandboxed helper process that can't open files, use the network, connect to other processes or start programs; everything it reaches goes through the capabilities above. Install only extensions you trust.
 

@@ -1,0 +1,257 @@
+{
+	"fixture": 1,
+	"description": "One failed command keeps the rows already saved.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "reviews",
+				"args": [
+					"search",
+					"prs",
+					"--review-requested=@me",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=title,url,isDraft"
+				],
+				"status": 0,
+				"stdout": "[{\"title\": \"Add keyboard navigation\", \"url\": \"https://github.com/example/widgets/pull/12\", \"isDraft\": false}]",
+				"stderr": ""
+			},
+			{
+				"profile": "authored",
+				"args": [
+					"search",
+					"prs",
+					"--author=@me",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=title,url,isDraft"
+				],
+				"status": 0,
+				"stdout": "[{\"title\": \"Fix the cache key\", \"url\": \"https://github.com/example/widgets/pull/34\", \"isDraft\": false}, {\"title\": \"Draft the release notes\", \"url\": \"https://github.com/example/widgets/pull/35\", \"isDraft\": true}, {\"title\": \"Speed up startup\", \"url\": \"https://github.com/example/gadgets/pull/36\", \"isDraft\": false}]",
+				"stderr": ""
+			},
+			{
+				"profile": "failing",
+				"args": [
+					"search",
+					"prs",
+					"--author=@me",
+					"--checks=failure",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=url"
+				],
+				"status": 0,
+				"stdout": "[{\"url\": \"https://github.com/example/widgets/pull/34\"}]",
+				"stderr": ""
+			},
+			{
+				"profile": "assigned",
+				"args": [
+					"search",
+					"issues",
+					"--assignee=@me",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=title,url"
+				],
+				"status": 4,
+				"stdout": "[{\"title\": \"Crash when the list is empty\", \"url\": \"https://github.com/example/widgets/issues/7\"}]",
+				"stderr": ""
+			}
+		],
+		"storage": [
+			{
+				"at": 1796125500000,
+				"entries": [
+					{
+						"group": "reviews",
+						"status": [],
+						"title": "Add keyboard navigation",
+						"url": "https://github.com/example/widgets/pull/12"
+					}
+				]
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"freshness": 1796125500000
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Saved items: 1",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					},
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/12"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/12",
+								"title": "Copy link"
+							},
+							{
+								"run": {
+									"action": "checks",
+									"data": "https://github.com/example/widgets/pull/12"
+								},
+								"title": "Show checks"
+							},
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"id": "reviews:example/widgets#12",
+						"keywords": ["example/widgets", "12"],
+						"subtitle": "Review requests · example/widgets#12",
+						"title": "Add keyboard navigation"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Refresh from GitHub",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "refresh",
+						"data": null
+					}
+				},
+				"toasts": ["Could not read GitHub. Saved items are unchanged; check gh auth status."]
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"freshness": 1796125500000
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Saved items: 1",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					},
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/12"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/12",
+								"title": "Copy link"
+							},
+							{
+								"run": {
+									"action": "checks",
+									"data": "https://github.com/example/widgets/pull/12"
+								},
+								"title": "Show checks"
+							},
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"id": "reviews:example/widgets#12",
+						"keywords": ["example/widgets", "12"],
+						"subtitle": "Review requests · example/widgets#12",
+						"title": "Add keyboard navigation"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

@@ -1,0 +1,9 @@
+{
+	"name": "e2e-handoff-sender",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Handoff Sender",
+		"keyword": "handoffsend",
+		"main": "main.js"
+	}
+}

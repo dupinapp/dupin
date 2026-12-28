@@ -48,19 +48,19 @@ Dupin refreshes the status when a Calendars, Reminders or Contacts request finis
 macOS grants access to Dupin as a whole, but that never lets an extension use it. Each extension also needs your own grant for each thing it declares, such as a specific website, a folder you pick or reading the clipboard. Dupin keeps these grants itself, separately from macOS, in its [encrypted storage](./storage.md#built-in-namespaces).
 
 - An extension you add starts off, with nothing granted.
-- When it asks for something you haven't decided on, the panel shows **Allow _Name_ to …?** with **Allow** and **Deny** above its results.
+- When it asks for access, the panel offers **Allow** or **Open Settings**. You can also choose **Deny** in <kbd>⌘K</kbd>.
 - Turning an extension off or revoking a grant takes effect immediately.
-- A grant covers the exact version you approved; an update that asks for more asks you again.
+- Review commands, scripts and combined local data and HTTP access in Settings. Each new revision needs fresh approval for these.
 
 <details>
 <summary>How extension grants work</summary>
 
 - An extension you add starts off, with nothing granted. When it first asks for something, the panel offers to turn it on; turning it on grants nothing.
-- When it asks for something you haven't decided on, its request fails and the panel shows **Allow _Name_ to …?** with **Allow** and **Deny** above its results. Settings → Extensions lists the same requests alongside each extension's declared scopes and whether each is allowed, with **Allow**, **Revoke** and (for scopes that need macOS access) **Request Access**. A file, folder or program is picked there. Allowing in the panel re-runs the search, but never re-runs an action; after allowing in Settings, use the extension again.
+- Settings → Extensions shows pending requests and the state of each permission. Check the full command and when it can run, or what data could go to which site. Choose a path there if needed. Allowing in the panel repeats the search. A [shortcut](./hotkeys.md#notes) can resume its row if you grant access within two minutes. **Deny** cancels it.
 - Dupin never shows a prompt of its own: not at startup, when opening Settings, on reload or for background work. A request row appears only beside the results of the extension that asked, and nothing changes unless you choose **Allow**, **Deny** or **Request Access**.
 - Only an action you choose lets an extension send HTTP requests other than GET or HEAD, run a program or script, or read or write the clipboard. The one exception is a program you allowed to run in the background, whose request says so. Dupin attaches that to the call itself; the extension cannot claim it.
 - Turning an extension off or revoking a grant takes effect immediately: an extension turned off stops answering its keyword, its in-flight results are dropped, its clipboard watch stops and allowing it again does not bring them back.
-- A grant covers the exact version you approved. An update that asks for more asks you again; anything it no longer needs is dropped.
+- An update needs approval for any wider scope. Dupin drops unused grants and keeps revocations. See [Asking for more](./extension-permissions.md#asking-for-more).
 - Grants are stored in Dupin's [encrypted storage](./storage.md#built-in-namespaces), never in plaintext. Home Manager can declare grants and denials ahead of time in `extension-grants.toml` beside `config.jsonc`; a choice made in Dupin can take a declared grant away, but never widen it. See [Extensions](./extensions.md#declaring-them-with-nix) for the format.
 - [Extensions that ship with Dupin](./extensions.md#bundled-extensions) are on by default with their own grants in place, though they still need macOS access. Running Apps and Contacts are the exceptions: each stays off until you turn it on in Settings → Extensions, and then holds its grants as the others do. A copy you change, such as one made with `dupin ext eject`, is treated like any other extension and loses those grants.
 
