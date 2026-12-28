@@ -1,0 +1,154 @@
+{
+	"fixture": 1,
+	"description": "Hostile shortcut names are cleaned, and Run sends only a checked identifier from the list.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "list",
+				"args": ["list", "--show-identifiers"],
+				"status": 0,
+				"stdout": "-Evil\u200B Name (11111111-2222-3333-4444-555555555555)\nBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB (22222222-3333-4444-5555-666666666666)\n\u200B\u200E (33333333-4444-5555-6666-777777777777)\nBad (--help)\nName (11111111-2222-3333-4444-555555555555) extra\n",
+				"stderr": ""
+			},
+			{
+				"profile": "run",
+				"args": ["run", "11111111-2222-3333-4444-555555555555"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "run",
+				"args": ["run", "33333333-4444-5555-6666-777777777777"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "evil",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "11111111-2222-3333-4444-555555555555"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "-Evil Name",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "11111111-2222-3333-4444-555555555555",
+						"title": "-Evil Name"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Run",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "run",
+						"data": {
+							"id": "11111111-2222-3333-4444-555555555555"
+						}
+					}
+				},
+				"toasts": ["Ran -Evil Name"]
+			}
+		},
+		{
+			"query": "bbbb",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "22222222-3333-4444-5555-666666666666"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "22222222-3333-4444-5555-666666666666",
+						"title": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "33333333",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "33333333-4444-5555-6666-777777777777"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "33333333-4444-5555-6666-777777777777",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "33333333-4444-5555-6666-777777777777",
+						"title": "33333333-4444-5555-6666-777777777777"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Run",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "run",
+						"data": {
+							"id": "33333333-4444-5555-6666-777777777777"
+						}
+					}
+				},
+				"toasts": ["Ran 33333333-4444-5555-6666-777777777777"]
+			}
+		}
+	]
+}

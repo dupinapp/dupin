@@ -1161,6 +1161,7 @@ fn every_example_with_fixtures_passes_them() {
         tested,
         [
             "audio",
+            "bluetooth",
             "change-case",
             "colour",
             "date-time",
@@ -1172,6 +1173,7 @@ fn every_example_with_fixtures_passes_them() {
             "proc",
             "reminders",
             "repo",
+            "shortcuts",
             "ssh",
             "tailscale",
             "unicode",
