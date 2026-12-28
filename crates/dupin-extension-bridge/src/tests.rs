@@ -1442,8 +1442,9 @@ fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
 
     let handle = world
         .bridge
-        .session(&world.id, Trigger::Background)
-        .and_then(|session| session.file_handle(&path))
+        .inner
+        .access(&world.id, Trigger::Background)
+        .and_then(|access| access.file_handle(&path))
         .unwrap();
     assert_eq!(
         toast("write", serde_json::json!({ "path": path, "handle": handle })),
@@ -1909,8 +1910,9 @@ fn a_row_draws_only_images_from_its_own_package() {
     let handle_of = |id: &PackageId| {
         world
             .bridge
-            .session(id, Trigger::Background)
-            .and_then(|session| session.file_handle(&path))
+            .inner
+            .access(id, Trigger::Background)
+            .and_then(|access| access.file_handle(&path))
             .unwrap()
     };
     let delivered = handle_of(&world.id);

@@ -18,10 +18,11 @@ use serde_json::Value;
 
 use super::lookup::{Evaluate, Lookup};
 use super::{apps, audio, bluetooth, context, windows};
-use crate::{Asker, Failure, Session};
+use crate::{Asker, Failure, PackageAccess, Session};
 
 pub(super) struct Host<'a> {
-    session: &'a Session,
+    access: &'a PackageAccess,
+    links: &'a links::IssuedLinks,
     asker: Asker<'a>,
     deadline: Instant,
 }
@@ -29,7 +30,8 @@ pub(super) struct Host<'a> {
 impl<'a> Host<'a> {
     pub(super) fn new(session: &'a Session, asker: Asker<'a>, deadline: Instant) -> Self {
         Self {
-            session,
+            access: &session.access,
+            links: &session.links,
             asker,
             deadline,
         }
@@ -61,10 +63,10 @@ impl Handler<bluetooth::Devices> for Host<'_> {
 impl Handler<bluetooth::SetConnected> for Host<'_> {
     fn handle(&self, change: bluetooth::SetConnected) -> Result<Value, Failure> {
         let permit = self
-            .session
+            .access
             .permit(&Request::Bluetooth(BluetoothAccess::Connect), self.asker)?;
         let timed_out = Cell::new(false);
-        let outcome = self.session.effect(&permit, self.asker, |authority| {
+        let outcome = self.access.effect(&permit, self.asker, |authority| {
             let check = || {
                 if Instant::now() >= self.deadline {
                     timed_out.set(true);
@@ -73,7 +75,7 @@ impl Handler<bluetooth::SetConnected> for Host<'_> {
                     authority.check()
                 }
             };
-            self.session.bridge.services.bluetooth.set_connected(
+            self.access.bridge.services.bluetooth.set_connected(
                 &change.address,
                 change.connect,
                 Authority::new(&check),

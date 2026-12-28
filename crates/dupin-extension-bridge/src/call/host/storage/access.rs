@@ -8,12 +8,12 @@ use crate::call::blob_handle;
 use crate::call::host::Host;
 use crate::call::storage::{Clear, DeleteRecord, Usage};
 use crate::storage::{Namespace, Reader};
-use crate::{Asker, Failure, Session, failure_for};
+use crate::{Asker, Failure, PackageAccess, failure_for};
 
 impl Host<'_> {
     fn open_storage(&self, op: StorageOp) -> Result<(Permit, Arc<Namespace>), Failure> {
-        let permit = self.session.permit(&Request::Storage { op }, self.asker)?;
-        let store = self.session.open_namespace(&permit)?;
+        let permit = self.access.permit(&Request::Storage { op }, self.asker)?;
+        let store = self.access.open_namespace(&permit)?;
         Ok((permit, store))
     }
 
@@ -23,7 +23,7 @@ impl Host<'_> {
     ) -> Result<T, Failure> {
         let (permit, namespace) = self.open_storage(StorageOp::Read)?;
         let value = read(namespace.reader())?;
-        self.session.release(&permit, self.asker)?;
+        self.access.release(&permit, self.asker)?;
         Ok(value)
     }
 
@@ -34,7 +34,7 @@ impl Host<'_> {
         candidates: &[dupin_storage::Cursor],
     ) -> Result<dupin_storage::Record, Failure> {
         let (permit, namespace) = self.open_storage(StorageOp::Write)?;
-        self.session.perform(&permit, self.asker, || {
+        self.access.perform(&permit, self.asker, || {
             namespace.with(|store| store.put_evicting(key, record, candidates))
         })
     }
@@ -43,7 +43,7 @@ impl Host<'_> {
 impl Handler<DeleteRecord> for Host<'_> {
     fn handle(&self, delete: DeleteRecord) -> Result<bool, Failure> {
         let (permit, namespace) = self.open_storage(StorageOp::Delete)?;
-        self.session.perform(&permit, self.asker, || {
+        self.access.perform(&permit, self.asker, || {
             namespace.with(|store| store.delete_if_current(&delete.id, delete.version))
         })
     }
@@ -52,7 +52,7 @@ impl Handler<DeleteRecord> for Host<'_> {
 impl Handler<Clear> for Host<'_> {
     fn handle(&self, _: Clear) -> Result<(), Failure> {
         let (permit, namespace) = self.open_storage(StorageOp::Delete)?;
-        self.session.perform(&permit, self.asker, || {
+        self.access.perform(&permit, self.asker, || {
             namespace.with(dupin_storage::Store::clear)
         })
     }
@@ -62,12 +62,12 @@ impl Handler<Usage> for Host<'_> {
     fn handle(&self, _: Usage) -> <Usage as Effect>::Output {
         let (permit, namespace) = self.open_storage(StorageOp::Read)?;
         let (checkpoint, usage) = namespace.reader().checkpoint()?;
-        self.session.release(&permit, self.asker)?;
+        self.access.release(&permit, self.asker)?;
         Ok((checkpoint, usage, storage_limits(&permit)?))
     }
 }
 
-impl Session {
+impl PackageAccess {
     fn open_namespace(&self, permit: &Permit) -> Result<Arc<Namespace>, Failure> {
         let storage = &self.bridge.services.storage;
         let synced = storage.synced_name(&self.package).filter(|_| {

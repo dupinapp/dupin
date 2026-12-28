@@ -33,9 +33,9 @@ impl Host<'_> {
         Source(request, select): Source<S>,
         read: impl FnOnce(&S) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
-        let permit = self.session.permit(&request, self.asker)?;
-        let value = read(select(&self.session.bridge.services))?;
-        self.session.release(&permit, self.asker)?;
+        let permit = self.access.permit(&request, self.asker)?;
+        let value = read(select(&self.access.bridge.services))?;
+        self.access.release(&permit, self.asker)?;
         Ok(value)
     }
 

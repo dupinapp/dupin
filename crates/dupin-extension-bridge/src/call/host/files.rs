@@ -25,7 +25,7 @@ impl Handler<List> for Host<'_> {
 impl Host<'_> {
     fn file_access(&self, args: Target, access: FilesAccess) -> Result<Value, Failure> {
         let name = args.scope;
-        let permit = self.session.permit(
+        let permit = self.access.permit(
             &Request::Files {
                 scope: name.clone(),
                 access,
@@ -44,10 +44,10 @@ impl Host<'_> {
             FilesKind::Directory => files::ScopeKind::Directory,
         };
         let generation = permit.generation();
-        let table = self.session.bridge.files(&self.session.package);
+        let table = self.access.bridge.files(&self.access.package);
         let mut table = table.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let table = &mut *table;
-        let private = &self.session.bridge.services.private_files;
+        let private = &self.access.bridge.services.private_files;
         let fresh = || (generation, files::Files::excluding(private.clone()));
         let table = table.get_or_insert_with(fresh);
         if table.0 != generation {
@@ -105,7 +105,7 @@ impl Host<'_> {
                 json!({ "entries": entries, "truncated": listing.truncated })
             }
         };
-        self.session.release(&permit, self.asker)?;
+        self.access.release(&permit, self.asker)?;
         Ok(value)
     }
 }
@@ -114,18 +114,18 @@ impl Handler<Root> for Host<'_> {
     fn handle(&self, Root(name): Root) -> Result<Value, Failure> {
         let key = ScopeKey::Files(name.clone());
         let access = self
-            .session
+            .access
             .bridge
             .lock()
             .broker
-            .consents(&self.session.package)
+            .consents(&self.access.package)
             .into_iter()
             .find_map(|(scope, _)| match scope {
                 Scope::Files { access, .. } if scope.key() == key => access.first().copied(),
                 _ => None,
             })
             .unwrap_or(FilesAccess::Read);
-        let permit = self.session.permit(
+        let permit = self.access.permit(
             &Request::Files {
                 scope: name,
                 access,
@@ -136,14 +136,14 @@ impl Handler<Root> for Host<'_> {
         let binding = permit
             .binding()
             .ok_or_else(|| Failure::new("failed", "the permit doesn't name a file or folder"))?;
-        self.session
+        self.access
             .bridge
             .services
             .private_files
             .check(binding)
             .map_err(file_failure)?;
         let shown = self
-            .session
+            .access
             .bridge
             .shown_roots
             .lock()
@@ -157,7 +157,7 @@ impl Handler<Root> for Host<'_> {
                 .ok_or_else(|| Failure::new("failed", "the bound path isn't UTF-8"))?
                 .to_owned(),
         };
-        self.session.release(&permit, self.asker)?;
+        self.access.release(&permit, self.asker)?;
         Ok(json!({ "path": path }))
     }
 }

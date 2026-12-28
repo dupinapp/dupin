@@ -21,9 +21,9 @@ trait Change: Effect {
 
 impl<T, C: Change<Output = Result<T, Failure>>> Handler<C> for Host<'_> {
     fn handle(&self, change: C) -> C::Output {
-        let permit = self.session.permit(&C::Service::REQUEST, self.asker)?;
-        let service = C::Service::select(&self.session.bridge.services);
-        self.session
+        let permit = self.access.permit(&C::Service::REQUEST, self.asker)?;
+        let service = C::Service::select(&self.access.bridge.services);
+        self.access
             .effect(&permit, self.asker, |authority| change.apply(service, authority))
     }
 }

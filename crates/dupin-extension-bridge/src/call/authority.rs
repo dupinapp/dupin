@@ -5,9 +5,9 @@ use dupin_broker::{Permit, Request};
 use dupin_host_services::{Authority, ServiceError};
 
 use crate::services::Failure;
-use crate::{Ask, Asker, Session, failure_for};
+use crate::{Ask, Asker, PackageAccess, failure_for};
 
-impl Session {
+impl PackageAccess {
     pub(crate) fn permit(&self, request: &Request, asker: Asker<'_>) -> Result<Permit, Failure> {
         self.bridge.sync();
         let mut state = self.bridge.lock();
