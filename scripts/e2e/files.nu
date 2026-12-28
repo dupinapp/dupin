@@ -180,8 +180,7 @@ def select-files [out: path, found: closure] {
 
 def refuse-line-break-path [out: path, found: closure] {
     let log = $out | path join dupin.log
-    let folder = $out | path join fixtures line-break
-    mkdir $folder
+    let folder = mktemp --directory
     'plain' | save ($folder | path join a-plain.txt)
     'broken' | save ($folder | path join "b-broken\nname.txt")
     summon $out line-break-summon | ignore
@@ -208,6 +207,7 @@ def refuse-line-break-path [out: path, found: closure] {
     let closed = log-count $log 'dupin-trace: panel closed '
     press $out line-break-copy-files return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    rm --recursive $folder
 }
 
 def open-trash-confirmation [out: path, name: string] {
