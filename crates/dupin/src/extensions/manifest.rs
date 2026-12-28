@@ -9,14 +9,15 @@ use super::{FileStamp, read_capped};
 pub const PACKAGE_JSON: &str = "package.json";
 pub const WASM_MANIFEST: &str = "extension.toml";
 const MAX_PACKAGE_JSON_BYTES: usize = 64 * 1024;
-const DUPIN_KEYS: &str = "`title`, `keyword`, and optionally `icon`, `main`, `defaultSearch`, `emptyQuery`, `match`, `preferences`, `capabilities`, `provides` and `shaders`";
-const DUPIN_KEY_NAMES: [&str; 11] = [
+const DUPIN_KEYS: &str = "`title`, `keyword`, and optionally `icon`, `main`, `defaultSearch`, `emptyQuery`, `catalogueFirst`, `match`, `preferences`, `capabilities`, `provides` and `shaders`";
+const DUPIN_KEY_NAMES: [&str; 12] = [
     "title",
     "keyword",
     "icon",
     "main",
     "defaultSearch",
     "emptyQuery",
+    "catalogueFirst",
     "match",
     "preferences",
     "capabilities",
@@ -41,6 +42,7 @@ pub(super) struct Manifest {
     pub entry: String,
     pub default_search: bool,
     pub empty_query: bool,
+    pub catalogue_first: bool,
     pub matching: dupin_core::catalogue::Matching,
     pub preferences: super::preferences::Preferences,
     pub capabilities: dupin_broker::Capabilities,
@@ -439,6 +441,11 @@ fn javascript(package: &Map<String, Value>, dupin: &Value) -> Result<Manifest, D
         entry: string(dupin, "main", "dupin.main", MAIN_HINT)?.unwrap_or_else(|| DEFAULT_ENTRY.into()),
         default_search: flag(dupin, "defaultSearch", DEFAULT_SEARCH_HINT)?,
         empty_query: flag(dupin, "emptyQuery", EMPTY_QUERY_HINT)?,
+        catalogue_first: flag(
+            dupin,
+            "catalogueFirst",
+            "Set `catalogueFirst` to true to show catalogue matches before computed results, or leave it out.",
+        )?,
         matching: match string(dupin, "match", "dupin.match", MATCH_HINT)?.as_deref() {
             None | Some("fuzzy") => dupin_core::catalogue::Matching::Fuzzy,
             Some("words") => dupin_core::catalogue::Matching::Words,
@@ -700,6 +707,11 @@ mod tests {
                 "dupin.entry",
             ),
             (r#"{"keyword": "wc"}"#, "invalid-manifest", "dupin.title"),
+            (
+                r#"{"title": "W", "keyword": "wc", "catalogueFirst": "yes"}"#,
+                "invalid-manifest",
+                "dupin.catalogueFirst",
+            ),
             (r#"{"title": "W"}"#, "invalid-manifest", "dupin.keyword"),
             (
                 r#"{"title": "W", "keyword": "w c"}"#,

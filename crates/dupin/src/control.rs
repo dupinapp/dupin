@@ -64,6 +64,9 @@ pub enum Command {
     ExtensionGrantsList {
         packages: Vec<String>,
     },
+    ExtensionTrace {
+        trace: dupin_broker::TraceAction,
+    },
     TelemetryStatus {},
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -129,6 +132,7 @@ impl Call {
             Command::ExtensionLockSet { .. } => "extension lock set",
             Command::ExtensionGrantsForget { .. } => "extension grants forget",
             Command::ExtensionGrantsList { .. } => "extension grants list",
+            Command::ExtensionTrace { .. } => "extension trace",
             Command::TelemetryStatus {} => "telemetry status",
         };
         crate::trace::control(kind, result.is_ok());

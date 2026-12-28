@@ -27,6 +27,11 @@ impl Ui {
             crate::latency::delivered(&origin, sent, |generation| {
                 self.session.pending(&origin, generation)
             });
+            if self.session.results() == (dupin_core::session::Results::Searching { replaced: true })
+                && !self.session.private_results()
+            {
+                crate::trace::results_partial(&self.query.text, self.session.items().len());
+            }
             if self.session.results() == dupin_core::session::Results::Done {
                 let row = |origin: &CommandId, item: &dupin_core::Item| self.row_package(origin, item);
                 let extension = |id: &str| {
