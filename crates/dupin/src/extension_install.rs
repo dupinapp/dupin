@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use dupin_broker::{Base, Broker, ConsentState, Local, PackageId};
 use dupin_extension_install::{
-    Change, Error, Found, Git, GitHub, Installer, Listed, Outcomes, State, TOPIC, guard_path,
+    Change, Error, Expected, Found, Git, GitHub, Installer, Listed, Outcomes, State, TOPIC, guard_path,
 };
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::Storage;
@@ -13,7 +13,7 @@ use crate::extensions::grants::Grants;
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    Install(String),
+    Install(String, Option<Expected>),
     List,
     Update(Option<String>),
     Remove(String),
@@ -46,8 +46,12 @@ pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
     let taken = routed_keywords(bundled);
     let cwd = std::env::current_dir().map_err(|error| Diagnostic::new("io-error", error.to_string()))?;
     let (lines, value) = match command {
-        Command::Install(spec) => {
-            let change = installer.install(&spec, &cwd, &taken).map_err(diagnostic)?;
+        Command::Install(spec, expected) => {
+            let change = match &expected {
+                Some(expected) => installer.install_expected(&spec, &cwd, expected, &taken),
+                None => installer.install(&spec, &cwd, &taken),
+            }
+            .map_err(diagnostic)?;
             if change.previous.is_none() {
                 forget_grants(storage, &change.name, launcher)?;
                 if let Err(failure) = delete_data(storage, &change.name, launcher) {
