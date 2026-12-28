@@ -1,0 +1,105 @@
+{
+	"fixture": 1,
+	"description": "Terminate accepts the full name of a program whose name lsof cut at 31 characters, and no other name that only starts the same.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "sockets",
+				"args": ["-nP", "+c", "0", "-iTCP", "-sTCP:LISTEN", "-iUDP", "-F", "cnPpu"],
+				"status": 0,
+				"stdout": "p501\ncSiriSuggestionsBookkeepingServi\nu501\nf1\nPTCP\nn127.0.0.1:7001\np502\ncnode\nu501\nf1\nPTCP\nn127.0.0.1:7002\np503\ncSiriSuggestionsBookkeepingDaemo\nu501\nf1\nPTCP\nn127.0.0.1:7003\n",
+				"stderr": ""
+			},
+			{
+				"profile": "directories",
+				"args": ["-nP", "-a", "-p", "501,502,503", "-d", "cwd", "-Fn0"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "identify",
+				"args": ["-o", "comm=", "-p", "501"],
+				"status": 0,
+				"stdout": "/System/Library/PrivateFrameworks/SiriSuggestionsSupport.framework/Contents/MacOS/SiriSuggestionsBookkeepingService\n",
+				"stderr": ""
+			},
+			{
+				"profile": "identify",
+				"args": ["-o", "comm=", "-p", "502"],
+				"status": 0,
+				"stdout": "/opt/homebrew/bin/nodemon\n",
+				"stderr": ""
+			},
+			{
+				"profile": "identify",
+				"args": ["-o", "comm=", "-p", "503"],
+				"status": 0,
+				"stdout": "/System/Library/PrivateFrameworks/SiriSuggestionsSupport.framework/Contents/MacOS/SiriSuggestionsBookkeepingService\n",
+				"stderr": ""
+			},
+			{
+				"profile": "terminate",
+				"args": ["-TERM", "501"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "terminate",
+				"args": ["-TERM", "502"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "terminate",
+				"args": ["-TERM", "503"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "7001"
+		},
+		{
+			"activate": "Terminate",
+			"expect": {
+				"toasts": ["Asked SiriSuggestionsBookkeepingServi (501) to quit"],
+				"invalidated": true
+			}
+		},
+		{
+			"query": "7002"
+		},
+		{
+			"activate": "Terminate",
+			"expect": {
+				"toasts": ["PID 502 now belongs to another program, so Dupin left it alone"]
+			}
+		},
+		{
+			"query": "7003"
+		},
+		{
+			"activate": "Terminate",
+			"expect": {
+				"toasts": ["PID 503 now belongs to another program, so Dupin left it alone"]
+			}
+		}
+	]
+}

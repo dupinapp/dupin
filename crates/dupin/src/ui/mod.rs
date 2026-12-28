@@ -58,11 +58,11 @@ use snippets::{RowText, SnippetRun};
 enum PendingPaste {
     Snippet(SnippetRun),
     Clipboard {
-        permit: dupin_extension_bridge::Permit,
+        permit: dupin_extension_bridge::PastePermit,
     },
     Extension {
         text: RowText,
-        permit: dupin_extension_bridge::Permit,
+        permit: dupin_extension_bridge::PastePermit,
     },
 }
 
