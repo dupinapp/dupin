@@ -1,0 +1,31 @@
+{
+	"fixture": 1,
+	"description": "A denied file shows no rows.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"files": {
+			"bookmarks": "{\"roots\":{\"bookmark_bar\":{\"type\":\"folder\",\"children\":[{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://docs.example.org/guide?q=a&b=2\",\"id\":\"1\"}]}}}"
+		},
+		"consent": {
+			"files:bookmarks": "deny"
+		}
+	},
+	"steps": [
+		{
+			"query": "guide",
+			"expect": {
+				"rows": []
+			}
+		}
+	]
+}

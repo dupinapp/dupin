@@ -1,0 +1,22 @@
+{
+	"name": "bookmarks",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Bookmarks",
+		"keyword": "bm",
+		"icon": "sf:bookmark",
+		"main": "main.ts",
+		"capabilities": {
+			"files": {
+				"bookmarks": {
+					"kind": "file",
+					"access": [
+						"read"
+					]
+				}
+			}
+		},
+		"match": "words"
+	}
+}
