@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::{Accessory, Detail, Item, Page, form::Form};
 
 pub trait Provider: Send + Sync + 'static {
+    fn warm(&self) {}
+
     fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError>;
 
     fn search_batches(&self, request: &Request, emit: &mut dyn FnMut(Batch)) -> Result<(), ProviderError> {
@@ -22,6 +24,7 @@ pub struct Batch {
     pub accessories: HashMap<String, Vec<Accessory>>,
     pub empty_text: Option<String>,
     pub form: Option<Arc<Form>>,
+    pub withdrawn: Vec<String>,
 }
 
 impl Batch {
@@ -45,6 +48,7 @@ impl Batch {
             && self.accessories.is_empty()
             && self.empty_text.is_none()
             && self.form.is_none()
+            && self.withdrawn.is_empty()
     }
 }
 

@@ -1,5 +1,6 @@
 use std::mem::DropGuard;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, Weak};
 
@@ -7,7 +8,7 @@ use dupin_broker::{OsAccess, OsPermission, Trigger};
 use serde::{Serialize, Serializer};
 
 use crate::files::{FileError, Files, Handle};
-use crate::service::ServiceError;
+use crate::service::{Authority, ServiceError};
 
 pub use fixture::Fixture;
 pub use image::ImageFormat;
@@ -236,7 +237,7 @@ pub trait Pasteboard: Send + Sync {
         None
     }
     fn read(&self, change: i64, limits: &Limits) -> Option<Content>;
-    fn write(&self, content: &Write) -> Result<(), ServiceError>;
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError>;
     fn watch(&self, changed: Box<dyn Fn(Peek) + Send + Sync>) -> Result<Watch, ServiceError>;
 }
 
@@ -256,8 +257,8 @@ impl<P: Pasteboard + ?Sized> Pasteboard for Arc<P> {
     fn read(&self, change: i64, limits: &Limits) -> Option<Content> {
         (**self).read(change, limits)
     }
-    fn write(&self, content: &Write) -> Result<(), ServiceError> {
-        (**self).write(content)
+    fn write(&self, content: &Write, authority: Authority<'_>) -> Result<(), ServiceError> {
+        (**self).write(content, authority)
     }
     fn watch(&self, changed: Box<dyn Fn(Peek) + Send + Sync>) -> Result<Watch, ServiceError> {
         (**self).watch(changed)
@@ -286,12 +287,12 @@ type PolicySource = Box<dyn Fn() -> Policy + Send + Sync>;
 struct Inner<P> {
     board: P,
     policy: PolicySource,
+    next_watch: AtomicU64,
     watches: Mutex<Watches>,
 }
 
 #[derive(Default)]
 struct Watches {
-    next: u64,
     queues: Vec<(u64, SyncSender<Arc<Clip>>)>,
     source: Option<Watch>,
 }
@@ -306,6 +307,7 @@ impl<P: Pasteboard + 'static> Clipboard<P> {
             inner: Arc::new(Inner {
                 board,
                 policy: Box::new(policy),
+                next_watch: AtomicU64::new(0),
                 watches: Mutex::default(),
             }),
         }
@@ -319,11 +321,16 @@ impl<P: Pasteboard + 'static> Clipboard<P> {
         Ok(self.inner.capture(self.inner.board.peek(), MAX_IMAGE_BYTES))
     }
 
-    pub fn write(&self, trigger: Trigger, content: &Write) -> Result<(), ServiceError> {
+    pub fn write(
+        &self,
+        trigger: Trigger,
+        content: &Write,
+        authority: Authority<'_>,
+    ) -> Result<(), ServiceError> {
         if trigger != Trigger::Activation {
             return Err(ServiceError::NeedsActivation);
         }
-        self.inner.board.write(content)
+        self.inner.board.write(content, authority)
     }
 
     pub fn watch(&self, deliver: impl Fn(&Clip) + Send + 'static) -> Result<Watch, ServiceError> {
@@ -346,8 +353,7 @@ impl<P: Pasteboard + 'static> Clipboard<P> {
         if watches.source.is_none() {
             watches.source = Some(self.subscribe()?);
         }
-        watches.next += 1;
-        let id = watches.next;
+        let id = self.inner.next_watch.fetch_add(1, Ordering::Release);
         watches.queues.push((id, queue));
         Ok(Watch::new(DropGuard::new(
             Arc::downgrade(&self.inner),
@@ -370,7 +376,7 @@ impl<P: Pasteboard + 'static> Clipboard<P> {
     }
 
     fn subscribe(&self) -> Result<Watch, ServiceError> {
-        let (copied, copies) = sync_channel::<Peek>(WATCH_BACKLOG);
+        let (copied, copies) = sync_channel(WATCH_BACKLOG);
         let inner = Arc::downgrade(&self.inner);
         std::thread::Builder::new()
             .name("dupin-clipboard-watches".into())
@@ -378,19 +384,17 @@ impl<P: Pasteboard + 'static> Clipboard<P> {
             .map_err(|error| ServiceError::Failed(format!("Couldn't watch the clipboard: {error}")))?;
         let inner = Arc::downgrade(&self.inner);
         self.inner.board.watch(Box::new(move |peek| {
-            if allowed_on_arrival(&inner) {
-                let _ = copied.try_send(peek);
+            let Some(inner) = inner.upgrade() else { return };
+            let cutoff = inner.next_watch.load(Ordering::Acquire);
+            if inner.allowed().is_ok() {
+                let _ = copied.try_send((peek, cutoff));
             }
         }))
     }
 }
 
-fn allowed_on_arrival<P: Pasteboard>(inner: &Weak<Inner<P>>) -> bool {
-    inner.upgrade().is_some_and(|inner| inner.allowed().is_ok())
-}
-
-fn dispatch<P: Pasteboard>(inner: &Weak<Inner<P>>, copies: Receiver<Peek>) {
-    for peek in copies {
+fn dispatch<P: Pasteboard>(inner: &Weak<Inner<P>>, copies: Receiver<(Peek, u64)>) {
+    for (peek, cutoff) in copies {
         let Some(inner) = inner.upgrade() else {
             return;
         };
@@ -401,8 +405,10 @@ fn dispatch<P: Pasteboard>(inner: &Weak<Inner<P>>, copies: Receiver<Peek>) {
             continue;
         };
         let clip = Arc::new(clip);
-        for (_, queue) in &inner.watches.lock().unwrap().queues {
-            let _ = queue.try_send(clip.clone());
+        for (id, queue) in &inner.watches.lock().unwrap().queues {
+            if *id < cutoff {
+                let _ = queue.try_send(clip.clone());
+            }
         }
     }
 }

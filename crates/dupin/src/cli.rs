@@ -1,7 +1,9 @@
+mod doctor;
+
 use crate::control::{self, Command, Request, exchange};
 use serde_json::Value;
 use std::io::{self, Read};
-const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync rotate [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
+const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]    # while writing: exports and full errors\ndupin ext doctor DIR [--json]   # before sharing: permissions and dupin.d.ts\ndupin ext trace start NAME|show|stop [--json]\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext bench DIR [--iterations N] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--expect-name NAME --expect-content-hash HASH] [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext update NAME --dry-run [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync rotate [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
 fn ext_help() -> String {
     HELP.lines()
         .filter(|line| line.starts_with("dupin ext "))
@@ -22,9 +24,12 @@ enum Action {
     SnapshotsClose,
     Set(String, String),
     Render(String, String),
+    ExtTrace(dupin_broker::TraceAction),
     ExtCheck(String),
+    ExtDoctor(String),
     ExtRun(String, String),
     ExtTest(String, bool),
+    ExtBench(String, usize),
     ExtRender(String, String, String, Option<usize>, Option<String>),
     ExtRevision(String),
     ExtPackages(crate::extension_install::Command),
@@ -112,6 +117,17 @@ fn parse(args: &[String]) -> Result<Action, String> {
         .collect::<Result<_, _>>()?;
     match args.as_slice() {
         _ if build_flags && other_flags => Err("invalid arguments; use dupin --help".into()),
+        ["ext", "new", folder, "--template", purpose]
+            if !folder.starts_with('-') && !build_flags && !other_flags =>
+        {
+            let template = match *purpose {
+                "keyword" => dupin_ext_sdk::Template::TypeScript,
+                "catalogue" => dupin_ext_sdk::Template::Catalogue,
+                "action" => dupin_ext_sdk::Template::Action,
+                _ => return Err("--template takes keyword, catalogue or action".into()),
+            };
+            Ok(Action::ExtNew(folder.to_string(), template))
+        }
         ["ext", "new", folder] if !folder.starts_with('-') && !options.sourcemap && !other_flags => {
             let template = match (typescript, bundled) {
                 (_, true) => dupin_ext_sdk::Template::Bundled,
@@ -209,13 +225,51 @@ fn parse(args: &[String]) -> Result<Action, String> {
             Ok(Action::Render(view.to_string(), out.to_string()))
         }
         ["ext", "install", source] if !source.starts_with('-') => {
-            Ok(Action::ExtPackages(Packages::Install(source.to_string())))
+            Ok(Action::ExtPackages(Packages::Install(source.to_string(), None)))
         }
         ["ext", "search", words @ ..] if words.iter().all(|word| !word.starts_with('-')) => {
             Ok(Action::ExtSearch((!words.is_empty()).then(|| words.join(" "))))
         }
+        [
+            "ext",
+            "install",
+            source,
+            "--expect-name",
+            name,
+            "--expect-content-hash",
+            hash,
+        ]
+        | [
+            "ext",
+            "install",
+            source,
+            "--expect-content-hash",
+            hash,
+            "--expect-name",
+            name,
+        ] if !source.starts_with('-') && !name.starts_with('-') && !hash.starts_with('-') => {
+            Ok(Action::ExtPackages(Packages::Install(
+                source.to_string(),
+                Some(dupin_extension_install::Expected {
+                    name: name.to_string(),
+                    content_hash: hash.to_string(),
+                }),
+            )))
+        }
+        ["ext", "trace", "start", name] if !name.starts_with('-') => {
+            Ok(Action::ExtTrace(dupin_broker::TraceAction::Start {
+                package: dupin_broker::PackageId::new(*name)?,
+            }))
+        }
+        ["ext", "trace", "show"] => Ok(Action::ExtTrace(dupin_broker::TraceAction::Show)),
+        ["ext", "trace", "stop"] => Ok(Action::ExtTrace(dupin_broker::TraceAction::Stop)),
         ["ext", "list"] => Ok(Action::ExtPackages(Packages::List)),
         ["ext", "sync"] => Ok(Action::ExtPackages(Packages::Sync)),
+        ["ext", "update", name, "--dry-run"] | ["ext", "update", "--dry-run", name]
+            if !name.starts_with('-') =>
+        {
+            Ok(Action::ExtPackages(Packages::Preview(name.to_string())))
+        }
         ["ext", "update"] => Ok(Action::ExtPackages(Packages::Update(None))),
         ["ext", "update", name] if !name.starts_with('-') => {
             Ok(Action::ExtPackages(Packages::Update(Some(name.to_string()))))
@@ -224,6 +278,12 @@ fn parse(args: &[String]) -> Result<Action, String> {
             Ok(Action::ExtPackages(Packages::Remove(name.to_string())))
         }
         ["ext", "eject", name] if !name.starts_with('-') => Ok(Action::ExtEject(name.to_string())),
+        ["ext", "bench", folder] if !folder.starts_with('-') => Ok(Action::ExtBench(folder.to_string(), 5)),
+        ["ext", "bench", folder, "--iterations", count] if !folder.starts_with('-') => Ok(Action::ExtBench(
+            folder.to_string(),
+            count.parse().unwrap_or_default(),
+        )),
+        ["ext", "doctor", folder] if !folder.starts_with('-') => Ok(Action::ExtDoctor(folder.to_string())),
         ["ext", "check", folder] if !folder.starts_with('-') => Ok(Action::ExtCheck(folder.to_string())),
         ["ext", "revision", folder] if !folder.starts_with('-') => {
             Ok(Action::ExtRevision(folder.to_string()))
@@ -472,6 +532,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
             render(response, &output);
             Ok(serde_json::json!({"png": output}))
         }
+        Action::ExtDoctor(folder) => show_report(doctor::run(std::path::Path::new(&folder))?, json),
         Action::ExtCheck(folder) => {
             let checked = crate::extensions::check_package(std::path::Path::new(&folder))?;
             let shaders = &checked.shaders;
@@ -572,7 +633,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
         Action::ExtRun(folder, query) => {
             let extension =
                 std::sync::Arc::new(crate::extensions::load_folder(std::path::Path::new(&folder))?);
-            let batches = crate::extensions::answer(
+            let (batches, answered) = crate::extensions::answer(
                 &extension,
                 &query,
                 None,
@@ -580,23 +641,34 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
                 crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE),
                 || false,
                 &dupin_extension_bridge::Call::none(),
-            )?;
+            );
+            if let Err(error) = answered {
+                if !batches.is_empty() {
+                    match &error {
+                        dupin_js_runtime::RunError::Failed(failure) if json => {
+                            return Err(Failure::Report(
+                                failed_answer_json(&batches, failure),
+                                String::new(),
+                            ));
+                        }
+                        _ => crate::out::out!("{}", describe_answer(&batches)),
+                    }
+                }
+                return Err(error.into());
+            }
             if json {
                 return Ok(answer_json(&batches));
             }
             crate::out::out!("{}", describe_answer(&batches));
             Ok(Value::Null)
         }
+        Action::ExtBench(folder, iterations) => show_report(
+            crate::extensions::bench(std::path::Path::new(&folder), iterations)?,
+            json,
+        ),
         Action::ExtTest(folder, update) => {
             let report = crate::extensions::test(std::path::Path::new(&folder), update, &|| false)?;
-            if !report.passed {
-                return Err(Failure::Report(report.json, report.text));
-            }
-            if json {
-                return Ok(report.json);
-            }
-            crate::out::out!("{}", report.text);
-            Ok(Value::Null)
+            show_report(report, json)
         }
         Action::ExtRender(folder, fixture, output, step, frames) => {
             let rendered = crate::extensions::render(
@@ -619,6 +691,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
             );
             Ok(Value::Null)
         }
+        Action::ExtTrace(trace) => Ok(exchange(Command::ExtensionTrace { trace })?),
         Action::ExtPackages(command) => Ok(crate::extension_install::run(command, json)?),
         Action::ExtSearch(query) => Ok(crate::extension_install::search(query.as_deref(), json)?),
         Action::ExtEject(name) => {
@@ -733,7 +806,7 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
         }
         Action::ExtDev(folder, options) => {
             let extensions = crate::extensions::directory()
-                .ok_or("couldn't find the extensions folder beside config.toml")?;
+                .ok_or("couldn't find the extensions folder beside config.jsonc")?;
             let package_dir = std::path::Path::new(&folder);
             let rolldown = dupin_ext_sdk::Rolldown::find(package_dir);
             let copy = dupin_ext_sdk::dev::DevCopy {
@@ -772,6 +845,17 @@ fn execute(action: Action, json: bool) -> Result<Value, Failure> {
             .map(|()| Value::Null)
             .map_err(|e| e.to_string().into()),
     }
+}
+
+fn show_report(report: crate::extensions::Report, json: bool) -> Result<Value, Failure> {
+    if !report.passed {
+        return Err(Failure::Report(report.json, report.text));
+    }
+    if json {
+        return Ok(report.json);
+    }
+    crate::out::out!("{}", report.text);
+    Ok(Value::Null)
 }
 
 fn set_telemetry(on: bool) -> Result<(), String> {
@@ -935,6 +1019,16 @@ pub(crate) fn answer_json(batches: &[dupin_core::Batch]) -> Value {
     serde_json::json!({"kind": "results", "items": items})
 }
 
+pub(crate) fn failed_answer_json(
+    batches: &[dupin_core::Batch],
+    failure: &dupin_js_runtime::Diagnostic,
+) -> Value {
+    let mut answer = answer_json(batches);
+    answer["error"] = failure.to_string().into();
+    answer["diagnostic"] = serde_json::json!(failure);
+    answer
+}
+
 fn host_image_json(image: &dupin_core::HostImage) -> Value {
     match &image.source {
         dupin_core::HostImageSource::Blob(handle) => handle.as_str().into(),
@@ -1084,6 +1178,10 @@ mod tests {
         dupin_extension_host::skip_inside_a_sandbox!();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let folder = |path: &str| root.join(path).to_string_lossy().into_owned();
+        let reminders = folder("examples/extensions/reminders");
+        let doctor = execute(Action::ExtDoctor(reminders), true).unwrap();
+        assert_eq!(doctor["permissions"][0]["macOS"], "Reminders");
+        assert_eq!(doctor["declarations"], "missing");
         let word_count = folder("examples/extensions/word-count-js");
         assert_eq!(
             execute(Action::ExtCheck(word_count.clone()), true).unwrap()["keyword"],
@@ -1194,6 +1292,72 @@ mod tests {
     }
 
     #[test]
+    fn doctor_names_each_scope_and_what_widens_it() {
+        dupin_extension_host::skip_inside_a_sandbox!();
+        let root = tempfile::tempdir().unwrap();
+        let package = root.path().join("greeter");
+        dupin_ext_sdk::scaffold(&package, dupin_ext_sdk::Template::TypeScript).unwrap();
+        let manifest = package.join("package.json");
+        let original = std::fs::read_to_string(&manifest).unwrap();
+        let capabilities = serde_json::json!({
+            "http": [
+                {"origin": "https://one.example.com", "methods": ["GET"]},
+                {"origin": "https://two.example.com:8443", "methods": ["GET", "POST"]},
+            ],
+            "files": {"notes": {"access": ["read", "list"], "kind": "directory", "path": "~/private-notes"}},
+            "exec": {"tool": {
+                "program": "/opt/private-tool",
+                "args": ["--private-argument"],
+                "output": true,
+                "background": true,
+                "sshAgent": true,
+            }, "@script:tidy": {"output": true}},
+            "calendar": {"access": ["read"], "pastDays": 7, "futureDays": 30},
+            "reminders": {"access": ["read"], "completedDays": 14},
+            "rows": {"url": ["title"], "file": ["title", "path"]},
+        });
+        std::fs::write(
+            &manifest,
+            original.replace(
+                r#""keyword": "greeter""#,
+                &format!(r#""keyword": "greeter", "capabilities": {capabilities}"#),
+            ),
+        )
+        .unwrap();
+        let report =
+            doctor::run(&package).unwrap_or_else(|error| panic!("doctor rejected the package: {error}"));
+        for line in [
+            "Requests exec:tool [output, background, SSH agent]\n",
+            "Requests script:tidy [output]",
+            "Requests calendar [past days 7, future days 30] (macOS Calendars)\n",
+            "Requests reminders:read [completed days 14] (macOS Reminders)\n",
+            "Requests rows:url [title]\n",
+            "Requests rows:file [title, path]\n",
+            "Requests files:notes [read, list]\n",
+            "Requests http:https://one.example.com [GET]\n",
+            "Requests http:https://two.example.com:8443 [GET, POST]\n",
+        ] {
+            assert!(report.text.contains(line), "{line} missing from {}", report.text);
+        }
+        assert_eq!(
+            report.json["permissions"],
+            serde_json::json!([
+                {"scope": "http:https://one.example.com", "methods": ["GET"], "macOS": null, "needsSelection": false},
+                {"scope": "http:https://two.example.com:8443", "methods": ["GET", "POST"], "macOS": null, "needsSelection": false},
+                {"scope": "files:notes", "access": ["read", "list"], "macOS": null, "needsSelection": false},
+                {"scope": "exec:tool", "output": true, "background": true, "sshAgent": true, "macOS": null, "needsSelection": false},
+                {"scope": "script:tidy", "output": true, "macOS": null, "needsSelection": false},
+                {"scope": "calendar", "pastDays": 7, "futureDays": 30, "macOS": "Calendars", "needsSelection": false},
+                {"scope": "reminders:read", "completedDays": 14, "macOS": "Reminders", "needsSelection": false},
+                {"scope": "rows:url", "fields": ["title"], "macOS": null, "needsSelection": false},
+                {"scope": "rows:file", "fields": ["title", "path"], "macOS": null, "needsSelection": false},
+            ])
+        );
+        assert!(!report.json.to_string().contains("private"));
+        assert!(!report.text.contains("private"));
+    }
+
+    #[test]
     fn types_replaces_an_outdated_declarations_file_and_check_reports_it() {
         dupin_extension_host::skip_inside_a_sandbox!();
         let root = tempfile::tempdir().unwrap();
@@ -1224,11 +1388,25 @@ mod tests {
             other => panic!("expected types-outdated, got {other:?}"),
         }
 
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted edited declarations");
+        };
+        assert_eq!(report["declarations"], "edited");
+        let declaration = format!("export const apiVersion: {version};");
+        std::fs::write(&declarations, current.replace(&declaration, "")).unwrap();
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted declarations without a version");
+        };
+        assert_eq!(report["declarations"], "unversioned");
         let older = current.replace(
             &format!("export const apiVersion: {version};"),
             &format!("export const apiVersion: {};", version - 1),
         );
         std::fs::write(&declarations, &older).unwrap();
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted older declarations");
+        };
+        assert_eq!(report["declarations"], "outdated");
         assert_eq!(
             execute(Action::ExtCheck(folder.clone()), true).unwrap()["typesOutdated"],
             true
@@ -1261,6 +1439,11 @@ mod tests {
             execute(Action::ExtCheck(folder.clone()), true).unwrap()["typesOutdated"],
             false
         );
+
+        let Err(Failure::Report(report, _)) = execute(Action::ExtDoctor(folder.clone()), true) else {
+            panic!("doctor accepted newer declarations");
+        };
+        assert_eq!(report["declarations"], "newer");
 
         let stray = root.path().join("not-a-package");
         std::fs::create_dir(&stray).unwrap();
@@ -1461,6 +1644,21 @@ mod tests {
         assert!(parse(&["open".into(), "--bad".into()]).is_err());
         let args = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
         assert_eq!(
+            parse(&args(&["ext", "bench", "greeter", "--iterations", "3", "--json"])).unwrap(),
+            Action::ExtBench("greeter".into(), 3)
+        );
+        for bad in ["-1", "many"] {
+            assert_eq!(
+                parse(&args(&["ext", "bench", "greeter", "--iterations", bad])).unwrap(),
+                Action::ExtBench("greeter".into(), 0)
+            );
+        }
+        assert!(parse(&args(&["ext", "bench", "greeter", "--update"])).is_err());
+        assert_eq!(
+            parse(&args(&["ext", "doctor", "word-count", "--json"])).unwrap(),
+            Action::ExtDoctor("word-count".into())
+        );
+        assert_eq!(
             parse(&args(&["ext", "check", "word-count", "--json"])).unwrap(),
             Action::ExtCheck("word-count".into())
         );
@@ -1477,6 +1675,20 @@ mod tests {
             parse(&args(&["ext", "new", "--ts", "greeter"])).unwrap(),
             Action::ExtNew("greeter".into(), dupin_ext_sdk::Template::TypeScript)
         );
+        for (purpose, template) in [
+            ("keyword", dupin_ext_sdk::Template::TypeScript),
+            ("catalogue", dupin_ext_sdk::Template::Catalogue),
+            ("action", dupin_ext_sdk::Template::Action),
+        ] {
+            assert_eq!(
+                parse(&args(&["ext", "new", "sample", "--template", purpose])).unwrap(),
+                Action::ExtNew("sample".into(), template)
+            );
+        }
+        assert!(parse(&args(&["ext", "new", "sample", "--template", "unknown"])).is_err());
+        for other in ["--ts", "--bundle"] {
+            assert!(parse(&args(&["ext", "new", "sample", "--template", "action", other])).is_err());
+        }
         assert_eq!(
             parse(&args(&["ext", "new", "greeter"])).unwrap(),
             Action::ExtNew("greeter".into(), dupin_ext_sdk::Template::JavaScript)
@@ -1534,9 +1746,21 @@ mod tests {
         {
             use crate::extension_install::Command as Packages;
             assert_eq!(
-                parse(&args(&["ext", "install", "github:ryo/wc@v1", "--json"])).unwrap(),
-                Action::ExtPackages(Packages::Install("github:ryo/wc@v1".into()))
+                parse(&args(&["ext", "trace", "start", "weather", "--json"])).unwrap(),
+                Action::ExtTrace(dupin_broker::TraceAction::Start {
+                    package: dupin_broker::PackageId::new("weather").unwrap(),
+                })
             );
+            assert!(parse(&args(&["ext", "trace", "start", "weather\n"])).is_err());
+            assert_eq!(
+                parse(&args(&["ext", "install", "github:ryo/wc@v1", "--json"])).unwrap(),
+                Action::ExtPackages(Packages::Install("github:ryo/wc@v1".into(), None))
+            );
+            assert_eq!(
+                parse(&args(&["ext", "update", "wc", "--dry-run", "--json"])).unwrap(),
+                Action::ExtPackages(Packages::Preview("wc".into()))
+            );
+            assert!(parse(&args(&["ext", "update", "--dry-run"])).is_err());
             assert_eq!(
                 parse(&args(&["ext", "update"])).unwrap(),
                 Action::ExtPackages(Packages::Update(None))
@@ -1546,6 +1770,53 @@ mod tests {
                 Action::ExtPackages(Packages::Remove("wc".into()))
             );
             assert!(parse(&args(&["ext", "install", "--upload-pack=x"])).is_err());
+            assert_eq!(
+                parse(&args(&[
+                    "ext",
+                    "install",
+                    "github:ryo/wc",
+                    "--expect-name",
+                    "wc",
+                    "--expect-content-hash",
+                    "blake3:aa",
+                ]))
+                .unwrap(),
+                Action::ExtPackages(Packages::Install(
+                    "github:ryo/wc".into(),
+                    Some(dupin_extension_install::Expected {
+                        name: "wc".into(),
+                        content_hash: "blake3:aa".into(),
+                    })
+                ))
+            );
+            assert_eq!(
+                parse(&args(&[
+                    "ext",
+                    "install",
+                    "github:ryo/wc",
+                    "--expect-content-hash",
+                    "blake3:aa",
+                    "--expect-name",
+                    "wc",
+                ]))
+                .unwrap(),
+                Action::ExtPackages(Packages::Install(
+                    "github:ryo/wc".into(),
+                    Some(dupin_extension_install::Expected {
+                        name: "wc".into(),
+                        content_hash: "blake3:aa".into(),
+                    })
+                ))
+            );
+            for incomplete in [
+                &["--expect-name", "wc"][..],
+                &["--expect-content-hash", "blake3:aa"],
+                &["--expect-name", "wc", "--expect-name", "wc"],
+                &["--expect-content-hash", "--expect-name", "wc"],
+            ] {
+                let command = [&["ext", "install", "github:ryo/wc"], incomplete].concat();
+                assert!(parse(&args(&command)).is_err(), "{incomplete:?}");
+            }
         }
         assert_eq!(
             parse(&args(&["ext", "eject", "dupin", "--json"])).unwrap(),

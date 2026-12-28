@@ -88,17 +88,12 @@ fn command_shortcuts(config: &Config) -> BTreeMap<String, Shortcut> {
         .collect()
 }
 
-fn command_binding(config: &Config, address: &Address) -> Option<String> {
-    config
-        .bindings
-        .iter()
-        .find(|(_, target)| matches!(target, HotkeyTarget::Dupin { command, query: None } if command == address))
-        .map(|(accelerator, _)| accelerator.clone())
-}
-
 fn keyword_list(text: &str) -> Result<Vec<String>, String> {
     let mut keywords: Vec<String> = Vec::new();
-    for keyword in text.split([' ', ',']).filter(|keyword| !keyword.is_empty()) {
+    for keyword in text
+        .split(is_keyword_separator)
+        .filter(|keyword| !keyword.is_empty())
+    {
         if keyword.chars().any(char::is_control) {
             return Err(format!("`{keyword}` can't be a keyword"));
         }
@@ -107,6 +102,14 @@ fn keyword_list(text: &str) -> Result<Vec<String>, String> {
         }
     }
     Ok(keywords)
+}
+
+fn is_keyword_separator(character: char) -> bool {
+    character.is_whitespace() || [',', '、', '，'].contains(&character)
+}
+
+fn edited_keywords(text: &str, saved: &[String]) -> Result<Option<Vec<String>>, String> {
+    (text != saved.join(" ")).then(|| keyword_list(text)).transpose()
 }
 
 impl Prefs {
@@ -130,7 +133,7 @@ impl Prefs {
         }
         if current.len() >= dupin_core::config::MAX_ALIASES {
             self.keywords.problem = Some(format!(
-                "config.toml takes at most {} aliases",
+                "config.jsonc takes at most {} aliases",
                 dupin_core::config::MAX_ALIASES
             ));
             return;
@@ -151,17 +154,22 @@ impl Prefs {
     }
 
     fn save_keyword_lists(&mut self) {
-        let lists = keyword_list(&self.keywords.dictionary.text)
-            .and_then(|dictionary| Ok((dictionary, keyword_list(&self.keywords.snippets.text)?)));
-        match lists {
-            Ok((dictionary, snippets)) => {
+        let dictionary = edited_keywords(&self.keywords.dictionary.text, &self.config.dictionary_keywords);
+        let snippets = edited_keywords(&self.keywords.snippets.text, &self.config.snippet_keywords);
+        match (dictionary, snippets) {
+            (Ok(None), Ok(None)) => self.keywords.problem = None,
+            (Ok(dictionary), Ok(snippets)) => {
                 self.keywords.problem = None;
                 self.set(|config| {
-                    config.dictionary_keywords = dictionary;
-                    config.snippet_keywords = snippets;
+                    if let Some(keywords) = dictionary {
+                        config.dictionary_keywords = keywords;
+                    }
+                    if let Some(keywords) = snippets {
+                        config.snippet_keywords = keywords;
+                    }
                 });
             }
-            Err(problem) => self.keywords.problem = Some(problem),
+            (Err(problem), _) | (_, Err(problem)) => self.keywords.problem = Some(problem),
         }
     }
 
@@ -172,7 +180,7 @@ impl Prefs {
     ) -> Result<(), ShortcutError> {
         let address = Address::parse(name).expect("the page names each row by its address");
         let base = self.current.borrow().clone();
-        let existing = command_binding(&base, &address);
+        let existing = crate::hotkey::command_binding(&base, &address);
         self.keywords.shortcut_problems.remove(name);
         if let Some(next) = next {
             let keys = next.keycaps().join("");
@@ -578,9 +586,25 @@ mod tests {
     }
 
     #[test]
+    fn saving_one_keyword_list_preserves_separators_in_the_other() {
+        let config = Config {
+            dictionary_keywords: vec!["、".into(), "a，b".into()],
+            ..Config::default()
+        };
+        let current = std::rc::Rc::new(std::cell::RefCell::new(config));
+        let settings = crate::settings::Service::new(Default::default(), |_| {});
+        let mut prefs = super::super::tests::state(current.clone(), settings.into(), false);
+        prefs.keywords.snippets = TextEdit::new("snip，template　t　");
+        prefs.save_keyword_lists();
+        let saved = current.borrow();
+        assert_eq!(saved.dictionary_keywords, ["、", "a，b"]);
+        assert_eq!(saved.snippet_keywords, ["snip", "template", "t"]);
+    }
+
+    #[test]
     fn the_page_lists_aliases_beside_built_in_keywords_with_conflicts() {
         let config = Config::parse(
-            "dictionary_keywords = [\"word\"]\n[aliases]\nlookup = \"dictionary\"\nword = \"calendar\"",
+            r#"{ "dictionary_keywords": ["word"], "aliases": { "lookup": "dictionary", "word": "calendar" } }"#,
         )
         .unwrap();
         let keywords = Keywords::new(&config);

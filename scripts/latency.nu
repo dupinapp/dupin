@@ -4,6 +4,8 @@
 use latency/measure.nu [measure-all resolve stage-names]
 use main-build.nu find-main-artifact
 
+export const CONTROL = "search"
+
 def main []: nothing -> nothing {
     help main
 }
@@ -16,17 +18,20 @@ export def display-groups [features: record, implementation?: string]: nothing -
         | where {|label| $implementation == null or $label == $implementation }
         | each {|label|
             let setup = resolve $implementations $label
-            {feature: $feature, label: $label, display: ($setup.display? | default ""), setup: $setup}
+            let fixture = if $setup.fixture? != null {
+                {name: $setup.package, folder: ($setup.extensions | path join $setup.package), file: $setup.fixture}
+            }
+            {feature: $feature, label: $label, display: ($setup.display? | default ""), fixture: $fixture, setup: $setup}
         }
     }
     | flatten
-    $chosen | get display | uniq | each {|display|
+    $chosen | select display fixture | uniq | each {|environment|
         let features = $chosen
-        | where display == $display
+        | where {|it| $it.display == $environment.display and $it.fixture == $environment.fixture }
         | group-by feature
         | items {|feature, group| {$feature: ($group | each {|it| {$it.label: $it.setup} } | into record)} }
         | into record
-        {display: $display, features: $features}
+        $environment | insert features $features
     }
 }
 
@@ -58,6 +63,7 @@ def measure-displays [
     --only: string
     --implementation: string
 ]: nothing -> list<record> {
+    hide-env --ignore-errors DUPIN_HEADLESS_EXTENSION_FIXTURE
     let measured = display-groups $catalogue.features $implementation | each {|group|
         let display = $group.display
         let features = $group.features
@@ -68,7 +74,15 @@ def measure-displays [
             return []
         }
         let simulated = if $display == "" { {} } else { {DUPIN_HEADLESS_DISPLAY: $display} }
-        with-env $simulated {
+        let environment = if $group.fixture == null {
+            $simulated
+        } else {
+            let fixture = $group.fixture
+            let revision = ^$bin ext revision $fixture.folder --json | from json | get revision
+            let handed = {name: $fixture.name, revision: $revision, fixture: ($fixture.file | path expand), events: []}
+            $simulated | insert DUPIN_HEADLESS_EXTENSION_FIXTURE ($handed | to json --raw)
+        }
+        with-env $environment {
             measure-all {features: $features, scenarios: $scenarios} $bin $settings --implementation $implementation
         }
     } | flatten
@@ -76,6 +90,39 @@ def measure-displays [
         error make {msg: "no scenario matches"}
     }
     $measured
+}
+
+export def attach-control [results: list<record>, fixed: list<record>]: nothing -> list<record> {
+    $results | each {|row|
+        if $row.feature == $CONTROL and $row.implementation == "native" {
+            let matches = $fixed | where id == $row.id and feature == $CONTROL and implementation == "native"
+            if ($matches | length) != 1 or $matches.0.benchmark != $row.benchmark {
+                error make {msg: $"($row.id) needs one fixed control measured with the same benchmark"}
+            }
+            $row | insert control_p95_ms $matches.0.p95_ms
+        } else {
+            $row
+        }
+    }
+}
+
+def valid-ms [value]: nothing -> bool {
+    if ($value | describe) not-in [int float] { return false }
+    let finite = ($value - $value) == 0
+    $finite and $value >= 0 and $value <= 60000
+}
+
+def for-scaling [--require-fixed]: list<record> -> list<record> {
+    let rows = $in
+    if not $require_fixed and not ($rows | any {|row| $row.control_p95_ms? != null }) {
+        return $rows
+    }
+    if not ($rows | all {|row| (valid-ms $row.control_p95_ms?) and $row.control_p95_ms > 0 }) {
+        error make {
+            msg: "measure every search scenario with run --control-bin to supply a positive p95 from the fixed build"
+        }
+    }
+    $rows | update p95_ms {|row| $row.control_p95_ms }
 }
 
 # Measure every scenario with every implementation its feature declares.
@@ -97,6 +144,7 @@ def "main run" [
     --fps: int = 1000 # Headless frame rate; a frame starts at most this often
     --only: string # Only the scenarios whose id contains this
     --implementation: string # Only this implementation of each feature
+    --control-bin: path
     --native-at: path # A checkout of another commit: measure the native implementations it declares, with `--bin` built from it
 ]: nothing -> nothing {
     let checkout = if $native_at == null {
@@ -104,10 +152,13 @@ def "main run" [
     } else {
         $native_at | path expand
     }
+    let control_bin = if $control_bin != null {
+        $control_bin | path expand --no-symlink
+    }
     let root = $env.FILE_PWD | path dirname
     cd $root
     let catalogue = open scripts/latency/scenarios.toml
-    let catalogue = if $checkout == null { $catalogue } else { native-at $catalogue $checkout }
+    let target = if $checkout == null { $catalogue } else { native-at $catalogue $checkout }
     let settings = {
         samples: $samples
         warmup: $warmup
@@ -116,9 +167,17 @@ def "main run" [
         fps: $fps
     }
     let results = (
-        measure-displays $catalogue $bin $settings
+        measure-displays $target $bin $settings
         --only $only --implementation $implementation
     )
+    let ids = $results | where feature == $CONTROL and implementation == "native" | get id
+    let results = if $control_bin == null or ($ids | is-empty) {
+        $results
+    } else {
+        let search = $catalogue | update scenarios { where feature == $CONTROL and id in $ids }
+        let fixed = measure-displays $search $control_bin $settings --implementation native
+        attach-control $results $fixed
+    }
     let report = {
         schema: 1
         created: (date now | format date "%+")
@@ -174,7 +233,6 @@ def "main compare" [
 }
 
 export const PARITY_FLOOR = 500us
-export const CONTROL = "search"
 
 # Hold every implementation other than `native` against the native one of the same scenario:
 # the run's own, or, for a feature whose native implementation is gone, the one recorded in
@@ -254,7 +312,7 @@ def control-of [results: list<record>, recorded]: nothing -> any {
     {
         scenarios: $scenarios
         scale: (
-            if $complete { ($scenarios | get measured.p95_ms | math median) / $recorded.p95_ms } else { null }
+            if $complete { ($scenarios | get measured | for-scaling | get p95_ms | math median) / $recorded.p95_ms } else { null }
         )
     }
 }
@@ -342,7 +400,7 @@ def "main baseline" [
             msg: $"every result must measure the same native ($CONTROL) scenarios; `parity` scales the baseline by them"
         }
     }
-    let control_scenarios = $controls | flatten | group-by id | items {|id, rows|
+    let control_scenarios = $controls | flatten | for-scaling --require-fixed | group-by id | items {|id, rows|
         {
             id: $id
             benchmark: (do $benchmark_of $id $rows)
@@ -441,7 +499,7 @@ def judge [
     let rows = verdicts $pairs $tolerance $floor
     print ($rows | table)
     if $summary != null {
-        $"## ($title)\n\np95 keypress-to-results latency; a regression is more than ($tolerance)% or ($floor), whichever is larger. A baseline recorded at an earlier commit is first multiplied by `scale`, this run's native ($CONTROL) p95 over the one recorded with it; `limit_ms` is the most the candidate may take.\n\n($rows | to md)\n\n"
+        $"## ($title)\n\nA regression raises p95 keypress-to-results latency by more than ($tolerance)% or ($floor), whichever is larger. For an earlier baseline, `scale` divides this run's median ($CONTROL) control p95 by the recorded one. CI measures the control on a fixed build. `limit_ms` is the most the candidate may take.\n\n($rows | to md)\n\n"
         | save --append $summary
     }
     let regressed = $rows | where verdict == "regressed"
@@ -523,7 +581,7 @@ export def checked-results []: any -> list<record> {
         error make {msg: "the results are not a list"}
     }
     let ms = {|value, what: string|
-        if ($value | describe) not-in [int float] or $value < 0 or $value > 60000 {
+        if not (valid-ms $value) {
             error make {msg: $"($what) is not a time in milliseconds"}
         }
         $value | into float
@@ -549,6 +607,9 @@ export def checked-results []: any -> list<record> {
             feature: (do $name feature)
             implementation: (do $name implementation)
             p95_ms: (do $ms ($result | get --optional p95_ms) $"($id)'s p95_ms")
+            control_p95_ms: (if $result.control_p95_ms? != null {
+                do $ms $result.control_p95_ms $"($id)'s control_p95_ms"
+            })
             stages: (
                 stage-names
                 | each {|stage|
@@ -617,11 +678,18 @@ export def against-main [
     let is_control = {|result| $result.feature == $CONTROL and $result.implementation == "native" }
     let ours = $results | where {|result| do $is_control $result }
     let theirs = $main | where {|result| do $is_control $result }
+    let fixed = $ours | any {|row| $row.control_p95_ms? != null }
     let scale = if ($ours | is-empty) or ($ours | get id | sort) != ($theirs | get id | sort) {
         null
     } else {
-        let was = $theirs | get p95_ms | math median
-        if $was > 0 { ($ours | get p95_ms | math median) / $was } else { null }
+        let reference = if $fixed {
+            $theirs | for-scaling
+        } else {
+            $theirs
+        }
+        let was = $reference | get p95_ms | math median
+        let now = $ours | for-scaling | get p95_ms | math median
+        if $was > 0 { $now / $was } else { null }
     }
     let row = {|result: record, control: bool|
         {
@@ -640,7 +708,7 @@ export def against-main [
         }
     }
     let compared = $results | each {|result|
-        let control = do $is_control $result
+        let control = not $fixed and (do $is_control $result)
         let base = $main | where id == $result.id and implementation == $result.implementation | get 0?
         let factor = if $control { null } else { $scale }
         if $base == null {
@@ -678,10 +746,11 @@ export def against-main [
     let removed = $main
     | where {|base| $results | where id == $base.id and implementation == $base.implementation | is-empty }
     | each {|base|
-        do $row $base (do $is_control $base) | merge {main_p95_ms: $base.p95_ms, verdict: "removed"}
+        do $row $base (not $fixed and (do $is_control $base)) | merge {main_p95_ms: $base.p95_ms, verdict: "removed"}
     }
     {
         scale: $scale
+        fixed: $fixed
         tolerance: $tolerance
         floor_ms: ($floor / 1ms)
         rows: ($compared ++ $removed)
@@ -713,6 +782,8 @@ export def render [compared: record, main, context: record]: nothing -> string {
     }
     let scaling = if $compared.scale == null {
         $"This run and main's did not both measure the native `($CONTROL)` scenarios, so nothing is scaled and a slower runner reads as a slower pull request."
+    } else if $compared.fixed {
+        $"Main's figures are multiplied by ×(fixed $compared.scale 3). This run measures the native `($CONTROL)` scenarios again on a fixed build to estimate runner speed. The table shows the pull request's own measurements."
     } else {
         $"Main's figures are multiplied by ×(fixed $compared.scale 3), this run's median native `($CONTROL)` p95 over main's, so the runner's speed cancels out; the `($CONTROL)` scenarios themselves are compared unscaled."
     }
@@ -836,7 +907,7 @@ def what-to-do [regressed: list<record>]: nothing -> string {
 }
 
 def stage-tables [regressed: list<record>, scale]: nothing -> string {
-    let note = if $scale == null { "" } else { ", main's multiplied by the scale like the total (the control's unscaled)" }
+    let note = if $scale == null { "" } else { ", with the same runner adjustment as each scenario's total" }
     let tables = $regressed | each {|row|
         let rows = $row.stages | each {|stage|
             $"| `($stage.stage)` | (ms $stage.main_ms) | (ms $stage.pr_ms) | (signed $stage.delta_ms 2) ms |"

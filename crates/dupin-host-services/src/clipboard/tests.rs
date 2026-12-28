@@ -188,11 +188,11 @@ fn writing_needs_an_activation_but_no_os_permission() {
     let (board, clipboard) = clipboard(OsAccess::Denied);
     let url = Write::url("https://example.com/a?b#c".into()).unwrap();
     assert_eq!(
-        clipboard.write(Trigger::Query, &url),
+        clipboard.write(Trigger::Query, &url, Authority::granted()),
         Err(ServiceError::NeedsActivation)
     );
     assert_eq!(
-        clipboard.write(Trigger::Background, &url),
+        clipboard.write(Trigger::Background, &url, Authority::granted()),
         Err(ServiceError::NeedsActivation)
     );
     assert!(board.written().is_empty());
@@ -200,7 +200,9 @@ fn writing_needs_an_activation_but_no_os_permission() {
     let (_folder, files, handle) = scoped_file();
     let files = Write::files(&files, &[handle]).unwrap();
     for content in [Write::text("hi".into()).unwrap(), url, files] {
-        clipboard.write(Trigger::Activation, &content).unwrap();
+        clipboard
+            .write(Trigger::Activation, &content, Authority::granted())
+            .unwrap();
     }
     assert_eq!(board.written().len(), 3);
 }
@@ -322,6 +324,31 @@ fn a_watch_follows_apps_ignored_after_it_was_subscribed() {
     board.copy(text("account"), &[], Some("com.example.bank"), None);
     board.copy(text("after"), &[], Some("com.apple.Safari"), None);
     assert_eq!(clips.recv_timeout(WAIT).unwrap().content, text("after"));
+}
+
+#[test]
+fn a_watch_cannot_receive_a_copy_already_being_read() {
+    let board = Arc::new(Fixture::new(OsAccess::Allowed));
+    let (started, capturing) = mpsc::channel();
+    let (release, pause) = mpsc::channel();
+    let pause = Mutex::new(Some(pause));
+    let clipboard = Clipboard::new(board.clone(), move || {
+        if let Some(pause) = pause.lock().unwrap().take() {
+            started.send(()).unwrap();
+            pause.recv_timeout(WAIT).unwrap();
+        }
+        Policy::default()
+    });
+    let (_retained, copies) = watching(&clipboard);
+    let (old, _) = watching(&clipboard);
+    board.copy(text("before"), &[], None, None);
+    capturing.recv_timeout(WAIT).unwrap();
+    drop(old);
+    let (_new, fresh) = watching(&clipboard);
+    release.send(()).unwrap();
+    assert_eq!(copies.recv_timeout(WAIT).unwrap().content, text("before"));
+    board.copy(text("after"), &[], None, None);
+    assert_eq!(fresh.recv_timeout(WAIT).unwrap().content, text("after"));
 }
 
 #[test]

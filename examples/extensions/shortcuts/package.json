@@ -1,0 +1,32 @@
+{
+	"name": "shortcuts",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Shortcuts",
+		"keyword": "sc",
+		"icon": "sf:square.stack.3d.up",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"list": {
+					"program": "/usr/bin/shortcuts",
+					"args": [
+						"list",
+						"--show-identifiers"
+					],
+					"output": true,
+					"outputBytes": 262144,
+					"background": true
+				},
+				"run": {
+					"program": "/usr/bin/shortcuts",
+					"args": [
+						"run",
+						"{id}"
+					]
+				}
+			}
+		}
+	}
+}

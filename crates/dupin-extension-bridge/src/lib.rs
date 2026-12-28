@@ -1,5 +1,6 @@
 mod call;
-mod held;
+mod consent;
+mod paste;
 pub mod services;
 pub mod storage;
 mod watch;
@@ -10,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Instant, SystemTime};
 
+pub use call::SelectedChoice;
+pub use consent::Review;
 pub use dupin_broker::{
     AppsAccess, AudioAccess, Base, BluetoothAccess, Broker, BrokerError, Capabilities, ClipboardAccess,
     ConsentReason, ConsentState, ContactsAccess, Denial, FilesKind, Generation, GrantSource, Local,
@@ -20,6 +23,7 @@ pub use dupin_broker::{
 pub use dupin_extension_host::HostRequest;
 use dupin_extension_host::Services as HostServices;
 use dupin_host_services::files;
+pub use paste::PastePermit;
 pub use services::{Failure, Services};
 pub use storage::{Origin, PackageStorage};
 
@@ -34,6 +38,7 @@ pub struct ConsentRequest {
     pub reason: ConsentReason,
     pub description: String,
     pub permission: Option<OsPermission>,
+    pub review: Option<Review>,
 }
 
 impl ConsentRequest {
@@ -43,6 +48,10 @@ impl ConsentRequest {
 
     pub fn needs_pick(&self) -> bool {
         self.scope.needs_pick()
+    }
+
+    pub fn can_allow_in_panel(&self) -> bool {
+        self.review.is_none() && !self.needs_pick() && !matches!(self.reason, ConsentReason::OsAccess(_))
     }
 }
 
@@ -64,6 +73,7 @@ pub struct ScopeEntry {
     pub state: ConsentState,
     pub description: String,
     pub permission: Option<OsPermission>,
+    pub review: Option<Review>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,46 +84,55 @@ pub enum Notice {
 
 type Listener = Arc<dyn Fn(Notice) + Send + Sync>;
 
-pub struct Session {
+struct PackageAccess {
     bridge: Arc<Inner>,
     package: PackageId,
     revision: Revision,
     generation: Generation,
     trigger: Trigger,
     namespace: String,
-    links: Mutex<HashSet<String>>,
-    refused: Arc<Mutex<HashSet<OsPermission>>>,
 }
 
-impl Session {
-    fn hold(&self, url: String) -> String {
-        let link = self
-            .bridge
-            .held
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .hold(&self.package, self.generation, url);
-        self.links
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(link.clone());
-        link
+impl PackageAccess {
+    fn active(&self) -> bool {
+        let state = self.bridge.lock();
+        state.broker.generation(&self.package) == Some(self.generation)
+            && state.broker.is_enabled(&self.package)
     }
 
-    fn issue_links<'a>(&self, links: impl IntoIterator<Item = &'a str>) {
-        self.links
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .extend(links.into_iter().map(str::to_owned));
+    fn into_call(self) -> Call {
+        self.into_call_for(None)
     }
+
+    fn into_call_for(self, chosen: Option<call::Chosen>) -> Call {
+        let refused = Arc::default();
+        Call {
+            generation: Some(self.generation),
+            services: Arc::new(Session {
+                access: self,
+                links: call::IssuedLinks::default(),
+                chosen,
+                refused: Arc::clone(&refused),
+            }),
+            refused,
+        }
+    }
+}
+
+pub struct Session {
+    access: PackageAccess,
+    links: call::IssuedLinks,
+    chosen: Option<call::Chosen>,
+    refused: Arc<AtomicBool>,
 }
 
 impl HostServices for Session {
+    fn active(&self) -> bool {
+        self.access.active()
+    }
+
     fn opens(&self, url: &str) -> bool {
-        self.links
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .contains(url)
+        self.links.contains(url)
     }
 
     fn call(
@@ -125,7 +144,10 @@ impl HostServices for Session {
         cancelled: &AtomicBool,
     ) -> Vec<u8> {
         let asker = Asker {
-            request: Some(request),
+            guest: Some(GuestRequest {
+                request,
+                refused: &self.refused,
+            }),
             ended: cancelled,
         };
         let reply = match self.dispatch(op, args, deadline, asker) {
@@ -144,13 +166,19 @@ impl HostServices for Session {
     }
 
     fn ended(&self, run: u64, answered: &[u32]) {
-        self.bridge.end_run(run, answered);
+        self.access.bridge.end_run(run, answered);
     }
 }
 
 #[derive(Clone, Copy)]
+struct GuestRequest<'a> {
+    request: HostRequest,
+    refused: &'a AtomicBool,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct Asker<'a> {
-    request: Option<HostRequest>,
+    guest: Option<GuestRequest<'a>>,
     ended: &'a AtomicBool,
 }
 
@@ -164,7 +192,7 @@ impl Asker<'static> {
     fn dupin() -> Self {
         static NEVER: AtomicBool = AtomicBool::new(false);
         Self {
-            request: None,
+            guest: None,
             ended: &NEVER,
         }
     }
@@ -185,7 +213,7 @@ struct Askers {
 pub struct Call {
     pub services: Arc<dyn HostServices>,
     pub generation: Option<Generation>,
-    refused: Arc<Mutex<HashSet<OsPermission>>>,
+    refused: Arc<AtomicBool>,
 }
 
 impl Call {
@@ -198,11 +226,7 @@ impl Call {
     }
 
     pub fn met_refusal(&self) -> bool {
-        !self
-            .refused
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .is_empty()
+        self.refused.load(Ordering::Relaxed)
     }
 }
 
@@ -221,8 +245,8 @@ struct Inner {
     shown_roots: Mutex<HashMap<PathBuf, String>>,
     home: Mutex<Option<PathBuf>>,
     watches: watch::Watches,
-    clips: Mutex<HashMap<PackageId, watch::Staged>>,
-    held: Mutex<held::Held>,
+    held: Mutex<call::Held>,
+    choices: Mutex<call::Choices>,
     listener: Mutex<Option<Listener>>,
 }
 
@@ -298,8 +322,8 @@ impl Bridge {
                 shown_roots: Mutex::default(),
                 home: Mutex::new(std::env::home_dir()),
                 watches: watch::Watches::default(),
-                clips: Mutex::default(),
                 held: Mutex::default(),
+                choices: Mutex::default(),
                 listener: Mutex::default(),
             }),
         }
@@ -387,7 +411,7 @@ impl Bridge {
             state.pending.retain(|request| request.package != *id);
             state.os_refused.retain(|(package, _)| package != id);
         }
-        if !report.dropped.is_empty() || !report.changed.is_empty() || !report.kept.is_empty() {
+        if report != Reconciliation::default() {
             save(
                 grants.as_mut().and_then(|grants| grants.as_deref_mut()),
                 &mut state,
@@ -397,33 +421,63 @@ impl Bridge {
         drop(state);
         drop(grants);
         if changed {
-            self.inner.forget_files(id);
+            self.inner.forget_handles(id);
             self.inner.notify(Notice::Changed(id.clone()));
         }
         self.inner.announce(synced);
         report
     }
 
-    pub fn call(&self, id: &PackageId, trigger: Trigger) -> Call {
-        match self.session(id, trigger) {
-            Some(session) => Call {
-                generation: Some(session.generation),
-                refused: session.refused.clone(),
-                services: Arc::new(session),
-            },
-            None => Call::none(),
+    pub fn unload(&self, id: &PackageId) {
+        let mut state = self.inner.lock();
+        if !state.broker.unload(id) {
+            return;
         }
+        state.pending.retain(|request| request.package != *id);
+        state.asked_while_off.remove(id);
+        state.askers.retain(|(package, _), _| package != id);
+        state.os_refused.retain(|(package, _)| package != id);
+        state.origins.remove(id);
+        drop(state);
+        self.unwatch_clipboard(id);
+        self.inner.forget_handles(id);
+        self.inner.notify(Notice::Changed(id.clone()));
     }
 
-    fn session(&self, id: &PackageId, trigger: Trigger) -> Option<Session> {
-        self.inner.session(id, trigger)
+    pub fn begin(&self, id: &PackageId, revision: &Revision, trigger: Trigger) -> Option<Call> {
+        let access = self.inner.access(id, trigger)?;
+        (access.revision == *revision && access.active()).then(|| access.into_call())
+    }
+
+    pub fn begin_choice(
+        &self,
+        id: &PackageId,
+        revision: &Revision,
+        row: &SelectedChoice<'_>,
+    ) -> Option<Call> {
+        let access = self.inner.access(id, Trigger::Activation)?;
+        if access.revision != *revision || !access.active() {
+            return None;
+        }
+        let chosen = self.inner.choices().selected(id, access.generation, row);
+        Some(access.into_call_for(chosen))
+    }
+
+    pub fn clear_window_choices(&self) {
+        *self.inner.choices() = call::Choices::default();
+    }
+
+    pub fn call(&self, id: &PackageId, trigger: Trigger) -> Call {
+        self.inner
+            .access(id, trigger)
+            .map_or_else(Call::none, PackageAccess::into_call)
     }
 
     pub fn authorize(&self, id: &PackageId, request: &Request, trigger: Trigger) -> Result<Permit, Failure> {
-        let session = self
-            .session(id, trigger)
-            .ok_or_else(|| failure_for(&Denial::NotInstalled))?;
-        session.permit(request, Asker::dupin())
+        self.inner
+            .access(id, trigger)
+            .ok_or_else(|| failure_for(&Denial::NotInstalled))?
+            .permit(request, Asker::dupin())
     }
 
     pub fn read_image<R>(
@@ -432,7 +486,8 @@ impl Bridge {
         image: &ImageRef<'_>,
         read: impl FnOnce(ImageData<'_>) -> R,
     ) -> Result<R, Failure> {
-        self.session(id, Trigger::Query)
+        self.inner
+            .access(id, Trigger::Query)
             .ok_or_else(|| failure_for(&Denial::NotInstalled))?
             .read_image(image, read)
     }
@@ -464,7 +519,11 @@ impl Bridge {
     }
 
     pub fn is_current(&self, id: &PackageId, generation: Option<Generation>) -> bool {
-        generation.is_none() || self.inner.lock().broker.generation(id) == generation
+        generation.is_none() || self.generation(id) == generation
+    }
+
+    pub fn generation(&self, id: &PackageId) -> Option<Generation> {
+        self.inner.lock().broker.generation(id)
     }
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
@@ -475,12 +534,56 @@ impl Bridge {
         self.inner.lock().broker.ships_off(id)
     }
 
+    pub fn is_blocked(&self, id: &PackageId) -> bool {
+        self.inner.lock().broker.is_blocked(id)
+    }
+
+    pub fn set_blocked(&self, id: &PackageId, revision: &Revision, blocked: bool) -> Result<(), SaveError> {
+        self.change(id, |broker| broker.set_blocked(id, revision, blocked))
+    }
+
     pub fn is_turned_off(&self, id: &PackageId) -> bool {
         self.inner.lock().broker.is_turned_off(id)
     }
 
+    pub fn needs_reactivation(&self, id: &PackageId) -> bool {
+        self.inner.lock().broker.needs_reactivation(id)
+    }
+
+    pub fn awaits_activation(&self, id: &PackageId, revision: &Revision) -> bool {
+        self.inner.lock().broker.awaits_activation(id, revision.as_str())
+    }
+
+    pub fn turn_on(&self, id: &PackageId, revision: &str) -> Result<(), SaveError> {
+        self.change(id, |broker| {
+            if !broker.awaits_activation(id, revision) {
+                return Err(BrokerError::StaleRevision);
+            }
+            broker.set_enabled(id, true)
+        })?;
+        self.inner.lock().asked_while_off.remove(id);
+        Ok(())
+    }
+
     pub fn set_enabled(&self, id: &PackageId, enabled: bool) -> Result<(), SaveError> {
-        self.change(id, |broker| broker.set_enabled(id, enabled))?;
+        let revision = self
+            .revision(id)
+            .ok_or(SaveError::Refused(BrokerError::NotInstalled))?;
+        self.set_enabled_for(id, &revision, enabled)
+    }
+
+    pub fn set_enabled_for(
+        &self,
+        id: &PackageId,
+        revision: &Revision,
+        enabled: bool,
+    ) -> Result<(), SaveError> {
+        self.change(id, |broker| {
+            if broker.revision(id) != Some(revision) {
+                return Err(BrokerError::StaleRevision);
+            }
+            broker.set_enabled(id, enabled)
+        })?;
         self.inner.lock().asked_while_off.remove(id);
         Ok(())
     }
@@ -515,11 +618,13 @@ impl Bridge {
         let key = scope.key();
         let binding = binding.or_else(|| Some(scope.declared_path()?.resolve(self.inner.home().as_deref()?)));
         self.change(id, |broker| {
-            broker.consent(id, revision, scope, binding)?;
-            if !broker.is_enabled(id) {
-                broker.set_enabled(id, true)?;
+            if broker.is_blocked(id) {
+                return Err(BrokerError::Blocked);
             }
-            Ok(())
+            if !broker.is_enabled(id) {
+                return Err(BrokerError::Disabled);
+            }
+            broker.consent(id, revision, scope, binding)
         })?;
         let mut state = self.inner.lock();
         state.asked_while_off.remove(id);
@@ -551,11 +656,20 @@ impl Bridge {
         self.inner.lock().origins.get(id).copied().unwrap_or_default()
     }
 
+    pub fn has_saved_data(&self, id: &PackageId) -> bool {
+        self.inner
+            .services
+            .storage
+            .has_records(&storage::namespace(id, self.origin(id)))
+    }
+
     pub fn delete_data(&self, id: &PackageId, origin: Origin) -> Result<(), Failure> {
         self.inner
             .services
             .storage
-            .discard(&storage::namespace(id, origin))
+            .discard(&storage::namespace(id, origin))?;
+        self.inner.notify(Notice::Changed(id.clone()));
+        Ok(())
     }
 
     pub fn set_os_access(&self, permission: OsPermission, access: OsAccess) {
@@ -598,7 +712,7 @@ impl Bridge {
             changed
         };
         for id in changed {
-            self.inner.forget_files(&id);
+            self.inner.forget_handles(&id);
             self.inner.notify(Notice::Changed(id));
         }
         self.inner.refresh_watches();
@@ -636,17 +750,22 @@ impl Bridge {
             .collect()
     }
 
+    pub fn trace(&self, action: dupin_broker::TraceAction) -> Result<serde_json::Value, BrokerError> {
+        self.inner.lock().broker.trace(action)
+    }
+
     pub fn scopes(&self, id: &PackageId) -> Vec<ScopeEntry> {
-        self.inner
-            .lock()
+        let state = self.inner.lock();
+        state
             .broker
             .consents(id)
             .into_iter()
-            .map(|(scope, state)| ScopeEntry {
+            .map(|(scope, consent)| ScopeEntry {
                 description: scope.to_string(),
                 permission: scope.os_permission(),
+                review: Review::for_scope(&state.broker, id, &scope),
                 scope,
-                state,
+                state: consent,
             })
             .collect()
     }
@@ -666,19 +785,19 @@ impl Bridge {
     pub fn watch_clipboard(
         &self,
         id: &PackageId,
-        deliver: impl Fn(serde_json::Value) + Send + Sync + 'static,
+        revision: &Revision,
+        deliver: impl Fn(serde_json::Value, Call) + Send + Sync + 'static,
     ) {
-        self.inner.watches.register(id.clone(), Arc::new(deliver));
+        self.inner.watches.register(
+            id.clone(),
+            revision.clone(),
+            Arc::new(move |event, access| deliver(event, access.into_call())),
+        );
         self.inner.refresh_watches();
     }
 
     pub fn unwatch_clipboard(&self, id: &PackageId) {
         self.inner.watches.unregister(id);
-        self.inner
-            .clips
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
     }
 
     fn change(
@@ -704,9 +823,13 @@ impl Bridge {
             return Err(error);
         }
         let bumped = state.broker.generation(id) != before;
+        if !state.broker.is_enabled(id) {
+            state.asked_while_off.remove(id);
+            state.pending.retain(|request| request.package != *id);
+        }
         drop(state);
         if bumped {
-            self.inner.forget_files(id);
+            self.inner.forget_handles(id);
         }
         self.inner.notify(Notice::Changed(id.clone()));
         self.inner.announce(synced);
@@ -731,22 +854,20 @@ impl Inner {
         self.local.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn session(self: &Arc<Self>, id: &PackageId, trigger: Trigger) -> Option<Session> {
+    fn access(self: &Arc<Self>, id: &PackageId, trigger: Trigger) -> Option<PackageAccess> {
         self.sync();
         let state = self.lock();
         let (Some(revision), Some(generation)) = (state.broker.revision(id), state.broker.generation(id))
         else {
             return None;
         };
-        Some(Session {
+        Some(PackageAccess {
             bridge: self.clone(),
             package: id.clone(),
             revision: revision.clone(),
             generation,
             trigger,
             namespace: storage::namespace(id, state.origins.get(id).copied().unwrap_or_default()),
-            links: Mutex::default(),
-            refused: Arc::default(),
         })
     }
 
@@ -820,7 +941,7 @@ impl Inner {
             return;
         }
         for id in changed {
-            self.forget_files(&id);
+            self.forget_handles(&id);
             self.notify(Notice::Changed(id));
         }
         self.refresh_watches();
@@ -835,7 +956,14 @@ impl Inner {
             .clone()
     }
 
-    fn forget_files(&self, id: &PackageId) {
+    fn choices(&self) -> MutexGuard<'_, call::Choices> {
+        self.choices
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn forget_handles(&self, id: &PackageId) {
+        self.choices().forget(id);
         self.files
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -858,6 +986,7 @@ impl Inner {
                 _ => needed.scope.os_permission(),
             },
             reason: needed.reason,
+            review: Review::for_scope(&state.broker, id, &needed.scope),
             scope: needed.scope,
         };
         let key = request.key();
@@ -870,7 +999,7 @@ impl Inner {
                     request.description
                 ),
                 ConsentReason::Changed => format!(
-                    "The extension changed what it asks for; allow it to {} again.",
+                    "The extension changed. Review its request to {} again.",
                     request.description
                 ),
                 ConsentReason::NotGranted => format!("Allow the extension to {} first.", request.description),
@@ -975,20 +1104,7 @@ fn note_problem<'a>(state: &mut State, source: &str, problems: impl IntoIterator
 }
 
 pub(crate) fn failure_for(denial: &Denial) -> Failure {
-    let code = match denial {
-        Denial::NotInstalled => "not-installed",
-        Denial::StaleRevision => "stale",
-        Denial::GrantsUnreadable => "unavailable",
-        Denial::Disabled => "disabled",
-        Denial::Invalid(_) => "invalid",
-        Denial::Undeclared(_) => "undeclared",
-        Denial::OutOfScope { .. } => "out-of-scope",
-        Denial::NeedsActivation => "needs-activation",
-        Denial::Revoked(_) => "revoked",
-        Denial::DeniedByBase(_) => "denied",
-        Denial::OsDenied(_) | Denial::OsRestricted(_) => "os-denied",
-    };
-    let failure = Failure::new(code, denial.to_string());
+    let failure = Failure::new(denial.code(), denial.to_string());
     match denial {
         Denial::Undeclared(key)
         | Denial::OutOfScope { key, .. }

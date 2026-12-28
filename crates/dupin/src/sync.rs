@@ -497,10 +497,9 @@ impl Worker {
                 None => break,
             }
         }
-        let now = now_millis() / 1000;
         (
             self.home.local(&own),
-            self.home.local(&History::merged(&others, now)),
+            self.home.local(&History::combined(&others)),
         )
     }
 
@@ -838,7 +837,7 @@ impl Worker {
         let configured = self.folder_path(None);
         match (folder, configured) {
             (Some(asked), Some(configured)) if expand_home(&asked) != configured => Err(format!(
-                "[sync] folder in config.toml names {}; change it there",
+                "sync.folder in config.jsonc names {}; change it there",
                 configured.display()
             )),
             (Some(asked), _) => Ok(expand_home(&asked)),

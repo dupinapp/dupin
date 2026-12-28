@@ -69,11 +69,17 @@ impl History {
         serde_json::to_string(self).expect("history serializes")
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
     pub fn merged<'a>(parts: impl IntoIterator<Item = &'a History>, now: u64) -> History {
+        let mut merged = History::combined(parts);
+        merged.keep_most_used(now);
+        merged
+    }
+
+    pub fn combined<'a>(parts: impl IntoIterator<Item = &'a History>) -> History {
         let mut merged = History::default();
         for part in parts {
             for (id, entry) in &part.items {
@@ -97,18 +103,21 @@ impl History {
                 entry.queries = queries.into_iter().collect();
             }
         }
-        if merged.items.len() > ITEMS_KEPT {
-            let mut ranked: Vec<(String, f64)> = merged
+        merged
+    }
+
+    pub(crate) fn keep_most_used(&mut self, now: u64) {
+        if self.items.len() > ITEMS_KEPT {
+            let mut ranked: Vec<(String, f64)> = self
                 .items
                 .iter()
                 .map(|(id, entry)| (id.clone(), entry.frecency(now)))
                 .collect();
             ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
             for (id, _) in ranked.drain(ITEMS_KEPT..) {
-                merged.items.remove(&id);
+                self.items.remove(&id);
             }
         }
-        merged
     }
 
     pub fn map_ids(&self, rewrite: impl Fn(&str) -> Option<String>) -> History {
@@ -130,7 +139,7 @@ impl History {
         if collided.is_empty() {
             return mapped;
         }
-        History::merged(std::iter::once(&mapped).chain(&collided), 0)
+        History::combined(std::iter::once(&mapped).chain(&collided))
     }
 
     pub(crate) fn ranked_ids(&self, limit: usize, now: u64) -> Vec<String> {
@@ -183,6 +192,14 @@ impl History {
                 self.items.remove(&id);
             }
         }
+    }
+
+    pub(crate) fn contains(&self, id: &str) -> bool {
+        self.items.contains_key(id)
+    }
+
+    pub(crate) fn forget(&mut self, id: &str) -> bool {
+        self.items.remove(id).is_some()
     }
 
     pub(crate) fn boost(&self, id: &str, query: &str, now: u64) -> i32 {

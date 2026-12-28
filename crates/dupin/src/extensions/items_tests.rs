@@ -154,6 +154,214 @@ fn search_answers_come_first_and_the_catalogue_fills_the_rest() {
 }
 
 #[test]
+fn catalogue_first_keeps_local_matches_when_search_fails_and_reserves_room_for_its_answer() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "catalogueFirst": true"#,
+        &[(
+            "main.js",
+            r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }, { id: 'b', title: 'Beta docs' }]; }
+               export async function search(query, ctx) {
+                 if (query === 'Beta') throw new Error('offline');
+                 return [{ id: 'b', title: 'Duplicate' }, { title: 'Limit ' + ctx.limit }];
+               }"#,
+        )],
+    );
+    let provider = ExtensionProvider::new(extension.clone());
+    let mut shown = Vec::new();
+    provider
+        .search_batches(&Request::detached("docs", 2), &mut |batch| shown.push(batch))
+        .unwrap();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(titles(&shown), ["Beta docs", "Limit 2"]);
+    assert_eq!(
+        titles_of(&provider, "docs"),
+        ["Beta docs", "Alpha docs", "Limit 50"]
+    );
+    assert_eq!(titles_of(&provider, "Beta"), ["Beta docs", "Marks failed"]);
+    assert_eq!(titles_of(&provider, ""), ["Alpha docs", "Beta docs"]);
+    let (answered, failed) = super::answer(
+        &extension,
+        "Beta",
+        None,
+        50,
+        super::deadline_in(QUERY_DEADLINE),
+        || false,
+        &Call::none(),
+    );
+    assert_eq!(titles(&answered), ["Beta docs"]);
+    assert_matches!(failed, Err(dupin_js_runtime::RunError::Failed(_)));
+
+    let (provider, bridge) = bridged(&extension, Role::Keyword);
+    bridge.set_enabled(&extension.package, true).unwrap();
+    let mut shown = Vec::new();
+    provider
+        .search_batches(&Request::detached("docs", 4), &mut |batch| {
+            shown.push(batch);
+            if shown.len() == 1 {
+                bridge.set_enabled(&extension.package, false).unwrap();
+            }
+        })
+        .unwrap();
+    assert_eq!(titles(&shown), ["Beta docs", "Alpha docs", "Marks failed"]);
+    assert_eq!(
+        shown[1].withdrawn,
+        shown[0]
+            .items
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>()
+    );
+    let View::Text { subtitle, .. } = &shown[1].items[0].view else {
+        panic!("{shown:?}");
+    };
+    assert!(subtitle.contains("access changed"));
+}
+
+#[test]
+fn catalogue_first_lists_a_request_without_cutting_it_or_the_lookups_row() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    const ASKED: &str = "Allow Marks to keep up to 1024 bytes of encrypted data?";
+    for (items_asks, expected) in [
+        (true, [ASKED, "Beta docs", "Computed"]),
+        (false, ["Beta docs", ASKED, "Computed"]),
+    ] {
+        let source = format!(
+            r#"import {{ storage }} from 'dupin';
+               const ask = () => storage.usage().catch(() => {{}});
+               export async function items() {{
+                 if ({items_asks}) await ask();
+                 return [{{ id: 'a', title: 'Alpha docs' }}, {{ id: 'b', title: 'Beta docs' }}];
+               }}
+               export async function search() {{
+                 if (!{items_asks}) await ask();
+                 return [{{ title: 'Computed' }}];
+               }}"#
+        );
+        let (_folder, extension) = package(
+            r#", "catalogueFirst": true, "capabilities": {"storage": {"quotaBytes": 1024}}"#,
+            &[("main.js", source.as_str())],
+        );
+        let (provider, bridge) = bridged(&extension, Role::Keyword);
+        bridge.set_enabled(&extension.package, true).unwrap();
+        let mut shown = Vec::new();
+        provider
+            .search_batches(&Request::detached("docs", 3), &mut |batch| shown.push(batch))
+            .unwrap();
+        assert_eq!(titles(&shown), expected);
+    }
+}
+
+struct BelowItsOwnRow(ExtensionProvider);
+
+impl Provider for BelowItsOwnRow {
+    fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
+        self.search_batches(request, &mut |batch| emit(batch.items))
+    }
+
+    fn search_batches(&self, request: &Request, emit: &mut dyn FnMut(Batch)) -> Result<(), ProviderError> {
+        emit(Batch::from(vec![Item::path(
+            "/own".into(),
+            "Own row".into(),
+            Vec::new(),
+        )]));
+        self.0.search_batches(request, emit)
+    }
+}
+
+#[test]
+fn a_dropped_answer_withdraws_only_the_rows_it_showed_ahead() {
+    use dupin_core::searcher::{Delivery, Searcher};
+    use dupin_core::{CommandId, Config, History, Session, session::Effect};
+    use dupin_extension_bridge::Notice;
+
+    dupin_extension_host::skip_inside_a_sandbox!();
+    for catalogue_first in [false, true] {
+        let (_folder, extension) = package(
+            &format!(
+                r#", "catalogueFirst": {catalogue_first}, "capabilities": {{"storage": {{"quotaBytes": 1024}}}}"#
+            ),
+            &[(
+                "main.js",
+                r#"import { storage } from 'dupin';
+                   export function items() { return [{ id: 'a', title: 'Alpha docs' }]; }
+                   export async function search() {
+                     await storage.usage().catch(() => {});
+                     return [{ title: 'Computed' }];
+                   }"#,
+            )],
+        );
+        let mut configured = crate::commands::configured(&Config::default()).unwrap();
+        crate::features::extensions::add_extensions(&mut configured, std::slice::from_ref(&extension));
+        let command = CommandId::new("extension.marks").unwrap();
+        let mut session = Session::new(History::default(), configured.registry).unwrap();
+        let generation = session
+            .enter_command(&command, "docs")
+            .unwrap()
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::Search { generation, .. } => Some(*generation),
+                _ => None,
+            })
+            .unwrap();
+
+        let (provider, bridge) = bridged(&extension, Role::Keyword);
+        bridge.set_enabled(&extension.package, true).unwrap();
+        let (revoking, id) = (bridge.clone(), extension.package.clone());
+        bridge.set_listener(move |notice| {
+            if matches!(notice, Notice::ConsentNeeded(_)) {
+                revoking.revoke(&id, &"storage".parse().unwrap()).unwrap();
+            }
+        });
+        let (sender, deliveries) = std::sync::mpsc::channel();
+        let provider = Arc::new(BelowItsOwnRow(provider));
+        let searcher = Searcher::spawn("test", provider, move |delivery| sender.send(delivery).unwrap());
+        searcher.search(generation, "docs".into(), None, None, 50);
+        loop {
+            let delivery = deliveries.recv_timeout(Duration::from_secs(30)).unwrap();
+            let done = matches!(delivery, Delivery::Done { .. });
+            session.deliver_from(command.clone(), delivery);
+            if done {
+                break;
+            }
+        }
+        let titles: Vec<_> = session.items().iter().map(Item::display_title).collect();
+        assert_eq!(
+            titles,
+            ["Own row", "Marks failed"],
+            "catalogueFirst {catalogue_first}"
+        );
+    }
+}
+
+#[test]
+fn matches_held_back_for_requests_that_never_come_follow_the_lookup() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "catalogueFirst": true, "capabilities": {"storage": {"quotaBytes": 1024}, "clipboard": ["read"]}"#,
+        &[(
+            "main.js",
+            r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }, { id: 'b', title: 'Beta docs' }]; }
+               export function search(query) {
+                 if (query === 'do') throw new Error('offline');
+                 return [{ id: 'b', title: 'Computed' }];
+               }"#,
+        )],
+    );
+    let (provider, bridge) = bridged(&extension, Role::Keyword);
+    bridge.set_enabled(&extension.package, true).unwrap();
+    let shown = |query| {
+        let mut shown = Vec::new();
+        provider
+            .search_batches(&Request::detached(query, 3), &mut |batch| shown.push(batch))
+            .unwrap();
+        shown
+    };
+    assert_eq!(titles(&shown("docs")), ["Computed", "Alpha docs"]);
+    assert_eq!(titles(&shown("do")), ["Marks failed", "Beta docs", "Alpha docs"]);
+}
+
+#[test]
 fn an_items_file_gets_none_of_the_file_kinds_actions() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_folder, extension) = package(
@@ -172,12 +380,11 @@ fn an_items_file_gets_none_of_the_file_kinds_actions() {
         .flat_map(|batch| batch.items)
         .collect();
     assert_eq!(rows.len(), 2);
+    let mut open = ItemAction::new("open", "Open URL", Action::OpenUrl("https://example.com/".into()));
+    open.catalogue_entry = true;
     assert_eq!(
         rows[0].actions,
-        [
-            ItemAction::new("open", "Open URL", Action::OpenUrl("https://example.com/".into())),
-            ItemAction::new("copy", "Copy", Action::Copy("x".into())),
-        ]
+        [open, ItemAction::new("copy", "Copy", Action::Copy("x".into()))]
     );
     assert_eq!(rows[0].primary.as_deref(), Some("open"));
     assert!(rows[1].actions.is_empty());
@@ -739,6 +946,30 @@ fn the_clipboard_history_lists_copies_past_what_one_answer_or_a_catalogue_carrie
 }
 
 #[test]
+fn large_single_line_copies_leave_room_for_short_titles() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let now = now_ms();
+    let copy = |text: String| serde_json::json!({ "kind": "text", "text": text, "copiedAt": now });
+    let mut seeded = vec![copy("a".into()), copy("界".into())];
+    seeded.extend((0..18).map(|i| copy(format!("{i} {}", "x".repeat(60 * 1024)))));
+    let history = History::new(&clipboard_history(), seeded);
+    let listed = history.titles("");
+    assert_eq!(&listed[18..], ["界", "a"]);
+
+    let history = History::new(
+        &clipboard_history(),
+        vec![copy("word ".repeat(200_000)), copy("界".repeat(330_000))],
+    );
+    let listed = history.titles("");
+    assert_eq!(listed.len(), 2);
+    assert!(
+        listed
+            .iter()
+            .all(|title| title.ends_with('…') && title.len() <= 512)
+    );
+}
+
+#[test]
 fn a_permission_macos_refuses_only_shows_a_row_once_a_request_needed_it() {
     dupin_extension_host::skip_inside_a_sandbox!();
     use dupin_extension_bridge::{OsAccess, OsPermission};
@@ -789,6 +1020,16 @@ fn a_full_clipboard_history_gives_up_its_oldest_copies_for_new_text() {
     assert!(listed[0].starts_with("copy19 "), "{listed:?}");
     assert!(listed.len() < 20, "{listed:?}");
     assert!(history.titles("copy0").is_empty());
+
+    let small = Vec::from_fn(
+        70,
+        |index| serde_json::json!({ "kind": "text", "text": format!("old{index} {}", "x".repeat(160)), "copiedAt": now_ms() }),
+    );
+    let history = History::new(folder.path(), small);
+    history.copy(&format!("incoming {}", "z".repeat(14_000)));
+    assert_eq!(history.titles("incoming").len(), 1);
+    assert!(history.titles("old0").is_empty());
+    assert_eq!(history.titles("old69").len(), 1);
 }
 
 #[test]

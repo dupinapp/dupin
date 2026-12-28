@@ -37,12 +37,12 @@ fn walk(
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if name.starts_with('.') || name == "node_modules" {
+        if ignored(&name) {
             continue;
         }
         let relative = format!("{prefix}{name}");
         let path = entry.path();
-        let is_source = is_source_name(&name) || (typescript && is_typescript(&name));
+        let is_source = source_name(&name, typescript);
         let followed = path.metadata();
         let is_dir = followed.as_ref().is_ok_and(|metadata| metadata.is_dir());
         if !is_dir && !is_source {
@@ -121,6 +121,14 @@ pub fn package_file(root: &Path, name: &str) -> Result<PathBuf, Diagnostic> {
     Ok(file)
 }
 
+fn ignored(name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules"
+}
+
+fn source_name(name: &str, typescript: bool) -> bool {
+    is_source_name(name) || (typescript && is_typescript(name))
+}
+
 pub fn is_source_name(name: &str) -> bool {
     name.ends_with(".js") || name.ends_with(".mjs")
 }
@@ -186,6 +194,10 @@ impl Sources {
             entry,
             files: sources,
         })
+    }
+
+    pub fn accepts_path(&self, path: &str) -> bool {
+        !path.split('/').any(ignored) && source_name(path, is_typescript(&self.entry))
     }
 
     pub fn entry(&self) -> &str {

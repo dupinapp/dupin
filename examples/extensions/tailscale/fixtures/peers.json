@@ -1,0 +1,97 @@
+{
+	"fixture": 1,
+	"description": "Ignore self and invalid names, list online peers first and copy a known peer.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "devices",
+				"args": ["status", "--json"],
+				"status": 0,
+				"stdout": "{\"Self\":{\"DNSName\":\"local.example.\"},\"Peer\":{\"b\":{\"DNSName\":\"lab.example.\",\"Online\":false,\"TailscaleIPs\":[\"100.128.0.1\",\"100.64.0.999\",\"-option\"]},\"a\":{\"DNSName\":\"build.example.\",\"Online\":true,\"TailscaleIPs\":[\"100.70.0.9\"]},\"c\":{\"DNSName\":\"-bad\"},\"d\":{\"DNSName\":\"user@host\"},\"e\":{\"TailscaleIPs\":[\"100.64.0.1\"]}}}",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "build.example",
+								"title": "Copy SSH Target"
+							},
+							{
+								"copy": "100.70.0.9",
+								"title": "Copy Tailscale IP"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "100.70.0.9"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "100.70.0.9",
+						"keywords": ["100.70.0.9"],
+						"subtitle": "Online · 100.70.0.9",
+						"title": "build.example"
+					},
+					{
+						"actions": [
+							{
+								"copy": "lab.example",
+								"title": "Copy SSH Target"
+							}
+						],
+						"id": "lab.example",
+						"subtitle": "Offline",
+						"title": "lab.example"
+					},
+					{
+						"actions": [
+							{
+								"copy": "100.64.0.1",
+								"title": "Copy Tailscale IP"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "100.64.0.1"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "100.64.0.1",
+						"keywords": ["100.64.0.1"],
+						"subtitle": "Unknown status",
+						"title": "100.64.0.1"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy SSH Target",
+			"expect": {
+				"effect": {
+					"copy": "build.example"
+				}
+			}
+		}
+	]
+}

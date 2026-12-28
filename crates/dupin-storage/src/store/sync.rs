@@ -5,8 +5,8 @@ use super::{
     BlobHandle, BlobRef, Error, Meta, RecordFile, RecordId, Stamp, State, Store, header_consistent, hex,
     open_blob, open_record, unix_millis,
 };
-use crate::device::hlc_from_millis;
 use crate::fs::Staged;
+use crate::hlc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
@@ -114,9 +114,7 @@ impl Store {
             return Err(Error::InvalidLimits("only a synced namespace imports versions"));
         }
         let now = unix_millis(self.clock.now());
-        let horizon =
-            hlc_from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
-        if meta.stamp.hlc > horizon {
+        if hlc::ahead(meta.stamp.hlc, now, max_drift.as_millis()) {
             return Ok(Imported::Held);
         }
         if state.current(id).is_some_and(|held| held.stamp >= meta.stamp) {
@@ -163,8 +161,8 @@ impl Store {
 
     fn evicted_at_once(&self, state: &State, id: &RecordId, meta: &Meta) -> bool {
         if self
-            .age_cutoff(state)
-            .is_some_and(|cutoff| Self::age_start(state, meta) < cutoff)
+            .age_limit(state)
+            .is_some_and(|limit| limit.expired(meta.created_at, meta.stamp.hlc))
         {
             return true;
         }
@@ -217,15 +215,14 @@ impl Store {
     pub fn restamp_ahead(&self, max_drift: Duration) -> Result<Vec<RecordId>, Error> {
         let mut state = self.state();
         let now = unix_millis(self.clock.now());
-        let horizon =
-            hlc_from_millis(now.saturating_add(u64::try_from(max_drift.as_millis()).unwrap_or(u64::MAX)));
+        let max_drift_ms = max_drift.as_millis();
         let me = self.device.id();
         let ahead: Vec<RecordId> = state
             .records
             .iter()
             .chain(&state.pending)
             .chain(&state.dead)
-            .filter(|(_, meta)| meta.stamp.device == me && meta.stamp.hlc > horizon)
+            .filter(|(_, meta)| meta.stamp.device == me && hlc::ahead(meta.stamp.hlc, now, max_drift_ms))
             .map(|(id, _)| *id)
             .collect();
         for id in &ahead {

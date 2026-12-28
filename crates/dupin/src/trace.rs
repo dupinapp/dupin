@@ -27,6 +27,12 @@ pub fn results_done(query: &str, items: usize) {
     }
 }
 
+pub fn results_partial(query: &str, items: usize) {
+    if on() {
+        eprintln!("dupin-trace: results partial query={query:?} items={items}");
+    }
+}
+
 pub fn navigation(direction: &str, previous: usize, selected: usize) {
     if on() && previous != selected {
         eprintln!("dupin-trace: navigation {direction} moved selection {previous}->{selected}");

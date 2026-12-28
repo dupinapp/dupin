@@ -13,11 +13,12 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+mod frame;
 mod lock;
+pub use frame::MAX_FRAME;
 use lock::DirectoryLock;
 #[cfg(test)]
 use lock::LOCK_FILE;
-pub const MAX_FRAME: usize = 512 * 1024;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -62,6 +63,9 @@ pub enum Command {
     },
     ExtensionGrantsList {
         packages: Vec<String>,
+    },
+    ExtensionTrace {
+        trace: dupin_broker::TraceAction,
     },
     TelemetryStatus {},
 }
@@ -131,6 +135,7 @@ impl Call {
             Command::ExtensionLockSet { .. } => "extension lock set",
             Command::ExtensionGrantsForget { .. } => "extension grants forget",
             Command::ExtensionGrantsList { .. } => "extension grants list",
+            Command::ExtensionTrace { .. } => "extension trace",
             Command::TelemetryStatus {} => "telemetry status",
         };
         crate::trace::control(kind, result.is_ok());
@@ -143,10 +148,8 @@ impl Call {
 pub fn read_frame<T: serde::de::DeserializeOwned>(input: &mut impl Read) -> io::Result<T> {
     let mut size = [0; 4];
     input.read_exact(&mut size)?;
-    let size = u32::from_be_bytes(size) as usize;
-    if size > MAX_FRAME {
-        return Err(io::Error::other("frame too large"));
-    }
+    let size =
+        frame::payload_len(u32::from_be_bytes(size)).ok_or_else(|| io::Error::other("frame too large"))?;
     let mut bytes = vec![0; size];
     input.read_exact(&mut bytes)?;
     serde_json::from_slice(&bytes).map_err(|_| io::Error::other("invalid control JSON"))
@@ -155,10 +158,9 @@ pub fn write_frame(output: &mut impl Write, value: &impl Serialize) -> io::Resul
     struct Bounded(Vec<u8>);
     impl Write for Bounded {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            if bytes.len() > MAX_FRAME - self.0.len() {
+            if !frame::append(&mut self.0, bytes) {
                 return Err(io::Error::other("frame too large"));
             }
-            self.0.extend_from_slice(bytes);
             Ok(bytes.len())
         }
         fn flush(&mut self) -> io::Result<()> {
@@ -168,7 +170,8 @@ pub fn write_frame(output: &mut impl Write, value: &impl Serialize) -> io::Resul
     let mut buffer = Bounded(Vec::new());
     serde_json::to_writer(&mut buffer, value)?;
     let bytes = buffer.0;
-    output.write_all(&(bytes.len() as u32).to_be_bytes())?;
+    let size = frame::wire_len(bytes.len()).ok_or_else(|| io::Error::other("frame too large"))?;
+    output.write_all(&size.to_be_bytes())?;
     output.write_all(&bytes)
 }
 pub fn validate(request: &Request) -> io::Result<()> {
@@ -761,6 +764,17 @@ mod tests {
             assert!(read_frame::<Request>(&mut framed.as_slice()).is_err());
         }
         assert!(read_frame::<Request>(&mut ((MAX_FRAME + 1) as u32).to_be_bytes().as_slice()).is_err());
+
+        let mut payload = "x".repeat(MAX_FRAME - 2);
+        let mut frame = Vec::new();
+        write_frame(&mut frame, &payload).unwrap();
+        assert_eq!(&frame[..4], &(MAX_FRAME as u32).to_be_bytes());
+        assert_eq!(read_frame::<String>(&mut frame.as_slice()).unwrap(), payload);
+
+        payload.push('x');
+        frame.clear();
+        assert!(write_frame(&mut frame, &payload).is_err());
+        assert!(frame.is_empty());
     }
     #[test]
     fn rejects_unsafe_paths_without_replacing_them() {

@@ -1,0 +1,222 @@
+{
+	"fixture": 1,
+	"description": "Only GitHub repository links, with anything after the repository, hand its name to Worktrees.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "https://github.com/owner/dupin/pull/3",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "github",
+									"data": {
+										"url": "https://github.com/owner/dupin"
+									}
+								},
+								"title": "Find GitHub Worktrees"
+							}
+						],
+						"id": "#0",
+						"subtitle": "github.com/owner/dupin",
+						"title": "Find GitHub Worktrees"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Find GitHub Worktrees",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "github",
+						"data": {
+							"url": "https://github.com/owner/dupin"
+						}
+					}
+				},
+				"panel": {
+					"enter": {
+						"command": "worktree",
+						"query": "github.com/owner/dupin"
+					}
+				}
+			}
+		},
+		{
+			"query": "https://github.com/owner/dupin/issues/1/",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "github",
+									"data": {
+										"url": "https://github.com/owner/dupin"
+									}
+								},
+								"title": "Find GitHub Worktrees"
+							}
+						],
+						"id": "#0",
+						"subtitle": "github.com/owner/dupin",
+						"title": "Find GitHub Worktrees"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Find GitHub Worktrees",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "github",
+						"data": {
+							"url": "https://github.com/owner/dupin"
+						}
+					}
+				},
+				"panel": {
+					"enter": {
+						"command": "worktree",
+						"query": "github.com/owner/dupin"
+					}
+				}
+			}
+		},
+		{
+			"query": "https://github.com.fake/owner/dupin/pull/3",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "https://github.com@fake/owner/dupin/pull/3",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "https://github.com/owner/../issues/1",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "https://github.com/owner/dupin/pull/12/files",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "github",
+									"data": {
+										"url": "https://github.com/owner/dupin"
+									}
+								},
+								"title": "Find GitHub Worktrees"
+							}
+						],
+						"id": "#0",
+						"subtitle": "github.com/owner/dupin",
+						"title": "Find GitHub Worktrees"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "https://github.com/owner/dupin/issues/1#issuecomment-1",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "github",
+									"data": {
+										"url": "https://github.com/owner/dupin"
+									}
+								},
+								"title": "Find GitHub Worktrees"
+							}
+						],
+						"id": "#0",
+						"subtitle": "github.com/owner/dupin",
+						"title": "Find GitHub Worktrees"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "https://github.com/owner/dupin",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "github",
+									"data": {
+										"url": "https://github.com/owner/dupin"
+									}
+								},
+								"title": "Find GitHub Worktrees"
+							}
+						],
+						"id": "#0",
+						"subtitle": "github.com/owner/dupin",
+						"title": "Find GitHub Worktrees"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Find GitHub Worktrees",
+			"expect": {
+				"panel": {
+					"enter": {
+						"command": "worktree",
+						"query": "github.com/owner/dupin"
+					}
+				}
+			}
+		},
+		{
+			"query": "https://github.com/owner",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "https://github.com/owner/dupin%2F..",
+			"expect": {
+				"rows": []
+			}
+		},
+		{
+			"query": "http://github.com/owner/dupin",
+			"expect": {
+				"rows": []
+			}
+		}
+	]
+}

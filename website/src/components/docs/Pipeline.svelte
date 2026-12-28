@@ -57,7 +57,7 @@
 			history, ship as bundled extensions.
 		</p>
 		<p class="note">
-			<code>[advanced]</code> in <code>config.toml</code> lets you recompose the stages: a source’s matcher
+			<code>advanced</code> in <code>config.jsonc</code> lets you recompose the stages: a source’s matcher
 			and sorter, what the main search also searches, and the actions a kind adds.
 		</p>
 	</div>

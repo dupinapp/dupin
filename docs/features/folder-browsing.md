@@ -1,16 +1,16 @@
 # Folder browsing
 
-Dupin lists a folder's contents in the panel so you can walk through it.
+Dupin lists a folder's contents in the panel so you can browse through it.
 
 ## Open it
 
-- <kbd>⇥</kbd> on a folder, or its **Browse** action.
+- Press <kbd>⇥</kbd> on a folder, or choose its **Browse** action.
 - Type a path starting with `~/` or `/` in the main search: `~/Documents/rep` opens `~/Documents` and filters it by `rep`.
 
 ## What you see
 
 - The folder's name in the chip.
-- Its entries, folders first, then by name.
+- Its contents, sorted with folders first and then by name.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/folder-browsing/browse-dark.png" />
@@ -24,12 +24,12 @@ Dupin lists a folder's contents in the panel so you can walk through it.
 
 ## What you can do
 
-| Key / action                    | What it does                                                                                                                                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Type                            | Filter the entries fuzzily                                                                                                                                                                                |
-| Type `.` first                  | Show hidden entries too                                                                                                                                                                                   |
-| <kbd>⇥</kbd>                    | Enter the selected subfolder                                                                                                                                                                              |
-| Type a subfolder's name and `/` | Enter it; a name that is no folder stays in the filter                                                                                                                                                    |
-| <kbd>⌫</kbd> on an empty filter | Return to the parent folder with its filter, or with the name a typed path left there; from the first folder, restore the search and its query, and the selection <kbd>⇥</kbd> or **Browse** started from |
+| Key / action                    | What it does                                                                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type                            | Fuzzy-filter the entries                                                                                                                                                              |
+| Type `.` first                  | Include hidden entries                                                                                                                                                                |
+| <kbd>⇥</kbd>                    | Enter the selected subfolder                                                                                                                                                          |
+| Type a subfolder's name and `/` | Enter that subfolder; if the name doesn't match a folder, it stays in the filter                                                                                                      |
+| <kbd>⌫</kbd> on an empty filter | Return to the parent folder with its previous filter (or the name left by a typed path); from the initial folder, return to the search with its query and original selection restored |
 
 Listed entries have the same [actions](./file-actions.md) as search results. Other keys: [Keys](../usage.md#keys).

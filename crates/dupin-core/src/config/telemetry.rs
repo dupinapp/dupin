@@ -7,6 +7,6 @@ mod tests {
     #[test]
     fn sends_by_default_and_turns_off_from_the_file() {
         assert!(Config::default().telemetry);
-        assert!(!Config::parse("telemetry = false").unwrap().telemetry);
+        assert!(!Config::parse(r#"{ "telemetry": false }"#).unwrap().telemetry);
     }
 }

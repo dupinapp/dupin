@@ -17,9 +17,11 @@ use serde_json::{Map, Value, json};
 use super::catalogue::{Asking, Cached, Convert};
 use super::{Extension, QUERY_DEADLINE, bundled, helper_command, load_folder, manifest};
 
+mod bench;
 mod replay;
 mod services;
 
+pub use bench::bench;
 use replay::replay;
 
 pub(super) use services::headless;
@@ -58,9 +60,16 @@ fn load_as_launched(folder: &Path) -> Result<Arc<Extension>, Diagnostic> {
     let canonical = |path: &Path| path.canonicalize().ok();
     let shipped = bundled::directory().as_deref().and_then(canonical);
     if shipped.is_some() && canonical(folder).as_deref().and_then(Path::parent) == shipped.as_deref() {
-        return super::load(folder, None, true).map(|loaded| loaded.extension);
+        return super::load(folder, None, true, None).map(|loaded| loaded.extension);
     }
     load_folder(folder)
+}
+
+fn uncancelled(cancelled: &dyn Fn() -> bool) -> Result<(), Diagnostic> {
+    if cancelled() {
+        return Err(Diagnostic::new("cancelled", "the run was cancelled"));
+    }
+    Ok(())
 }
 
 pub fn test(folder: &Path, update: bool, cancelled: &dyn Fn() -> bool) -> Result<Report, Diagnostic> {
@@ -70,14 +79,16 @@ pub fn test(folder: &Path, update: bool, cancelled: &dyn Fn() -> bool) -> Result
     let mut text = String::new();
     let mut failed = 0;
     for (name, path) in &found {
-        if cancelled() {
-            return Err(Diagnostic::new("cancelled", "the run was cancelled"));
-        }
+        uncancelled(cancelled)?;
         let result = fixture::read(name, path).and_then(|parsed| {
             let replayed = replay(&extension, name, &parsed, cancelled)?;
             Ok(replayed.finish(parsed, name, path, update))
         });
-        let outcome = result.unwrap_or_else(|diagnostic| FixtureResult::invalid(name, diagnostic));
+        let outcome = match result {
+            Ok(outcome) => outcome,
+            Err(diagnostic) if diagnostic.code == "cancelled" => return Err(diagnostic),
+            Err(diagnostic) => FixtureResult::invalid(name, diagnostic),
+        };
         if !outcome.passed {
             failed += 1;
         }
@@ -128,6 +139,7 @@ struct Replay {
 }
 
 struct StepResult {
+    elapsed: Duration,
     action: String,
     outcome: Map<String, Value>,
     differences: Vec<Difference>,
@@ -248,25 +260,43 @@ fn query_rows(
     preferences: &Arc<Preferences>,
     call: &Call,
     cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<Row>, RunError> {
+) -> Result<(Vec<Row>, Option<RunError>), RunError> {
     let exports = host.check(&extension.compiled, host.now() + QUERY_DEADLINE, cancelled)?;
     let limit = dupin_js_runtime::MAX_ROWS;
     let mut rows = Vec::new();
-    if exports.search && (extension.empty_query || !query.trim().is_empty()) {
-        rows = host.search(
+    let search = exports.search && (extension.empty_query || !query.trim().is_empty());
+    let first = search && exports.items && extension.catalogue_first;
+    if first {
+        rows = held.search(host, query, limit - 1, preferences, call, cancelled)?;
+    }
+    let mut failed = None;
+    if search {
+        match host.search_with_preferences(
             &extension.compiled,
             query,
             limit,
+            &extension.preferences_with(preferences),
             host.now() + QUERY_DEADLINE,
             cancelled,
             &call.services,
-        )?;
+        ) {
+            Ok(mut computed) => {
+                if first {
+                    let listed = rows.iter().map(|row| extension.entry_id(&row.id)).collect();
+                    extension.remove_listed(&mut computed, &listed);
+                }
+                computed.truncate(limit - rows.len());
+                rows.extend(computed);
+            }
+            Err(error) if first => failed = Some(error),
+            Err(error) => return Err(error),
+        }
     }
-    if exports.items {
+    if exports.items && !first && rows.len() < limit {
         let left = limit.saturating_sub(rows.len());
         rows.extend(held.search(host, query, left, preferences, call, cancelled)?);
     }
-    Ok(rows)
+    Ok((rows, failed))
 }
 
 fn item_row(extension: &Extension, item: &dupin_core::Item) -> Row {
@@ -472,7 +502,7 @@ pub fn render(
     std::fs::create_dir_all(&extensions)
         .and_then(|()| {
             std::fs::write(
-                config.join("config.toml"),
+                config.join("config.jsonc"),
                 scratch_config(&extension, environment.window.width),
             )
         })
@@ -633,12 +663,12 @@ fn record_frames(
 
 fn scratch_config(extension: &Extension, width: u16) -> String {
     let mut config = dupin_core::Config::parse(
-        "hotkey = \"\"\nauto_update = false\ninput_source = \"keep\"\nweb_searches = {}\nextensions = true\n",
+        r#"{ "hotkey": "", "auto_update": false, "input_source": "keep", "web_searches": {}, "extensions": true }"#,
     )
     .expect("the scratch config parses");
     config.theme.panel_width = width;
     crate::features::turn_on_ported(&extension.id, &mut config);
-    toml::to_string(&config).expect("a config serializes")
+    serde_json::to_string_pretty(&config).expect("a config serializes")
 }
 
 fn copy_package(folder: &Path, into: &Path) -> Result<(), Diagnostic> {

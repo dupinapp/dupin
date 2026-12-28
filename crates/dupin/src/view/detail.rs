@@ -52,7 +52,7 @@ pub(super) fn detail_card(
                             text(&entry.label)
                                 .w(METADATA_LABEL_W)
                                 .font(t.font(type_::LABEL.lh(20.0)))
-                                .color(t.text_secondary)
+                                .color(t.card_secondary)
                                 .truncate(),
                         )
                         .child(
@@ -61,7 +61,7 @@ pub(super) fn detail_card(
                                 .grow(1.0)
                                 .min_w(0.0)
                                 .font(t.font(TextStyle::new(14.0, 400.0).lh(20.0)))
-                                .color(t.text)
+                                .color(t.card_text)
                                 .wrap()
                                 .selectable(true),
                         )
@@ -83,7 +83,7 @@ pub(super) fn detail_card(
         .selection_group(true)
         .children(renderer.blocks(&format!("{key}-md"), &detail.body.blocks));
     if detail.body.truncated {
-        body = body.child(text("…").font(t.font(BODY)).color(t.text_secondary));
+        body = body.child(text("…").font(t.font(BODY)).color(t.card_secondary));
     }
     content = content.child(body);
     card_slot(
@@ -144,7 +144,7 @@ impl Renderer<'_> {
                                 text(marker)
                                     .w(22.0)
                                     .font(t.font(BODY))
-                                    .color(t.text_secondary)
+                                    .color(t.card_secondary)
                                     .align(rune::Align::End),
                             )
                             .child(
@@ -168,7 +168,7 @@ impl Renderer<'_> {
                         .key(format!("{key}-code"))
                         .w_full()
                         .font(mono(t.font(TextStyle::new(13.0, 400.0).lh(19.0))))
-                        .color(t.text)
+                        .color(t.card_text)
                         .wrap()
                         .selectable(true),
                 ),
@@ -202,7 +202,7 @@ impl Renderer<'_> {
             .key(key.to_owned())
             .w_full()
             .font(style)
-            .color(t.text)
+            .color(t.card_text)
             .selectable(true);
         let links = inline.links();
         if !links.is_empty() {
@@ -217,7 +217,7 @@ impl Renderer<'_> {
 }
 
 fn code_fill(t: &ResolvedTheme) -> Color {
-    t.text.alpha(0.07)
+    t.card_text.alpha(0.07)
 }
 
 fn mono(mut style: TextStyle) -> TextStyle {
