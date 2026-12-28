@@ -1,5 +1,6 @@
 import type { Actions, Item, Search } from 'dupin';
 
+const MAX_REFUSED = 3;
 const MAX_HANDOFF_BYTES = 1024;
 const NOT_ONE_LINE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
 
@@ -78,7 +79,12 @@ function utf8(char: string): string[] {
 	return bytes;
 }
 
-function refusal(point: number): Item | undefined {
+interface Refused {
+	title: string;
+	subtitle: string;
+}
+
+function refusal(point: number): Refused | undefined {
 	if (point > 0x10ffff)
 		return { title: `${label(point)} is beyond U+10FFFF`, subtitle: 'Not a code point' };
 	if (point >= 0xd800 && point <= 0xdfff)
@@ -86,10 +92,10 @@ function refusal(point: number): Item | undefined {
 	return undefined;
 }
 
-function read(query: string): { found: string[]; refused: Item[] } {
+function read(query: string): { found: string[]; refused: Refused[] } {
 	if (!LOOKUP.test(query)) return { found: Array.from(query), refused: [] };
 	const found: string[] = [];
-	const refused: Item[] = [];
+	const refused: Refused[] = [];
 	for (const word of query.trim().split(/\s+/)) {
 		const point = Number.parseInt(word.slice(2), 16);
 		const reason = refusal(point);
@@ -97,6 +103,20 @@ function read(query: string): { found: string[]; refused: Item[] } {
 		else found.push(String.fromCodePoint(point));
 	}
 	return { found, refused };
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+function refusedRow(refused: Refused[]): Item[] {
+	if (refused.length < 2) return refused;
+	const listed = refused.slice(0, MAX_REFUSED).map((each) => each.title);
+	const more = refused.length - listed.length;
+	return [
+		{
+			title: `${refused.length} values are not characters`,
+			subtitle: [...listed, ...(more > 0 ? [`${more} more`] : [])].join(' · '),
+		},
+	];
 }
 
 function title(char: string, point: number): string {
@@ -128,15 +148,14 @@ function row(char: string): Item {
 	};
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
 export const search: Search = (query, ctx) => {
 	const { found, refused } = read(query);
+	const refusals = refusedRow(refused);
 	if (found.length === 0)
-		return refused.length > 0
-			? refused.slice(0, ctx.limit)
+		return refusals.length > 0
+			? refusals
 			: [{ title: 'Type or paste text', subtitle: 'Or look up a code point, such as U+200B' }];
-	const shown = found.slice(0, Math.max(0, ctx.limit - 1 - refused.length));
+	const shown = found.slice(0, Math.max(0, ctx.limit - 1 - refusals.length));
 	const bytes = found.reduce((total, char) => total + utf8(char).length, 0);
 	const summary: Item = {
 		title: `${plural(found.length, 'code point')}, ${found.filter(isInvisible).length} invisible`,
@@ -145,17 +164,20 @@ export const search: Search = (query, ctx) => {
 			plural(found.join('').length, 'UTF-16 unit'),
 			...(shown.length < found.length ? [`first ${shown.length} listed`] : []),
 		].join(' · '),
-		actions: [
-			{
-				title:
-					shown.length < found.length
-						? `Copy First ${shown.length} Code Points`
-						: 'Copy Code Points',
-				copy: shown.map((char) => label(char.codePointAt(0)!)).join(' '),
-			},
-		],
+		actions:
+			shown.length === 0
+				? []
+				: [
+						{
+							title:
+								shown.length < found.length
+									? `Copy First ${plural(shown.length, 'Code Point')}`
+									: 'Copy Code Points',
+							copy: shown.map((char) => label(char.codePointAt(0)!)).join(' '),
+						},
+					],
 	};
-	return [...refused, summary, ...shown.map(row)].slice(0, ctx.limit);
+	return [...refusals, summary, ...shown.map(row)].slice(0, ctx.limit);
 };
 
 const refuse = (reason: string) => ({ type: 'toast' as const, text: `Can't inspect ${reason}` });

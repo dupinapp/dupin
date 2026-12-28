@@ -285,14 +285,8 @@
 					{
 						"actions": [],
 						"id": "#0",
-						"subtitle": "Not a character on its own",
-						"title": "U+D800 is a surrogate"
-					},
-					{
-						"actions": [],
-						"id": "#1",
-						"subtitle": "Not a code point",
-						"title": "U+110000 is beyond U+10FFFF"
+						"subtitle": "U+D800 is a surrogate · U+110000 is beyond U+10FFFF",
+						"title": "2 values are not characters"
 					},
 					{
 						"actions": [
@@ -301,7 +295,7 @@
 								"title": "Copy Code Points"
 							}
 						],
-						"id": "#2",
+						"id": "#1",
 						"subtitle": "1 UTF-8 byte · 1 UTF-16 unit",
 						"title": "1 code point, 0 invisible"
 					},
@@ -320,7 +314,51 @@
 								"title": "Copy Escape"
 							}
 						],
-						"id": "#3",
+						"id": "#2",
+						"subtitle": "U+0041 · Letter (L) · UTF-8 41 · UTF-16 0041",
+						"title": "A"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+D800 U+0041",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "U+D800 is a surrogate · U+D800 is a surrogate · U+D800 is a surrogate · 47 more",
+						"title": "50 values are not characters"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0041",
+								"title": "Copy Code Points"
+							}
+						],
+						"id": "#1",
+						"subtitle": "1 UTF-8 byte · 1 UTF-16 unit",
+						"title": "1 code point, 0 invisible"
+					},
+					{
+						"actions": [
+							{
+								"copy": "U+0041",
+								"title": "Copy Code Point"
+							},
+							{
+								"copy": "A",
+								"title": "Copy Character"
+							},
+							{
+								"copy": "\\u{41}",
+								"title": "Copy Escape"
+							}
+						],
+						"id": "#2",
 						"subtitle": "U+0041 · Letter (L) · UTF-8 41 · UTF-16 0041",
 						"title": "A"
 					}
