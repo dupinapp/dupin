@@ -801,6 +801,16 @@
       "description": "A chord that works as ↓ in the lists, written as hotkey is, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none.",
       "type": "string"
     },
+    "extension_preferences": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "description": "Non-secret text preferences by extension package and preference name.",
+      "type": "object"
+    },
     "extensions": {
       "default": false,
       "description": "Runs the extensions in the extensions folder beside config.jsonc.",
