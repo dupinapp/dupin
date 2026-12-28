@@ -64,8 +64,7 @@
 				"url": {
 					"github": {
 						"field": "url",
-						"title": "Find GitHub Worktrees",
-						"confirm": true
+						"title": "Find GitHub Worktrees"
 					}
 				}
 			}
