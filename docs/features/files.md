@@ -96,3 +96,7 @@ In `file_demotions`, absolute paths and `~/` paths match directory prefixes; rel
 ## Recent folders
 
 With **Show recent items** enabled, type `folders` and press <kbd>Space</kbd> to filter folders you have opened in Dupin. The list uses the same ranking and history as Recent Items and skips missing folders and app bundles.
+
+## Preferred applications
+
+Set `"preferred_apps": { "md": "com.apple.TextEdit" }` in your local configuration to open Markdown files in TextEdit. Use lowercase extensions without a leading dot and application bundle identifiers. Dupin matches the final extension regardless of case. Packages such as `.rtfd` documents are covered; folders and apps are not. It applies when you open a file from its row and from a [shortcut bound to it](./hotkeys.md#configuration). A missing app is reported when the configuration loads, and its files open with the system default. Dupin refuses an entry whose extension or bundle identifier is written differently and names it; the other entries still apply at launch. **Open with…** still lets you choose another app for one file.

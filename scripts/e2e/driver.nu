@@ -5,7 +5,8 @@ use image-extension-fixture.nu prepare-image-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
-use keys.nu key-script
+use text-preference-extension-fixture.nu prepare-text-preference-extension
+use keys.nu [hold-arguments key-script]
 use ../e2e-state.nu [is-focused-match is-focused-query]
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -56,7 +57,7 @@ export def run-suite [
     let binary = $app | path join Contents MacOS dupin
     mkdir ($config | path join dupin)
     prepare-image-extension $out
-    for name in [audio reminders port] {
+    for name in [audio reminders port window-switcher menu-search] {
         let target = $config | path join dupin extensions $name
         mkdir $target
         let example = $env.PWD | path join examples extensions $name
@@ -65,6 +66,7 @@ export def run-suite [
     prepare-sectioned-list-extension $out
     prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out
+    prepare-text-preference-extension $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'
@@ -115,6 +117,7 @@ export def run-suite [
         let clipboard = $out | path join clipboard.json
         [
             {text: "Keep this copy", age: 60}
+            {text: "Then this one", age: 30}
             {
                 text: ("Long single line " | fill -a l -c x -w 1000000)
                 age: 5
@@ -251,6 +254,13 @@ export def summon [out: path, name: string]: nothing -> record {
 export def press [out: path, name: string, ...chords: string]: nothing -> record {
     let result = ^osascript -e (key-script ...$chords) | complete
     system-events-reply $out $name {chords: $chords} $result
+}
+
+const HOLD_KEY = path self fixtures/hold-key.js
+
+export def hold [out: path, name: string, chord: string]: nothing -> record {
+    let result = ^osascript -l JavaScript $HOLD_KEY ...(hold-arguments $chord) 1.2 | complete
+    system-events-reply $out $name {held: $chord} $result
 }
 
 export def click-menu-item [

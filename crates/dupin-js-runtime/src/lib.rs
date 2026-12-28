@@ -212,6 +212,7 @@ impl Package {
             &Engine::new()?,
             query,
             limit,
+            &serde_json::json!({}),
             control,
             &mut Unavailable::default(),
         )
@@ -222,6 +223,7 @@ impl Package {
         engine: &Engine,
         query: &str,
         limit: usize,
+        preferences: &serde_json::Value,
         control: Control,
         bridge: &mut dyn Bridge,
     ) -> Result<Vec<Row>, RunError> {
@@ -230,6 +232,7 @@ impl Package {
             let search = sandbox.function(ctx, "search")?;
             let options = Object::new(ctx.clone())?;
             options.set("limit", limit.min(MAX_ROWS) as u32)?;
+            options.set("preferences", frozen_preferences(ctx, preferences)?)?;
             let options = frozen(ctx, options)?;
             let answer = sandbox.call(ctx, search, (query, options))?;
             output::Reader::search(&self.entry, limit.min(MAX_ROWS)).rows(answer)

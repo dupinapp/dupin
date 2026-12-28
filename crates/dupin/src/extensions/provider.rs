@@ -1,3 +1,5 @@
+use std::cell::Cell;
+use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -87,6 +89,12 @@ impl ExtensionProvider {
     }
 }
 
+struct Ahead<'a> {
+    asking: &'a mut dyn FnMut() -> (Vec<Item>, usize),
+    emit: &'a mut dyn FnMut(Batch),
+    later: &'a mut Vec<Batch>,
+}
+
 pub fn answer(
     extension: &Arc<Extension>,
     query: &str,
@@ -95,28 +103,110 @@ pub fn answer(
     deadline: Instant,
     is_cancelled: impl Fn() -> bool + 'static,
     call: &Call,
-) -> Result<Vec<Batch>, RunError> {
-    if let Some(page) = page {
-        return page_answer(extension, page, query, deadline, is_cancelled, call);
-    }
-    let exports = extension.check_for(deadline, call)?;
+) -> (Vec<Batch>, Result<(), RunError>) {
     let mut batches = Vec::new();
-    if exports.search && (extension.empty_query || !query.trim().is_empty()) {
-        let scored = exports.items;
-        let rows = extension.query(query, limit, deadline, is_cancelled, &call.services)?;
+    if let Some(page) = page {
+        return match page_answer(extension, page, query, deadline, is_cancelled, call) {
+            Ok(answered) => (answered, Ok(())),
+            Err(error) => (batches, Err(error)),
+        };
+    }
+    let mut later = Vec::new();
+    let rest = keyword_answer(
+        extension,
+        query,
+        limit,
+        deadline,
+        is_cancelled,
+        call,
+        Ahead {
+            asking: &mut || (Vec::new(), 0),
+            emit: &mut |batch| batches.push(batch),
+            later: &mut later,
+        },
+    );
+    let answered = rest.map(|rest| batches.extend(rest));
+    batches.extend(later);
+    (batches, answered)
+}
+
+fn keyword_answer(
+    extension: &Arc<Extension>,
+    query: &str,
+    mut limit: usize,
+    deadline: Instant,
+    is_cancelled: impl Fn() -> bool + 'static,
+    call: &Call,
+    ahead: Ahead<'_>,
+) -> Result<Vec<Batch>, RunError> {
+    let exports = extension.check_for(deadline, call)?;
+    let search = exports.search && (extension.empty_query || !query.trim().is_empty());
+    let first = search && exports.items && extension.catalogue_first && limit > 1;
+    let mut listed = HashSet::new();
+    if first {
+        let catalogue = keyword_catalogue(extension, query, limit - 1, deadline, call)?;
+        let (asking, may_still_ask) = (ahead.asking)();
+        limit = limit.saturating_sub(asking.len()).max(1);
+        if !asking.is_empty() {
+            (ahead.emit)(Batch::from(asking));
+        }
+        let mut room = limit.saturating_sub(1 + may_still_ask);
+        for mut batch in catalogue {
+            if is_cancelled() || !call.services.active() {
+                return Err(RunError::Cancelled);
+            }
+            let held = batch.items.split_off(room.min(batch.items.len()));
+            if !held.is_empty() {
+                ahead.later.push(Batch {
+                    items: held,
+                    ..batch.clone()
+                });
+            }
+            room -= batch.items.len();
+            limit -= batch.items.len();
+            listed.extend(batch.items.iter().map(|item| item.id.clone()));
+            (ahead.emit)(batch);
+        }
+    }
+    let mut batches = Vec::new();
+    if search {
+        if is_cancelled() || !call.services.active() {
+            return Err(RunError::Cancelled);
+        }
+        let with_repeats = limit.saturating_add(listed.len()).min(dupin_js_runtime::MAX_ROWS);
+        let mut rows = extension.query(query, with_repeats, deadline, is_cancelled, &call.services)?;
+        extension.remove_listed(&mut rows, &listed);
+        rows.truncate(limit);
+        limit = limit.saturating_sub(rows.len());
+        let repeated: HashSet<_> = rows.iter().map(|row| extension.entry_id(&row.id)).collect();
+        for batch in ahead.later.iter_mut() {
+            batch.items.retain(|item| !repeated.contains(&item.id));
+        }
         let rows = rows.into_iter().enumerate().map(|(index, row)| {
             let mut shown = row_item(extension, row, false);
-            if scored {
+            if exports.items && !first {
                 shown.item.score = Some(COMPUTED_SCORE - index as i32);
             }
             shown
         });
         batches.extend(sectioned(rows));
     }
-    if exports.items {
-        let left = limit.saturating_sub(batches.iter().map(|batch| batch.items.len()).sum());
-        batches.extend(extension.catalogue(query, left, deadline, call, Role::Keyword, Some(extension))?);
-        let left = limit.saturating_sub(batches.iter().map(|batch| batch.items.len()).sum());
+    if exports.items && !first && limit > 0 {
+        batches.extend(keyword_catalogue(extension, query, limit, deadline, call)?);
+    }
+    Ok(batches)
+}
+
+fn keyword_catalogue(
+    extension: &Arc<Extension>,
+    query: &str,
+    limit: usize,
+    deadline: Instant,
+    call: &Call,
+) -> Result<Vec<Batch>, RunError> {
+    let mut batches = extension.catalogue(query, limit, deadline, call, Role::Keyword, Some(extension))?;
+    let left = limit.saturating_sub(batches.iter().map(|batch| batch.items.len()).sum());
+    if left > 0 {
         let searches: Vec<Item> = extension
             .web_searches(deadline, call, Role::Keyword)?
             .iter()
@@ -571,6 +661,9 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
         })
         .collect();
     actions.extend(configured);
+    if catalogue && let Some(primary) = actions.first_mut() {
+        primary.catalogue_entry = true;
+    }
     let view = match answer {
         Some(result) => View::Pair {
             source: title,
@@ -628,6 +721,38 @@ fn host_image(extension: &Extension, image: RowImage) -> HostImage {
 }
 
 impl ExtensionProvider {
+    fn asking(&self) -> (Vec<Item>, Vec<Item>) {
+        let Some(bridge) = &self.bridge else {
+            return Default::default();
+        };
+        let id = &self.extension.package;
+        let pending = bridge
+            .pending(Some(id))
+            .iter()
+            .map(|request| {
+                let saved_data = matches!(request.scope, dupin_extension_bridge::Scope::Storage { .. })
+                    && bridge.has_saved_data(id);
+                consent_row(&self.extension, request, saved_data)
+            })
+            .collect();
+        (pending, os_refused_rows(&self.extension, bridge, id))
+    }
+
+    fn scopes_that_can_ask(&self) -> usize {
+        let Some(bridge) = &self.bridge else {
+            return 0;
+        };
+        bridge
+            .scopes(&self.extension.package)
+            .iter()
+            .filter(|entry| match entry.state {
+                ConsentState::Undecided | ConsentState::Changed => true,
+                ConsentState::Granted(_) => entry.permission.is_some(),
+                ConsentState::Revoked | ConsentState::DeniedByBase => false,
+            })
+            .count()
+    }
+
     fn with_package_icon(&self, role: Role, mut batch: Batch) -> Batch {
         if let (Role::DefaultSearch | Role::MainSearch, Some(icon)) = (role, &self.extension.icon) {
             for item in &mut batch.items {
@@ -644,7 +769,7 @@ impl Provider for ExtensionProvider {
     }
 
     fn search_batches(&self, request: &Request, emit: &mut dyn FnMut(Batch)) -> Result<(), ProviderError> {
-        if request.limit == 0 {
+        if request.limit == 0 || request.is_cancelled() {
             return Ok(());
         }
         let role = if request.page.is_some() {
@@ -680,18 +805,42 @@ impl Provider for ExtensionProvider {
         } else {
             None
         };
+        let sent = Cell::new(0);
+        let mut send = |batch: Batch| {
+            sent.set(sent.get() + batch.items.len());
+            emit(batch);
+        };
+        let mut shown = Vec::new();
+        let mut later = Vec::new();
         let answer = match role {
             Role::Keyword => {
                 let cancellation = request.cancellation();
-                answer(
-                    &self.extension,
-                    &request.query,
-                    request.page.as_ref(),
-                    request.limit,
-                    deadline,
-                    move || cancellation.is_cancelled(),
-                    &call,
-                )
+                let cancelled = move || cancellation.is_cancelled();
+                if let Some(page) = &request.page {
+                    page_answer(&self.extension, page, &request.query, deadline, cancelled, &call)
+                } else {
+                    keyword_answer(
+                        &self.extension,
+                        &request.query,
+                        request.limit,
+                        deadline,
+                        cancelled,
+                        &call,
+                        Ahead {
+                            asking: &mut || {
+                                let (mut rows, refused) = self.asking();
+                                rows.extend(refused);
+                                let may_still_ask = self.scopes_that_can_ask().saturating_sub(rows.len());
+                                (rows, may_still_ask)
+                            },
+                            emit: &mut |batch| {
+                                shown.extend(batch.items.iter().map(|item| item.id.clone()));
+                                send(batch);
+                            },
+                            later: &mut later,
+                        },
+                    )
+                }
             }
             Role::DefaultSearch => {
                 default_answer(&self.extension, &request.query, request.limit, deadline, &call)
@@ -717,39 +866,34 @@ impl Provider for ExtensionProvider {
             && !bridge.is_current(id, call.generation)
         {
             if role == Role::Keyword {
-                emit(Batch::from(vec![self.problem(
+                let dropped = self.problem(
                     "Its access changed while it ran, so its answer was dropped. Type again to retry.".into(),
-                )]));
+                );
+                send(Batch {
+                    withdrawn: shown,
+                    ..Batch::from(vec![dropped])
+                });
             }
             return Ok(());
         }
         if request.is_cancelled() || matches!(answer, Err(RunError::Cancelled)) {
             return Ok(());
         }
-        let access = match role {
-            Role::Keyword => self.bridge.as_ref().map(|bridge| (bridge, id)),
-            Role::DefaultSearch | Role::MainSearch => None,
+        let (mut asking, refused) = match role {
+            Role::Keyword => self.asking(),
+            Role::DefaultSearch | Role::MainSearch => Default::default(),
         };
-        let (mut asked, mut refusal_row) = (false, false);
-        if let Some((bridge, id)) = access {
-            let mut asking: Vec<_> = bridge
-                .pending(Some(id))
-                .iter()
-                .map(|request| consent_row(&self.extension, request))
-                .collect();
-            asked = !asking.is_empty();
-            let refused = os_refused_rows(&self.extension, bridge, id);
-            refusal_row = !refused.is_empty();
-            asking.extend(refused);
-            if !asking.is_empty() {
-                emit(Batch::from(asking));
-            }
+        let (asked, refusal_row) = (!asking.is_empty(), !refused.is_empty());
+        asking.extend(refused);
+        asking.retain(|row| !shown.contains(&row.id));
+        if !asking.is_empty() {
+            send(Batch::from(asking));
         }
         match answer {
             Ok(batches) => batches
                 .into_iter()
                 .map(|batch| self.with_package_icon(role, batch))
-                .for_each(emit),
+                .for_each(&mut send),
             Err(RunError::Cancelled) => {}
             Err(RunError::Failed(diagnostic)) => {
                 crate::log::warn(&format!(
@@ -765,9 +909,15 @@ impl Provider for ExtensionProvider {
                     } else {
                         capitalized(&diagnostic.message)
                     };
-                    emit(Batch::from(vec![self.failure(subtitle)]));
+                    send(Batch::from(vec![self.failure(subtitle)]));
                 }
             }
+        }
+        let mut room = request.limit.saturating_sub(sent.get());
+        for mut batch in later {
+            batch.items.truncate(room);
+            room -= batch.items.len();
+            send(batch);
         }
         Ok(())
     }
@@ -808,9 +958,14 @@ fn notice_row(id: String, title: String, subtitle: String, actions: Vec<ItemActi
     }
 }
 
-pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> Item {
+pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest, saved_data: bool) -> Item {
     let key = request.key().to_string();
     let question = || format!("Allow {} to {}?", extension.name, request.description);
+    let changed = if request.reason == ConsentReason::Changed {
+        "Extension updated. "
+    } else {
+        ""
+    };
     let (title, subtitle, mut actions) = match (request.reason, &request.review) {
         (ConsentReason::OsAccess(permission), _) => (
             question(),
@@ -828,18 +983,11 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
                 review_action(extension),
             ],
         ),
-        (reason, Some(review)) => {
-            let changed = if reason == ConsentReason::Changed {
-                "Extension updated. "
-            } else {
-                ""
-            };
-            (
-                format!("Review {} for {} · {key}", review.subject, extension.name),
-                format!("{changed}{} ↩ opens Settings.", review.summary),
-                vec![review_action(extension)],
-            )
-        }
+        (_, Some(review)) => (
+            format!("Review {} for {} · {key}", review.subject, extension.name),
+            format!("{changed}{} ↩ opens Settings.", review.summary),
+            vec![review_action(extension)],
+        ),
         _ if request.needs_pick() => (
             question(),
             format!("{key} · Choose what it may use in Settings → Extensions."),
@@ -847,7 +995,13 @@ pub(crate) fn consent_row(extension: &Extension, request: &ConsentRequest) -> It
         ),
         (reason, _) => (
             question(),
-            if reason == ConsentReason::Changed {
+            if saved_data {
+                format!(
+                    "{key} · {changed}Allowing lets it read data already saved. ⌘↩ opens Settings to delete it."
+                )
+            } else if matches!(request.scope, dupin_extension_bridge::Scope::StorageSync) {
+                format!("{key} · {changed}Allowing also lets it read what it saved on your other Macs.")
+            } else if reason == ConsentReason::Changed {
                 format!("{key} · The extension changed. Allowing repeats this search.")
             } else {
                 format!("{key} · Allowing repeats this search without repeating an action.")
@@ -1186,7 +1340,11 @@ mod tests {
                 },
             ),
         ];
+        let registered = row_item_with(&kinds, &extension, row.clone(), true).item;
+        assert!(registered.actions[0].catalogue_entry);
+        row.id.clone_from(&registered.id);
         let item = row_item_with(&kinds, &extension, row, false).item;
+        assert!(!item.actions[0].catalogue_entry);
         let ids: Vec<_> = item.actions.iter().map(|action| action.id.as_str()).collect();
         assert_eq!(
             ids,
@@ -1534,7 +1692,7 @@ mod tests {
         search(&provider, "x");
         let mut request = bridge.pending(Some(&id)).remove(0);
         request.reason = ConsentReason::OsAccess(dupin_extension_bridge::OsPermission::Bluetooth);
-        let row = consent_row(&provider.extension, &request);
+        let row = consent_row(&provider.extension, &request, false);
         assert_eq!(row.primary.as_deref(), Some("request-access"), "Enter asks macOS");
         assert_eq!(row.alternate.as_deref(), Some("review"), "⌘Enter opens Settings");
         let ids: Vec<_> = row.actions.iter().map(|action| action.id.as_str()).collect();
@@ -1632,7 +1790,7 @@ mod tests {
             assert!(review.warning.contains(warning));
             assert!(review.warning.contains("panel closed"));
             assert!(!asked.can_allow_in_panel());
-            let row = consent_row(&provider.extension, &asked);
+            let row = consent_row(&provider.extension, &asked, false);
             assert_eq!(row.primary.as_deref(), Some("review"));
             assert!(row.alternate.is_none());
             assert_eq!(
@@ -1682,7 +1840,7 @@ mod tests {
             .find(|scope| scope.needs_pick())
             .unwrap()
             .clone();
-        let row = consent_row(&provider.extension, &request);
+        let row = consent_row(&provider.extension, &request, false);
         assert_eq!(row.primary.as_deref(), Some("review"));
         assert_eq!(row.alternate, None, "⌘Enter has nothing else to open");
         assert!(row.action("deny").is_some());

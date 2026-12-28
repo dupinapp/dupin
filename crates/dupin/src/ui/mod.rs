@@ -1,6 +1,7 @@
 mod action_screen;
 mod calendar;
 mod clipboard;
+mod collection;
 mod control;
 mod effects;
 mod extensions;
@@ -57,11 +58,11 @@ use snippets::{RowText, SnippetRun};
 enum PendingPaste {
     Snippet(SnippetRun),
     Clipboard {
-        permit: dupin_extension_bridge::Permit,
+        permit: dupin_extension_bridge::PastePermit,
     },
     Extension {
         text: RowText,
-        permit: dupin_extension_bridge::Permit,
+        permit: dupin_extension_bridge::PastePermit,
     },
 }
 
@@ -89,7 +90,10 @@ pub struct Configuration {
 pub struct Ui {
     pub picker: Option<Picker>,
     caller_hold: CallerHold,
-    control_save: Option<(u64, crate::control::Call)>,
+    pending_save: Option<(u64, control::Saving)>,
+    recorded_key: Option<rune::PhysicalKeyCode>,
+    shortcut_paths: action_screen::Resolution,
+    save_written: bool,
     pub theme: dupin_core::config::Theme,
     pub active_radius: f32,
     pub script_entry: Option<crate::scripts::entry::Entry>,
@@ -99,6 +103,7 @@ pub struct Ui {
     runner: crate::scripts::runner::Runner,
     _scripts_watcher: Option<crate::catalog_watch::Watch>,
     pub action_screen: Option<ActionScreen>,
+    collection: collection::Collection,
     forms: Vec<form::Draft>,
     form_scratch: TextEdit,
     showing_form: bool,
@@ -224,7 +229,7 @@ impl Ui {
         });
         currency.set_enabled(config.calculator && config.calculator_currency);
         let clipboard = crate::clipboard::Clipboard::new(&config.clipboard);
-        let registration = crate::commands::register(
+        let mut registration = crate::commands::register(
             &config,
             apps_provider.clone(),
             &composition,
@@ -232,6 +237,9 @@ impl Ui {
             (!rune::tooling::is_headless()).then(|| prompts.clone()),
         )
         .expect("built-in command registration is valid");
+        registration
+            .session
+            .set_history_exclusions(&config.history_excluded_apps);
         let runner = crate::scripts::runner::Runner::new(
             std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)
@@ -293,10 +301,14 @@ impl Ui {
             runner,
             _scripts_watcher: scripts_watcher,
             picker: None,
-            control_save: None,
+            pending_save: None,
+            recorded_key: None,
+            shortcut_paths: Default::default(),
+            save_written: false,
             theme: config.theme.clone(),
             active_radius: config.theme.corner_radius as f32,
             action_screen: None,
+            collection: Default::default(),
             forms: Vec::new(),
             form_scratch: TextEdit::new(""),
             showing_form: false,
@@ -382,6 +394,7 @@ impl Ui {
             prefs,
         };
         ui.watch_extensions(config.extensions);
+        ui.resolve_shortcut_paths(&config);
         ui
     }
 

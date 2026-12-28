@@ -1,8 +1,8 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 
 use dupin_core::Config;
-use dupin_core::config::{Address, HotkeyTarget};
+use dupin_core::config::{Address, AliasTarget, HotkeyTarget};
 use dupin_mac::system_hotkey;
 use rune::{AppHandle, Shortcut, ShortcutError, ShortcutId};
 
@@ -13,7 +13,7 @@ pub struct Binding {
     state: Mutex<State>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Target {
     Launcher(LauncherShortcut),
     Configured(HotkeyTarget),
@@ -55,7 +55,29 @@ impl LauncherShortcut {
 struct State {
     ids: HashMap<Shortcut, ShortcutId>,
     targets: HashMap<Shortcut, Target>,
+    pending: HashMap<Shortcut, Arc<()>>,
     launch_failures: [Option<LaunchFailure>; 2],
+}
+
+#[derive(Clone)]
+pub struct Press(Weak<()>);
+
+impl Press {
+    pub fn current(&self) -> bool {
+        self.0.upgrade().is_some()
+    }
+}
+
+impl State {
+    fn install(&mut self, targets: HashMap<Shortcut, Target>) {
+        self.pending
+            .retain(|key, _| self.targets.get(key) == targets.get(key));
+        self.targets = targets;
+    }
+
+    fn press(&mut self, shortcut: &Shortcut) -> Press {
+        Press(Arc::downgrade(self.pending.entry(shortcut.clone()).or_default()))
+    }
 }
 
 struct LaunchFailure {
@@ -187,7 +209,7 @@ impl Binding {
         })?;
         self.update_registrations(&mut state, &targets)
             .map_err(|(_, error)| error)?;
-        state.targets = targets;
+        state.install(targets);
         state.launch_failures[kind as usize] = None;
         Ok(())
     }
@@ -290,7 +312,7 @@ impl Binding {
         )?;
         if change == Change::Apply {
             targets.retain(|shortcut, _| state.ids.contains_key(shortcut));
-            state.targets = targets;
+            state.install(targets);
             for (failure, keep) in state.launch_failures.iter_mut().zip(keep_unavailable) {
                 if !keep {
                     *failure = None;
@@ -299,6 +321,13 @@ impl Binding {
         }
         problems.sort_unstable();
         Ok((!problems.is_empty()).then(|| problems.join(" ")))
+    }
+
+    pub fn press(&self, shortcut: &Shortcut) -> Press {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .press(shortcut)
     }
 
     pub fn target(&self, shortcut: &Shortcut) -> Option<Target> {
@@ -440,6 +469,13 @@ fn replacement_targets(
     Ok(targets)
 }
 
+pub fn command_binding(config: &Config, address: &Address) -> Option<String> {
+    config.bindings.iter().find_map(|(chord, target)| {
+        matches!(target, HotkeyTarget::Dupin { command, query: None } if command == address)
+            .then(|| chord.clone())
+    })
+}
+
 pub fn binding_targets(config: &Config) -> HashMap<Shortcut, &HotkeyTarget> {
     config
         .bindings
@@ -482,11 +518,33 @@ pub fn holder(config: &Config, shortcut: &Shortcut, except: Option<&str>) -> Opt
             && accelerator.parse::<Shortcut>().ok().as_ref() == Some(shortcut)
     })?;
     Some(match target {
-        HotkeyTarget::App { bundle_id, .. } => format!("the binding for {bundle_id}"),
+        HotkeyTarget::App { bundle_id, .. } => format!("the binding for {}", app_name(bundle_id)),
         HotkeyTarget::Command { .. } => "a command binding".to_owned(),
         HotkeyTarget::Script { script, .. } => format!("the binding for {script}"),
-        HotkeyTarget::Dupin { command, .. } => format!("the binding for {command}"),
+        HotkeyTarget::Dupin { command, .. } => format!("the binding for {}", name(config, command)),
     })
+}
+
+fn app_name(bundle_id: &str) -> String {
+    dupin_mac::workspace::application_name(bundle_id).unwrap_or_else(|| bundle_id.to_owned())
+}
+
+fn name(config: &Config, address: &Address) -> String {
+    let known = match address {
+        Address::Alias(AliasTarget::App(bundle_id)) => Some(app_name(bundle_id)),
+        Address::Alias(AliasTarget::File(path)) => Some(crate::features::aliases::title(
+            &crate::features::aliases::expand(path),
+        )),
+        Address::Alias(AliasTarget::Web(keyword)) => config
+            .web_searches
+            .as_ref()
+            .and_then(|searches| Some(searches.get(keyword)?.name.clone())),
+        Address::Row { command, row } if command == crate::features::system::BINDING_NAME => {
+            crate::features::system::row(row).map(|row| row.title.to_owned())
+        }
+        _ => None,
+    };
+    known.unwrap_or_else(|| address.to_string())
 }
 
 fn unchanged_binding(
@@ -736,6 +794,19 @@ mod tests {
         assert!(failure.is_none());
     }
 
+    #[test]
+    fn a_binding_change_invalidates_pending_row_activation() {
+        let mut state = State::default();
+        let chord = "alt+cmd+x".parse::<Shortcut>().unwrap();
+        let targets = HashMap::from([(chord.clone(), Target::Configured(app()))]);
+        state.install(targets.clone());
+        let press = state.press(&chord);
+        state.install(targets);
+        assert!(press.current());
+        state.install(HashMap::new());
+        assert!(!press.current());
+    }
+
     fn app() -> HotkeyTarget {
         HotkeyTarget::App {
             bundle_id: "com.apple.calculator".into(),
@@ -805,7 +876,7 @@ mod tests {
         assert!(targets.contains_key(&"alt+cmd+l".parse().unwrap()));
         assert_eq!(
             holder(&config, &"alt+cmd+l".parse().unwrap(), None).as_deref(),
-            Some("the binding for system/sleep")
+            Some("the binding for Sleep")
         );
     }
 

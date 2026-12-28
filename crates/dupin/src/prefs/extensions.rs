@@ -12,7 +12,39 @@ use crate::icons;
 
 const LIST_WIDTH: f32 = 240.0;
 
+#[derive(Clone)]
+pub(crate) struct TextPreference {
+    pub package: String,
+    pub name: String,
+    pub title: String,
+    pub default: String,
+    pub saved: String,
+}
+
+impl TextPreference {
+    fn store(self, config: &mut dupin_core::Config, value: String, declared: &[String]) {
+        let packages = &mut config.extension_preferences;
+        if let Some(fields) = packages.get_mut(&self.package) {
+            fields.retain(|name, _| declared.contains(name));
+        }
+        if value != self.default {
+            packages.entry(self.package).or_default().insert(self.name, value);
+        } else if let Some(fields) = packages.get_mut(&self.package) {
+            fields.remove(&self.name);
+            if fields.is_empty() {
+                packages.remove(&self.package);
+            }
+        }
+    }
+}
+
+struct Field {
+    preference: TextPreference,
+    edit: TextEdit,
+}
+
 pub(super) struct Browser {
+    fields: Vec<Field>,
     pub(super) query: TextEdit,
     pub(super) selected: Option<PackageId>,
 }
@@ -20,6 +52,7 @@ pub(super) struct Browser {
 impl Browser {
     pub(super) fn new() -> Self {
         Self {
+            fields: Vec::new(),
             query: TextEdit::new(""),
             selected: None,
         }
@@ -119,7 +152,7 @@ pub(super) fn page(s: &Prefs, k: &Kit, narrow: bool) -> Vec<El> {
                     ),
             );
             rows.push(
-                card(k, package_rows(bridge, k, index, extension)).key(format!("extension-{index}-card")),
+                card(k, package_rows(s, bridge, k, index, extension)).key(format!("extension-{index}-card")),
             );
         }
         if shown.is_empty() {
@@ -439,8 +472,76 @@ fn detail(
             .selectable(true),
         )
         .children(waiting.into_iter().flatten())
-        .child(card(k, package_rows(bridge, k, index, extension)).key("extension-card"))
+        .child(card(k, package_rows(s, bridge, k, index, extension)).key("extension-card"))
         .children(explanations(k))
+}
+
+fn text_preference(s: &Prefs, k: &Kit, extension: &Listed, index: usize, field: &Field) -> El {
+    let Field { preference, edit } = field;
+    let locked = s.locked("extension_preferences");
+    let input = if locked {
+        text(&preference.saved).font(k.ty.ui).color(k.c.text_muted)
+    } else {
+        let id = extension.package.clone();
+        let revision = extension.revision.clone();
+        let name = preference.name.clone();
+        text_input(edit, k.ty.ui)
+            .key(format!("preference-{}-{}", preference.package, preference.name))
+            .label(&preference.title)
+            .single_line()
+            .color(k.c.text_base)
+            .px(8.0)
+            .py(6.0)
+            .radius(k.radius.sm)
+            .fill(k.c.layer_02)
+            .on_edit(move |p: &mut Prefs| &mut p.extension_browser.fields[index].edit)
+            .on_input_key(move |p: &mut Prefs, ev: &KeyEvent, _: &mut Tx| {
+                if ev.key != Key::Enter {
+                    return false;
+                }
+                let Some(field) = p.extension_browser.fields.get(index) else {
+                    return true;
+                };
+                if field.preference.package != id.as_str()
+                    || field.preference.name != name
+                    || p.locked("extension_preferences")
+                    || !p.access.as_ref().is_some_and(|bridge| {
+                        bridge.revision(&id).as_ref() == Some(&revision) && !bridge.is_blocked(&id)
+                    })
+                {
+                    return true;
+                }
+                let value = field.edit.text.clone();
+                if dupin_core::config::extensions::valid_text(&value) && value != field.preference.saved {
+                    let preference = field.preference.clone();
+                    let declared: Vec<_> = p
+                        .extension_browser
+                        .fields
+                        .iter()
+                        .filter(|field| field.preference.package == preference.package)
+                        .map(|field| field.preference.name.clone())
+                        .collect();
+                    p.set(move |config| preference.store(config, value, &declared));
+                }
+                true
+            })
+    };
+    let hint = if locked {
+        s.lock_note
+    } else if !dupin_core::config::extensions::valid_text(&edit.text) {
+        "Enter one line of up to 1024 bytes."
+    } else if edit.text != preference.saved {
+        "Press Return to save. Never enter secrets."
+    } else {
+        "Plain text shared with this extension. Never enter secrets."
+    };
+    col()
+        .gap(4.0)
+        .mx(ROW_PX)
+        .py(10.0)
+        .child(text(&preference.title).font(k.ty.ui).color(k.c.text_base))
+        .child(input)
+        .child(text(hint).font(k.ty.small).color(k.c.text_muted).wrap())
 }
 
 fn explanations(k: &Kit) -> [El; 2] {
@@ -539,6 +640,18 @@ fn name_of(s: &Prefs, id: &PackageId) -> String {
         .map_or_else(|| id.to_string(), |extension| extension.title.clone())
 }
 
+fn storage_note(bridge: &Bridge, id: &PackageId, scope: &Scope) -> Option<&'static str> {
+    match scope {
+        Scope::Storage { .. } if bridge.has_saved_data(id) => Some(
+            "Data already saved is still here. Allowing this lets the extension read it. Delete Data removes it from this Mac.",
+        ),
+        Scope::StorageSync => {
+            Some("Allowing this also lets the extension read what it saved on your other Macs.")
+        }
+        _ => None,
+    }
+}
+
 fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El {
     let (id, revision, scope) = (
         request.package.clone(),
@@ -556,6 +669,14 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
         }
         ConsentReason::Changed => "The extension changed. Review this permission again.".into(),
         ConsentReason::NotGranted => request.key().to_string(),
+    };
+    let note = s
+        .access
+        .as_ref()
+        .and_then(|bridge| storage_note(bridge, &request.package, &request.scope));
+    let detail = match note {
+        Some(note) => format!("{detail} · {note}"),
+        None => detail,
     };
     let allow = if let ConsentReason::OsAccess(permission) = request.reason {
         request_access_button(k, &format!("pending-{index}-request"), permission)
@@ -583,7 +704,7 @@ fn pending_row(s: &Prefs, k: &Kit, index: usize, request: &ConsentRequest) -> El
     )
 }
 
-fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> Vec<El> {
+fn package_rows(s: &Prefs, bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> Vec<El> {
     let enabled = bridge.is_enabled(&extension.package);
     let runs = !bridge.is_turned_off(&extension.package);
     let id = extension.package.clone();
@@ -607,6 +728,16 @@ fn package_rows(bridge: &Bridge, k: &Kit, index: usize, extension: &Listed) -> V
     }
     if blocked || matches!(extension.kind, Kind::User | Kind::Modified) {
         rows.push(build_row(k, index, extension, blocked));
+    }
+    if !blocked {
+        rows.extend(
+            s.extension_browser
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| field.preference.package == extension.package.as_str())
+                .map(|(index, field)| text_preference(s, k, extension, index, field)),
+        );
     }
     let scopes = bridge.scopes(&extension.package);
     if scopes.is_empty() {
@@ -658,6 +789,9 @@ fn build_row(k: &Kit, index: usize, extension: &Listed, blocked: bool) -> El {
                     .set_blocked(&id, &revision, !blocked)
                     .err()
                     .map(|e| e.to_string());
+                if s.extension_problem.is_none() {
+                    s.forget_history();
+                }
             }
         })
         .build(k)
@@ -742,6 +876,12 @@ fn scope_row(bridge: &Bridge, k: &Kit, key: &str, extension: &Listed, entry: Sco
     }
     for input in dupin_extension_bridge::exec_inputs(&scope) {
         detail.push_str(&format!(" · input {{{input}}} is one line of text"));
+    }
+    if !granted
+        && state != ConsentState::DeniedByBase
+        && let Some(note) = storage_note(bridge, &extension.package, &scope)
+    {
+        detail.push_str(&format!(" · {note}"));
     }
     stacked(
         k,
@@ -865,6 +1005,25 @@ pub(super) fn shown_path(path: &std::path::Path) -> String {
 }
 
 impl Prefs {
+    pub(crate) fn reflect_text_preferences(&mut self, preferences: Vec<TextPreference>) {
+        let mut previous = std::mem::take(&mut self.extension_browser.fields);
+        self.extension_browser.fields = preferences
+            .into_iter()
+            .map(|preference| {
+                let edit = previous
+                    .iter()
+                    .position(|Field { preference: old, .. }| {
+                        old.package == preference.package
+                            && old.name == preference.name
+                            && old.saved == preference.saved
+                    })
+                    .map(|index| previous.swap_remove(index).edit)
+                    .unwrap_or_else(|| TextEdit::new(&preference.saved));
+                Field { preference, edit }
+            })
+            .collect();
+    }
+
     pub(super) fn extensions_key(&mut self, ev: &KeyEvent, tx: &mut Tx, selection_shown: bool) -> bool {
         match ev.key {
             Key::Command('f') => tx.focus("extension-search", false),
@@ -1015,6 +1174,9 @@ impl Prefs {
         };
         let picked = binding.as_deref().map(shown_path);
         let result = bridge.allow(id, revision, scope, binding);
+        if result.is_ok() {
+            self.forget_history();
+        }
         self.extension_problem = match result {
             Ok(()) => picked.map(|path| format!("Allowed {path}.")),
             Err(error) => Some(error.to_string()),
@@ -1023,7 +1185,11 @@ impl Prefs {
 
     fn revoke(&mut self, id: &PackageId, key: &dupin_extension_bridge::ScopeKey) {
         let Some(bridge) = self.access.clone() else { return };
-        self.extension_problem = match bridge.revoke(id, key) {
+        let result = bridge.revoke(id, key);
+        if result.is_ok() {
+            self.forget_history();
+        }
+        self.extension_problem = match result {
             Ok(()) if *key == dupin_extension_bridge::ScopeKey::Storage => Some(format!(
                 "Revoked. {}'s stored data is kept until you delete it or remove the extension.",
                 name_of(self, id)
@@ -1037,6 +1203,7 @@ impl Prefs {
         let Some(bridge) = self.access.clone() else { return };
         let (id, origin) = (id.clone(), bridge.origin(id));
         self.extension_problem = Some(format!("Deleting {}'s stored data.", name_of(self, &id)));
+        self.forget_history();
         std::thread::spawn(move || {
             if let Err(failure) = bridge.delete_data(&id, origin) {
                 crate::log::warn(&format!("couldn't delete {id}'s stored data: {failure}"));
@@ -1055,6 +1222,9 @@ impl Prefs {
             .set_enabled_for(id, revision, enabled)
             .err()
             .map(|error| error.to_string());
+        if self.extension_problem.is_none() {
+            self.forget_history();
+        }
         if enabled && self.extension_problem.is_none() {
             for permission in os_access_to_request(&bridge, id) {
                 self.request_os_access(permission);

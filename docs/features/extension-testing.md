@@ -13,12 +13,14 @@ dupin ext render greeter greeter/fixtures/search.json search.png
 
 | Command                                                                                                      | Does                                                                              |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [`dupin ext new <dir> [--ts \| --bundle]`](#creating-a-package)                                              | Creates a package in a new or empty folder.                                       |
+| [`dupin ext new <dir> [--ts \| --bundle \| --template NAME]`](#creating-a-package)                           | Creates a package in a new or empty folder.                                       |
 | [`dupin ext dev <dir> [--sourcemap]`](#developing-live)                                                      | Publishes a development copy to the extensions folder and keeps it current.       |
 | [`dupin ext types <dir> [--check] [--json]`](#updating-dupindts)                                             | Replaces the package's `dupin.d.ts` with this Dupin's.                            |
 | [`dupin ext check <dir>`](#checking-and-running)                                                             | Loads and compiles the package and says what it exports.                          |
+| [`dupin ext doctor <dir> [--json]`](#checking-and-running)                                                   | Checks compatibility and lists required permissions.                              |
 | [`dupin ext run <dir> --query Q [--json]`](#checking-and-running)                                            | Answers one query as the launcher would.                                          |
 | [`dupin ext test <dir> [--update] [--json]`](#testing-and-rendering)                                         | Replays every fixture and compares each step with its `expect`.                   |
+| [`dupin ext bench <dir> [--iterations N] [--json]`](#benchmarking)                                           | Times fixture replays and individual steps.                                       |
 | [`dupin ext render <dir> <fixture> <output.png> [--step N] [--record DIR] [--json]`](#testing-and-rendering) | Renders the panel after a fixture's step, and with `--record` records the replay. |
 | [`dupin ext build <dir> [--sourcemap]`](./extension-distribution.md#building-a-bundle)                       | Bundles a package with npm dependencies.                                          |
 
@@ -33,11 +35,14 @@ Every command compiles and runs the package in the same sandboxed extension host
 
 `dupin ext new <dir>` creates a package with a manifest, a `search` function that greets the query, `dupin.d.ts` for editors and a fixture. `dupin ext new .` names it after the current folder.
 
-| Flag       | `dupin.main`   | For                                                          |
-| ---------- | -------------- | ------------------------------------------------------------ |
-| None       | `src/main.js`  | Plain JavaScript.                                            |
-| `--ts`     | `src/main.ts`  | TypeScript that Dupin runs as written.                       |
-| `--bundle` | `dist/main.js` | A package with npm dependencies, bundled from `src/main.ts`. |
+Use `dupin ext new symbols --template catalogue` to start with an `items` export. Dupin matches symbol names and Enter copies the chosen symbol. The `action` template passes a word count to a named handler that shows a toast. The `keyword` template uses the same greeting search as `--ts`. All three include TypeScript, a matching fixture and no permission requests.
+
+| Flag              | `dupin.main`   | For                                                                                     |
+| ----------------- | -------------- | --------------------------------------------------------------------------------------- |
+| None              | `src/main.js`  | Plain JavaScript.                                                                       |
+| `--ts`            | `src/main.ts`  | TypeScript that Dupin runs as written.                                                  |
+| `--bundle`        | `dist/main.js` | A package with npm dependencies, bundled from `src/main.ts`.                            |
+| `--template NAME` | `src/main.ts`  | A TypeScript `keyword`, `catalogue` or `action` package. Not with `--ts` or `--bundle`. |
 
 <details>
 <summary>The files it writes</summary>
@@ -47,12 +52,12 @@ The folder must be new or empty. Its name becomes the ID, so it takes 1–64 low
 | File                          | Purpose                                                                                                                                                                                 |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `package.json`                | The name, version 0.1.0, `"keywords": ["dupin-extension"]` and the `dupin` key, with the ID as the keyword and `sf:puzzlepiece.extension` as the [icon](./extension-manifest.md#icons). |
-| `src/main.js`, `src/main.ts`  | A `search` function that greets the query: JavaScript by default, TypeScript with `--ts` or `--bundle`.                                                                                 |
+| `src/main.js`, `src/main.ts`  | The entry module. JavaScript by default, TypeScript with `--ts`, `--template` or `--bundle`.                                                                                            |
 | `dupin.d.ts`                  | The API's declarations, for editors and `tsc --noEmit`.                                                                                                                                 |
 | `fixtures/search.json`        | A [fixture](#fixtures): a query, the row it answers with and what Enter on it does.                                                                                                     |
 | `README.md`                   | How to develop, build and share the package.                                                                                                                                            |
 | `jsconfig.json`               | Without a flag. Lets the editor give every JavaScript file in the package the `dupin.d.ts` types, since the guest sees ES2023 and nothing else.                                         |
-| `tsconfig.json`, `.gitignore` | `--ts` and `--bundle`. The compiler sees ES2023 and nothing else, matching the guest.                                                                                                   |
+| `tsconfig.json`, `.gitignore` | `--ts`, `--template` and `--bundle`. The compiler sees ES2023 and nothing else, matching the guest.                                                                                     |
 | `rolldown.config.ts`          | `--bundle` only. How `dupin ext build`, `dupin ext dev` and the workflow bundle `src/main.ts`.                                                                                          |
 | `.github/workflows/build.yml` | `--bundle` only. Rebuilds `dist/main.js` with Rolldown when a push to `main` changes its sources, and commits it.                                                                       |
 
@@ -95,17 +100,27 @@ It polls the package, skipping dotfiles, `node_modules` and the bundle, and afte
 
 ## Checking and running
 
+`check` and `doctor` load and compile a package the same way, but answer different questions.
+
+| Use      | When                          | It tells you                                                                                                  |
+| -------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `check`  | While writing the package     | What it exports, and what is wrong, down to the file and field. An outdated `dupin.d.ts` is only a note.      |
+| `doctor` | Before you share or review it | Which permissions it asks for and the macOS access they need. A `dupin.d.ts` from another Dupin is a failure. |
+
 ```sh
 dupin ext check examples/extensions/word-count-js
 dupin ext run examples/extensions/word-count-js --query 'two words'
+dupin ext doctor examples/extensions/reminders --json
 ```
 
 `check` compiles the package and says whether it exports `search` or `items`. `run` answers one query as the launcher would; host requests fail as `unavailable`, so use [`dupin ext test`](#testing-and-rendering) to answer them from a fixture. Both exit non-zero on failure.
 
+`doctor` validates the package, manifest and exports, reports this Dupin's SDK API version, and compares any local `dupin.d.ts` with its own. A missing file is fine. One that differs exits non-zero: refresh outdated declarations with `dupin ext types <dir>`, or upgrade Dupin if they are newer. Shader-only packs skip the comparison. Each requested permission is named as `dupin ext revision` names it, such as `http:https://api.example.com` or `exec:git`, and lists the macOS access or resource selection it needs. It also shows what widens it: the HTTP methods, the file access, the row fields, the calendar and completed-reminder day ranges, and whether a command's output is read, it runs in the background or it uses your SSH agent. It does not show storage quota, retention or `outputBytes`. The report leaves out paths, programs, arguments and error detail, so follow a failure up with `check`. `doctor` does not read your settings or current grants, and asks for no access.
+
 <details>
 <summary>What they do</summary>
 
-`check` loads the folder as the launcher does, has the extension host compile it, runs the module's top-level code, confirms it exports `search` or `items`, and reports which. `run` answers one query from `search` and the `items` catalogue, printing the rows under their sections with their actions. An empty `--query` lists the catalogue. `run` answers no host requests: each fails as `unavailable`. To answer them from a fixture and check multiple steps against stated expectations, use `dupin ext test`.
+`check` loads the folder as the launcher does, has the extension host compile it, runs the module's top-level code, confirms it exports `search` or `items`, and reports which. `run` answers one query from `search` and the `items` catalogue, printing the rows under their sections with their actions. An empty `--query` lists the catalogue. When a [`catalogueFirst`](./extension-api.md#itemsctx) package's `search` fails, the catalogue matches are still printed, with the error. `run` answers no host requests: each fails as `unavailable`. To answer them from a fixture and check multiple steps against stated expectations, use `dupin ext test`.
 
 [`crates/dupin-js-runtime/tests/fixtures`](../../crates/dupin-js-runtime/tests/fixtures) holds extensions that break each limit, for comparison.
 
@@ -182,6 +197,16 @@ The fixture's theme, panel width, scale and, if specified, height are used; othe
 `--record DIR` also records the replay up to the same step as `DIR/frame_0000.png` and onwards, at 10 frames per second at the fixture's scale and at least 720 points tall (so the panel has room to grow), with the keys it pressed in `DIR/script.json` (Rune's script format). A recording presses keys at a pace a reader can follow, slower than a still needs; the still at `output.png` is the same either way. `scripts/docs-images.nu` turns such a recording into a clip for these docs.
 
 </details>
+
+## Benchmarking
+
+Run `dupin ext bench greeter --iterations 10 --json` to time the same sandboxed replays as `ext test`. Each fixture runs five times by default (1–20). Each run starts with fresh simulated services and a fresh helper. A failed step or expectation stops the benchmark without rewriting fixtures. The command checks a 60-second budget between runs, between steps and during cancellable calls.
+
+The report numbers fixtures in the same sorted order as `ext test`. It gives nearest-rank p50 and p95 wall times in nanoseconds for each replay and step. Replay totals include service setup, helper startup and comparisons. Timing stops before sampling the helper and shutting it down. Step times cover the action, including any helper startup it triggers, before comparing expectations. Package loading and fixture parsing are outside the timings. With fewer than 20 samples, p95 is the slowest run.
+
+Each entry in `runs` gives the wall time (`wallNs`). On macOS, `finalHelperCpuNs` and `finalHelperPeakBytes` give the final helper process’s CPU time and peak physical footprint since launch, sampled after the last step. These include startup and runtime overhead. They exclude Dupin itself and any earlier helper replaced during that replay. Unavailable measurements are `null` in JSON and omitted from text.
+
+Reports omit fixture contents and filenames. Use `ext test` locally to inspect queries, results or failures. These timings measure the fixture harness and extension together, and exclude live service latency and panel rendering.
 
 ## Fixtures
 

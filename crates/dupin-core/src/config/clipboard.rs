@@ -8,6 +8,8 @@ pub struct Clipboard {
     pub max_entries: usize,
     max_entry_bytes: usize,
     pub retention: Retention,
+    #[serde(skip_serializing_if = "MergeSeparator::is_default")]
+    pub merge_separator: MergeSeparator,
     pub include_images: bool,
     pub include_files: bool,
     max_image_bytes: usize,
@@ -48,6 +50,31 @@ pub enum Retention {
     Quarter,
     #[serde(rename = "forever")]
     Forever,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum MergeSeparator {
+    #[default]
+    Newline,
+    Space,
+    Comma,
+}
+
+impl MergeSeparator {
+    pub const ALL: [Self; 3] = [Self::Newline, Self::Space, Self::Comma];
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Newline => "New line",
+            Self::Space => "Space",
+            Self::Comma => "Comma",
+        }
+    }
 }
 
 impl Clipboard {
@@ -122,6 +149,7 @@ impl Default for Clipboard {
             max_entries: 200,
             max_entry_bytes: 64 * 1024,
             retention: Retention::default(),
+            merge_separator: MergeSeparator::default(),
             include_images: true,
             include_files: true,
             max_image_bytes: 4 * 1024 * 1024,
@@ -147,6 +175,8 @@ struct ClipboardValues {
     max_entry_bytes: usize,
     #[schemars(description = "How long copies are kept: \"1d\", \"7d\", \"30d\", \"90d\" or \"forever\".")]
     retention: Retention,
+    #[schemars(description = "Separates text entries when you merge a selection in clipboard history.")]
+    merge_separator: MergeSeparator,
     #[schemars(description = "Records images and screenshots, converted to PNG.")]
     include_images: bool,
     #[schemars(description = "Records files copied in Finder, kept by their location.")]
@@ -172,6 +202,7 @@ impl Default for ClipboardValues {
             max_entries,
             max_entry_bytes,
             retention,
+            merge_separator,
             include_images,
             include_files,
             max_image_bytes,
@@ -184,6 +215,7 @@ impl Default for ClipboardValues {
             max_entries,
             max_entry_bytes,
             retention,
+            merge_separator,
             include_images,
             include_files,
             max_image_bytes,
@@ -216,6 +248,7 @@ impl TryFrom<ClipboardValues> for Clipboard {
             max_entries: v.max_entries,
             max_entry_bytes: v.max_entry_bytes,
             retention: v.retention,
+            merge_separator: v.merge_separator,
             include_images: v.include_images,
             include_files: v.include_files,
             max_image_bytes: v.max_image_bytes,
@@ -228,7 +261,7 @@ impl TryFrom<ClipboardValues> for Clipboard {
 
 #[cfg(test)]
 mod tests {
-    use super::{Clipboard, DEFAULT_IGNORED_CLIPBOARD_APPS, Retention};
+    use super::{Clipboard, DEFAULT_IGNORED_CLIPBOARD_APPS, MergeSeparator, Retention};
     use crate::config::Config;
 
     #[test]
@@ -237,6 +270,7 @@ mod tests {
         assert!(!defaults.enabled);
         assert_eq!(defaults, Clipboard::default());
         assert_eq!(defaults.retention, Retention::Week);
+        assert_eq!(defaults.merge_separator, MergeSeparator::Newline);
         assert!(defaults.include_images && defaults.include_files);
         assert_eq!(
             defaults.ignored_apps(),
@@ -253,6 +287,7 @@ mod tests {
     "max_entries": 50,
     "max_entry_bytes": 4096,
     "retention": "forever",
+    "merge_separator": "comma",
     "include_images": false,
     "include_files": false,
     "max_image_bytes": 65536,
@@ -265,6 +300,7 @@ mod tests {
         assert_eq!(config.clipboard.max_entries, 50);
         assert_eq!(config.clipboard.max_entry_bytes, 4096);
         assert_eq!(config.clipboard.retention, Retention::Forever);
+        assert_eq!(config.clipboard.merge_separator, MergeSeparator::Comma);
         assert!(!config.clipboard.include_images && !config.clipboard.include_files);
         assert_eq!(config.clipboard.max_image_bytes, 65536);
         assert_eq!(config.clipboard.ignored_apps(), ["com.example.vault"]);

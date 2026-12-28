@@ -16,6 +16,7 @@ declare module 'dupin' {
 
 	/** What `search` receives after the query. Dupin freezes it. */
 	export interface SearchContext {
+		readonly preferences: Preferences;
 		/** How many rows Dupin will show, at most 50. Rows beyond it are dropped. */
 		readonly limit: number;
 	}
@@ -92,6 +93,14 @@ declare module 'dupin' {
 		/** It acts on the item's `file`: while the file is gone, Dupin leaves it out. */
 		needsFile?: boolean;
 	}
+
+	type ActionData = Record<string, Json>;
+
+	type RunAction<Data extends ActionData> = {
+		[Name in keyof Data & string]: Omit<ItemAction, 'run' | 'data'> & {
+			run: Name;
+		} & (null extends Data[Name] ? { data?: Data[Name] } : { data: Data[Name] });
+	}[keyof Data & string];
 
 	/** An item of an `items` catalogue, which may carry words that also find it. */
 	export interface CatalogueItem extends Omit<Item, 'answer'> {
@@ -174,14 +183,14 @@ declare module 'dupin' {
 	 * is copied or pasted as written. `paste` needs the `clipboard: ['paste']` scope, and copies
 	 * without it. `alternate` makes ⌘Enter choose the action, for at most one action of an item.
 	 */
-	export type Action = (
+	export type Action<Data extends ActionData = ActionData> = (
 		| { title: string; copy: string; template?: boolean }
 		| { title: string; paste: string; template?: boolean }
 		| { title: string; open: string }
 		/** Shows the file at the absolute path selected in Finder; it opens nothing. */
 		| { title: string; reveal: string }
 		| PushAction
-		| ItemAction
+		| RunAction<Data>
 	) & { alternate?: boolean };
 
 	/**
@@ -393,10 +402,12 @@ declare module 'dupin' {
 	 * action or submitted a form, so it may also write, send and run programs. Dupin stops it
 	 * after 30 seconds.
 	 */
-	export type Actions = Record<
-		string,
-		(data: Json, ctx: ActionContext) => ActionEffect | void | Promise<ActionEffect | void>
-	>;
+	export type Actions<Data extends ActionData = ActionData> = {
+		[Name in keyof Data & string]: (
+			data: Data[Name],
+			ctx: ActionContext,
+		) => ActionEffect | void | Promise<ActionEffect | void>;
+	};
 
 	/**
 	 * What `events.clipboard` receives for each copy: as `clipboard.read()` returns it, except
@@ -541,6 +552,8 @@ declare module 'dupin' {
 		defaultSearch?: boolean;
 		/** Call `search` with an empty query as soon as the keyword is typed, for a package with something to show before anything is typed. */
 		emptyQuery?: boolean;
+		/** List the `items` matches under the keyword before `search` runs. Needs both `items` and `search`. */
+		catalogueFirst?: boolean;
 		/**
 		 * How the `items` catalogue is matched: `fuzzy` ranks items as apps are ranked, and
 		 * `words` keeps the items that hold every word typed, ignoring case, in the catalogue's
@@ -596,6 +609,7 @@ declare module 'dupin' {
 	} & ({ default?: false } | { default: true; title: string });
 
 	export type PreferenceDeclaration = { title: string } & (
+		| { type: 'text'; default: string }
 		| { type: 'checkbox'; default: boolean }
 		| { type: 'select'; options: string[]; default: string }
 		| { type: 'number'; min: number; max: number; default: number }
@@ -652,8 +666,12 @@ declare module 'dupin' {
 		snippets?: ['write'];
 		/** Each 0–366 days from today. */
 		calendar?: { access: ['read']; pastDays: number; futureDays: number };
-		/** `read` lists displays and reads the focused window; `arrange` moves and resizes it. Both need Accessibility. */
-		windows?: ('read' | 'arrange')[];
+		/**
+		 * `read` lists displays and reads the focused window; `arrange` moves and resizes it.
+		 * `list` finds open windows and `focus` brings a chosen one forward; `menu` finds the front
+		 * app's menu commands and `press` runs a chosen one. All need Accessibility.
+		 */
+		windows?: ('read' | 'arrange' | 'list' | 'focus' | 'menu' | 'press')[];
 		/**
 		 * `frontmost` reads which app was in front when the panel opened; `document` reads the
 		 * file its focused window showed. Neither needs an action the user chose.
@@ -1088,8 +1106,40 @@ declare module 'dupin' {
 		readonly app: { readonly name: string; readonly bundleId: string | null };
 	}
 
-	/** `windows` capability: the focused window of the app that was in front when the panel opened. */
+	/** A window or menu command the current search may offer. Show both labels unchanged on its row. */
+	export interface WindowChoice {
+		/** Names the choice until the user leaves the command, the next search starts or access changes. */
+		readonly id: string;
+		readonly title: string;
+		/** The app's name, followed for a menu command by the menus that hold it. */
+		readonly subtitle: string;
+	}
+
+	export interface WindowChoices {
+		readonly choices: readonly WindowChoice[];
+		/** Whether Dupin reached its limits before it had read everything. Tell the user when it did. */
+		readonly truncated: boolean;
+	}
+
+	/**
+	 * `windows` capability: the focused window of the app that was in front when the panel opened,
+	 * and choices of open windows and of that app's menu commands.
+	 */
 	export const windows: {
+		/** Open standard windows with a title; macOS may leave out those in other Spaces. Works only in a search and needs `list`. */
+		list(): Promise<WindowChoices>;
+		/** Enabled menu commands of the app that was in front. Works only in a search and needs `menu`. */
+		menu(): Promise<WindowChoices>;
+		/**
+		 * Brings the window forward, once, from the row the user chose: its only action must be
+		 * `{ title: 'Focus Window', run: 'focus', data: id }`. Needs `list` and `focus`.
+		 */
+		focus(id: string): Promise<void>;
+		/**
+		 * Runs the menu command, once, from the row the user chose: its only action must be
+		 * `{ title: 'Run Command', run: 'press', data: id }`. Needs `menu` and `press`.
+		 */
+		press(id: string): Promise<void>;
 		/** Every display, the primary one first. Needs `read`. */
 		displays(): Promise<WindowDisplay[]>;
 		/** That window, or `null` when the app has none. Needs `read`. */

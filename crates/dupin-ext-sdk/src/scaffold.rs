@@ -18,6 +18,8 @@ const ROLLDOWN_VERSION: &str = "1.3.2";
 pub enum Template {
     JavaScript,
     TypeScript,
+    Catalogue,
+    Action,
     Bundled,
 }
 
@@ -67,7 +69,9 @@ fn files(name: &str, title: &str, template: Template) -> Vec<(&'static str, Stri
     let string = |value: &str| Value::from(value).to_string();
     let (source, main) = match template {
         Template::JavaScript => (String::new(), format!(",\n\t\t\"main\": {}", string(JS_SOURCE))),
-        Template::TypeScript => (String::new(), format!(",\n\t\t\"main\": {}", string(TS_SOURCE))),
+        Template::TypeScript | Template::Catalogue | Template::Action => {
+            (String::new(), format!(",\n\t\t\"main\": {}", string(TS_SOURCE)))
+        }
         Template::Bundled => (
             format!(
                 "\n\t\"source\": {},\n\t\"devDependencies\": {{\n\t\t\"rolldown\": {}\n\t}},",
@@ -86,7 +90,7 @@ fn files(name: &str, title: &str, template: Template) -> Vec<(&'static str, Stri
 
     let (install_command, build_note, build_command, build_section) = match template {
         Template::JavaScript => ("", "", "", String::new()),
-        Template::TypeScript => (
+        Template::TypeScript | Template::Catalogue | Template::Action => (
             "",
             "",
             "",
@@ -103,9 +107,31 @@ fn files(name: &str, title: &str, template: Template) -> Vec<(&'static str, Stri
             ),
         ),
     };
+    let (entry, fixture, usage, query) = match template {
+        Template::Catalogue => (
+            include_str!("../templates/catalogue.ts"),
+            include_str!("../templates/catalogue.json"),
+            "a symbol name. Enter copies the symbol.",
+            "arrow",
+        ),
+        Template::Action => (
+            include_str!("../templates/action.ts"),
+            include_str!("../templates/action.json"),
+            "some text. Enter shows its word count.",
+            "'two words'",
+        ),
+        _ => (
+            include_str!("../templates/main.ts"),
+            include_str!("../templates/fixture.json"),
+            "a name to greet it. Enter copies the greeting.",
+            "Dupin",
+        ),
+    };
     let fill = |text: &str| {
         text.replace("{{title}}", title)
             .replace("{{keyword}}", name)
+            .replace("{{usage}}", usage)
+            .replace("{{query}}", query)
             .replace("{{source}}", TS_SOURCE)
             .replace("{{main_dir}}", TS_MAIN_DIR)
             .replace("{{main}}", TS_MAIN)
@@ -118,10 +144,7 @@ fn files(name: &str, title: &str, template: Template) -> Vec<(&'static str, Stri
     let mut files = vec![
         (MANIFEST_FILE, manifest),
         (crate::DECLARATIONS_FILE, DECLARATIONS.to_owned()),
-        (
-            "fixtures/search.json",
-            include_str!("../templates/fixture.json").to_owned(),
-        ),
+        ("fixtures/search.json", fixture.to_owned()),
         ("README.md", fill(include_str!("../templates/README.md"))),
     ];
     match template {
@@ -132,8 +155,8 @@ fn files(name: &str, title: &str, template: Template) -> Vec<(&'static str, Stri
                 include_str!("../templates/jsconfig.json").to_owned(),
             ),
         ]),
-        Template::TypeScript | Template::Bundled => files.extend([
-            (TS_SOURCE, include_str!("../templates/main.ts").to_owned()),
+        Template::TypeScript | Template::Catalogue | Template::Action | Template::Bundled => files.extend([
+            (TS_SOURCE, entry.to_owned()),
             (
                 "tsconfig.json",
                 include_str!("../templates/tsconfig.json").to_owned(),

@@ -6,7 +6,9 @@ use super::{Busy, Ui, query::mark_session_query};
 
 impl Ui {
     pub(super) fn apply(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+        self.collection.reconcile(&self.session);
         if entered(&mut self.entered, &self.session) {
+            self.extensions.bridge.clear_window_choices();
             self.entering = self.on_screen();
             if self.entering {
                 self.entered_at = tx.clock();
@@ -36,7 +38,7 @@ impl Ui {
                 Effect::ClearQuery => {
                     self.script_card = None;
                     self.script_entry = None;
-                    self.action_screen = None;
+                    self.discard_action_screen();
                     if let Some(picker) = &mut self.picker {
                         picker.original.clear();
                     } else {
@@ -111,12 +113,26 @@ impl Ui {
                     Action::Extension { extension, request } => {
                         self.run_extension_request(extension, request, tx)
                     }
+                    Action::PauseHistory => {
+                        let effects = self.session.start_private_search();
+                        self.apply(effects, tx);
+                    }
+                    Action::ForgetUsage => {
+                        let effects = self.session.forget_usage();
+                        let message = if effects.contains(&Effect::SaveHistory) {
+                            "Cleared local usage for this app"
+                        } else {
+                            "No local usage to forget"
+                        };
+                        self.apply(effects, tx);
+                        self.timed_notice(message.into(), tx);
+                    }
                     Action::SetPinned { app, pinned } => self.set_app_pinned(app, pinned),
                     Action::Duplicate(path) => self.duplicate_file(path),
                     Action::Compress(path) => self.compress_file(path),
                     Action::OpenWith { path, application } => self
                         .run_workspace_action(dupin_mac::workspace::Action::OpenWith { path, application }),
-                    Action::Open(path) => self.run_workspace_action(dupin_mac::workspace::Action::Open(path)),
+                    Action::Open(path) => self.open_file(path),
                     Action::Reveal(path) => {
                         self.run_workspace_action(dupin_mac::workspace::Action::Reveal(path))
                     }
@@ -149,6 +165,18 @@ impl Ui {
                 &self.session.layout_key(self.session.selected()),
             ));
         }
+    }
+
+    pub(super) fn open_file(&self, path: std::path::PathBuf) {
+        let preferred = self
+            .configuration
+            .values
+            .borrow()
+            .preferred_app(&path)
+            .map(str::to_owned);
+        self.run_native_action(move || {
+            dupin_mac::workspace::run(&dupin_mac::workspace::open_action(path, preferred.as_deref()))
+        });
     }
 
     pub(super) fn run_workspace_action(&self, action: dupin_mac::workspace::Action) {
