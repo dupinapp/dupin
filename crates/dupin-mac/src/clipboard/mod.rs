@@ -150,16 +150,26 @@ fn poll() {
     let board = NSPasteboard::generalPasteboard();
     let mut seen = board.changeCount();
     let mut previous = frontmost();
+    let mut cleared = None;
     loop {
         std::thread::sleep(INTERVAL);
         let stop = autoreleasepool(|_| {
             let current = frontmost();
             let count = board.changeCount();
             let apps = if count == seen {
-                [None, None]
+                Vec::new()
             } else {
-                [previous.take(), current.clone()]
+                let mut apps = cleared
+                    .take()
+                    .filter(|(at, _)| *at == count)
+                    .map_or_else(Vec::new, |(_, apps)| apps);
+                for app in [previous.take(), current.clone()] {
+                    apps.retain(|seen| *seen != app);
+                    apps.push(app);
+                }
+                apps
             };
+            let unfinished = count != seen && Board::types(&*board).is_empty();
             let listeners = {
                 let mut hub = HUB.lock().unwrap();
                 if hub.subscribers.is_empty() {
@@ -171,6 +181,11 @@ fn poll() {
                         count,
                         apps: app_ids(&apps),
                     });
+                }
+                if unfinished {
+                    cleared = Some((count, apps));
+                    previous = current;
+                    return false;
                 }
                 hub.subscribers
                     .iter_mut()
