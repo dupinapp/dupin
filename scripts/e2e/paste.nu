@@ -15,6 +15,11 @@ use driver.nu [
 use ../e2e-state.nu [has-match is-focused-query]
 
 export def extension-paste-stage [out: path] {
+    if (textedit-running) {
+        error make {
+            msg: 'TextEdit is already running, and this stage would close its documents'
+        }
+    }
     let note = $out | path join 'Party plan.txt'
     'Bring: ' | save --force $note
     ^open -a TextEdit $note
@@ -24,7 +29,11 @@ export def extension-paste-stage [out: path] {
     } catch {|error| $error }
     ^pkill -x TextEdit | complete | ignore
     if $failure != null { error make $failure }
-    wait-condition 'TextEdit quitting' { (^pgrep -x TextEdit | complete).exit_code != 0 }
+    wait-condition 'TextEdit quitting' { not (textedit-running) }
+}
+
+def textedit-running []: nothing -> bool {
+    (^pgrep -x TextEdit | complete).exit_code == 0
 }
 
 def paste-emoji [out: path] {
