@@ -46,6 +46,7 @@ A folder whose `package.json` has no `dupin` key is not an extension, and Settin
 
 ```json
 "preferences": {
+	"project": { "title": "Project ID", "type": "text", "default": "" },
 	"compact": { "title": "Compact rows", "type": "checkbox", "default": true },
 	"range": { "title": "Range", "type": "select", "options": ["1d", "7d"], "default": "7d" },
 	"count": { "title": "Rows", "type": "number", "min": 1, "max": 100, "default": 20 }
@@ -54,16 +55,21 @@ A folder whose `package.json` has no `dupin` key is not an extension, and Settin
 
 | `type`     | Takes                   |
 | ---------- | ----------------------- |
+| `text`     | `default`               |
 | `checkbox` | `default`               |
 | `select`   | `options`, `default`    |
 | `number`   | `min`, `max`, `default` |
+
+A `text` preference is a single line of up to 1,024 UTF-8 bytes. Empty strings are valid, including when clearing a non-empty default. Control characters and Unicode line and paragraph separators are rejected. Use it only for non-secret values. The extension receives the exact string, including spaces.
+
+In Settings → Extensions, select the installed package, edit the field and press Return to save. To set the same value in `config.jsonc`, use `"extension_preferences": { "my-extension": { "project": "project-1" } }`. Names must match the package and its declared text field exactly. Saving the default in Settings removes the override, and removes the section once nothing is left in it. Saving also drops values for fields the package no longer declares. The values stay on this Mac.
 
 Every `search`, `items`, action and event call receives them as `ctx.preferences`, frozen throughout. Changing preferences drops the catalogue, so the next use rebuilds it with the new values.
 
 <details>
 <summary>Where the values come from</summary>
 
-A built-in feature that ships as a package reads these values from its Settings rows; any other package receives its defaults for now. A shipped package for a built-in that reads `config.jsonc`, such as [Snippets](./snippets.md) and [Web searches](./web-searches.md), also receives that built-in's settings without declaring them (such as the list of snippets or web searches); a copy receives them only while unchanged.
+A built-in feature that ships as a package reads these values from its Settings rows; other packages receive defaults for fields other than `text`. A shipped package for a built-in that reads `config.jsonc`, such as [Snippets](./snippets.md) and [Web searches](./web-searches.md), also receives that built-in's settings without declaring them (such as the list of snippets or web searches); a copy receives them only while unchanged.
 
 </details>
 

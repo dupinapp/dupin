@@ -4,6 +4,7 @@
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
 use e2e/bottom.nu bottom-stage
+use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
@@ -27,6 +28,7 @@ use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
 use e2e/window-choices.nu window-choices-stage
+use e2e/text-preference.nu text-preference-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -34,6 +36,8 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
         bottom-stage $out
+        pause-history-stage $out
+        forget-usage-stage $out
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out $cli
@@ -53,6 +57,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         extension-consent-stage $out
         source-review-stage $out $cli
         saved-data-stage $out $cli
+        text-preference-stage $out $cli
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out

@@ -25,6 +25,7 @@ use rune::{AppHandle, Cx, El, Icon, ScrollSpec, Shortcut, ShortcutError, Tx, col
 use rune_kit::Kit;
 
 use self::controls::{DESCRIPTION, ROW_PX};
+pub(crate) use self::extensions::TextPreference;
 use self::general::LoginPreference;
 use self::shortcut::ShortcutState;
 use crate::hotkey::{Binding, LauncherShortcut};
@@ -1594,6 +1595,13 @@ mod tests {
             vec!["fixture: invalid manifest".into()],
         );
         prefs_state.reflect_extension_access(bridge);
+        prefs_state.reflect_text_preferences(vec![TextPreference {
+            package: "words".into(),
+            name: "project".into(),
+            title: "Project".into(),
+            default: String::new(),
+            saved: String::new(),
+        }]);
         prefs_state.page = Page::Extensions;
         let mut runtime = rune::Runtime::new(prefs_state, view, SIZE, rune::Env::default());
         runtime.on_key = Some(Prefs::key);
@@ -1659,6 +1667,42 @@ mod tests {
         runtime.frame(1.0);
         assert!(keys(&runtime).iter().any(|k| k == "extension-0"));
         assert_eq!(switch(&runtime, "Words"), Some(false));
+        runtime.update(|_, tx| tx.focus("preference-words-project", false));
+        runtime.frame(0.0);
+        runtime.paste("My Project");
+        runtime.frame(0.0);
+        assert!(runtime.state.config.extension_preferences.is_empty());
+        let removed = (0..16).map(|index| (format!("removed_{index}"), "old".into()));
+        runtime
+            .state
+            .current
+            .borrow_mut()
+            .extension_preferences
+            .insert("words".into(), removed.collect());
+        runtime.key(key(rune::Key::Enter));
+        runtime.frame(0.0);
+        assert_eq!(
+            runtime.state.config.extension_preferences["words"],
+            [("project".to_owned(), "My Project".to_owned())].into()
+        );
+        runtime.paste(" stale");
+        runtime.frame(0.0);
+        runtime
+            .state
+            .access
+            .as_ref()
+            .unwrap()
+            .set_blocked(&words, &revision, true)
+            .unwrap();
+        runtime.key(key(rune::Key::Enter));
+        runtime.frame(0.0);
+        assert_eq!(
+            runtime.state.config.extension_preferences["words"]["project"],
+            "My Project"
+        );
+        runtime.frame(1.0);
+        assert_eq!(switch(&runtime, "Words"), None);
+        assert!(!keys(&runtime).iter().any(|k| k == "preference-words-project"));
     }
 
     #[test]
