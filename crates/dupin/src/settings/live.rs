@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -409,12 +410,16 @@ fn save_to_disk(
         }
         let before = config_object(&effective.config)?;
         let after = config_object(&current)?;
+        let mut cleared = false;
+        for key in before.keys().filter(|key| !after.contains_key(*key)) {
+            cleared |= overlay.remove(key).is_some();
+        }
         overlay.extend(
             after
                 .into_iter()
                 .filter(|(key, value)| before.get(key) != Some(value)),
         );
-        if overlay.is_empty() && dropped.is_empty() {
+        if overlay.is_empty() && dropped.is_empty() && !cleared {
             return Ok(None);
         }
         unchanged_since(paths, &layers)?;
@@ -495,30 +500,28 @@ fn merge(
         return Err("could not compare config.jsonc".into());
     };
 
-    for (key, desired_value) in desired {
+    for key in base.keys().chain(desired.keys()).collect::<BTreeSet<_>>() {
         if locked.contains(key) {
             continue;
         }
-        let Some(base_value) = base.get(key) else {
-            return Err("could not compare config.jsonc".into());
+        let wanted = desired.get(key);
+        let current_value = merged.get(key);
+        let base_value = match original_base.as_ref().map(|original| original.get(key)) {
+            Some(original) if original == current_value => original,
+            _ => base.get(key),
         };
-        let Some(current_value) = merged.get(key) else {
-            return Err("could not compare config.jsonc".into());
-        };
-        let base_value = original_base
-            .as_ref()
-            .and_then(|base| base.get(key))
-            .filter(|original| *original == current_value)
-            .unwrap_or(base_value);
-        if desired_value == base_value {
+        if wanted == base_value {
             continue;
         }
-        if current_value != base_value && current_value != desired_value {
+        if current_value != base_value && current_value != wanted {
             return Err(
                 "configuration changed on disk; resolve the conflicting setting before saving".into(),
             );
         }
-        merged.insert(key.clone(), desired_value.clone());
+        match wanted {
+            Some(value) => merged.insert(key.clone(), value.clone()),
+            None => merged.remove(key),
+        };
     }
 
     Config::from_object(merged.clone()).map_err(|_| "could not merge config.jsonc".into())
@@ -732,6 +735,99 @@ mod tests {
         );
         assert_eq!(stored(&overlay), None);
         assert!(!temp.path().join("data/storage").exists(), "no key read");
+    }
+
+    fn with_web_search_and_alias(config: &Config) -> Config {
+        let added = Config::parse(
+            r#"{ "web_searches": { "d": { "name": "Docs", "url": "https://docs.example/?q={query}" } }, "aliases": { "c": "calendar" } }"#,
+        )
+        .unwrap();
+        Config {
+            web_searches: added.web_searches,
+            aliases: added.aliases,
+            ..config.clone()
+        }
+    }
+
+    #[test]
+    fn keys_left_out_while_unset_can_be_created_and_cleared_in_a_writable_file() {
+        let source = "{\n  // kept\n  \"future_key\": 1,\n  \"file_limit\": 20\n}\n";
+        let (result, saved) = save_over(source, |config| *config = with_web_search_and_alias(config));
+        result.unwrap();
+        assert!(
+            saved.contains("// kept") && saved.contains("\"future_key\": 1"),
+            "{saved}"
+        );
+        assert!(
+            saved.contains("\"web_searches\"") && saved.contains("\"aliases\""),
+            "{saved}"
+        );
+
+        let (result, cleared) = save_over(&saved, |config| {
+            config.web_searches = None;
+            config.aliases = Default::default();
+        });
+        result.unwrap();
+        assert!(
+            cleared.contains("// kept") && cleared.contains("\"future_key\": 1"),
+            "{cleared}"
+        );
+        assert!(
+            !cleared.contains("web_searches") && !cleared.contains("aliases"),
+            "{cleared}"
+        );
+    }
+
+    #[test]
+    fn keys_left_out_while_unset_are_stored_cleared_and_checked_for_conflicts() {
+        let temp = TempDir::new();
+        let base_source = r#"{ "position": "top" }"#;
+        let (paths, target, overlay) = linked_base(&temp, base_source);
+        let (base, _, _) = super::super::load(&paths);
+        let (updates, receiver) = mpsc::channel();
+        let service = Service::told(paths, move |update| updates.send(update).unwrap());
+
+        let added = with_web_search_and_alias(&base);
+        let saved = receive_revision(&receiver, service.save(&base, &added).unwrap());
+        assert_eq!(saved.save_problem, None);
+        assert_eq!(saved.result.unwrap(), added);
+
+        let conflicting = Config {
+            web_searches: Some(Default::default()),
+            ..base.clone()
+        };
+        let rejected = receive_revision(&receiver, service.save(&base, &conflicting).unwrap());
+        assert!(rejected.save_problem.unwrap().contains("conflicting setting"));
+        assert_eq!(rejected.result.unwrap(), added);
+
+        let cleared = receive_revision(&receiver, service.save(&added, &base).unwrap());
+        assert_eq!(cleared.save_problem, None);
+        assert_eq!(cleared.result.unwrap(), base);
+        assert_eq!(stored(&overlay), None);
+        assert_eq!(fs::read_to_string(target).unwrap(), base_source);
+    }
+
+    #[test]
+    fn a_managed_web_search_table_cannot_be_replaced_or_cleared() {
+        let temp = TempDir::new();
+        let (paths, _, overlay) = linked_base(&temp, r#"{ "web_searches": {} }"#);
+        let (base, _, _) = super::super::load(&paths);
+        let (updates, receiver) = mpsc::channel();
+        let service = Service::told(paths, move |update| updates.send(update).unwrap());
+        for web_searches in [None, with_web_search_and_alias(&base).web_searches] {
+            let desired = Config {
+                web_searches,
+                ..base.clone()
+            };
+            let refused = receive_revision(&receiver, service.save(&base, &desired).unwrap());
+            assert!(
+                refused
+                    .save_problem
+                    .unwrap()
+                    .contains("'web_searches' is set in read-only")
+            );
+        }
+        assert_eq!(stored(&overlay), None);
     }
 
     #[test]

@@ -37,3 +37,7 @@ extend-exclude = [
 	"crates/dupin-sync/data/*.txt",
 	"packaging/licences/CC-BY-3.0-US.txt",
 ]
+
+[type.kana]
+extend-glob = ["kana.rs"]
+extend-words = { ba = "ba", fo = "fo", gya = "gya", myu = "myu" }

@@ -1,9 +1,12 @@
+mod kana;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use crate::fuzzy::{self, Match};
 
 pub const FUZZY: &str = "builtin.fuzzy";
+pub const KANA: &str = "builtin.kana";
 const PREFIX: &str = "builtin.prefix";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -219,6 +222,7 @@ impl Filters {
         };
         filters.register(Arc::new(Fuzzy));
         filters.register(Arc::new(Prefix));
+        filters.register(Arc::new(kana::Kana));
         filters
     }
 
@@ -312,6 +316,9 @@ mod tests {
         assert_eq!(source.current().matcher.name(), PREFIX);
         assert!(source.set(stages(PREFIX, Sorter::Title)));
         assert_eq!(source.current().sorter, Sorter::Title);
-        assert_eq!(filters.matcher_names().collect::<Vec<_>>(), [FUZZY, PREFIX]);
+        assert_eq!(
+            filters.matcher_names().collect::<Vec<_>>(),
+            [FUZZY, "builtin.kana", PREFIX]
+        );
     }
 }
