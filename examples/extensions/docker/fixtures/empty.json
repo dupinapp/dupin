@@ -1,0 +1,48 @@
+{
+	"fixture": 1,
+	"description": "An empty successful listing offers no actions.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "list",
+				"args": [
+					"--host=unix:///var/run/docker.sock",
+					"container",
+					"ls",
+					"--all",
+					"--no-trunc",
+					"--format={{.ID}}|{{.Names}}|{{.State}}"
+				],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "empty",
+						"title": "No local Docker containers"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

@@ -1,0 +1,121 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "a+b (1) \\b, c+d",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "extract matches"
+		},
+		{
+			"activate": "Regex Extract Matches"
+		},
+		{
+			"fill": {
+				"pattern": "\\b1"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"error": "Use up to 64 characters with literals, character classes, dots and an optional final +.",
+							"id": "pattern",
+							"required": true,
+							"title": "Pattern",
+							"type": "text",
+							"value": "\\b1"
+						}
+					],
+					"name": "pattern",
+					"submit": "Replace Clipboard Text",
+					"title": "Regex Extract Matches",
+					"type": "form"
+				},
+				"clipboard": null
+			}
+		},
+		{
+			"fill": {
+				"pattern": "a+b"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"error": "Use up to 64 characters with literals, character classes, dots and an optional final +.",
+							"id": "pattern",
+							"required": true,
+							"title": "Pattern",
+							"type": "text",
+							"value": "a+b"
+						}
+					],
+					"name": "pattern",
+					"submit": "Replace Clipboard Text",
+					"title": "Regex Extract Matches",
+					"type": "form"
+				},
+				"clipboard": null
+			}
+		},
+		{
+			"fill": {
+				"pattern": "[^0-9,]+"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"clipboard": ["a+b (\n) \\b\n c+d"],
+				"panel": "hide"
+			}
+		},
+		{
+			"fill": {
+				"pattern": "[()+]+"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"clipboard": ["+\n(\n)\n+"],
+				"panel": "hide"
+			}
+		},
+		{
+			"fill": {
+				"pattern": "a\\+b"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"clipboard": ["a+b"],
+				"panel": "hide"
+			}
+		},
+		{
+			"fill": {
+				"pattern": "\\\\b"
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"clipboard": ["\\b"],
+				"panel": "hide"
+			}
+		}
+	]
+}

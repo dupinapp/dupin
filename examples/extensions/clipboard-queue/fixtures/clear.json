@@ -1,0 +1,42 @@
+{
+	"fixture": 1,
+	"replies": {
+		"storage": [
+			{
+				"bad": true
+			},
+			"keep"
+		]
+	},
+	"steps": [
+		{
+			"query": ""
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"toasts": ["Invalid queue item. Discard it to continue."],
+				"clipboard": null
+			}
+		},
+		{
+			"activate": "Discard Next",
+			"expect": {
+				"storage": ["keep"],
+				"toasts": ["Discarded one item"],
+				"clipboard": null
+			}
+		},
+		{
+			"query": ""
+		},
+		{
+			"activate": "Clear Queue",
+			"expect": {
+				"storage": [],
+				"toasts": ["Cleared queue"],
+				"clipboard": null
+			}
+		}
+	]
+}

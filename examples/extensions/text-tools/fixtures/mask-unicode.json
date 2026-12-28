@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "😀 1 é\r\n2",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Regex Mask Numbers"
+		},
+		{
+			"activate": "Regex Mask Numbers",
+			"expect": {
+				"clipboard": ["😀 • é\r\n•"],
+				"panel": "hide"
+			}
+		}
+	]
+}

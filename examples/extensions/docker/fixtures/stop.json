@@ -1,0 +1,90 @@
+{
+	"fixture": 1,
+	"description": "Only stop the selected container by full ID.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "list",
+				"args": [
+					"--host=unix:///var/run/docker.sock",
+					"container",
+					"ls",
+					"--all",
+					"--no-trunc",
+					"--format={{.ID}}|{{.Names}}|{{.State}}"
+				],
+				"status": 0,
+				"stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|api|running\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|cache|exited\n--bad|bad|running\n",
+				"stderr": ""
+			},
+			{
+				"profile": "stop",
+				"args": [
+					"--host=unix:///var/run/docker.sock",
+					"container",
+					"stop",
+					"--",
+					"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "api",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"title": "Copy Container ID"
+							},
+							{
+								"run": {
+									"action": "stop",
+									"data": {
+										"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+									}
+								},
+								"title": "Stop Container"
+							}
+						],
+						"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"keywords": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+						"subtitle": "running · aaaaaaaaaaaa",
+						"title": "api"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Stop Container",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "stop",
+						"data": { "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Container stopped"]
+			}
+		}
+	]
+}

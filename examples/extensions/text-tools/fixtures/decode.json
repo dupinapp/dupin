@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "a%3F%20%E9%87%8F",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "URL Decode Component"
+		},
+		{
+			"activate": "URL Decode Component",
+			"expect": {
+				"clipboard": ["a? 量"],
+				"panel": "hide"
+			}
+		}
+	]
+}

@@ -1,0 +1,18 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": null
+	},
+	"steps": [
+		{
+			"query": "Regex Mask Numbers"
+		},
+		{
+			"activate": "Regex Mask Numbers",
+			"expect": {
+				"toasts": ["Copy text up to 8,192 UTF-16 units first."],
+				"clipboard": null
+			}
+		}
+	]
+}
