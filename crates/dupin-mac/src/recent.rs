@@ -3,8 +3,52 @@ use std::sync::Arc;
 
 use dupin_core::kind::Kinds;
 use dupin_core::{Item, Provider, ProviderError, Request, session::RecentHistory};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::AppsProvider;
+
+pub struct RecentFolders {
+    pub history: RecentHistory,
+    pub kinds: Kinds,
+}
+
+impl Provider for RecentFolders {
+    fn search(&self, request: &Request, emit: &mut dyn FnMut(Vec<Item>)) -> Result<(), ProviderError> {
+        if request.limit == 0 || request.is_cancelled() {
+            return Ok(());
+        }
+        let query = folded(request.query.trim());
+        let items: Vec<_> = self
+            .history
+            .ranked_ids()
+            .iter()
+            .take_while(|_| !request.is_cancelled())
+            .filter_map(|id| recent_folder(&self.kinds, Path::new(id), &query))
+            .take(request.limit)
+            .collect();
+        if !items.is_empty() && !request.is_cancelled() {
+            emit(items);
+        }
+        Ok(())
+    }
+}
+
+fn folded(text: &str) -> String {
+    text.nfc().collect::<String>().to_lowercase()
+}
+
+fn recent_folder(kinds: &Kinds, path: &Path, query: &str) -> Option<Item> {
+    let title = path.file_name()?.to_string_lossy();
+    if !path.is_absolute()
+        || !folded(&title).contains(query)
+        || path.extension().is_some_and(|extension| extension == "app")
+        || !path.is_dir()
+        || crate::folder::is_package(path)
+    {
+        return None;
+    }
+    Some(kinds.file(path.to_owned(), title.into_owned(), Vec::new(), true))
+}
 
 pub struct RecentProvider {
     apps: Arc<AppsProvider>,
@@ -91,6 +135,13 @@ mod tests {
         std::fs::write(&file, "fixture").unwrap();
         let rows = crate::kinds::Rows::native();
         let kinds = rows.kinds.clone();
+        assert!(recent_folder(&kinds, &root, "dupin").is_some());
+        assert!(recent_folder(&kinds, &root, "other").is_none());
+        assert!(recent_folder(&kinds, &app, "").is_none());
+        assert!(recent_folder(&kinds, &file, "").is_none());
+        let voiced = root.join("ケ\u{3099}ーム");
+        std::fs::create_dir_all(&voiced).unwrap();
+        assert!(recent_folder(&kinds, &voiced, &folded("ゲー")).is_some());
         let apps = AppsProvider::fixed([(app.clone(), "Display name".into(), Vec::new())], rows);
         let expected = Item {
             icon: Some(dupin_core::Icon::File(app.clone())),
