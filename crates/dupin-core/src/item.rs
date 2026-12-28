@@ -49,6 +49,8 @@ pub enum Action {
         app: PathBuf,
         pinned: bool,
     },
+    PauseHistory,
+    ForgetUsage,
     OpenPreferences,
     OpenSnapshots(Option<String>),
     ResumeSnapshot(String),
