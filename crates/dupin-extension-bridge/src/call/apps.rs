@@ -48,23 +48,20 @@ impl Effect for Control {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<Running> + Handler<Control>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "running" => {
-            let Nothing {} = op.decode()?;
-            Ok(json!({ "apps": host.handle(Running)? }))
-        }
-        method @ ("hide" | "quit" | "forceQuit") => {
-            let target = op.decode::<AppArgs>()?.target()?;
-            let action = match method {
-                "hide" => Control::Hide(target),
-                _ => Control::Quit {
-                    target,
-                    force: method == "forceQuit",
-                },
-            };
-            Ok(json!({ "outcome": host.handle(action)? }))
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn running(host: &impl Handler<Running>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    Ok(json!({ "apps": host.handle(Running)? }))
+}
+
+pub(super) fn control(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
+    let target = || op.decode::<AppArgs>()?.target();
+    let action = match op.method {
+        "hide" => Control::Hide(target()?),
+        "quit" | "forceQuit" => Control::Quit {
+            target: target()?,
+            force: op.method == "forceQuit",
+        },
+        _ => return Err(op.unknown()),
+    };
+    Ok(json!({ "outcome": host.handle(action)? }))
 }

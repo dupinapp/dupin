@@ -48,12 +48,13 @@ impl Effect for Control {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<Devices> + Handler<Control>), op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn devices(host: &impl Handler<Devices>, op: &Op<'_>) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    host.handle(Devices)
+}
+
+pub(super) fn control(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
     let (id, setting) = match op.method {
-        "devices" => {
-            let Nothing {} = op.decode()?;
-            return host.handle(Devices);
-        }
         "setDefault" => {
             let DefaultArgs { direction, id } = op.decode()?;
             (id, Setting::Default(direction))
