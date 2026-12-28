@@ -26,6 +26,7 @@ use crate::services::Failure;
 use crate::{Asker, Session};
 
 pub(crate) use exec::placeholder;
+pub(crate) use host::links::{Held, IssuedLinks};
 
 struct Op<'a> {
     name: &'a str,

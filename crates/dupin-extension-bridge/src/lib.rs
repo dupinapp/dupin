@@ -1,6 +1,5 @@
 mod call;
 mod consent;
-mod held;
 pub mod services;
 pub mod storage;
 mod watch;
@@ -89,7 +88,7 @@ pub struct Session {
     generation: Generation,
     trigger: Trigger,
     namespace: String,
-    links: Mutex<HashSet<String>>,
+    links: call::IssuedLinks,
     refused: Arc<Mutex<HashSet<OsPermission>>>,
 }
 
@@ -101,27 +100,6 @@ impl Session {
             services: Arc::new(self),
         }
     }
-
-    fn hold(&self, url: String) -> String {
-        let link = self
-            .bridge
-            .held
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .hold(&self.package, self.generation, url);
-        self.links
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(link.clone());
-        link
-    }
-
-    fn issue_links<'a>(&self, links: impl IntoIterator<Item = &'a str>) {
-        self.links
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .extend(links.into_iter().map(str::to_owned));
-    }
 }
 
 impl HostServices for Session {
@@ -132,10 +110,7 @@ impl HostServices for Session {
     }
 
     fn opens(&self, url: &str) -> bool {
-        self.links
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .contains(url)
+        self.links.contains(url)
     }
 
     fn call(
@@ -243,7 +218,7 @@ struct Inner {
     shown_roots: Mutex<HashMap<PathBuf, String>>,
     home: Mutex<Option<PathBuf>>,
     watches: watch::Watches,
-    held: Mutex<held::Held>,
+    held: Mutex<call::Held>,
     listener: Mutex<Option<Listener>>,
 }
 
@@ -835,7 +810,7 @@ impl Inner {
             generation,
             trigger,
             namespace: storage::namespace(id, state.origins.get(id).copied().unwrap_or_default()),
-            links: Mutex::default(),
+            links: call::IssuedLinks::default(),
             refused: Arc::default(),
         })
     }
