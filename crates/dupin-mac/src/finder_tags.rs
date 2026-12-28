@@ -25,6 +25,8 @@ const COLOURS: u8 = 8;
 const SYMBOLIC_LINK: &str = "it is a symbolic link";
 const NOT_A_FILE: &str = "it is not a file or a folder";
 
+type FileLock = Arc<Mutex<()>>;
+
 #[derive(Debug)]
 enum Problem {
     Unchanged(String),
@@ -63,8 +65,8 @@ impl Tags {
 pub fn set(path: &Path, tag: &str, add: bool) -> Result<(), String> {
     autoreleasepool(|_| {
         let (file, metadata) = open(path)?;
-        let edits = edits_of(&metadata);
-        let _editing = edits.lock().unwrap_or_else(PoisonError::into_inner);
+        let lock = lock_of(&metadata);
+        let _editing = lock.lock().unwrap_or_else(PoisonError::into_inner);
         edit(&file, tag, add, new_entry)
     })
     .map_err(|problem| match problem {
@@ -81,11 +83,11 @@ pub fn set(path: &Path, tag: &str, add: bool) -> Result<(), String> {
     })
 }
 
-fn edits_of(metadata: &Metadata) -> Arc<Mutex<()>> {
-    static EDITS: Mutex<BTreeMap<(u64, u64), Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
-    let mut edits = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
-    edits.retain(|_, edit| Arc::strong_count(edit) > 1);
-    Arc::clone(edits.entry((metadata.dev(), metadata.ino())).or_default())
+fn lock_of(metadata: &Metadata) -> FileLock {
+    static LOCKS: Mutex<BTreeMap<(u64, u64), FileLock>> = Mutex::new(BTreeMap::new());
+    let mut locks = LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
+    locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+    Arc::clone(locks.entry((metadata.dev(), metadata.ino())).or_default())
 }
 
 fn edit(
