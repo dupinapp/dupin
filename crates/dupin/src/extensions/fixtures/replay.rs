@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 use super::super::provider::{DETAIL_ROW, form_of, row_item};
 use super::super::{ACTION_DEADLINE, Extension, QUERY_DEADLINE, Role};
 use super::{Held, Press, Replay, StepResult, fixture_host, guest_environment, query_rows, record, services};
+use crate::ui::handoff;
 
 const MAX_DEPTH: usize = 8;
 
@@ -20,7 +21,7 @@ const MAX_DEPTH: usize = 8;
 enum Caller {
     Row,
     Form,
-    OtherSource,
+    Handoff,
 }
 
 struct Page {
@@ -525,7 +526,7 @@ impl Replayer<'_> {
                 }
                 outcome.insert("effect".into(), Value::Object(effect));
                 Done {
-                    problem: self.run(action, &data, outcome, Caller::OtherSource),
+                    problem: self.run(action, &data, outcome, Caller::Handoff),
                     ..Done::default()
                 }
             }
@@ -595,6 +596,13 @@ impl Replayer<'_> {
         done
     }
 
+    fn owns(&self, command: &str) -> bool {
+        let id = &self.extension.id;
+        let own =
+            crate::features::ported_command(id).map_or_else(|| format!("extension.{id}"), str::to_owned);
+        crate::features::aliases::command(command, &[own]).is_ok()
+    }
+
     fn run(
         &mut self,
         handler: &str,
@@ -603,7 +611,7 @@ impl Replayer<'_> {
         caller: Caller,
     ) -> Option<String> {
         let page = match caller {
-            Caller::OtherSource => PageContext::default(),
+            Caller::Handoff => PageContext::default(),
             Caller::Row | Caller::Form => self.pages.last().map(Page::context).unwrap_or_default(),
         };
         let acted = self.host.action(
@@ -631,27 +639,28 @@ impl Replayer<'_> {
             Ok(acted) => acted.effect,
             Err(error) => return record(error, outcome),
         };
-        if let Some(text) = effect.as_ref().and_then(ActionEffect::toast) {
-            outcome.insert("toasts".into(), json!([text]));
-        }
         let refuse = |outcome: &mut Map<String, Value>, message: &str| {
             outcome.insert(
                 "error".into(),
                 fixture::error(&Diagnostic::new("invalid-effect", message)),
             );
         };
-        match effect {
-            Some(ActionEffect::Push { .. }) if caller == Caller::OtherSource => refuse(
+        if caller == Caller::Handoff
+            && effect
+                .as_ref()
+                .is_some_and(|effect| !handoff::accepts(effect, |command| self.owns(command)))
+        {
+            refuse(
                 outcome,
-                "Dupin can't show a view a kind action pushes: the page belongs to the row's own source",
-            ),
-            None
-            | Some(
-                ActionEffect::Toast { .. }
-                | ActionEffect::Pop { .. }
-                | ActionEffect::Refresh { .. }
-                | ActionEffect::ReplaceState { .. },
-            ) if caller == Caller::OtherSource => {}
+                "after a handoff an action can only show a message, close the panel, paste or open its own command",
+            );
+            return None;
+        }
+        if let Some(text) = effect.as_ref().and_then(ActionEffect::toast) {
+            outcome.insert("toasts".into(), json!([text]));
+        }
+        match effect {
+            None | Some(ActionEffect::Toast { .. }) if caller == Caller::Handoff => {}
             None | Some(ActionEffect::Toast { .. }) if !self.pages.is_empty() => self.answer(outcome),
             None | Some(ActionEffect::Toast { .. }) => {}
             Some(ActionEffect::Hide) => {

@@ -282,9 +282,9 @@ Each step does one thing and may `expect` what it produced; only the keys `expec
 | `{ "back": true }`                    | Closes the page on top, as Esc does.              |
 | `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID.          |
 | `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does.       |
-| `{ "kind": { "action", "input" } }`   | Runs one of your actions for a kind of row.       |
+| `{ "kind": { "action", "input" } }`   | Hands another package's value to your action.     |
 
-A `kind` step tests an action your package offers for a kind of row. No row in Dupin offers a `text` or `url` action yet: Dupin adds package actions only to rows its own sources find, and those are all apps and files. The step tests the handler ahead of that, and can't test `app` or `file` actions.
+A `kind` step stands for a [handoff](./advanced.md#passing-a-result-to-another-extension): the `text` or `url` of another package's row, handed to your action because the user's configuration names both packages. It doesn't stand for a row from Dupin's own sources, which are all apps and files, and it can't test `app` or `file` actions. A fixture doesn't show the confirmation Dupin asks before every handoff, or check that the user's configuration offers your action.
 
 <details>
 <summary>What each step does and produces</summary>
@@ -298,7 +298,7 @@ A `kind` step tests an action your package offers for a kind of row. No row in D
 | `{ "back": true }`                    | Closes the page on top, as Esc does.                                                                                                                                                                         | `rows`, `selected` and, if still on a page, `view`.                                                                                      |
 | `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID: a field's text, a checkbox's `true` or `false`, or the `value` of a select's option.                                                                                | `rows` and `view`.                                                                                                                       |
 | `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does: Dupin's own checks first, then the form's `submit` action.                                                                                                       | `view` with each field's `error`, or what the action did, as for `activate`.                                                             |
-| `{ "kind": { "action", "input" } }`   | Calls the `actions` handler that [`provides.kinds`](./advanced.md#extensions) declares, with the one field in `input`, as choosing it on a row would.                                                        | `effect`, with `"confirm": true` when the action declares it, and `toasts`, `panel` or `error`.                                          |
+| `{ "kind": { "action", "input" } }`   | Calls the `actions` handler that [`provides.kinds`](./advanced.md#extensions) declares, with the one field in `input`, as a handoff from another package would.                                              | `effect`, with `"confirm": true` when the action declares it, and `toasts`, `panel` or `error`.                                          |
 
 Any step's outcome also includes `clipboard` (the texts the package wrote to the clipboard during it), `windows` (each frame it moved the focused window to) and `storage` (the whole store as each record's `data`, oldest first and without blobs, when the step modified it).
 
@@ -316,9 +316,10 @@ Any step's outcome also includes `clipboard` (the texts the package wrote to the
 ```
 
 - `input` is exactly one of `text` or `url`, and the action must be declared under that kind with that `field`. The fixture's `consent` must allow `rows:text` or `rows:url`.
-- The input takes what a row could hold: `text` of 1 byte to 64 KiB, or a `url` of at most 2,048 bytes that a row can open, which is an `http`, `https` or `dict` URL, or a calendar event's, reminder's or contact's link such as `mailto:`.
-- The handler's `ctx` has an empty `query` and a `null` `state`, and the step leaves your rows and pages alone: `refresh`, `pop` and `replaceState` change nothing. `push` is an `error`, since Dupin can't show a view from such an action, and so is `fieldErrors`.
-- The step runs the handler without asking, so keep `effect` in `expect` to catch a destructive action losing its `confirm`.
+- The input takes what another package's row could hold: `text` of 1 byte to 64 KiB, or a `url` of at most 2,048 bytes that a row can open, which is an `http`, `https` or `dict` URL, or a calendar event's, reminder's or contact's link such as `mailto:`.
+- The handler's `ctx` has an empty `query` and a `null` `state`, and the step leaves your rows and pages alone.
+- As after a handoff, the action can only show a message, close the panel, paste or `enter` your own command. Anything else, such as `push` or `refresh`, is an `error`, and its toast is dropped with it.
+- The step runs the handler without asking. `effect` has `"confirm": true` when your manifest declares `confirm`, so keep `effect` in `expect` to catch losing it.
 - `render` presses no keys for the step, so the panel shows neither its toast nor what it stored.
 
 `expect` names any of `rows`, `selected`, `effect`, `toasts`, `panel` (`"hide"` or `"paste"` when an action hides the panel, `{ "enter": { "command", "query" } }` when it enters another command), `clipboard`, `windows`, `storage`, `invalidated`, `error` and `view`. Only the keys it names are compared, each as canonical JSON, and a key the outcome lacks compares as `null`.
