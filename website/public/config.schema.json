@@ -337,6 +337,20 @@
             "null"
           ]
         },
+        "from_extension": {
+          "description": "Offer this text or URL action only on rows from this package. Prefix a bundled source with bundled:. Each transfer requires confirmation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frontmost": {
+          "description": "Offer this action only when this bundle identifier was in front when the panel opened.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "script": {
           "description": "The file name of a script command in the scripts folder, run with the row's value as its one argument.",
           "type": [

@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use dupin_core::{Intent, ItemAction, Session};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
-use super::{ICON_SIZE, Ui};
+use super::{ICON_SIZE, Ui, handoff};
 
 pub const SEND_TO: &str = "Send to…";
 
@@ -23,6 +23,7 @@ fn offered(
 pub struct ActionScreen {
     pub key: String,
     pub item: dupin_core::Item,
+    pub(super) handoffs: Vec<handoff::Offer>,
     filter: Filter,
     pub stage: ActionStage,
 }
@@ -130,6 +131,7 @@ impl ActionScreen {
         Some(Self {
             key,
             item,
+            handoffs: Vec::new(),
             filter: Filter::default(),
             stage,
         })
@@ -331,16 +333,20 @@ impl ActionScreen {
 
 impl Ui {
     pub(super) fn show_action_screen(&mut self, id: String, confirmation: Option<String>, tx: &mut Tx) {
-        let Some(item) = self
+        let Some((index, item)) = self
             .session
             .items()
             .iter()
             .enumerate()
-            .find_map(|(i, item)| (self.session.result_key(i) == id).then_some(item))
+            .find(|(i, _)| self.session.result_key(*i) == id)
         else {
             return;
         };
         let mut item = item.clone();
+        if item.actions.iter().any(|action| !action.offered_in(None)) {
+            let bundle = self.front.bundle_id();
+            item.actions.retain(|action| action.offered_in(bundle.as_deref()));
+        }
         if item.actions.iter().any(|action| action.condition().is_some()) {
             let running = std::cell::OnceCell::new();
             let pinned = self.apps_provider.pinned();
@@ -356,7 +362,10 @@ impl Ui {
                     .then_some(|path: &std::path::Path| pinned.iter().any(|pin| pin == path)),
             );
         }
-        if let Some(screen) = ActionScreen::new(id, item, confirmation) {
+        if let Some(mut screen) = ActionScreen::new(id, item, confirmation) {
+            if let Some(origin) = self.session.origins().get(index) {
+                screen.handoffs = self.handoff_offers(origin, &screen.item);
+            }
             self.action_screen = Some(screen);
             tx.focus("query", false);
         }
@@ -504,6 +513,13 @@ impl Ui {
         else {
             return;
         };
+        if let Some(action) = screen.item.item_action(action_id)
+            && action.handoff_recipient().is_some()
+            && !self.handoff_holds(&screen.handoffs, &screen.key, action)
+        {
+            self.action_screen = None;
+            return self.show_notice(handoff::REFUSED.into(), tx);
+        }
         let effects = self.session.run_confirmed_key_action(&screen.key, action_id);
         self.action_screen = None;
         self.apply(effects, tx);
@@ -853,6 +869,7 @@ mod action_screen_tests {
         let screen = ActionScreen {
             key: session.result_key(0),
             item: session.items()[0].clone(),
+            handoffs: Vec::new(),
             filter: Filter::default(),
             stage: ActionStage::List,
         };

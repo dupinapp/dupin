@@ -24,6 +24,7 @@ use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/handoff.nu handoff-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -43,6 +44,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         sectioned-list-stage $out
         digit-word-start-stage $out
         action-helpers-stage $out
+        handoff-stage $out
         audio-stage $out
         reminders-stage $out
         extension-consent-stage $out
@@ -68,7 +70,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         kana-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting, kana folder search and fullscreen Settings passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, confirmed extension handoffs, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting, kana folder search and fullscreen Settings passed'
 }
 
 def main [] {

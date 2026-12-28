@@ -6,6 +6,7 @@ use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use keys.nu key-script
+use handoff-extension-fixture.nu prepare-handoff-extensions
 use ../e2e-state.nu [is-focused-match is-focused-query]
 
 export const DUPIN = 'app.dupin.Dupin'
@@ -65,6 +66,7 @@ export def run-suite [
     prepare-sectioned-list-extension $out
     prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out
+    prepare-handoff-extensions $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'

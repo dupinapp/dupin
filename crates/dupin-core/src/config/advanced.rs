@@ -190,6 +190,16 @@ pub struct KindAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(description = "An extension's kind action, as \"<package>/<name>\".")]
     pub(crate) extension: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Offer this text or URL action only on rows from this package. Prefix a bundled source with bundled:. Each transfer requires confirmation."
+    )]
+    pub(crate) from_extension: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Offer this action only when this bundle identifier was in front when the panel opened."
+    )]
+    pub(crate) frontmost: Option<String>,
 }
 
 pub fn contribution(reference: &str) -> Option<(&str, &str)> {
@@ -250,7 +260,7 @@ impl TryFrom<AdvancedValues> for Advanced {
             }
             for (index, action) in actions.iter().enumerate() {
                 action
-                    .check(placeholders)
+                    .check(kind, placeholders)
                     .map_err(|problem| format!("advanced.kinds.{kind}.actions[{index}]: {problem}"))?;
             }
         }
@@ -263,7 +273,27 @@ impl TryFrom<AdvancedValues> for Advanced {
 }
 
 impl KindAction {
-    fn check(&self, placeholders: &[&str]) -> Result<(), String> {
+    fn check(&self, kind: &str, placeholders: &[&str]) -> Result<(), String> {
+        if let Some(bundle) = &self.frontmost {
+            super::AliasTarget::parse(&format!("app:{bundle}"))?;
+        }
+        if let Some(source) = &self.from_extension {
+            if !matches!(kind, "text" | "url") || self.extension.is_none() {
+                return Err(
+                    "`from_extension` requires a text or URL action with an `extension` target".into(),
+                );
+            }
+            let package = source.strip_prefix("bundled:").unwrap_or(source);
+            super::aliases::check_command_name(package)?;
+            if self
+                .extension
+                .as_deref()
+                .and_then(contribution)
+                .is_some_and(|(target, _)| target == package)
+            {
+                return Err("`from_extension` must name a different package from the receiver".into());
+            }
+        }
         let title = self.title.trim();
         if title.is_empty()
             || title != self.title
@@ -410,6 +440,26 @@ mod tests {
     #[test]
     fn invalid_composition_is_reported_where_it_is() {
         for (source, expected) in [
+            (
+                r#"{"advanced":{"kinds":{"file":{"actions":[{"title":"x","from_extension":"files","extension":"editor/open"}]}}}}"#,
+                "`from_extension` requires a text or URL action",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"url":{"actions":[{"title":"x","from_extension":"bookmarks","script":"open"}]}}}}"#,
+                "`from_extension` requires a text or URL action",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"text":{"actions":[{"title":"x","from_extension":"*","extension":"editor/inspect"}]}}}}"#,
+                "a command is named",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"text":{"actions":[{"title":"x","from_extension":"editor","extension":"editor/inspect"}]}}}}"#,
+                "`from_extension` must name a different package",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"url":{"actions":[{"title":"x","frontmost":"com.apple.*","extension":"router/open"}]}}}}"#,
+                "`app:` takes a bundle identifier",
+            ),
             (
                 r#"{ "advanced": { "source": { "apps": { "matcher": "x" } } } }"#,
                 "unknown field `source`",

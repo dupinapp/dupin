@@ -6,6 +6,7 @@ mod effects;
 mod extensions;
 mod files;
 mod form;
+mod handoff;
 mod hotkeys;
 mod keys;
 mod lifecycle;

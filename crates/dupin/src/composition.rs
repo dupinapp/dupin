@@ -793,6 +793,7 @@ export const filters = {
                     request: ExtensionRequest::Kind {
                         action: "upload".into(),
                         subject: file.clone(),
+                        source: None,
                     },
                 },
             )
@@ -802,9 +803,9 @@ export const filters = {
         assert!(
             composition
                 .kinds()
-                .configured(&text, "Text", Producer::Extension)
+                .configured(&text, "Text", Producer::Extension("guest"))
                 .is_empty(),
-            "another extension's rows never reach a package's kind action"
+            "an action without an explicit source never receives another extension's rows"
         );
         assert_eq!(
             composition

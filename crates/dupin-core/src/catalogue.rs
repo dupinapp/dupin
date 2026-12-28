@@ -513,7 +513,12 @@ fn entry_bytes(entry: &Entry) -> usize {
     let actions: usize = item
         .actions
         .iter()
-        .map(|action| action.id.len() + action.title.len() + action_bytes(&action.action))
+        .map(|action| {
+            action.id.len()
+                + action.title.len()
+                + action.frontmost.as_ref().map_or(0, String::len)
+                + action_bytes(&action.action)
+        })
         .sum();
     item.id.len()
         + view
@@ -599,7 +604,11 @@ fn action_bytes(action: &Action) -> usize {
                     }
                     ExtensionRequest::TurnOn { revision } => revision.len(),
                     ExtensionRequest::Review => 0,
-                    ExtensionRequest::Kind { action, subject } => action.len() + subject.value_bytes(),
+                    ExtensionRequest::Kind {
+                        action,
+                        subject,
+                        source,
+                    } => action.len() + subject.value_bytes() + source.as_ref().map_or(0, String::len),
                 }
         }
         Action::OpenSnapshots(id) => id.as_ref().map_or(0, String::len),

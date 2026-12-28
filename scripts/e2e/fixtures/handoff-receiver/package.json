@@ -1,0 +1,25 @@
+{
+	"name": "e2e-handoff-receiver",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Handoff Receiver",
+		"keyword": "handoffreceive",
+		"main": "main.js",
+		"provides": {
+			"kinds": {
+				"url": {
+					"inspect": {
+						"field": "url"
+					}
+				}
+			}
+		},
+		"capabilities": {
+			"rows": {
+				"url": [
+					"url"
+				]
+			}
+		}
+	}
+}

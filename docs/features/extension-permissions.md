@@ -848,7 +848,7 @@ Files are described, never read, and Finder's names for them are never read as t
 
 ## Rows and query
 
-`rows` and `query` control what the package's [filters and kind actions](./advanced.md#extensions) may see of rows Dupin found (`rows:app`, `rows:file`, and so on, limited to the declared fields) and of what you type. `query` is also what the bundled Calculator sees of the main search.
+`rows` and `query` control what the package's [filters and kind actions](./advanced.md#extensions) may see of rows Dupin found (`rows:app`, `rows:file`, and so on, limited to the declared fields) and of what you type. Kind actions also receive the text or URL of another extension's row where you configure a [handoff](./advanced.md#passing-a-result-to-another-extension). `query` is also what the bundled Calculator sees of the main search.
 
 ## Security model
 
