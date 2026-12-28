@@ -1,0 +1,14 @@
+{
+	"name": "e2e-save-check",
+	"version": "1.0.0",
+	"dupin": {
+		"title": "Save Check",
+		"keyword": "savecheck",
+		"main": "main.js",
+		"capabilities": {
+			"storage": {
+				"quotaBytes": 1024
+			}
+		}
+	}
+}
