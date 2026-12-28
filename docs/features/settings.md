@@ -53,15 +53,15 @@ Press <kbd>⌘,</kbd> in the panel, or type `dupin settings` and press <kbd>↩<
 
 ## Undo
 
-<kbd>⌘Z</kbd> in Settings puts back the last setting you changed there, and <kbd>⇧⌘Z</kbd> applies it again. The **Undo …** and **Redo …** buttons at the bottom of the sidebar name what they will change, and are reached with <kbd>Tab</kbd>. Repeat <kbd>⌘Z</kbd> to step back through up to 20 changes. Dragging a slider counts as one change.
+<kbd>⌘Z</kbd> in Settings puts back the last setting you changed there, and <kbd>⇧⌘Z</kbd> applies it again. The **Undo …** and **Redo …** buttons at the bottom of the sidebar name what they will change, and are reached with <kbd>Tab</kbd>. Repeat <kbd>⌘Z</kbd> to step back through up to 20 changes. Dragging a slider counts as one change, as do arrow-key steps on it less than a second apart.
 
 It covers appearance settings (except the backdrop), position, rows, display, input source, calculator results, recent items and the file result limit.
 
-- Nothing else is undone: hotkeys and shortcuts, keywords, aliases, snippets, the backdrop, currency conversion, calendar search, clipboard history, extensions and their permissions, sync, updates, the usage ping, System Command Automation and launch at login all stay as they are.
+- Nothing else can be undone: hotkeys and shortcuts, keywords, aliases, snippets, the backdrop, currency conversion, calendar search, clipboard history, extensions and their permissions, sync, updates, the usage ping, System Command Automation and launch at login all stay as they are. Changing any of these in Settings empties the history, so <kbd>⌘Z</kbd> never skips past it to an older setting.
 - While a text field has focus, <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> undo and redo typing instead.
 - Changing one of these settings again discards what could be redone.
-- A setting's earlier changes are forgotten once something else changes it (an edit to `config.jsonc`, `dupin config`, sync), once it becomes locked, or when a save fails.
-- The history lasts until Dupin quits. It restores a value, not the earlier text of `config.jsonc`.
+- A setting's earlier changes are forgotten once something outside Settings changes it (an edit to `config.jsonc`, `dupin config`, sync), once it becomes locked, or when a save fails.
+- The history lasts until you close the Settings window. It restores a value, not the earlier text of `config.jsonc`.
 
 <details>
 <summary>macOS settings panes</summary>

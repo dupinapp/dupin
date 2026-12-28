@@ -447,6 +447,102 @@ export def settings-stage [out: path, cli: record] {
     )
     evidence $out settings-find-revealed
 
+    let appearance = poll $out appearance-after-find $page find --app $DUPIN --name Appearance --exact --first
+    ad $out open-appearance-after-find click $appearance.data.match.ref_id | ignore
+    let undo_offered = (poll
+        $out
+        backdrop-undo-offered-before
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        'Undo Appearance ⌘Z'
+        --exact
+        --first
+    )
+    let pick_backdrop = {|choice: string|
+        let backdrop = (poll
+            $out
+            $'backdrop-select-($choice)'
+            $page
+            find
+            --app
+            $DUPIN
+            --role
+            combobox
+            --name
+            Backdrop
+            --exact
+            --first
+        )
+        ad $out $'backdrop-focus-($choice)' focus $backdrop.data.match.ref_id | ignore
+        press $out $'backdrop-open-($choice)' space | ignore
+        sleep 1sec
+        type-text $out $'backdrop-type-($choice)' $choice | ignore
+        press $out $'backdrop-choose-($choice)' return | ignore
+        wait-condition $'the ($choice) backdrop save' {
+            open --raw $config | str contains $'"backdrop": "($choice)"'
+        }
+    }
+    do $pick_backdrop off
+    let absent = {|r| $r.ok and $r.data?.match? == null }
+    poll $out backdrop-leaves-no-undo $absent find --app $DUPIN --name 'Undo Appearance ⌘Z' --exact --first
+    poll $out backdrop-leaves-no-redo $absent find --app $DUPIN --name 'Redo Appearance ⇧⌘Z' --exact --first
+    press $out backdrop-undo cmd+z | ignore
+    press $out backdrop-undo-then-find cmd+f | ignore
+    (poll
+        $out
+        backdrop-undo-handled
+        $focused
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --name
+        'Search settings'
+        --exact
+        --first
+    )
+    (poll
+        $out
+        backdrop-undo-kept-opacity
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        slider
+        --name
+        'Background opacity'
+        --exact
+        --value
+        '100%'
+        --first
+    )
+    (poll
+        $out
+        backdrop-undo-kept-backdrop
+        $found
+        find
+        --app
+        $DUPIN
+        --role
+        combobox
+        --name
+        Backdrop
+        --exact
+        --value
+        Off
+        --first
+    )
+    if (do $stored_opacity) != 100 or not (open --raw $config | str contains '"backdrop": "off"') {
+        error make {msg: '⌘Z after changing the backdrop moved a setting'}
+    }
+    evidence $out settings-backdrop-ends-undo
+    do $pick_backdrop flow
+
     press $out close-settings cmd+w | ignore
     summon $out settings-search-hotkey | ignore
     (poll

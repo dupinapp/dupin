@@ -1,10 +1,12 @@
+use std::time::Instant;
+
 use dupin_core::Backdrop;
 use dupin_core::config::Theme;
 use dupin_settings::appearance::{BACKDROP, Host};
 use rune::{Color, El, PopupItem, PopupMenu, Tx};
 
-use super::Prefs;
 use super::controls::{menu_anchor, tilde};
+use super::{Prefs, undo};
 use crate::shader::EXAMPLES;
 
 const FLOW: &str = "flow";
@@ -21,8 +23,13 @@ impl Host for Prefs {
         self.set(|c| change(&mut c.theme));
     }
 
-    fn slide_theme(&mut self, done: bool, change: impl FnOnce(&mut Theme)) {
-        self.change(|c| change(&mut c.theme), !done);
+    fn slide_theme(&mut self, slider: &'static str, done: bool, change: impl FnOnce(&mut Theme)) {
+        let slide = undo::Slide {
+            slider,
+            done,
+            at: Instant::now(),
+        };
+        self.change(|c| change(&mut c.theme), Some(slide));
     }
 
     fn locked(&self, key: &str) -> bool {
