@@ -95,6 +95,7 @@ pub trait Storage: Send + Sync {
         None
     }
     fn discard(&self, namespace: &str) -> Result<(), Failure>;
+    fn has_records(&self, namespace: &str) -> bool;
 }
 
 impl<T: Storage> Storage for Arc<T> {
@@ -113,6 +114,10 @@ impl<T: Storage> Storage for Arc<T> {
 
     fn discard(&self, namespace: &str) -> Result<(), Failure> {
         T::discard(self, namespace)
+    }
+
+    fn has_records(&self, namespace: &str) -> bool {
+        T::has_records(self, namespace)
     }
 }
 
@@ -291,6 +296,9 @@ impl Storage for Unavailable {
     }
     fn discard(&self, _namespace: &str) -> Result<(), Failure> {
         Err(self.failure())
+    }
+    fn has_records(&self, _namespace: &str) -> bool {
+        false
     }
 }
 
@@ -624,6 +632,10 @@ pub(crate) mod fixture {
 
         pub(crate) fn pending_copy(&self, text: &str) -> impl FnOnce() + use<> {
             *self.text.lock().unwrap() = Some(text.into());
+            self.pending_event(serde_json::json!({ "type": "text", "text": text }))
+        }
+
+        pub(crate) fn pending_event(&self, event: Value) -> impl FnOnce() + use<> {
             let watchers: Vec<_> = self
                 .watchers
                 .lock()
@@ -631,7 +643,6 @@ pub(crate) mod fixture {
                 .iter()
                 .map(|(_, watcher)| watcher.clone())
                 .collect();
-            let event = serde_json::json!({ "type": "text", "text": text });
             move || {
                 for watcher in watchers {
                     watcher(event.clone());

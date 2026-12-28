@@ -1,0 +1,14 @@
+{
+	"name": "colour",
+	"version": "0.1.0",
+	"private": true,
+	"keywords": [
+		"dupin-extension"
+	],
+	"dupin": {
+		"title": "Colour",
+		"keyword": "colour",
+		"icon": "sf:paintpalette",
+		"main": "main.ts"
+	}
+}

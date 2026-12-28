@@ -13,7 +13,7 @@ dupin ext render greeter greeter/fixtures/search.json search.png
 
 | Command                                                                                                      | Does                                                                              |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [`dupin ext new <dir> [--ts \| --bundle]`](#creating-a-package)                                              | Creates a package in a new or empty folder.                                       |
+| [`dupin ext new <dir> [--ts \| --bundle \| --template NAME]`](#creating-a-package)                           | Creates a package in a new or empty folder.                                       |
 | [`dupin ext dev <dir> [--sourcemap]`](#developing-live)                                                      | Publishes a development copy to the extensions folder and keeps it current.       |
 | [`dupin ext types <dir> [--check] [--json]`](#updating-dupindts)                                             | Replaces the package's `dupin.d.ts` with this Dupin's.                            |
 | [`dupin ext check <dir>`](#checking-and-running)                                                             | Loads and compiles the package and says what it exports.                          |
@@ -33,11 +33,14 @@ Every command compiles and runs the package in the same sandboxed extension host
 
 `dupin ext new <dir>` creates a package with a manifest, a `search` function that greets the query, `dupin.d.ts` for editors and a fixture. `dupin ext new .` names it after the current folder.
 
-| Flag       | `dupin.main`   | For                                                          |
-| ---------- | -------------- | ------------------------------------------------------------ |
-| None       | `src/main.js`  | Plain JavaScript.                                            |
-| `--ts`     | `src/main.ts`  | TypeScript that Dupin runs as written.                       |
-| `--bundle` | `dist/main.js` | A package with npm dependencies, bundled from `src/main.ts`. |
+Use `dupin ext new symbols --template catalogue` to start with an `items` export. Dupin matches symbol names and Enter copies the chosen symbol. The `action` template passes a word count to a named handler that shows a toast. The `keyword` template uses the same greeting search as `--ts`. All three include TypeScript, a matching fixture and no permission requests.
+
+| Flag              | `dupin.main`   | For                                                                                     |
+| ----------------- | -------------- | --------------------------------------------------------------------------------------- |
+| None              | `src/main.js`  | Plain JavaScript.                                                                       |
+| `--ts`            | `src/main.ts`  | TypeScript that Dupin runs as written.                                                  |
+| `--bundle`        | `dist/main.js` | A package with npm dependencies, bundled from `src/main.ts`.                            |
+| `--template NAME` | `src/main.ts`  | A TypeScript `keyword`, `catalogue` or `action` package. Not with `--ts` or `--bundle`. |
 
 <details>
 <summary>The files it writes</summary>
@@ -47,12 +50,12 @@ The folder must be new or empty. Its name becomes the ID, so it takes 1–64 low
 | File                          | Purpose                                                                                                                                                                                 |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `package.json`                | The name, version 0.1.0, `"keywords": ["dupin-extension"]` and the `dupin` key, with the ID as the keyword and `sf:puzzlepiece.extension` as the [icon](./extension-manifest.md#icons). |
-| `src/main.js`, `src/main.ts`  | A `search` function that greets the query: JavaScript by default, TypeScript with `--ts` or `--bundle`.                                                                                 |
+| `src/main.js`, `src/main.ts`  | The entry module. JavaScript by default, TypeScript with `--ts`, `--template` or `--bundle`.                                                                                            |
 | `dupin.d.ts`                  | The API's declarations, for editors and `tsc --noEmit`.                                                                                                                                 |
 | `fixtures/search.json`        | A [fixture](#fixtures): a query, the row it answers with and what Enter on it does.                                                                                                     |
 | `README.md`                   | How to develop, build and share the package.                                                                                                                                            |
 | `jsconfig.json`               | Without a flag. Lets the editor give every JavaScript file in the package the `dupin.d.ts` types, since the guest sees ES2023 and nothing else.                                         |
-| `tsconfig.json`, `.gitignore` | `--ts` and `--bundle`. The compiler sees ES2023 and nothing else, matching the guest.                                                                                                   |
+| `tsconfig.json`, `.gitignore` | `--ts`, `--template` and `--bundle`. The compiler sees ES2023 and nothing else, matching the guest.                                                                                     |
 | `rolldown.config.ts`          | `--bundle` only. How `dupin ext build`, `dupin ext dev` and the workflow bundle `src/main.ts`.                                                                                          |
 | `.github/workflows/build.yml` | `--bundle` only. Rebuilds `dist/main.js` with Rolldown when a push to `main` changes its sources, and commits it.                                                                       |
 

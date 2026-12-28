@@ -1,12 +1,9 @@
-use std::sync::Arc;
-
 use dupin_host_services::clipboard::MAX_TEXT_BYTES;
 use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Nothing, Op, bounded};
-use crate::Session;
+use super::{Nothing, bounded, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -47,18 +44,14 @@ impl Effect for Copy {
     type Output = Result<(), Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<Read> + Handler<Copy>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "read" => {
-            let Nothing {} = op.decode()?;
-            Ok(host.handle(Read)?.unwrap_or(Value::Null))
-        }
-        "write" => {
-            host.handle(op.decode::<ClipWrite>()?.validate()?)?;
-            Ok(Value::Null)
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn read(host: &impl Handler<Read>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
+    Ok(host.handle(Read)?.unwrap_or(Value::Null))
+}
+
+pub(super) fn write(host: &impl Handler<Copy>, args: &[u8]) -> Result<Value, Failure> {
+    host.handle(decode::<ClipWrite>(args)?.validate()?)?;
+    Ok(Value::Null)
 }
 
 impl ClipWrite {
@@ -81,19 +74,6 @@ impl ClipWrite {
                 "write text, a stored text or image blob, or files with their handles",
             )),
         }
-    }
-}
-
-impl Session {
-    pub(super) fn clip(&self, token: &str) -> Result<Arc<Vec<u8>>, Failure> {
-        self.bridge
-            .clips
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(&self.package)
-            .filter(|staged| staged.generation == self.generation && staged.token == token)
-            .map(|staged| staged.bytes.clone())
-            .ok_or_else(|| Failure::new("not-found", "that clipboard blob is no longer available"))
     }
 }
 

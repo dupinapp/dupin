@@ -16,6 +16,7 @@ declare module 'dupin' {
 
 	/** What `search` receives after the query. Dupin freezes it. */
 	export interface SearchContext {
+		readonly preferences: Preferences;
 		/** How many rows Dupin will show, at most 50. Rows beyond it are dropped. */
 		readonly limit: number;
 	}
@@ -92,6 +93,14 @@ declare module 'dupin' {
 		/** It acts on the item's `file`: while the file is gone, Dupin leaves it out. */
 		needsFile?: boolean;
 	}
+
+	type ActionData = Record<string, Json>;
+
+	type RunAction<Data extends ActionData> = {
+		[Name in keyof Data & string]: Omit<ItemAction, 'run' | 'data'> & {
+			run: Name;
+		} & (null extends Data[Name] ? { data?: Data[Name] } : { data: Data[Name] });
+	}[keyof Data & string];
 
 	/** An item of an `items` catalogue, which may carry words that also find it. */
 	export interface CatalogueItem extends Omit<Item, 'answer'> {
@@ -174,14 +183,14 @@ declare module 'dupin' {
 	 * is copied or pasted as written. `paste` needs the `clipboard: ['paste']` scope, and copies
 	 * without it. `alternate` makes ⌘Enter choose the action, for at most one action of an item.
 	 */
-	export type Action = (
+	export type Action<Data extends ActionData = ActionData> = (
 		| { title: string; copy: string; template?: boolean }
 		| { title: string; paste: string; template?: boolean }
 		| { title: string; open: string }
 		/** Shows the file at the absolute path selected in Finder; it opens nothing. */
 		| { title: string; reveal: string }
 		| PushAction
-		| ItemAction
+		| RunAction<Data>
 	) & { alternate?: boolean };
 
 	/**
@@ -393,10 +402,12 @@ declare module 'dupin' {
 	 * action or submitted a form, so it may also write, send and run programs. Dupin stops it
 	 * after 30 seconds.
 	 */
-	export type Actions = Record<
-		string,
-		(data: Json, ctx: ActionContext) => ActionEffect | void | Promise<ActionEffect | void>
-	>;
+	export type Actions<Data extends ActionData = ActionData> = {
+		[Name in keyof Data & string]: (
+			data: Data[Name],
+			ctx: ActionContext,
+		) => ActionEffect | void | Promise<ActionEffect | void>;
+	};
 
 	/**
 	 * What `events.clipboard` receives for each copy: as `clipboard.read()` returns it, except
