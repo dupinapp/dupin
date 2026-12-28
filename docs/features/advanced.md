@@ -113,13 +113,14 @@ Every built-in search is a composition: sources produce items, filters match and
 <details>
 <summary>Every source, and what the built-ins do</summary>
 
-| Source           | Is                                      | Takes filter stages |
-| ---------------- | --------------------------------------- | ------------------- |
-| `apps`           | Installed apps, the main search         | Yes                 |
-| `files`          | Spotlight file search                   | No                  |
-| `files.contents` | Spotlight content search, `in`          | No                  |
-| `folder`         | [Folder browsing](./folder-browsing.md) | Yes                 |
-| `recent`         | [Recent items](./recent-items.md)       | No                  |
+| Source           | Is                                                     | Takes filter stages |
+| ---------------- | ------------------------------------------------------ | ------------------- |
+| `apps`           | Installed apps, the main search                        | Yes                 |
+| `files`          | Spotlight file search                                  | No                  |
+| `files.contents` | Spotlight content search, `in`                         | No                  |
+| `folder`         | [Folder browsing](./folder-browsing.md)                | Yes                 |
+| `recent`         | [Recent items](./recent-items.md)                      | No                  |
+| `recent.folders` | [Recent folders](./files.md#recent-folders), `folders` | No                  |
 
 Only `apps` and `folder` match their own candidates; Spotlight and recent items search through their own indexes and accept neither stage.
 
@@ -150,7 +151,7 @@ If neither the original nor the reading matches a title, the matcher also accept
 <details>
 <summary>What can't be appended</summary>
 
-`apps` is already the main search's primary source, and `folder` only lists a folder being browsed, so neither can be appended. A source whose feature is disabled—such as `recent` while recent items are off (the default)—is skipped with a notice. Extensions are not sources here: a package's catalogue joins the main search only when its manifest opts in (`defaultSearch`).
+`apps` is already the main search's primary source, `folder` only lists a folder being browsed, and `recent.folders` answers only its own keyword, so none of them can be appended. A source whose feature is disabled—such as `recent` while recent items are off (the default)—is skipped with a notice. Extensions are not sources here: a package's catalogue joins the main search only when its manifest opts in (`defaultSearch`).
 
 </details>
 
