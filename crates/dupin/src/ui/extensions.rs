@@ -554,7 +554,7 @@ impl Ui {
         extension: String,
         action: String,
         data: serde_json::Value,
-        item: dupin_core::Item,
+        item: super::hotkeys::BoundRow,
     ) {
         self.start_extension_action(extension, action, data, Some(item));
     }
@@ -564,7 +564,7 @@ impl Ui {
         extension: String,
         action: String,
         data: serde_json::Value,
-        bound: Option<dupin_core::Item>,
+        bound: Option<super::hotkeys::BoundRow>,
     ) {
         let Some(extension) = self.registered_extension(&extension) else {
             let anchor = self.session.anchor();
@@ -590,6 +590,12 @@ impl Ui {
             );
             acting.acted(move |ui, tx| {
                 ui.form_answered(&anchor);
+                if bound
+                    .as_ref()
+                    .is_some_and(|(_, press)| !ui.current_press(press, &extension))
+                {
+                    return;
+                }
                 if !call.services.active() {
                     ui.show_notice(
                         format!(
@@ -613,7 +619,7 @@ impl Ui {
         extension: &Extension,
         anchor: &Anchor,
         result: Result<Acted, RunError>,
-        bound: Option<dupin_core::Item>,
+        bound: Option<super::hotkeys::BoundRow>,
         tx: &mut Tx,
     ) {
         if let Some(item) = bound.as_ref()

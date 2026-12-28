@@ -14,6 +14,16 @@ pub(super) fn action_header(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
         ActionStage::List => ("Filter actions", "← Search"),
         ActionStage::Applications { .. } => ("Filter apps", "← Actions"),
         ActionStage::Receivers { .. } => (SEND_TO, "← Actions"),
+        ActionStage::Record(recording) => {
+            return row()
+                .key("record-shortcut")
+                .focusable(true)
+                .on_physical_input(Ui::record_input)
+                .h(HEADER_H)
+                .px(18.0)
+                .center_y()
+                .child(text(recording.title()).color(t.text));
+        }
         ActionStage::Confirm { .. } => return confirmation_header(s, t),
     };
     let icon = item_icon(s, screen.item.icon.as_ref(), false, t.text);
@@ -273,6 +283,13 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 .py(LIST_PAD)
                 .children(list_order(prompt.chain(buttons).collect(), s.grows_up()));
         }
+        ActionStage::Record(recording) => {
+            return col()
+                .padding(16.0)
+                .gap(8.0)
+                .child(text(recording.prompt()).color(t.text).wrap())
+                .child(text("Press a shortcut · ⌫ Clear · ⎋ Cancel").color(t.text_secondary));
+        }
         ActionStage::List => {}
     }
     let rows = found
@@ -284,7 +301,11 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 let title = matched_title(title, found, on, t, accent);
                 action_row(title, place, filter_selected, row_height, destructive, t, accent)
             };
-            let Some(action) = screen.item.actions.get(found.index) else {
+            let index = found.index;
+            if let Some(title) = screen.recording_title(index) {
+                return row(title, false).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
+            }
+            let Some(action) = screen.item.actions.get(index) else {
                 return row(SEND_TO, false).on_press_tx(Ui::show_receivers);
             };
             let key = screen.key.clone();

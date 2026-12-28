@@ -1,3 +1,5 @@
+mod recording;
+
 use std::sync::atomic::Ordering;
 
 use dupin_core::{Intent, ItemAction, Session};
@@ -23,6 +25,7 @@ fn offered(
 pub struct ActionScreen {
     pub key: String,
     pub item: dupin_core::Item,
+    recording: Option<recording::Choice>,
     filter: Filter,
     pub stage: ActionStage,
 }
@@ -82,6 +85,7 @@ pub enum ApplicationState {
 
 #[derive(Clone, Debug)]
 pub enum ActionStage {
+    Record(recording::Recording),
     List,
     Applications {
         parent: String,
@@ -109,6 +113,7 @@ enum ActionKey {
     Confirm,
     Choice(usize),
     SendTo,
+    Record(usize),
     Receive(usize),
 }
 
@@ -130,6 +135,7 @@ impl ActionScreen {
         Some(Self {
             key,
             item,
+            recording: None,
             filter: Filter::default(),
             stage,
         })
@@ -166,7 +172,7 @@ impl ActionScreen {
         match &self.stage {
             ActionStage::List => Some(&self.filter),
             ActionStage::Applications { filter, .. } | ActionStage::Receivers { filter, .. } => Some(filter),
-            ActionStage::Confirm { .. } => None,
+            ActionStage::Confirm { .. } | ActionStage::Record(_) => None,
         }
     }
 
@@ -174,7 +180,7 @@ impl ActionScreen {
         match &mut self.stage {
             ActionStage::List => Some(&mut self.filter),
             ActionStage::Applications { filter, .. } | ActionStage::Receivers { filter, .. } => Some(filter),
-            ActionStage::Confirm { .. } => None,
+            ActionStage::Confirm { .. } | ActionStage::Record(_) => None,
         }
     }
 
@@ -185,6 +191,7 @@ impl ActionScreen {
                 .actions
                 .iter()
                 .map(|action| action.title.as_str())
+                .chain(self.recording.iter().map(|choice| choice.title.as_str()))
                 .chain((!self.item.payload.is_empty()).then_some(SEND_TO))
                 .collect(),
             ActionStage::Applications {
@@ -194,7 +201,9 @@ impl ActionScreen {
             ActionStage::Receivers { actions, .. } => {
                 actions.iter().map(|action| action.title.as_str()).collect()
             }
-            ActionStage::Applications { .. } | ActionStage::Confirm { .. } => Vec::new(),
+            ActionStage::Applications { .. } | ActionStage::Record(_) | ActionStage::Confirm { .. } => {
+                Vec::new()
+            }
         }
     }
 
@@ -310,6 +319,7 @@ impl ActionScreen {
                     ActionStage::Receivers { .. } => ActionKey::Receive(index),
                     _ => match self.item.actions.get(index) {
                         Some(action) => ActionKey::Run(self.key.clone(), action.id.clone()),
+                        None if self.recording_title(index).is_some() => ActionKey::Record(index),
                         None => ActionKey::SendTo,
                     },
                 }
@@ -331,12 +341,12 @@ impl ActionScreen {
 
 impl Ui {
     pub(super) fn show_action_screen(&mut self, id: String, confirmation: Option<String>, tx: &mut Tx) {
-        let Some(item) = self
+        let Some((index, item)) = self
             .session
             .items()
             .iter()
             .enumerate()
-            .find_map(|(i, item)| (self.session.result_key(i) == id).then_some(item))
+            .find(|(i, _)| self.session.result_key(*i) == id)
         else {
             return;
         };
@@ -356,7 +366,8 @@ impl Ui {
                     .then_some(|path: &std::path::Path| pinned.iter().any(|pin| pin == path)),
             );
         }
-        if let Some(screen) = ActionScreen::new(id, item, confirmation) {
+        if let Some(mut screen) = ActionScreen::new(id, item, confirmation) {
+            screen.recording = self.recording_choice(index, &screen.item);
             self.action_screen = Some(screen);
             tx.focus("query", false);
         }
@@ -566,7 +577,7 @@ impl Ui {
         if actions.is_empty() {
             return;
         }
-        screen.select(screen.item.actions.len());
+        screen.select(screen.item.actions.len() + usize::from(screen.recording.is_some()));
         screen.stage = ActionStage::Receivers {
             actions,
             filter: Filter::default(),
@@ -633,6 +644,7 @@ impl Ui {
             ActionKey::Run(key, action) => self.pick_action(&key, &action, tx),
             ActionKey::Confirm => self.confirm_action(tx),
             ActionKey::Choice(index) => self.pick_application(index, tx),
+            ActionKey::Record(index) => self.record_shortcut(index, tx),
             ActionKey::SendTo => self.show_receivers(tx),
             ActionKey::Receive(index) => self.pick_receiver(index, tx),
             ActionKey::Stay => {
@@ -853,6 +865,7 @@ mod action_screen_tests {
         let screen = ActionScreen {
             key: session.result_key(0),
             item: session.items()[0].clone(),
+            recording: None,
             filter: Filter::default(),
             stage: ActionStage::List,
         };

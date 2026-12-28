@@ -10,7 +10,7 @@ const ERROR_MAX_W: f32 = 220.0;
 const RECORDING_HINT: &str = "If nothing happens, macOS or another app may use these keys. Check System Settings → Keyboard → Keyboard Shortcuts or try other keys.";
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct ShortcutState {
+pub(crate) struct ShortcutState {
     shortcut: Option<Shortcut>,
     phase: Phase,
     held: Mods,
@@ -36,7 +36,7 @@ struct Refusal {
     chord: Option<Shortcut>,
 }
 
-enum Step {
+pub(crate) enum Step {
     Pass,
     Consumed,
     Propose(Option<Shortcut>),
@@ -54,7 +54,7 @@ impl ShortcutState {
         self.shortcut.as_ref()
     }
 
-    pub(super) fn is_recording(&self) -> bool {
+    pub(crate) fn is_recording(&self) -> bool {
         matches!(self.phase, Phase::Capturing { .. })
     }
 
@@ -69,15 +69,15 @@ impl ShortcutState {
         }
     }
 
-    pub(super) fn error(&self) -> Option<&ShortcutError> {
+    pub(crate) fn error(&self) -> Option<&ShortcutError> {
         self.refusal().map(|refusal| &refusal.error)
     }
 
-    pub(super) fn refused(&self) -> Option<&Shortcut> {
+    pub(crate) fn refused(&self) -> Option<&Shortcut> {
         self.refusal().and_then(|refusal| refusal.chord.as_ref())
     }
 
-    pub(super) fn keycaps(&self) -> Vec<String> {
+    pub(crate) fn keycaps(&self) -> Vec<String> {
         if let Some(chord) = self.refused() {
             chord.keycaps()
         } else if self.is_recording() {
@@ -87,7 +87,7 @@ impl ShortcutState {
         }
     }
 
-    pub(super) fn begin(&mut self) {
+    pub(crate) fn begin(&mut self) {
         self.phase = Phase::Capturing {
             refusal: None,
             finishing: None,
@@ -129,7 +129,7 @@ impl ShortcutState {
         self.held = mods;
     }
 
-    fn input(&mut self, event: &PhysicalInput, disabled: bool) -> Step {
+    pub(crate) fn input(&mut self, event: &PhysicalInput, disabled: bool) -> Step {
         if disabled && !matches!(event, PhysicalInput::FocusLost) {
             return Step::Pass;
         }

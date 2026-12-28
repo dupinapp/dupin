@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 
 use dupin_core::Config;
 use dupin_core::config::{Address, HotkeyTarget};
@@ -13,7 +13,7 @@ pub struct Binding {
     state: Mutex<State>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Target {
     Launcher(LauncherShortcut),
     Configured(HotkeyTarget),
@@ -55,7 +55,29 @@ impl LauncherShortcut {
 struct State {
     ids: HashMap<Shortcut, ShortcutId>,
     targets: HashMap<Shortcut, Target>,
+    pending: HashMap<Shortcut, Arc<()>>,
     launch_failures: [Option<LaunchFailure>; 2],
+}
+
+#[derive(Clone)]
+pub struct Press(Weak<()>);
+
+impl Press {
+    pub fn current(&self) -> bool {
+        self.0.upgrade().is_some()
+    }
+}
+
+impl State {
+    fn install(&mut self, targets: HashMap<Shortcut, Target>) {
+        self.pending
+            .retain(|key, _| self.targets.get(key) == targets.get(key));
+        self.targets = targets;
+    }
+
+    fn press(&mut self, shortcut: &Shortcut) -> Press {
+        Press(Arc::downgrade(self.pending.entry(shortcut.clone()).or_default()))
+    }
 }
 
 struct LaunchFailure {
@@ -187,7 +209,7 @@ impl Binding {
         })?;
         self.update_registrations(&mut state, &targets)
             .map_err(|(_, error)| error)?;
-        state.targets = targets;
+        state.install(targets);
         state.launch_failures[kind as usize] = None;
         Ok(())
     }
@@ -290,7 +312,7 @@ impl Binding {
         )?;
         if change == Change::Apply {
             targets.retain(|shortcut, _| state.ids.contains_key(shortcut));
-            state.targets = targets;
+            state.install(targets);
             for (failure, keep) in state.launch_failures.iter_mut().zip(keep_unavailable) {
                 if !keep {
                     *failure = None;
@@ -299,6 +321,13 @@ impl Binding {
         }
         problems.sort_unstable();
         Ok((!problems.is_empty()).then(|| problems.join(" ")))
+    }
+
+    pub fn press(&self, shortcut: &Shortcut) -> Press {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .press(shortcut)
     }
 
     pub fn target(&self, shortcut: &Shortcut) -> Option<Target> {
@@ -438,6 +467,13 @@ fn replacement_targets(
         return Err(ShortcutError::Conflict);
     }
     Ok(targets)
+}
+
+pub fn command_binding(config: &Config, address: &Address) -> Option<String> {
+    config.bindings.iter().find_map(|(chord, target)| {
+        matches!(target, HotkeyTarget::Dupin { command, query: None } if command == address)
+            .then(|| chord.clone())
+    })
 }
 
 pub fn binding_targets(config: &Config) -> HashMap<Shortcut, &HotkeyTarget> {
@@ -734,6 +770,19 @@ mod tests {
         );
         assert!(refresh_system_conflict(&mut failure, Some(&shortcut), |_| None));
         assert!(failure.is_none());
+    }
+
+    #[test]
+    fn a_binding_change_invalidates_pending_row_activation() {
+        let mut state = State::default();
+        let chord = "alt+cmd+x".parse::<Shortcut>().unwrap();
+        let targets = HashMap::from([(chord.clone(), Target::Configured(app()))]);
+        state.install(targets.clone());
+        let press = state.press(&chord);
+        state.install(targets);
+        assert!(press.current());
+        state.install(HashMap::new());
+        assert!(!press.current());
     }
 
     fn app() -> HotkeyTarget {

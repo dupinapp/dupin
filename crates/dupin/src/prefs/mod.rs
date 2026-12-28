@@ -6,7 +6,7 @@ mod general;
 mod keywords;
 mod permissions;
 mod search;
-mod shortcut;
+pub(crate) mod shortcut;
 mod snippets;
 mod sync;
 mod updates;

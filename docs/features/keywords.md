@@ -111,7 +111,7 @@ A well-formed alias that resolves to nothing is skipped with a notice, and Setti
 
 ### Shortcuts
 
-A global shortcut can reach anything a keyword reaches from any app. For a command or web search, it opens the panel directly in it (pressing it again hides the panel); for an app or file, it opens it directly. Record a shortcut in [Settings → Keywords](#settings), or add a `"target": "dupin"` binding using the same target syntax as an alias (see [Hotkeys](./hotkeys.md#configuration)):
+A global shortcut can reach anything a keyword reaches from any app. For a command or web search, it opens the panel directly in it (pressing it again hides the panel); for an app or file, it opens it directly. Record a shortcut in [Settings → Keywords](#settings) or with **Record Global Shortcut** in a row's actions (<kbd>⌘K</kbd>), or add a `"target": "dupin"` binding using the same target syntax as an alias (see [Hotkeys](./hotkeys.md#configuration)):
 
 ```jsonc
 {
@@ -121,6 +121,8 @@ A global shortcut can reach anything a keyword reaches from any app. For a comma
 	},
 }
 ```
+
+**Record Global Shortcut** is offered for a command, web search, app, file, system command or a row an extension lists. It shows the row's current shortcut; press a new chord to replace it, <kbd>⌫</kbd> to clear it or <kbd>Esc</kbd> to cancel. A chord already in use is refused with a message naming what holds it.
 
 The same `command` key can also target a single row, such as `system/sleep` or `running-apps/com.apple.Safari`, which the shortcut runs without showing the panel ([Hotkeys › Rows](./hotkeys.md#rows)).
 
