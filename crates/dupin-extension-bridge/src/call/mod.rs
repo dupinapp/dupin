@@ -66,7 +66,12 @@ impl Session {
         let host = host::Host::new(self, asker, deadline);
         match service {
             "http" => http::call(&host, &op),
-            "files" => files::call(&host, &op),
+            "files" => match method {
+                "read" => files::read(&host, &op),
+                "list" => files::list(&host, &op),
+                "root" => files::root(&host, &op),
+                _ => Err(op.unknown()),
+            },
             "exec" => exec::call(&host, &op),
             "storage" => match method {
                 "put" => storage::put(&host, &op),
