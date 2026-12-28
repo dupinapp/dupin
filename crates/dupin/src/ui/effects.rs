@@ -38,7 +38,7 @@ impl Ui {
                 Effect::ClearQuery => {
                     self.script_card = None;
                     self.script_entry = None;
-                    self.action_screen = None;
+                    self.discard_action_screen();
                     if let Some(picker) = &mut self.picker {
                         picker.original.clear();
                     } else {

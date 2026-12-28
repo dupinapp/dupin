@@ -167,6 +167,7 @@ pub enum Condition {
 pub struct ItemAction {
     pub id: String,
     pub title: String,
+    pub catalogue_entry: bool,
     pub(crate) action: Action,
     pub(crate) disposition: ActionDisposition,
     pub(crate) confirmation: Option<Confirmation>,
@@ -179,6 +180,7 @@ impl ItemAction {
         Self {
             id: id.into(),
             title: title.into(),
+            catalogue_entry: false,
             action,
             disposition: ActionDisposition::Dismiss,
             confirmation: None,

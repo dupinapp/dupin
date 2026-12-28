@@ -146,7 +146,7 @@ fn name(commands: &Configure, command: &CommandId) -> String {
         .map_or_else(|| format!("`{command}`"), |entry| entry.title)
 }
 
-fn title(path: &Path) -> String {
+pub(crate) fn title(path: &Path) -> String {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),

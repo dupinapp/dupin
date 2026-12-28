@@ -380,12 +380,11 @@ fn an_items_file_gets_none_of_the_file_kinds_actions() {
         .flat_map(|batch| batch.items)
         .collect();
     assert_eq!(rows.len(), 2);
+    let mut open = ItemAction::new("open", "Open URL", Action::OpenUrl("https://example.com/".into()));
+    open.catalogue_entry = true;
     assert_eq!(
         rows[0].actions,
-        [
-            ItemAction::new("open", "Open URL", Action::OpenUrl("https://example.com/".into())),
-            ItemAction::new("copy", "Copy", Action::Copy("x".into())),
-        ]
+        [open, ItemAction::new("copy", "Copy", Action::Copy("x".into()))]
     );
     assert_eq!(rows[0].primary.as_deref(), Some("open"));
     assert!(rows[1].actions.is_empty());

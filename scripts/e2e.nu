@@ -8,7 +8,7 @@ use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
-use e2e/system-commands.nu system-commands-stage
+use e2e/system-commands.nu [system-commands-stage row-shortcut-stage]
 use e2e/system-settings.nu system-pane
 use e2e/files.nu [file-actions-stage preferred-apps-stage]
 use e2e/scripts.nu scripts-stage
@@ -63,6 +63,16 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
+    }
+    let row_shortcut = $out | path join row-shortcut
+    run-suite $app $row_shortcut --record=$record {|out, _cli|
+        launcher-stage $out
+        row-shortcut-stage $out
+    }
+    for file in (glob ($row_shortcut | path join '*.{png,mp4}')) {
+        let name = $file | path basename
+        let name = if ($name | str starts-with row-shortcut-) { $name } else { $'row-shortcut-($name)' }
+        cp $file ($out | path join $name)
     }
     let calendar = $out | path join calendar
     run-suite $app $calendar --record=$record --recording {|out, cli|

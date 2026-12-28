@@ -56,13 +56,7 @@ impl Ui {
             {
                 self.deadlines.remove(&origin);
             }
-            if self
-                .action_screen
-                .as_ref()
-                .is_some_and(|screen| !screen.is_current(&self.session))
-            {
-                self.action_screen = None;
-            }
+            self.drop_stale_action_screen();
             if self.session.selected() != 0 || self.list_offset.get() > 0.0 {
                 self.reveal_selection(tx);
             }
@@ -110,7 +104,7 @@ impl Ui {
     }
 
     pub(super) fn cancel_search(&mut self) {
-        self.action_screen = None;
+        self.discard_action_screen();
         for (id, _) in self.deadlines.drain() {
             if let Some(worker) = self.searchers.get(&id) {
                 worker.cancel();
