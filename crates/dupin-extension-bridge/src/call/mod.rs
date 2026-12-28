@@ -19,6 +19,7 @@ mod windows;
 use std::time::Instant;
 
 use dupin_broker::ScopeName;
+use dupin_host_services::windows::Catalogue;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -26,6 +27,8 @@ use crate::services::Failure;
 use crate::{Asker, Session};
 
 pub(crate) use exec::placeholder;
+pub use host::choices::SelectedChoice;
+pub(crate) use host::choices::{Choices, Chosen};
 pub(crate) use host::links::{Held, IssuedLinks};
 
 impl Session {
@@ -65,6 +68,10 @@ impl Session {
             "windows.setFrame" => windows::set_frame(&host, args),
             "windows.displays" => windows::read(&host, args, windows::Read::Displays),
             "windows.focused" => windows::read(&host, args, windows::Read::Focused),
+            "windows.list" => windows::list(&host, args, Catalogue::Windows),
+            "windows.menu" => windows::list(&host, args, Catalogue::Menu),
+            "windows.focus" => windows::select(&host, args, Catalogue::Windows),
+            "windows.press" => windows::select(&host, args, Catalogue::Menu),
             "apps.running" => apps::running(&host, args),
             "apps.hide" => apps::hide(&host, args),
             "apps.quit" => apps::quit(&host, args, false),

@@ -1,3 +1,5 @@
+mod choices;
+
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -30,6 +32,8 @@ struct Target {
 
 #[derive(Clone)]
 struct Captured {
+    session: Option<Arc<()>>,
+    application: Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>>,
     displays: Vec<Display>,
     target: Option<Target>,
     document: Arc<OnceLock<Option<String>>>,
@@ -46,6 +50,8 @@ impl Captured {
         let target =
             front.filter(|target| target.pid > 0 && target.pid.cast_unsigned() != std::process::id());
         Self {
+            session: None,
+            application: None,
             displays,
             target,
             document: Arc::default(),
@@ -57,27 +63,46 @@ impl Captured {
 pub struct Front(Mutex<Captured>);
 
 impl Front {
+    pub fn begin_search(&self) {
+        self.lock().session = Some(Arc::default());
+    }
+
+    pub fn end_search(&self) {
+        let mut captured = self.lock();
+        captured.session = None;
+        captured.application = None;
+    }
+
     pub fn capture(&self) {
         let Some(main) = MainThreadMarker::new() else {
             return;
         };
-        let front = NSWorkspace::sharedWorkspace()
-            .frontmostApplication()
-            .map(|app| Target {
-                pid: app.processIdentifier(),
-                app: App {
-                    name: app
-                        .localizedName()
-                        .map(|name| name.to_string())
-                        .unwrap_or_default(),
-                    bundle_id: app.bundleIdentifier().map(|id| id.to_string()),
-                },
-            });
-        *self.lock() = Captured::new(displays(main), front);
+        let application = NSWorkspace::sharedWorkspace().frontmostApplication();
+        let front = application.as_ref().map(|app| Target {
+            pid: app.processIdentifier(),
+            app: App {
+                name: app
+                    .localizedName()
+                    .map(|name| name.to_string())
+                    .unwrap_or_default(),
+                bundle_id: app.bundleIdentifier().map(|id| id.to_string()),
+            },
+        });
+        *self.lock() = Captured {
+            application,
+            ..Captured::new(displays(main), front)
+        };
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Captured> {
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn is_session(&self, session: &Arc<()>) -> bool {
+        self.lock()
+            .session
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(session, current))
     }
 
     fn displays(&self) -> Vec<Display> {
@@ -189,6 +214,15 @@ impl windows::Windows for Windows {
         let initial = read_frame(&window).ok_or_else(unreadable)?;
         trusted(update_frame(&window, initial, frame, authority))?;
         Ok(read_frame(&window).unwrap_or(frame))
+    }
+
+    fn choices(
+        &self,
+        kind: windows::Catalogue,
+        until: std::time::Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<windows::Listing, ServiceError> {
+        trusted(self.list(kind, until, stop))
     }
 }
 
