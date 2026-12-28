@@ -1,0 +1,160 @@
+{
+	"fixture": 1,
+	"description": "A failed search stays on the form.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "repository",
+				"args": [
+					"search",
+					"issues",
+					"--repo=example/widgets",
+					"--include-prs",
+					"--match=title",
+					"--state=open",
+					"--sort=updated",
+					"--limit=20",
+					"--json=title,url",
+					"--",
+					"crash"
+				],
+				"status": 1,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "search a repository",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Search a repository",
+			"expect": {
+				"effect": {
+					"push": {
+						"state": null,
+						"view": "search"
+					}
+				},
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": ""
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": ""
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"fill": {
+				"repository": "example/widgets",
+				"terms": "crash"
+			},
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"rows": [],
+				"toasts": ["Could not search GitHub. Check the repository and gh auth status."],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		}
+	]
+}
