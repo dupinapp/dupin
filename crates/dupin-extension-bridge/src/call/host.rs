@@ -1,3 +1,4 @@
+mod change;
 mod clipboard;
 mod exec;
 mod files;
@@ -11,14 +12,14 @@ use std::time::Instant;
 use dupin_broker::{
     AppsAccess, AudioAccess, BluetoothAccess, ContactsAccess, ContextAccess, Request, WindowsAccess,
 };
-use dupin_host_services::effects::{Effect, Handler};
+use dupin_host_services::effects::Handler;
 use dupin_host_services::reminders::MAX_REMINDERS;
 use dupin_host_services::{Authority, ServiceError};
 use serde_json::Value;
 
 use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, snippets, windows};
+use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, windows};
 use crate::services::EventsRead;
 use crate::{Asker, Failure, Services, Session};
 
@@ -53,21 +54,6 @@ impl<'a> Host<'a> {
     }
 }
 
-trait Change: Effect {
-    const REQUEST: Request;
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output;
-}
-
-impl<T, C: Change<Output = Result<T, Failure>>> Handler<C> for Host<'_> {
-    fn handle(&self, change: C) -> C::Output {
-        let permit = self.session.permit(&C::REQUEST, self.asker)?;
-        self.session.effect(&permit, self.asker, |authority| {
-            change.apply(&self.session.bridge.services, authority)
-        })
-    }
-}
-
 impl Handler<apps::Running> for Host<'_> {
     fn handle(&self, _: apps::Running) -> Result<Value, Failure> {
         self.read(Request::Apps(AppsAccess::Read), |services| {
@@ -76,35 +62,11 @@ impl Handler<apps::Running> for Host<'_> {
     }
 }
 
-impl Change for apps::Control {
-    const REQUEST: Request = Request::Apps(AppsAccess::Control);
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
-        match self {
-            Self::Hide(target) => services.apps.hide(&target, authority),
-            Self::Quit { target, force } => services.apps.quit(&target, force, authority),
-        }
-    }
-}
-
 impl Handler<audio::Devices> for Host<'_> {
     fn handle(&self, _: audio::Devices) -> Result<Value, Failure> {
         self.read(Request::Audio(AudioAccess::Read), |services| {
             services.audio.devices()
         })
-    }
-}
-
-impl Change for audio::Control {
-    const REQUEST: Request = Request::Audio(AudioAccess::Control);
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
-        let audio = &services.audio;
-        match self.setting {
-            audio::Setting::Default(direction) => audio.set_default(direction, &self.id, authority),
-            audio::Setting::Volume(volume) => audio.set_volume(&self.id, volume, authority),
-            audio::Setting::Muted(muted) => audio.set_muted(&self.id, muted, authority),
-        }
     }
 }
 
@@ -188,14 +150,6 @@ impl Handler<windows::Read> for Host<'_> {
     }
 }
 
-impl Change for windows::SetFrame {
-    const REQUEST: Request = Request::Windows(WindowsAccess::Arrange);
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
-        services.windows.set_frame(self.0, authority)
-    }
-}
-
 impl Handler<reminders::Read> for Host<'_> {
     fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
         let completed_days = read.completed_days.unwrap_or(0);
@@ -209,14 +163,6 @@ impl Handler<reminders::Read> for Host<'_> {
         })?;
         self.session.issue_links(item_links(&listed));
         Ok(listed)
-    }
-}
-
-impl Change for reminders::Complete {
-    const REQUEST: Request = Request::RemindersComplete;
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
-        services.reminders.complete(&self.0, authority)
     }
 }
 
@@ -260,23 +206,5 @@ impl Handler<EventsRead<'_>> for Host<'_> {
         calendar::hold_meetings(&mut events, |url| self.session.hold(url));
         self.session.issue_links(item_links(&events));
         Ok(events)
-    }
-}
-
-impl Change for snippets::Save {
-    const REQUEST: Request = Request::SnippetsWrite;
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
-        services
-            .snippets
-            .save(self.draft, self.replaces.as_deref(), authority)
-    }
-}
-
-impl Change for snippets::Delete {
-    const REQUEST: Request = Request::SnippetsWrite;
-
-    fn apply(self, services: &Services, authority: Authority<'_>) -> Self::Output {
-        services.snippets.delete(&self.0, authority)
     }
 }
