@@ -11,6 +11,7 @@ const CONSECUTIVE: i32 = 24;
 const GAP: i32 = 3;
 const GAP_START: i32 = 6;
 const LENGTH: i32 = 1;
+pub(crate) const EACH_IN_RUN: i32 = MATCH + CONSECUTIVE;
 const SKIPPED_WORD: i32 = WORD_START;
 const TRAILING_WORD: i32 = 4;
 const CLASS: i32 = 2048;
