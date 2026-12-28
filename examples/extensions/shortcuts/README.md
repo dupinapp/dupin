@@ -38,7 +38,7 @@ The extension receives the name and identifier of every shortcut. Names can reve
 
 ## Limits
 
-- The catalogue keeps the first 500 shortcuts by name. If there are more, a last row says how many were left out.
+- The list holds 500 rows. If you have more shortcuts, it shows the first 499 by name, and a last row says how many were left out.
 - The `list` profile gets about 1.75 seconds while you type, the 2-second query deadline less a 0.25-second margin. A slower `shortcuts list` fails with a timeout message, which is different from the message for another failure.
 - The `list` profile keeps up to 256 KiB of output. A larger list is refused.
 - No input is passed to a shortcut and its output is not read.

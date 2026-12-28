@@ -118,7 +118,7 @@ export async function items(): Promise<ItemsResult> {
 			a.name.localeCompare(b.name) || identifierKey(a.id).localeCompare(identifierKey(b.id)),
 	);
 	const duplicates = duplicatedNames(shortcuts);
-	const shown = shortcuts.slice(0, MAX_ROWS);
+	const shown = shortcuts.slice(0, shortcuts.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS);
 	const items: CatalogueItem[] = shown.map((shortcut) =>
 		row(shortcut, duplicates.has(nameKey(shortcut.name))),
 	);
@@ -126,8 +126,8 @@ export async function items(): Promise<ItemsResult> {
 	if (hidden > 0)
 		items.push({
 			id: 'more',
-			title: `${hidden} shortcut${hidden === 1 ? '' : 's'} left out`,
-			subtitle: `Only the first ${MAX_ROWS} by name are listed`,
+			title: `${hidden} shortcuts left out`,
+			subtitle: `Only the first ${shown.length} by name are listed`,
 			icon: 'sf:ellipsis.circle',
 		});
 	return { items, ttl: TTL_SECONDS };
