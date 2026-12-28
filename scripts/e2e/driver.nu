@@ -115,6 +115,7 @@ export def run-suite [
         let clipboard = $out | path join clipboard.json
         [
             {text: "Keep this copy", age: 60}
+            {text: "Then this one", age: 30}
             {
                 text: ("Long single line " | fill -a l -c x -w 1000000)
                 age: 5

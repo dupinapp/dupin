@@ -21,6 +21,7 @@ export def file-actions-stage [out: path] {
     let open_path = documents $out | path join open-me.dupine2e
     let trash_path = documents $out | path join trash-me.dupine2e
     try {
+        select-files $out $found
         file-search $out open-me $found
         let loading = log-count $log 'dupin-trace: action-screen applications loading'
         let ready = log-count $log 'dupin-trace: action-screen applications ready'
@@ -123,6 +124,56 @@ export def file-actions-stage [out: path] {
         try { evidence $out file-actions-failure }
         try { cp $log ($out | path join file-actions-failure.log) }
         error make $failure
+    }
+}
+
+def select-files [out: path, found: closure] {
+    let log = $out | path join dupin.log
+    let files = [trash-me open-me] | each {|name| documents $out | path join $'($name).dupine2e' }
+    file-search $out trash-me $found
+    press $out file-selection-first escape cmd+b | ignore
+    poll $out file-selection-one $found find --app $DUPIN --name '1 selected' --exact --first | ignore
+    press $out file-selection-next-query cmd+a | ignore
+    type-text $out file-selection-next-type open-me.dupine2e | ignore
+    (poll
+        $out
+        file-selection-next-row
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        (file-row-name $out open-me)
+        --exact
+        --first
+    ) | ignore
+    press $out file-selection-second cmd+b | ignore
+    poll $out file-selection-two $found find --app $DUPIN --name '2 selected' --exact --first | ignore
+    poll $out file-selection-order $found find --app $DUPIN --name '✓ 2 of 2' --first | ignore
+    evidence $out file-selection
+    press $out file-selection-actions cmd+k | ignore
+    type-text $out file-selection-filter 'Copy selected paths' | ignore
+    (poll
+        $out
+        file-selection-paths
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        'Copy selected paths (2)'
+        --first
+    ) | ignore
+    evidence $out file-selection-actions
+    let closed = log-count $log 'dupin-trace: panel closed '
+    'Dupin E2E clipboard baseline' | ^pbcopy
+    press $out file-selection-copy return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    let copied = ^pbpaste | lines
+    if $copied != $files {
+        error make {
+            msg: $'Expected the paths ($files | to json --raw), but the clipboard holds ($copied | to json --raw)'
+        }
     }
 }
 

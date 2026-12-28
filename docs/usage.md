@@ -30,6 +30,7 @@ Dupin runs in the background with no Dock icon or menu bar item. Press its hotke
 | ↩                                       | Open the app or file                                                          |
 | ⌘↩                                      | Reveal the file in Finder                                                     |
 | ⌘Y                                      | Preview the selected app or file with Quick Look                              |
+| ⌘B                                      | Add the focused result to the selection or remove it                          |
 | → at the end of the input, ⌘K or Ctrl+K | Show actions for the selected result; type to narrow them                     |
 | Esc, or clicking outside                | Hide the panel                                                                |
 | ⌘Q                                      | Quit Dupin                                                                    |
@@ -41,6 +42,16 @@ Dupin runs in the background with no Dock icon or menu bar item. Press its hotke
 Completed searches are remembered for the current Dupin process whenever you clear the input, hide the panel or activate a result. On an empty input, pressing ↑ recalls the most recent query from the first row; pressing ↑ and ↓ steps through earlier queries and back to an empty input. In the main search, recall spans all modes and restores the mode each query belonged to, so a file search you just closed comes back as a file search. Inside any other mode, recall is limited to that mode's queries. Editing a recalled query returns to normal result selection. This history holds up to 100 queries and is separate from app-ranking history.
 
 </details>
+
+## Select several results
+
+Press ⌘B on each result you want, in order. A tick shows its position in the selection. Press ⌘K and type “selected” to see what you can copy, or “clear selection” to start again. Return on a search result still acts on that row alone.
+
+- In file search, recent items and folder browsing, collect files across queries and folders. Copy the files themselves, their paths or Markdown links to their local paths, one per line.
+- In clipboard history, select two or more text entries and choose **Merge selected clipboard text**. Dupin copies the full entries in order. Choose a new line, a space or a comma in **Settings → Search → Separate merged copies with**. Images and file entries cannot be merged.
+- For other results with a direct Copy text action, select rows from one source in the current results and choose **Copy selected text**.
+
+A selection holds up to 64 items. Closing the panel clears it. Leaving clipboard history clears its selection, and changing the search clears ordinary text selections.
 
 ## Features
 
