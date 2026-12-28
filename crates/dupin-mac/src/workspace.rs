@@ -20,6 +20,16 @@ pub enum Action {
     Trash(PathBuf),
 }
 
+pub fn open_action(path: PathBuf, preferred: Option<&str>) -> Action {
+    if let Some(bundle) = preferred
+        && path.is_file()
+        && let Some(application) = application_path(bundle)
+    {
+        return Action::OpenWith { path, application };
+    }
+    Action::Open(path)
+}
+
 pub fn run(action: &Action) -> Result<(), String> {
     autoreleasepool(|_| match action {
         Action::Open(path) => open(path)

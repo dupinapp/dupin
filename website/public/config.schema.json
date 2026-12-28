@@ -841,6 +841,13 @@
       "default": "center",
       "description": "Where the query field sits: \"center\" in the middle of the display, \"top\" near its top, or \"bottom\" near its bottom with the results above it."
     },
+    "preferred_apps": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Lowercase file extensions without dots mapped to application bundle identifiers for Open.",
+      "type": "object"
+    },
     "rows": {
       "allOf": [
         {

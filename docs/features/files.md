@@ -92,3 +92,7 @@ In `file_demotions`, absolute paths and `~/` paths match directory prefixes; rel
 </details>
 
 [Folder browsing](./folder-browsing.md) · [File actions](./file-actions.md)
+
+## Preferred applications
+
+Set `"preferred_apps": { "md": "com.apple.TextEdit" }` in your local configuration to open Markdown files in TextEdit. Use lowercase extensions without a leading dot and application bundle identifiers. Dupin matches the final extension regardless of case. Missing apps fall back to the system default. **Open with…** still lets you choose another app for one file.
