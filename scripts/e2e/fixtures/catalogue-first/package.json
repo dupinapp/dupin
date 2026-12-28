@@ -1,0 +1,10 @@
+{
+	"name": "e2e-catalogue-first",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Catalogue First",
+		"keyword": "firsttest",
+		"main": "main.js",
+		"catalogueFirst": true
+	}
+}

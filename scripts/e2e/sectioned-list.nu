@@ -1,5 +1,6 @@
 use driver.nu [
     DUPIN
+    ad
     evidence
     log-count
     poll
@@ -66,4 +67,46 @@ export def sectioned-list-stage [out: path] {
     $original | save --force $config
     wait-for-log --after $restored $log 'dupin-trace: config applied position=Center'
     summon $out sectioned-end-summon | ignore
+    catalogue-first $out
+}
+
+def catalogue-first [out: path] {
+    let ready = {|r| has-match $r }
+    poll $out catalogue-first-field {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
+    type-text $out catalogue-first-keyword 'firsttest ' | ignore
+    poll $out catalogue-first-enable $ready find --app $DUPIN --name 'Turn on E2E Catalogue First' --first | ignore
+    press $out catalogue-first-turn-on return | ignore
+    poll $out catalogue-first-listed $ready find --app $DUPIN --name 'Other entry' --first | ignore
+
+    type-text $out catalogue-first-query 'match' | ignore
+    let local = ['Match entry one' 'Match entry two']
+    let during = (entries
+        $out
+        catalogue-first-during
+        {|names| 'Match entry two' in $names and 'Other entry' not-in $names }
+    )
+    if $during != $local {
+        error make {msg: $'Expected ($local) while the lookup ran, not ($during)'}
+    }
+    evidence $out catalogue-first-during
+    let after = entries $out catalogue-first-after {|names| 'Computed entry' in $names }
+    let expected = $local | append 'Computed entry'
+    if $after != $expected {
+        error make {msg: $'Expected ($expected) after the lookup, not ($after)'}
+    }
+    evidence $out catalogue-first-after
+
+    press $out catalogue-first-clear cmd+a backspace backspace | ignore
+    poll $out catalogue-first-cleared {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
+}
+
+def entries [out: path, name: string, done: closure] {
+    mut names = []
+    for _ in 1..50 {
+        let reply = ad $out $name find --app $DUPIN --role statictext --name entry --limit 0
+        $names = $reply.data?.matches? | default [] | sort-by bounds.y | get name
+        if (do $done $names) { return $names }
+        sleep 100ms
+    }
+    error make {msg: $'timed out waiting for ($name): ($names)'}
 }

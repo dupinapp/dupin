@@ -252,17 +252,27 @@ fn query_rows(
     let exports = host.check(&extension.compiled, host.now() + QUERY_DEADLINE, cancelled)?;
     let limit = dupin_js_runtime::MAX_ROWS;
     let mut rows = Vec::new();
-    if exports.search && (extension.empty_query || !query.trim().is_empty()) {
-        rows = host.search(
+    let search = exports.search && (extension.empty_query || !query.trim().is_empty());
+    let first = search && exports.items && extension.catalogue_first;
+    if first {
+        rows = held.search(host, query, limit - 1, preferences, call, cancelled)?;
+    }
+    if search {
+        let mut computed = host.search(
             &extension.compiled,
             query,
-            limit,
+            limit - rows.len(),
             host.now() + QUERY_DEADLINE,
             cancelled,
             &call.services,
         )?;
+        if first {
+            let listed = rows.iter().map(|row| extension.entry_id(&row.id)).collect();
+            extension.remove_listed(&mut computed, &listed);
+        }
+        rows.extend(computed);
     }
-    if exports.items {
+    if exports.items && !first && rows.len() < limit {
         let left = limit.saturating_sub(rows.len());
         rows.extend(held.search(host, query, left, preferences, call, cancelled)?);
     }

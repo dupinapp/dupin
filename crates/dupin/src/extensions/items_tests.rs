@@ -154,6 +154,52 @@ fn search_answers_come_first_and_the_catalogue_fills_the_rest() {
 }
 
 #[test]
+fn catalogue_first_keeps_local_matches_when_search_fails_and_reserves_room_for_its_answer() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_folder, extension) = package(
+        r#", "catalogueFirst": true"#,
+        &[(
+            "main.js",
+            r#"export function items() { return [{ id: 'a', title: 'Alpha docs' }, { id: 'b', title: 'Beta docs' }]; }
+               export async function search(query, ctx) {
+                 if (query === 'Beta') throw new Error('offline');
+                 return [{ title: 'Limit ' + ctx.limit }, { id: 'b', title: 'Duplicate' }];
+               }"#,
+        )],
+    );
+    let provider = ExtensionProvider::new(extension.clone());
+    let mut shown = Vec::new();
+    provider
+        .search_batches(&Request::detached("docs", 2), &mut |batch| shown.push(batch))
+        .unwrap();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(titles(&shown), ["Beta docs", "Limit 1"]);
+    assert_eq!(
+        titles_of(&provider, "docs"),
+        ["Beta docs", "Alpha docs", "Limit 48"]
+    );
+    assert_eq!(titles_of(&provider, "Beta"), ["Beta docs", "Marks failed"]);
+    assert_eq!(titles_of(&provider, ""), ["Alpha docs", "Beta docs"]);
+
+    let (provider, bridge) = bridged(&extension, Role::Keyword);
+    bridge.set_enabled(&extension.package, true).unwrap();
+    let mut shown = Vec::new();
+    provider
+        .search_batches(&Request::detached("docs", 4), &mut |batch| {
+            shown.push(batch);
+            if shown.len() == 1 {
+                bridge.set_enabled(&extension.package, false).unwrap();
+            }
+        })
+        .unwrap();
+    assert_eq!(titles(&shown), ["Beta docs", "Alpha docs", "Marks failed"]);
+    let View::Text { subtitle, .. } = &shown[1].items[0].view else {
+        panic!("{shown:?}");
+    };
+    assert!(subtitle.contains("access changed"));
+}
+
+#[test]
 fn an_items_file_gets_none_of_the_file_kinds_actions() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_folder, extension) = package(

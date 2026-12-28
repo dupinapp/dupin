@@ -32,7 +32,7 @@ use dupin_js_runtime::{
     Sources, ViewAnswer,
 };
 
-use catalogue::Asking;
+use catalogue::{Asking, Convert};
 
 pub use fixtures::{Rendered, render, test};
 pub use provider::{ACTION_DEADLINE, ExtensionProvider, QUERY_DEADLINE, Role, answer, catalogue_row};
@@ -52,6 +52,7 @@ pub struct Extension {
     pub icon: Option<dupin_core::Icon>,
     pub default_search: bool,
     pub empty_query: bool,
+    pub catalogue_first: bool,
     pub matching: dupin_core::catalogue::Matching,
     preferences: preferences::Preferences,
     exports: OnceLock<Exports>,
@@ -105,6 +106,12 @@ impl Extension {
         }
         let exports = host().check(&self.compiled, deadline, &|| !call.services.active())?;
         Ok(*self.exports.get_or_init(|| exports))
+    }
+
+    fn remove_listed(&self, rows: &mut Vec<Row>, listed: &std::collections::HashSet<String>) {
+        if !listed.is_empty() {
+            rows.retain(|row| !listed.contains(&row.id) && !listed.contains(&self.entry_id(&row.id)));
+        }
     }
 
     pub fn query(
@@ -369,7 +376,7 @@ impl Extension {
     }
 
     pub fn owns_row(&self, id: &str) -> bool {
-        let prefix = catalogue::Convert::entry_id(self, "");
+        let prefix = self.entry_id("");
         !prefix.is_empty() && id.starts_with(&prefix)
     }
 
@@ -934,6 +941,7 @@ fn load_with(
             icon,
             default_search: manifest.default_search,
             empty_query: manifest.empty_query,
+            catalogue_first: manifest.catalogue_first,
             matching: manifest.matching,
             preferences: manifest.preferences,
             exports: OnceLock::new(),
@@ -1219,6 +1227,7 @@ pub(crate) mod tests {
             icon: None,
             default_search: false,
             empty_query: false,
+            catalogue_first: false,
             matching: Default::default(),
             preferences: Default::default(),
             exports: OnceLock::new(),

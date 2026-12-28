@@ -25,7 +25,7 @@ The manifest is on [Extension manifest](./extension-manifest.md) and the host se
 <details>
 <summary>search or items</summary>
 
-The module exports `search`, `items` or both; each may be a regular or `async` function. Use `search` for results that must be computed from the query, such as a calculation or a lookup, and `items` for a list such as bookmarks or clipboard history, which Dupin matches as you type using the same matcher and usage ranking as apps without running the package. A package with both lists what `search` computes for the query first, followed by the catalogue's matches.
+The module exports `search`, `items` or both; each may be a regular or `async` function. Use `search` for results that must be computed from the query, such as a calculation or a lookup, and `items` for a list such as bookmarks or clipboard history, which Dupin matches as you type using the same matcher and usage ranking as apps without running the package. By default, a package with both lists what `search` computes for the query first, followed by the catalogue's matches.
 
 </details>
 
@@ -148,6 +148,10 @@ export function items() {
 `items` returns an array of items, or a list with `items` or `sections` just like `search`. It runs on first use, under its keyword, in a dedicated host, so a slow initial read never blocks main-search packages, and runs again only after its `ttl` expires or when an action or event handler invalidates it. When only its `ttl` has passed, Dupin keeps matching the cached rows while refreshing it in the background in a dedicated host, so a slow program never blocks other packages' searches. It adopts the new result unless something invalidated the catalogue in the meantime, so typing never waits for it. While the panel displays the catalogue, Dupin refreshes it each time `ttl` passes without needing a keystroke and re-runs the current query against the new items; once the panel hides or moves on, Dupin waits for the next search that displays it. A catalogue with a short `ttl`, such as running processes every 2 seconds, stays current while you look at it and costs nothing once you don't.
 
 Typing the keyword and Space (such as `bm`) lists the catalogue in its original order, grouped under its sections. Typing more ranks every item by how well its title or keywords match, just as apps are ranked, and puts the items you pick most often for that query first; headings then give way to a single ranked list.
+
+For a fast local index and a slower lookup, export both functions and set `"catalogueFirst": true` in the `dupin` object of `package.json`. For example, return saved bookmarks from `items` and look up other pages in `search`. Dupin shows matching bookmarks before calling `search` and appends the returned pages without moving the bookmarks. Give each page a stable ID. Dupin skips computed rows whose IDs already appear in the displayed catalogue. Dupin reserves one place for the lookup and passes the remaining capacity as `ctx.limit`. With only one place, it tries the lookup first. A failed lookup leaves the bookmarks visible.
+
+Build the index in `items` on first use. Return a `cursor` and a `ttl` to [update it incrementally](#updates), or call `items.invalidate()` from an action or event handler when the source changes. Dupin has no periodic guest job while the panel is closed. An `async` function can await a host service, and a [background execution profile](./extension-permissions.md#exec) lets an approved program run during indexing. Neither schedules a refresh.
 
 Every catalogue item needs an `id` that stays with it as the list changes: Dupin applies updates and remembers which items you pick by `id`, so using a list index would transfer one item's history to whatever takes its place.
 

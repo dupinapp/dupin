@@ -69,6 +69,7 @@ fn parse(package: &Map<String, Value>) -> Result<Package, Error> {
                 | "main"
                 | "defaultSearch"
                 | "emptyQuery"
+                | "catalogueFirst"
                 | "match"
                 | "preferences"
                 | "capabilities"
@@ -78,7 +79,7 @@ fn parse(package: &Map<String, Value>) -> Result<Package, Error> {
     }) {
         return Err(invalid(&format!("dupin.{key}"), "is not a key Dupin reads"));
     }
-    for key in ["defaultSearch", "emptyQuery"] {
+    for key in ["defaultSearch", "emptyQuery", "catalogueFirst"] {
         if dupin.get(key).is_some_and(|value| !value.is_boolean()) {
             return Err(invalid(&format!("dupin.{key}"), "must be true or false"));
         }

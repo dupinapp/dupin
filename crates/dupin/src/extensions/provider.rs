@@ -99,24 +99,76 @@ pub fn answer(
     if let Some(page) = page {
         return page_answer(extension, page, query, deadline, is_cancelled, call);
     }
-    let exports = extension.check_for(deadline, call)?;
     let mut batches = Vec::new();
-    if exports.search && (extension.empty_query || !query.trim().is_empty()) {
-        let scored = exports.items;
-        let rows = extension.query(query, limit, deadline, is_cancelled, &call.services)?;
+    let rest = keyword_answer(
+        extension,
+        query,
+        limit,
+        deadline,
+        is_cancelled,
+        call,
+        &mut |batch| batches.push(batch),
+    )?;
+    batches.extend(rest);
+    Ok(batches)
+}
+
+fn keyword_answer(
+    extension: &Arc<Extension>,
+    query: &str,
+    mut limit: usize,
+    deadline: Instant,
+    is_cancelled: impl Fn() -> bool + 'static,
+    call: &Call,
+    emit: &mut dyn FnMut(Batch),
+) -> Result<Vec<Batch>, RunError> {
+    let exports = extension.check_for(deadline, call)?;
+    let search = exports.search && (extension.empty_query || !query.trim().is_empty());
+    let first = search && exports.items && extension.catalogue_first && limit > 1;
+    let mut listed = std::collections::HashSet::new();
+    if first {
+        for batch in keyword_catalogue(extension, query, limit - 1, deadline, call)? {
+            if is_cancelled() || !call.services.active() {
+                return Err(RunError::Cancelled);
+            }
+            limit -= batch.items.len();
+            listed.extend(batch.items.iter().map(|item| item.id.clone()));
+            emit(batch);
+        }
+    }
+    let mut batches = Vec::new();
+    if search {
+        if is_cancelled() || !call.services.active() {
+            return Err(RunError::Cancelled);
+        }
+        let mut rows = extension.query(query, limit, deadline, is_cancelled, &call.services)?;
+        extension.remove_listed(&mut rows, &listed);
+        limit = limit.saturating_sub(rows.len());
         let rows = rows.into_iter().enumerate().map(|(index, row)| {
             let mut shown = row_item(extension, row, false);
-            if scored {
+            if exports.items && !first {
                 shown.item.score = Some(COMPUTED_SCORE - index as i32);
             }
             shown
         });
         batches.extend(sectioned(rows));
     }
-    if exports.items {
-        let left = limit.saturating_sub(batches.iter().map(|batch| batch.items.len()).sum());
-        batches.extend(extension.catalogue(query, left, deadline, call, Role::Keyword, Some(extension))?);
-        let left = limit.saturating_sub(batches.iter().map(|batch| batch.items.len()).sum());
+    if exports.items && !first && limit > 0 {
+        batches.extend(keyword_catalogue(extension, query, limit, deadline, call)?);
+    }
+    Ok(batches)
+}
+
+fn keyword_catalogue(
+    extension: &Arc<Extension>,
+    query: &str,
+    limit: usize,
+    deadline: Instant,
+    call: &Call,
+) -> Result<Vec<Batch>, RunError> {
+    let mut batches = extension.catalogue(query, limit, deadline, call, Role::Keyword, Some(extension))?;
+    let left = limit.saturating_sub(batches.iter().map(|batch| batch.items.len()).sum());
+    if left > 0 {
         let searches: Vec<Item> = extension
             .web_searches(deadline, call, Role::Keyword)?
             .iter()
@@ -644,7 +696,7 @@ impl Provider for ExtensionProvider {
     }
 
     fn search_batches(&self, request: &Request, emit: &mut dyn FnMut(Batch)) -> Result<(), ProviderError> {
-        if request.limit == 0 {
+        if request.limit == 0 || request.is_cancelled() {
             return Ok(());
         }
         let role = if request.page.is_some() {
@@ -683,15 +735,20 @@ impl Provider for ExtensionProvider {
         let answer = match role {
             Role::Keyword => {
                 let cancellation = request.cancellation();
-                answer(
-                    &self.extension,
-                    &request.query,
-                    request.page.as_ref(),
-                    request.limit,
-                    deadline,
-                    move || cancellation.is_cancelled(),
-                    &call,
-                )
+                let cancelled = move || cancellation.is_cancelled();
+                if let Some(page) = &request.page {
+                    page_answer(&self.extension, page, &request.query, deadline, cancelled, &call)
+                } else {
+                    keyword_answer(
+                        &self.extension,
+                        &request.query,
+                        request.limit,
+                        deadline,
+                        cancelled,
+                        &call,
+                        emit,
+                    )
+                }
             }
             Role::DefaultSearch => {
                 default_answer(&self.extension, &request.query, request.limit, deadline, &call)
