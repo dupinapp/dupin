@@ -108,6 +108,42 @@ dupin ext install github:someone/dupin-word-count@0123456789abcdef0123456789abcd
 
 Both options go together, in either order. Dupin checks the fetched package's `name` and [content hash](#the-installed-extensions-list) before it places the folder or changes the installed extensions list, and fails without doing either if one differs.
 
+## Locking and restoring
+
+`scripts/extension-lock.nu`, run from a clone of this repository, writes the pins of your installed Git and GitHub extensions to a file you can keep in your dotfiles, and installs them on another Mac.
+
+```sh
+./scripts/extension-lock.nu export extensions.lock.json          # refuses to replace a file
+./scripts/extension-lock.nu restore extensions.lock.json         # preview; fetches nothing
+./scripts/extension-lock.nu restore extensions.lock.json --apply # dupin ext install, at each locked commit
+```
+
+The lock holds each package's `name`, `source`, `commit` and `content_hash`, and for a `github:` package the GitHub IDs of its repository and owner. It holds nothing else: no grants, switches, preferences or stored data. A restored extension starts off, like any new install.
+
+```json
+{
+	"version": 1,
+	"extensions": [
+		{
+			"name": "word-count",
+			"source": "github:someone/dupin-word-count",
+			"commit": "0123456789abcdef0123456789abcdef01234567",
+			"content_hash": "blake3:…",
+			"github": { "repository": 123456789, "owner": 1234567 }
+		}
+	]
+}
+```
+
+- Restore only adds missing packages. A package installed under the same name with another source, commit or content, or from the same source under another name, is reported and left alone, and the command exits non-zero. For a missing or modified one, use `dupin ext sync`.
+- Restore runs `dupin ext install` with `--expect-name` and `--expect-content-hash`, so a package that doesn't match the lock is never installed.
+- If GitHub reports another repository or owner ID than the lock records, for example because the name was deleted and registered again, restore removes what it has just installed. Other Git sources have no such ID, so only the commit and content are checked.
+- One package that fails doesn't stop the rest. Restore ends with the name and reason of each one it couldn't restore.
+- Export refuses to write when two installed packages come from one source.
+- A lock holds only `github:`, HTTPS and SSH sources. Folder installs, `file://` repositories, HTTPS URLs with a user name and packages whose name starts with `-` are left out. Packages [declared with Nix](./extensions.md#declaring-them-with-nix) are already pinned by your flake and aren't listed.
+- [As with any commit](#installing-from-a-source), a GitHub commit must be on the default branch or a tag to be installed again.
+- The file names your sources, private repositories included.
+
 ## Finding packages
 
 `dupin ext search [QUERY]` lists the public GitHub repositories with the [`dupin-extension` topic](https://github.com/topics/dupin-extension), most stars first, through GitHub's search API. Words after `search` narrow it, as GitHub's repository search reads them:
