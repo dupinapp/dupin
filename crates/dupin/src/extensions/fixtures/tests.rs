@@ -874,7 +874,8 @@ fn every_example_with_fixtures_passes_them() {
             "proc",
             "reminders",
             "repo",
-            "window-management"
+            "window-management",
+            "worktree"
         ]
     );
 }
