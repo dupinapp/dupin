@@ -36,12 +36,7 @@ fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     .with_icon(dupin_core::Icon::Symbol(dupin_mac::SNAPSHOTS_SYMBOL.into()));
     spec.private_results = true;
     commands.registry.register(spec)?;
-    if commands.registry.add_keyword(&command, KEYWORD).is_err() {
-        commands.notices.push(format!(
-            "Snapshots has no keyword: `{KEYWORD}` already reaches another command."
-        ));
-    }
-    Ok(())
+    commands.default_keyword(&command, KEYWORD, "Snapshots")
 }
 
 fn start(providers: &mut Providers) {

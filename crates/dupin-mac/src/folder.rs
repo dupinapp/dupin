@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
 
+use dupin_core::filter::IndexedText;
 use dupin_core::{Item, Provider, ProviderError, Request};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::NSWorkspace;
@@ -55,9 +56,10 @@ impl Provider for FolderProvider {
         if !filter.is_empty() {
             let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
             let found = stages.batch_matches(filter, &names).unwrap_or_else(|| {
+                let mut score = stages.matcher.scorer(filter);
                 names
                     .iter()
-                    .map(|name| stages.matcher.score(filter, name))
+                    .map(|name| score(&IndexedText::from(*name)))
                     .collect()
             });
             entries = entries

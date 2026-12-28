@@ -93,6 +93,10 @@ In `file_demotions`, absolute paths and `~/` paths match directory prefixes; rel
 
 [Folder browsing](./folder-browsing.md) · [File actions](./file-actions.md)
 
+## Recent folders
+
+With **Show recent items** enabled, type `folders` and press <kbd>Space</kbd> to filter folders you have opened in Dupin. The list uses the same ranking and history as Recent Items and skips missing folders and app bundles.
+
 ## Preferred applications
 
 Set `"preferred_apps": { "md": "com.apple.TextEdit" }` in your local configuration to open Markdown files in TextEdit. Use lowercase extensions without a leading dot and application bundle identifiers. Dupin matches the final extension regardless of case. Missing apps fall back to the system default. **Open with…** still lets you choose another app for one file.
