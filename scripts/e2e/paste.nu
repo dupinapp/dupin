@@ -22,7 +22,7 @@ export def extension-paste-stage [out: path] {
         paste-emoji $out
         null
     } catch {|error| $error }
-    ^osascript -e 'tell application "TextEdit" to quit saving no'
+    ^pkill -x TextEdit | complete | ignore
     if $failure != null { error make $failure }
     wait-condition 'TextEdit quitting' { (^pgrep -x TextEdit | complete).exit_code != 0 }
 }
@@ -60,7 +60,7 @@ def paste-emoji [out: path] {
 def wait-note [expected: string] {
     mut reply = {}
     for _ in 1..20 {
-        $reply = ^osascript -e 'tell application "TextEdit" to get text of document 1' | complete
+        $reply = ^osascript -e 'tell application "System Events" to get value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' | complete
         if $reply.exit_code == 0 and ($reply.stdout | str trim --right --char (char newline)) == $expected { return }
         sleep 500ms
     }
