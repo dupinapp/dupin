@@ -110,15 +110,17 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
-    let seeded = [word-count-js colour] | each {|example|
-        with-env {XDG_CONFIG_HOME: $config, XDG_DATA_HOME: $data} {
-            ^$binary ext install ($env.PWD | path join examples extensions $example) | complete
+    if not $recording {
+        let seeded = [word-count-js colour] | each {|example|
+            with-env {XDG_CONFIG_HOME: $config, XDG_DATA_HOME: $data} {
+                ^$binary ext install ($env.PWD | path join examples extensions $example) | complete
+            }
         }
-    }
-    let unseeded = $seeded | where exit_code != 0
-    if ($unseeded | is-not-empty) {
-        error make {
-            msg: $"Could not install an example for the extensions stage: ($unseeded.0.stderr)"
+        let unseeded = $seeded | where exit_code != 0
+        if ($unseeded | is-not-empty) {
+            error make {
+                msg: $"Could not install an example for the extensions stage: ($unseeded.0.stderr)"
+            }
         }
     }
     let cache = $out | path join cache
