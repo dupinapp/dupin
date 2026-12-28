@@ -27,6 +27,7 @@ use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/text-preference.nu text-preference-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -55,6 +56,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         extension-consent-stage $out
         source-review-stage $out $cli
         saved-data-stage $out $cli
+        text-preference-stage $out $cli
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out

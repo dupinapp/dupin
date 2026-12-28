@@ -53,7 +53,7 @@ pub struct Extension {
     pub default_search: bool,
     pub empty_query: bool,
     pub matching: dupin_core::catalogue::Matching,
-    preferences: preferences::Preferences,
+    pub(crate) preferences: preferences::Preferences,
     exports: OnceLock<Exports>,
     catalogue: catalogue::Cached,
     web_searches_noted: AtomicBool,
@@ -411,11 +411,7 @@ impl Extension {
     }
 
     fn preferences_with(&self, settings: &Preferences) -> serde_json::Value {
-        let mut values = self.preferences.values(&self.id);
-        if let serde_json::Value::Object(values) = &mut values {
-            values.extend(settings.clone());
-        }
-        values
+        self.preferences.values(&self.id, settings)
     }
 
     fn located(&self, error: RunError) -> RunError {
