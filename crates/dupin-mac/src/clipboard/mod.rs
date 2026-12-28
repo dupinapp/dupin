@@ -176,16 +176,16 @@ fn poll() {
                     hub.running = false;
                     return true;
                 }
+                if unfinished {
+                    cleared = Some((count, apps));
+                    previous = current;
+                    return false;
+                }
                 if count != seen {
                     hub.origin = Some(Origin {
                         count,
                         apps: app_ids(&apps),
                     });
-                }
-                if unfinished {
-                    cleared = Some((count, apps));
-                    previous = current;
-                    return false;
                 }
                 hub.subscribers
                     .iter_mut()
