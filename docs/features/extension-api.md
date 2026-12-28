@@ -31,7 +31,7 @@ The module exports `search`, `items` or both; each may be a regular or `async` f
 
 ## `search(query, ctx)`
 
-`search` receives the text typed after the keyword and returns items; return `[]` for no results.
+`search` receives the text typed after the keyword and returns items. Return `[]` for no results. The frozen context contains `ctx.limit`, the number of rows available, and `ctx.preferences`, this extension's [preferences](./extension-manifest.md#preferences).
 
 | Item field | Meaning                                                    |
 | ---------- | ---------------------------------------------------------- |

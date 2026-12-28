@@ -17,7 +17,7 @@ impl Handler<FetchRequest> for Host<'_> {
             .ok_or_else(|| {
                 Failure::invalid(format!("`{}` isn't a supported method", request.method.as_str()))
             })?;
-        let permit = self.session.permit(
+        let permit = self.access.permit(
             &Request::Http {
                 url: request.url.clone(),
                 method,
@@ -34,9 +34,9 @@ impl Handler<FetchRequest> for Host<'_> {
             .collect();
         let scope = http::HttpScope::new(vec![http::HttpRule { origin, methods }]);
         let cancel = http::CancelToken::new();
-        self.session.effect(&permit, self.asker, |authority| {
+        self.access.effect(&permit, self.asker, |authority| {
             with_cancel(&cancel, self.deadline, self.asker.ended, || {
-                self.session
+                self.access
                     .bridge
                     .services
                     .http

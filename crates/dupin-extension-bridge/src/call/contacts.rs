@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -35,37 +35,23 @@ impl Effect for Get {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<List> + Handler<Get>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "list" => {
-            let ContactsPage { after, offset, limit } = op.decode()?;
-            if let Some(after) = &after {
-                bounded(after, "after", MAX_ID_BYTES)?;
-            }
-            let start = Start {
-                after,
-                offset: offset.unwrap_or_default() as usize,
-            };
-            host.handle(List {
-                start,
-                limit: limit.map(|limit| limit as usize),
-            })
-        }
-        "get" => {
-            let ContactId { id } = op.decode()?;
-            bounded(&id, "id", MAX_ID_BYTES)?;
-            Ok(json!({ "contact": host.handle(Get(id))? }))
-        }
-        _ => Err(op.unknown()),
+pub(super) fn list(host: &impl Handler<List>, args: &[u8]) -> Result<Value, Failure> {
+    let ContactsPage { after, offset, limit } = decode(args)?;
+    if let Some(after) = &after {
+        bounded(after, "after", MAX_ID_BYTES)?;
     }
+    let start = Start {
+        after,
+        offset: offset.unwrap_or_default() as usize,
+    };
+    host.handle(List {
+        start,
+        limit: limit.map(|limit| limit as usize),
+    })
 }
 
-pub(super) fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
-    let entries = |field: &'static str| contact.get(field).and_then(Value::as_array).into_iter().flatten();
-    contact
-        .get("link")
-        .into_iter()
-        .chain(entries("emails").filter_map(|email| email.get("url")))
-        .chain(entries("phones").flat_map(|phone| phone.get("url").into_iter().chain(phone.get("facetime"))))
-        .filter_map(Value::as_str)
+pub(super) fn get(host: &impl Handler<Get>, args: &[u8]) -> Result<Value, Failure> {
+    let ContactId { id } = decode(args)?;
+    bounded(&id, "id", MAX_ID_BYTES)?;
+    Ok(json!({ "contact": host.handle(Get(id))? }))
 }

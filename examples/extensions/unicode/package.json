@@ -1,0 +1,32 @@
+{
+	"name": "unicode",
+	"version": "0.1.0",
+	"private": true,
+	"keywords": [
+		"dupin-extension"
+	],
+	"dupin": {
+		"title": "Unicode",
+		"keyword": "unicode",
+		"icon": "sf:character.magnify",
+		"main": "main.ts",
+		"emptyQuery": true,
+		"capabilities": {
+			"rows": {
+				"text": [
+					"text"
+				]
+			}
+		},
+		"provides": {
+			"kinds": {
+				"text": {
+					"inspect": {
+						"field": "text",
+						"title": "Inspect Code Points"
+					}
+				}
+			}
+		}
+	}
+}

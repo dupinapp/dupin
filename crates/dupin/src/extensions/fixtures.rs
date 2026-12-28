@@ -259,10 +259,11 @@ fn query_rows(
     }
     let mut failed = None;
     if search {
-        match host.search(
+        match host.search_with_preferences(
             &extension.compiled,
             query,
             limit,
+            &extension.preferences_with(preferences),
             host.now() + QUERY_DEADLINE,
             cancelled,
             &call.services,

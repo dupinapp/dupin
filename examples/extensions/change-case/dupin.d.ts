@@ -16,6 +16,7 @@ declare module 'dupin' {
 
 	/** What `search` receives after the query. Dupin freezes it. */
 	export interface SearchContext {
+		readonly preferences: Preferences;
 		/** How many rows Dupin will show, at most 50. Rows beyond it are dropped. */
 		readonly limit: number;
 	}

@@ -3,7 +3,7 @@ use dupin_host_services::reminders::MAX_ID_BYTES;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::Failure;
 
 const MAX_QUERY_BYTES: usize = 4 * 1024;
@@ -32,20 +32,16 @@ impl Effect for Complete {
     type Output = Result<bool, Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<Read> + Handler<Complete>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "list" => {
-            let read: Read = op.decode()?;
-            if let Some(query) = &read.query {
-                bounded(query, "query", MAX_QUERY_BYTES)?;
-            }
-            Ok(json!({ "reminders": host.handle(read)? }))
-        }
-        "complete" => {
-            let ReminderId { id } = op.decode()?;
-            bounded(&id, "id", MAX_ID_BYTES)?;
-            Ok(json!({ "completed": host.handle(Complete(id))? }))
-        }
-        _ => Err(op.unknown()),
+pub(super) fn list(host: &impl Handler<Read>, args: &[u8]) -> Result<Value, Failure> {
+    let read: Read = decode(args)?;
+    if let Some(query) = &read.query {
+        bounded(query, "query", MAX_QUERY_BYTES)?;
     }
+    Ok(json!({ "reminders": host.handle(read)? }))
+}
+
+pub(super) fn complete(host: &impl Handler<Complete>, args: &[u8]) -> Result<Value, Failure> {
+    let ReminderId { id } = decode(args)?;
+    bounded(&id, "id", MAX_ID_BYTES)?;
+    Ok(json!({ "completed": host.handle(Complete(id))? }))
 }
