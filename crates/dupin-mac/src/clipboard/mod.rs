@@ -146,60 +146,74 @@ impl Drop for Subscription {
     }
 }
 
+struct Changes {
+    seen: isize,
+    previous: Option<App>,
+    unfinished: Option<(isize, Vec<Option<App>>)>,
+}
+
+impl Changes {
+    fn finished(&mut self, count: isize, empty: bool, current: Option<App>) -> Option<Vec<Option<App>>> {
+        let previous = std::mem::replace(&mut self.previous, current.clone());
+        let unfinished = self.unfinished.take();
+        if count == self.seen {
+            return Some(Vec::new());
+        }
+        let mut apps = unfinished
+            .filter(|(at, _)| *at == count)
+            .map_or_else(Vec::new, |(_, apps)| apps);
+        for app in [previous, current] {
+            apps.retain(|known| *known != app);
+            apps.push(app);
+        }
+        if empty {
+            self.unfinished = Some((count, apps));
+            return None;
+        }
+        self.seen = count;
+        Some(apps)
+    }
+}
+
 fn poll() {
     let board = NSPasteboard::generalPasteboard();
-    let mut seen = board.changeCount();
-    let mut previous = frontmost();
-    let mut cleared = None;
+    let mut changes = Changes {
+        seen: board.changeCount(),
+        previous: frontmost(),
+        unfinished: None,
+    };
     loop {
         std::thread::sleep(INTERVAL);
         let stop = autoreleasepool(|_| {
             let current = frontmost();
             let count = board.changeCount();
-            let apps = if count == seen {
-                Vec::new()
-            } else {
-                let mut apps = cleared
-                    .take()
-                    .filter(|(at, _)| *at == count)
-                    .map_or_else(Vec::new, |(_, apps)| apps);
-                for app in [previous.take(), current.clone()] {
-                    apps.retain(|seen| *seen != app);
-                    apps.push(app);
-                }
-                apps
-            };
-            let unfinished = count != seen && Board::types(&*board).is_empty();
-            let listeners = {
-                let mut hub = HUB.lock().unwrap();
-                if hub.subscribers.is_empty() {
-                    hub.running = false;
-                    return true;
-                }
-                if unfinished {
-                    cleared = Some((count, apps));
-                    previous = current;
-                    return false;
-                }
-                if count != seen {
-                    hub.origin = Some(Origin {
-                        count,
-                        apps: app_ids(&apps),
-                    });
-                }
-                hub.subscribers
-                    .iter_mut()
-                    .filter_map(|subscriber| {
-                        (std::mem::replace(&mut subscriber.seen, count) != count)
-                            .then(|| subscriber.listener.clone())
-                    })
-                    .collect::<Vec<_>>()
-            };
-            seen = count;
+            let changed = count != changes.seen;
+            let empty = changed && Board::types(&*board).is_empty();
+            let finished = changes.finished(count, empty, current);
+            let mut hub = HUB.lock().unwrap();
+            if hub.subscribers.is_empty() {
+                hub.running = false;
+                return true;
+            }
+            let Some(apps) = finished else { return false };
+            if changed {
+                hub.origin = Some(Origin {
+                    count,
+                    apps: app_ids(&apps),
+                });
+            }
+            let listeners = hub
+                .subscribers
+                .iter_mut()
+                .filter_map(|subscriber| {
+                    (std::mem::replace(&mut subscriber.seen, count) != count)
+                        .then(|| subscriber.listener.clone())
+                })
+                .collect::<Vec<_>>();
+            drop(hub);
             for listener in &listeners {
                 listener(&board, count, &apps);
             }
-            previous = current;
             false
         });
         if stop {
