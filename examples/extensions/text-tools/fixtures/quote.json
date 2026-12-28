@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "a\r\nb",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Markdown Quote"
+		},
+		{
+			"activate": "Markdown Quote",
+			"expect": {
+				"clipboard": ["> a\n> b"],
+				"panel": "hide"
+			}
+		}
+	]
+}

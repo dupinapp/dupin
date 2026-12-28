@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "```",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Markdown Code Block"
+		},
+		{
+			"activate": "Markdown Code Block",
+			"expect": {
+				"clipboard": ["````\n```\n````"],
+				"panel": "hide"
+			}
+		}
+	]
+}

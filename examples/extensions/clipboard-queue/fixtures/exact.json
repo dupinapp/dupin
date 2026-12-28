@@ -1,0 +1,28 @@
+{
+	"fixture": 1,
+	"replies": {
+		"storage": ["é 😀\r\nline"],
+		"clipboard": {
+			"text": "ignored",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": ""
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"clipboard": ["é 😀\r\nline"],
+				"panel": "paste",
+				"storage": [
+					{
+						"text": "é 😀\r\nline",
+						"last": true
+					}
+				]
+			}
+		}
+	]
+}

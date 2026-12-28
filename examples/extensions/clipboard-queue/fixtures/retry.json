@@ -1,0 +1,24 @@
+{
+	"fixture": 1,
+	"replies": {
+		"storage": [
+			"next",
+			{
+				"text": "last",
+				"last": true
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "last"
+		},
+		{
+			"activate": "Paste Last Again",
+			"expect": {
+				"clipboard": ["last"],
+				"panel": "paste"
+			}
+		}
+	]
+}

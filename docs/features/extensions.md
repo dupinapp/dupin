@@ -395,6 +395,8 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 | [ccusage Daily](../../examples/extensions/ccusage/)           | `ccusage`   | Shows daily Claude Code token totals and estimated costs from ccusage.            |
 | [Docker Containers](../../examples/extensions/docker/)        | `docker`    | Lists local Docker containers, and starts or stops one after confirmation.        |
 | [T3 Code Threads](../../examples/extensions/t3/)              | `t3`        | Searches one project's T3 Code threads and copies or opens a thread link.         |
+| [Clipboard Queue](../../examples/extensions/clipboard-queue/) | `queue`     | Adds text on request and pastes entries in order.                                 |
+| [Text Tools](../../examples/extensions/text-tools/)           | `transform` | Formats JSON, transforms links or extracts matches from clipboard text.           |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 
