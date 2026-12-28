@@ -33,7 +33,10 @@ def compose-handoffs [out: path, original: string] {
                 actions: [$route]
             }
             text: {
-                actions: [$quote]
+                actions: [
+                    $quote
+                    ($quote | merge {from_extension: 'bundled:emoji'})
+                ]
             }
         }
     } | to json --raw
@@ -230,6 +233,27 @@ export def handoff-stage [out: path] {
     send $out handoff-text
     exactly $out handoff-text-received $RECEIVED_TEXT
     evidence $out handoff-text-received
+
+    extension-query $out handoff-emoji-query emoji 'rocket'
+    shown $out handoff-emoji-row "\u{1f9d1}\u{200d}\u{1f680} Astronaut"
+    press $out handoff-emoji-actions cmd+k | ignore
+    type-text $out handoff-emoji-filter 'quote' | ignore
+    shown $out handoff-emoji-offered $TEXT_ACTION
+    press $out handoff-emoji-choose return | ignore
+    (shown
+        $out
+        handoff-emoji-prompt
+        'Send this text from bundled:emoji to e2e-handoff-receiver?'
+    )
+    exactly $out handoff-emoji-value "\u{1f9d1}⟨U+200D⟩\u{1f680}"
+    evidence $out handoff-bundled-confirm
+    send $out handoff-emoji
+    (exactly
+        $out
+        handoff-emoji-received
+        'Received text %F0%9F%A7%91%E2%80%8D%F0%9F%9A%80'
+    )
+    evidence $out handoff-bundled-received
 
     choose-text $out handoff-long 'long'
     (exactly
