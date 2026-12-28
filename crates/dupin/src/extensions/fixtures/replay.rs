@@ -4,7 +4,7 @@ use std::sync::Arc;
 use dupin_broker::{RowField, RowKind};
 use dupin_core::form::{self, FieldKind, Form};
 use dupin_ext_sdk::fixture::{self, Action, Fixture, KindAction, KindInput};
-use dupin_extension_bridge::{Call, ClipboardAccess, Request, Trigger};
+use dupin_extension_bridge::{Call, Request, Trigger};
 use dupin_extension_host::{ActionEffect, Host};
 use dupin_js_runtime::row::{self, Row, RowAction, RowEffect};
 use dupin_js_runtime::{Diagnostic, PageContext, Preferences, RunError, ViewAnswer};
@@ -182,6 +182,15 @@ pub(super) fn replay(
     fixture: &Fixture,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Replay, Diagnostic> {
+    replay_with_host(extension, name, fixture, cancelled).map(|(result, _)| result)
+}
+
+pub(super) fn replay_with_host(
+    extension: &Extension,
+    name: &str,
+    fixture: &Fixture,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(Replay, Host), Diagnostic> {
     let mut replayer = Replayer {
         extension,
         host: fixture_host(name, fixture)?,
@@ -203,9 +212,12 @@ pub(super) fn replay(
     };
     let mut steps = Vec::new();
     for step in &fixture.steps {
+        super::uncancelled(cancelled)?;
         let action = step.action();
         let mut outcome = Map::new();
+        let started = std::time::Instant::now();
         let done = replayer.step(&action, &mut outcome);
+        let elapsed = started.elapsed();
         let effects = replayer.world.take_effects();
         if !effects.clipboard.is_empty() {
             outcome.insert("clipboard".into(), effects.clipboard.into());
@@ -225,6 +237,7 @@ pub(super) fn replay(
         };
         let stop = done.problem.is_some();
         steps.push(StepResult {
+            elapsed,
             action: action.describe(),
             outcome,
             differences,
@@ -235,7 +248,8 @@ pub(super) fn replay(
             break;
         }
     }
-    Ok(Replay { steps })
+    super::uncancelled(cancelled)?;
+    Ok((Replay { steps }, replayer.host))
 }
 
 impl Replayer<'_> {
@@ -353,7 +367,7 @@ impl Replayer<'_> {
     fn answer(&mut self, outcome: &mut Map<String, Value>) {
         self.changed = true;
         let answered = match self.pages.last() {
-            Some(_) => self.render(),
+            Some(_) => self.render().map(|rows| (rows, None)),
             None => query_rows(
                 &self.host,
                 self.extension,
@@ -364,18 +378,15 @@ impl Replayer<'_> {
                 self.cancelled,
             ),
         };
-        self.rows = match answered {
-            Ok(rows) => rows,
-            Err(error) => {
-                if record(error, outcome).is_none()
-                    && let Some(page) = self.pages.last_mut()
-                {
-                    page.answer = None;
-                    page.form = None;
-                }
-                Vec::new()
-            }
-        };
+        let (rows, failed) = answered.unwrap_or_else(|error| (Vec::new(), Some(error)));
+        if let Some(error) = failed
+            && record(error, outcome).is_none()
+            && let Some(page) = self.pages.last_mut()
+        {
+            page.answer = None;
+            page.form = None;
+        }
+        self.rows = rows;
         if self.selected.is_some_and(|index| index >= self.rows.len()) {
             self.selected = (!self.rows.is_empty()).then_some(0);
         }
@@ -553,12 +564,7 @@ impl Replayer<'_> {
         let mut done = Done::default();
         match &action.effect {
             RowEffect::Paste { text } => {
-                let paste = Request::Clipboard(ClipboardAccess::Paste);
-                if let Err(refused) =
-                    self.world
-                        .bridge
-                        .authorize(&self.extension.package, &paste, Trigger::Activation)
-                {
+                if let Err(refused) = self.world.bridge.permit_paste(&self.extension.package) {
                     let copied = RowAction {
                         effect: RowEffect::Copy { text: text.clone() },
                         ..action.clone()

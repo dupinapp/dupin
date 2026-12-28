@@ -116,9 +116,10 @@ Switch on **Extensions folder** in Settings → Extensions, or set this in `conf
 }
 ```
 
-| Key          | Default | Meaning                                                  |
-| ------------ | ------- | -------------------------------------------------------- |
-| `extensions` | `false` | Runs the folders in `extensions/` beside `config.jsonc`. |
+| Key                     | Default | Meaning                                                                                                                                       |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions`            | `false` | Runs the folders in `extensions/` beside `config.jsonc`.                                                                                      |
+| `extension_preferences` | `{}`    | The text you set for each package's [text preferences](./extension-manifest.md#preferences), by package and name. It is no place for secrets. |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/extensions-dark.png" />
@@ -366,16 +367,25 @@ The `dupin` crate's `extensions::overrides` test takes each package in `extensio
 
 The repository's [`examples/extensions`](../../examples/extensions) holds packages that don't ship with Dupin. Each one is a working extension that you can install as it is or copy, and CI replays its fixtures with `dupin ext test`, so a change to the SDK can't break one unnoticed.
 
-| Extension                                   | Keyword  | What it does                                             |
-| ------------------------------------------- | -------- | -------------------------------------------------------- |
-| [Processes](./processes.md)                 | `proc`   | Lists running processes, and stops one.                  |
-| [Ports](./ports.md)                         | `port`   | Lists listening ports and what holds each.               |
-| [Repositories](./repo.md)                   | `repo`   | Opens your Git repositories in an editor or terminal.    |
-| [Window Management](./window-management.md) | `window` | Moves and resizes the focused window.                    |
-| [Audio](../../examples/extensions/audio/)   | `audio`  | Chooses the sound output and input, and sets the volume. |
-| Reminders                                   | `rem`    | Lists the reminders still to do, and completes one.      |
-| Notes                                       | `note`   | Keeps notes in a list, with a form to add and edit them. |
-| Word Count                                  | `wc`     | Counts the words typed after its keyword.                |
+| Extension                                                     | Keyword     | What it does                                                                      |
+| ------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
+| [Processes](./processes.md)                                   | `proc`      | Lists running processes, and stops one.                                           |
+| [Ports](./ports.md)                                           | `port`      | Lists listening ports and what holds each.                                        |
+| [Repositories](./repo.md)                                     | `repo`      | Opens your Git repositories in an editor or terminal.                             |
+| [Window Management](./window-management.md)                   | `window`    | Moves and resizes the focused window.                                             |
+| [Window Switcher](../../examples/extensions/window-switcher/) | `win`       | Switches to an open window by its title or app.                                   |
+| [Menu Search](../../examples/extensions/menu-search/)         | `menu`      | Runs a menu command of the app you came from.                                     |
+| [Audio](../../examples/extensions/audio/)                     | `audio`     | Chooses the sound output and input, and sets the volume.                          |
+| Reminders                                                     | `rem`       | Lists the reminders still to do, and completes one.                               |
+| Notes                                                         | `note`      | Keeps notes in a list, with a form to add and edit them.                          |
+| Word Count                                                    | `wc`        | Counts the words typed after its keyword.                                         |
+| [Date and Time](../../examples/extensions/date-time/)         | `dt`        | Converts dates, times and epoch numbers across UTC, local time, London and Tokyo. |
+| [Colour](../../examples/extensions/colour/)                   | `colour`    | Converts between HEX, RGB and OKLCH.                                              |
+| [Identifiers](../../examples/extensions/identifiers/)         | `uuid`      | Makes UUIDs and ULIDs for test data.                                              |
+| [Unicode](../../examples/extensions/unicode/)                 | `unicode`   | Shows the code points of text, invisible characters included.                     |
+| [GitHub Work](../../examples/extensions/github-work/)         | `ghw`       | Searches your open pull requests and issues, and shows checks on request.         |
+| [SSH Aliases](../../examples/extensions/ssh/)                 | `ssh`       | Copies host aliases, or opens a connection after confirmation.                    |
+| [Tailscale Devices](../../examples/extensions/tailscale/)     | `tailscale` | Copies peer names and addresses, or starts SSH after confirmation.                |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 

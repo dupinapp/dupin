@@ -1,0 +1,28 @@
+{
+	"fixture": 1,
+	"description": "While access is pending, Dupin handles the request and the package offers no actions.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"consent": {
+			"windows:list": "pending"
+		}
+	},
+	"steps": [
+		{
+			"query": "Notes",
+			"expect": {
+				"rows": []
+			}
+		}
+	]
+}

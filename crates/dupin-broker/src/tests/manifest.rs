@@ -335,7 +335,7 @@ fn storage_clipboard_dictionary_and_calendar_are_bounded() {
 }
 
 #[test]
-fn windows_declares_read_and_arrange_only() {
+fn windows_rejects_unknown_or_invalid_access() {
     assert_eq!(
         problem(json!({ "windows": ["move"] })),
         ("invalid-value", "capabilities.windows[0]".into())

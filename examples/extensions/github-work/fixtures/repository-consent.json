@@ -1,0 +1,149 @@
+{
+	"fixture": 1,
+	"description": "Opening the form runs nothing, and submitting it waits for the command to be allowed.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"consent": {
+			"exec:repository": "pending"
+		}
+	},
+	"steps": [
+		{
+			"query": "search a repository",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Search a repository",
+			"expect": {
+				"effect": {
+					"push": {
+						"state": null,
+						"view": "search"
+					}
+				},
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": ""
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": ""
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"fill": {
+				"repository": "example/widgets",
+				"terms": "crash"
+			},
+			"expect": {
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		},
+		{
+			"submit": true,
+			"expect": {
+				"error": {
+					"code": "action-threw",
+					"column": 16,
+					"file": "dupin",
+					"hint": "Catch the error inside the action, or return `{ type: \"toast\", text }` to explain it.",
+					"line": 18,
+					"message": "the action threw DupinError: Allow the extension to run the program you pick for “repository” with \"search\" \"issues\" \"--repo={repository}\" \"--include-prs\" \"--match=title\" \"--state=open\" \"--sort=updated\" \"--limit=20\" \"--json=title,url\" \"--\" \"{terms}\" and read its output first."
+				},
+				"rows": [],
+				"view": {
+					"depth": 1,
+					"fields": [
+						{
+							"id": "repository",
+							"required": true,
+							"title": "Repository",
+							"type": "text",
+							"value": "example/widgets"
+						},
+						{
+							"id": "terms",
+							"required": true,
+							"title": "Words in the title",
+							"type": "text",
+							"value": "crash"
+						}
+					],
+					"name": "search",
+					"submit": "Search GitHub",
+					"title": "Search a repository",
+					"type": "form"
+				}
+			}
+		}
+	]
+}

@@ -630,7 +630,9 @@ fn activation_and_grants_follow_the_approval_context_but_revocations_survive_it(
 
 #[test]
 fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharing() {
-    let scopes = everything();
+    let mut manifest = example_manifest();
+    manifest["windows"] = json!(["list", "menu"]);
+    let scopes = caps(manifest);
     let (mut broker, package) = enabled(scopes.clone());
     for scope in scopes.scopes() {
         let path = scope.needs_binding().then(|| PathBuf::from("/example"));
@@ -651,6 +653,8 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
             key("clipboard:read"),
             key("clipboard:watch"),
             key("calendar"),
+            key("windows:list"),
+            key("windows:menu"),
         ]
     );
     let pending = broker.check(&package, &rev(R2), &get(API), Trigger::Query);
@@ -1838,6 +1842,26 @@ fn running_in_the_background_widens_a_profile_and_asks_again() {
 }
 
 #[test]
+fn windows_and_menus_are_listed_in_a_search_but_never_in_the_background() {
+    let access = [WindowsAccess::List, WindowsAccess::Menu, WindowsAccess::Read];
+    let (mut broker, package) = enabled(caps(json!({ "windows": ["list", "menu", "read"] })));
+    broker.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    for access in access {
+        let request = Request::Windows(access);
+        broker
+            .approve(&package, &ScopeKey::Windows(access), None)
+            .unwrap();
+        permit(check(&broker, &package, &request, Trigger::Query));
+        let background = check(&broker, &package, &request, Trigger::Background);
+        if access == WindowsAccess::Read {
+            permit(background);
+        } else {
+            assert_eq!(denial(background), Denial::NeedsActivation);
+        }
+    }
+}
+
+#[test]
 fn a_declared_path_is_bound_like_a_picked_one_and_not_granted_by_bundling() {
     let mut broker = Broker::new(Base::default(), Local::default());
     let package = id("bundled:folders");
@@ -1865,4 +1889,66 @@ fn a_declared_path_is_bound_like_a_picked_one_and_not_granted_by_bundling() {
         .unwrap();
     let permit = permit(check(&broker, &package, &list, Trigger::Query));
     assert_eq!(permit.binding(), Some(std::path::Path::new("/Users/me/src")));
+}
+
+#[test]
+fn a_trace_is_opt_in_bounded_and_keeps_only_the_selected_packages_decisions() {
+    let (mut broker, package) = enabled(github());
+    let request = get("https://api.github.com/private?token=secret");
+    let inactive = json!({"active": false, "events": []});
+    let _ = check(&broker, &package, &request, Trigger::Query);
+    assert_eq!(broker.trace(TraceAction::Show), Ok(inactive.clone()));
+    let start = TraceAction::Start {
+        package: package.clone(),
+    };
+    broker.trace(start.clone()).unwrap();
+    let _ = broker.install(id("bundled:windows"), rev(R1), github());
+    for (unknown, message) in [
+        ("nope", "no extension called `nope` is loaded"),
+        (
+            "windows",
+            "no extension called `windows` is loaded; did you mean `bundled:windows`?",
+        ),
+    ] {
+        let refused = broker.trace(TraceAction::Start { package: id(unknown) });
+        assert_eq!(refused.unwrap_err().to_string(), message);
+    }
+    let _ = broker.check_unrecorded(&package, &rev(R1), &request, Trigger::Query);
+    let _ = check(&broker, &id("other"), &request, Trigger::Query);
+    let _ = check(&broker, &package, &request, Trigger::Query);
+    broker
+        .change_saved(&mut MemoryLocal::default(), |broker| {
+            broker.approve(&package, &key("http:https://api.github.com"), None)
+        })
+        .unwrap();
+    let _ = permit(check(&broker, &package, &request, Trigger::Query));
+    let files = Request::Files {
+        scope: name("private"),
+        access: FilesAccess::Read,
+        path: "secret".into(),
+    };
+    let _ = denial(check(&broker, &package, &files, Trigger::Query));
+    let snapshot = broker.trace(TraceAction::Show).unwrap();
+    assert_eq!(snapshot["package"], "bookmarks");
+    let mut events = snapshot["events"].as_array().unwrap().clone();
+    for event in &mut events {
+        assert!(event.as_object_mut().unwrap().remove("unix_ms").unwrap().as_u64() > Some(0));
+    }
+    assert_eq!(
+        events,
+        [
+            json!({ "capability": "http:GET", "decision": "needs_consent" }),
+            json!({ "capability": "http:GET", "decision": "allowed" }),
+            json!({ "capability": "files", "decision": "denied", "code": "undeclared" }),
+        ]
+    );
+    for _ in 0..128 {
+        let _ = check(&broker, &package, &request, Trigger::Query);
+    }
+    let snapshot = broker.trace(TraceAction::Show).unwrap();
+    let events = snapshot["events"].as_array().unwrap();
+    assert_eq!(events.len(), 128);
+    assert!(events.iter().all(|event| event["decision"] == "allowed"));
+    assert_eq!(broker.trace(start).unwrap()["events"], json!([]));
+    assert_eq!(broker.trace(TraceAction::Stop), Ok(inactive));
 }

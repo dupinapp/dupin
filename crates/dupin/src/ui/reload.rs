@@ -2,9 +2,12 @@ use dupin_core::{Backdrop, Config, DisplaySelection};
 use rune::Tx;
 
 use super::Ui;
+use super::control::Saving;
 
 impl Ui {
     pub fn apply_config(&mut self, config: &Config, tx: &mut Tx) {
+        self.collection.clear();
+        self.resolve_shortcut_paths(config);
         if self.theme.panel_width != config.theme.panel_width {
             tx.resize_window_instant((config.theme.panel_width as f32, crate::app::HEADER_HEIGHT));
         }
@@ -12,7 +15,8 @@ impl Ui {
         let pins_changed = self
             .apps_provider
             .set_pinned(config.pinned_apps.iter().map(std::path::PathBuf::from).collect())
-            | (self.pins_shown != config.show_recent);
+            | (self.pins_shown != config.show_recent)
+            | self.session.set_history_exclusions(&config.history_excluded_apps);
         self.pins_shown = config.show_recent;
         let previous_limit = self.session.command().result_limit;
         let mut registration =
@@ -45,7 +49,7 @@ impl Ui {
         if !effects.is_empty() {
             self.apply(effects, tx);
         } else if feature_changed || pins_changed || self.session.command().result_limit != previous_limit {
-            self.action_screen = None;
+            self.discard_action_screen();
             let effects = self.session.refresh();
             self.apply(effects, tx);
         }
@@ -70,16 +74,17 @@ impl Ui {
 
     pub fn reload_config(&mut self, update: crate::settings::Update, tx: &mut Tx) {
         if update.revision != self.configuration.files.revision() {
-            return;
+            return self.superseded_save(update, tx);
         }
         if let Some(locked_keys) = update.locked_keys {
             self.configuration.locked_keys = locked_keys;
         }
         let previous = self.configuration.values.borrow().clone();
+        let readable = update.result.is_ok();
         let (snapshot, read_problem) = reconcile_snapshot(
             update.result,
             &self.acknowledged_config,
-            update.save_problem.is_some(),
+            update.save_problem.as_deref(),
         );
         let accepted = snapshot.and_then(|config| {
             self.apply_hotkeys(&config, &previous).map_err(|error| {
@@ -98,14 +103,19 @@ impl Ui {
                 None
             }
             Err(error) => {
-                if self.control_save.is_some() {
+                if self.pending_save.is_some() {
                     self.configuration.hotkey.discard_reservations();
                     self.refresh_hotkeys();
                 }
                 Some(error)
             }
         };
-        let save_error = problem.clone().or_else(|| update.save_problem.clone());
+        let save_error = pending_problem(
+            problem.clone(),
+            update.save_problem.as_deref(),
+            self.save_written,
+            readable,
+        );
         let problems: Vec<_> = [
             problem,
             read_problem,
@@ -124,23 +134,44 @@ impl Ui {
             crate::log::warn(problem);
         }
         self.config_problem = problem.clone();
-        if self
-            .control_save
-            .as_ref()
-            .is_some_and(|(revision, _)| *revision <= update.revision)
-        {
-            let (_, call) = self.control_save.take().unwrap();
-            call.finish(match &save_error {
-                Some(error) => Err(error.clone()),
-                None => serde_json::to_value(&*self.configuration.values.borrow())
-                    .map_err(|_| "could not encode settings".into()),
-            });
-        }
+        self.finish_save(update.revision, save_error, tx);
         let config = self.configuration.values.borrow().clone();
         let locked_keys = self.configuration.locked_keys.clone();
         self.prefs.update(move |prefs, _| {
             prefs.reflect_config(update.revision, config, locked_keys, problem);
         });
+    }
+
+    fn superseded_save(&mut self, update: crate::settings::Update, tx: &mut Tx) {
+        let ours = self
+            .pending_save
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending <= update.revision);
+        if !ours || self.save_written {
+            return;
+        }
+        match overtaken_problem(update.save_problem, update.result) {
+            Some(problem) => {
+                self.configuration.hotkey.discard_reservations();
+                self.finish_save(update.revision, Some(problem), tx);
+            }
+            None => self.save_written = true,
+        }
+    }
+
+    fn finish_save(&mut self, revision: u64, problem: Option<String>, tx: &mut Tx) {
+        let Some((pending, saving)) = self.pending_save.take_if(|(pending, _)| *pending <= revision) else {
+            return;
+        };
+        self.save_written = false;
+        match saving {
+            Saving::Control(call) => call.finish(match problem {
+                Some(error) => Err(error),
+                None => serde_json::to_value(&*self.configuration.values.borrow())
+                    .map_err(|_| "could not encode settings".into()),
+            }),
+            Saving::Recording => self.recording_saved(pending, problem, tx),
+        }
     }
 }
 
@@ -152,13 +183,33 @@ pub(super) fn backdrop_source(pick: &Backdrop) -> crate::shader::Source {
     source
 }
 
+fn overtaken_problem(save_problem: Option<String>, result: Result<Config, String>) -> Option<String> {
+    save_problem.or_else(|| result.err())
+}
+
+fn pending_problem(
+    problem: Option<String>,
+    later_save_problem: Option<&str>,
+    written: bool,
+    readable: bool,
+) -> Option<String> {
+    problem.or_else(|| {
+        later_save_problem
+            .filter(|_| !(written && readable))
+            .map(str::to_owned)
+    })
+}
+
 fn reconcile_snapshot(
     snapshot: Result<Config, String>,
     acknowledged: &Config,
-    save_failed: bool,
+    save_problem: Option<&str>,
 ) -> (Result<Config, String>, Option<String>) {
     match snapshot {
-        Err(error) if save_failed => (Ok(acknowledged.clone()), Some(error)),
+        Err(error) if save_problem.is_some() => {
+            let unreported = (save_problem != Some(error.as_str())).then_some(error);
+            (Ok(acknowledged.clone()), unreported)
+        }
         snapshot => (snapshot, None),
     }
 }
@@ -207,29 +258,54 @@ mod tests {
         );
         assert!(session.pending(&origin, generation));
         let invalid = Config::parse(r#"{ "theme": { "panel_width": "wide" } }"#).map_err(|e| e.to_string());
-        let (retained, problem) = reconcile_snapshot(invalid, &themed, true);
+        let (retained, problem) = reconcile_snapshot(invalid, &themed, Some("write failed"));
         assert_eq!(retained.unwrap(), themed);
         assert!(problem.is_some());
     }
 
     #[test]
+    fn a_save_overtaken_by_another_is_answered_with_what_became_of_it() {
+        let unreadable = Some("unreadable".to_owned());
+        assert_eq!(
+            overtaken_problem(None, Err("unreadable".into())),
+            unreadable,
+            "its file could not be read back"
+        );
+        assert_eq!(
+            overtaken_problem(None, Ok(Config::default())),
+            None,
+            "it was written"
+        );
+
+        let later = Some("unreadable");
+        assert_eq!(pending_problem(None, later, true, true), None);
+        assert_eq!(
+            pending_problem(None, later, true, false),
+            unreadable,
+            "the old configuration is restored, so what was written is unbound"
+        );
+        assert_eq!(pending_problem(None, later, false, true), unreadable);
+    }
+
+    #[test]
     fn a_failed_save_and_invalid_snapshot_restore_acknowledged_values() {
         let acknowledged = Config::default();
-        let (restored, problem) = reconcile_snapshot(Err("invalid JSON".into()), &acknowledged, true);
+        let invalid = || Err("invalid JSON".to_owned());
+        let (restored, problem) = reconcile_snapshot(invalid(), &acknowledged, Some("write failed"));
         assert_eq!(restored, Ok(acknowledged.clone()));
         assert_eq!(problem.as_deref(), Some("invalid JSON"));
+        assert_eq!(
+            reconcile_snapshot(invalid(), &acknowledged, Some("invalid JSON")),
+            (Ok(acknowledged.clone()), None)
+        );
         let disk = Config {
             file_limit: 30,
             ..acknowledged.clone()
         };
         assert_eq!(
-            reconcile_snapshot(Ok(disk.clone()), &acknowledged, true),
+            reconcile_snapshot(Ok(disk.clone()), &acknowledged, Some("write failed")),
             (Ok(disk), None)
         );
-        assert!(
-            reconcile_snapshot(Err("invalid JSON".into()), &acknowledged, false)
-                .0
-                .is_err()
-        );
+        assert!(reconcile_snapshot(invalid(), &acknowledged, None).0.is_err());
     }
 }

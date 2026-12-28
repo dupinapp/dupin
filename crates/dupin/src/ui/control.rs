@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use dupin_core::Intent;
+use dupin_core::{Config, Intent};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use super::Ui;
@@ -36,6 +36,11 @@ impl CallerHold {
     }
 }
 
+pub(super) enum Saving {
+    Control(crate::control::Call),
+    Recording,
+}
+
 pub struct Picker {
     pub values: Vec<serde_json::Value>,
     pub selected: usize,
@@ -69,16 +74,17 @@ impl Ui {
                     call.finish(Err("Busy: picker active".into()));
                     return;
                 }
-                if let Some(query) = query {
-                    if self.session.renaming().is_some() || self.session.destination().is_some() {
-                        let effects = self.session.intent(Intent::Dismiss).unwrap_or_default();
-                        self.apply(effects, tx);
+                self.show_with(tx, |ui, tx| {
+                    if let Some(query) = query {
+                        if ui.session.renaming().is_some() || ui.session.destination().is_some() {
+                            let effects = ui.session.intent(Intent::Dismiss).unwrap_or_default();
+                            ui.apply(effects, tx);
+                        }
+                        ui.action_screen = None;
+                        ui.query = TextEdit::new(query);
+                        ui.edited(tx);
                     }
-                    self.action_screen = None;
-                    self.query = TextEdit::new(query);
-                    self.edited(tx);
-                }
-                self.show(tx);
+                });
                 self.caller_hold.start(tx.clock());
                 call.finish(Ok(serde_json::Value::Null));
             }
@@ -141,6 +147,10 @@ impl Ui {
                     call.finish(result);
                 });
             }
+            Command::ExtensionTrace { trace } => {
+                let snapshot = self.extensions.bridge.trace(trace.clone());
+                call.finish(snapshot.map_err(|error| error.to_string()));
+            }
             Command::TelemetryStatus {} => {
                 call.finish(Ok(crate::telemetry::status(
                     self.configuration.values.borrow().telemetry,
@@ -151,39 +161,34 @@ impl Ui {
                     .map_err(|_| "could not encode settings".into()),
             ),
             Command::ConfigSet { base, desired } => {
-                if self.control_save.is_some() {
+                if self.pending_save.is_some() {
                     call.finish(Err("Busy: settings save pending".into()));
                     return;
                 }
-                if let Err(error) =
-                    crate::settings::check_locked(base, desired, &self.configuration.locked_keys)
-                {
-                    call.finish(Err(error));
-                    return;
-                }
-                let commands = self.bound_commands(desired);
-                let previous = self.configuration.values.borrow();
-                {
-                    let scripts = self.scripts.read().unwrap();
-                    if let Err(error) = self.configuration.hotkey.reserve_for_save(
-                        desired,
-                        &previous,
-                        self.scripts_catalog_ready.then_some(&*scripts),
-                        &commands,
-                    ) {
-                        call.finish(Err(error));
-                        return;
-                    }
-                }
-                match self.configuration.files.save(base, desired) {
-                    Ok(revision) => self.control_save = Some((revision, call)),
-                    Err(error) => {
-                        self.configuration.hotkey.discard_reservations();
-                        call.finish(Err(error));
-                    }
+                match self.save_config(base, desired) {
+                    Ok(revision) => self.pending_save = Some((revision, Saving::Control(call))),
+                    Err(error) => call.finish(Err(error)),
                 }
             }
         }
+    }
+
+    pub(super) fn save_config(&mut self, base: &Config, desired: &Config) -> Result<u64, String> {
+        crate::settings::check_locked(base, desired, &self.configuration.locked_keys)?;
+        let commands = self.bound_commands(desired);
+        {
+            let scripts = self.scripts.read().unwrap();
+            self.configuration.hotkey.reserve_for_save(
+                desired,
+                &self.configuration.values.borrow(),
+                self.scripts_catalog_ready.then_some(&*scripts),
+                &commands,
+            )?;
+        }
+        self.configuration
+            .files
+            .save(base, desired)
+            .inspect_err(|_| self.configuration.hotkey.discard_reservations())
     }
 
     pub(super) fn finish_pick(&mut self, value: Option<serde_json::Value>, tx: &mut Tx) {

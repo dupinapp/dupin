@@ -50,7 +50,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Turn it on with the switch in Settings → Search, or in `config.jsonc`. Below the switch, you can configure how long copies are kept and whether images and files are recorded; when `clipboard` is defined in a read-only config layer, these settings are locked.
+Turn it on with the switch in Settings → Search, or in `config.jsonc`. Below the switch, you can configure how long copies are kept, what separates merged copies and whether images and files are recorded; when `clipboard` is defined in a read-only config layer, these settings are locked.
 
 In **Clipboard exclusions** on the same page, Apple Passwords, Keychain Access, 1Password (including 1Password 7) and Bitwarden are excluded by default: Dupin never reads copies from them, either for clipboard history or for extensions that read or watch the clipboard. You can toggle any of them off, or use **Add App…** to exclude another installed app. Changes apply only to future copies and do not remove entries already in your history. You can configure exclusions before turning history on. For browsers, exclusions apply to the entire app, not just private windows. When `clipboard` is defined in a read-only config layer, these settings are locked.
 
@@ -59,6 +59,7 @@ In **Clipboard exclusions** on the same page, Apple Passwords, Keychain Access, 
 	"clipboard": {
 		"enabled": false, // keep what you copy, searchable with `clip`
 		"retention": "7d", // 1d, 7d, 30d, 90d or forever
+		"merge_separator": "newline", // newline, space or comma, between copies you merge
 		"include_images": true, // images and screenshots, converted to PNG
 		"include_files": true, // files copied in Finder, kept by their location
 		"max_entries": 200, // 1 to 10000; the oldest entry goes first
@@ -74,18 +75,19 @@ The default exclusions are `com.apple.keychainaccess`, `com.apple.Passwords`, `c
 
 If a config sets `ignored_apps`, that full list replaces the defaults, and `remove_ignored_apps` and `add_ignored_apps` modify that list instead (new defaults added in later releases won't apply). The first change you make in **Clipboard exclusions** migrates the list to the two keys above and removes `ignored_apps`, preserving the exact same set of excluded apps.
 
-| Key                   | Default   | Meaning                                                               |
-| --------------------- | --------- | --------------------------------------------------------------------- |
-| `enabled`             | `false`   | Keep what you copy, searchable with `clip`                            |
-| `retention`           | `"7d"`    | How long copies are kept: `1d`, `7d`, `30d`, `90d` or `forever`       |
-| `include_images`      | `true`    | Record images and screenshots, converted to PNG                       |
-| `include_files`       | `true`    | Record files copied in Finder, kept by their location                 |
-| `max_entries`         | `200`     | 1 to 10000; once reached, the oldest entry is removed first           |
-| `max_entry_bytes`     | `65536`   | 1024 to 1048576; larger text is skipped, never truncated              |
-| `max_image_bytes`     | `4194304` | 65536 to 33554432; the largest image kept, after converting it to PNG |
-| `add_ignored_apps`    | `[]`      | Additional bundle identifiers whose copies are never read             |
-| `remove_ignored_apps` | `[]`      | Default exclusions whose copies are read after all                    |
-| `ignored_apps`        | unset     | A full list of bundle identifiers that replaces the defaults          |
+| Key                   | Default     | Meaning                                                                                           |
+| --------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| `enabled`             | `false`     | Keep what you copy, searchable with `clip`                                                        |
+| `retention`           | `"7d"`      | How long copies are kept: `1d`, `7d`, `30d`, `90d` or `forever`                                   |
+| `merge_separator`     | `"newline"` | What separates [merged copies](../usage.md#select-several-results): `newline`, `space` or `comma` |
+| `include_images`      | `true`      | Record images and screenshots, converted to PNG                                                   |
+| `include_files`       | `true`      | Record files copied in Finder, kept by their location                                             |
+| `max_entries`         | `200`       | 1 to 10000; once reached, the oldest entry is removed first                                       |
+| `max_entry_bytes`     | `65536`     | 1024 to 1048576; larger text is skipped, never truncated                                          |
+| `max_image_bytes`     | `4194304`   | 65536 to 33554432; the largest image kept, after converting it to PNG                             |
+| `add_ignored_apps`    | `[]`        | Additional bundle identifiers whose copies are never read                                         |
+| `remove_ignored_apps` | `[]`        | Default exclusions whose copies are read after all                                                |
+| `ignored_apps`        | unset       | A full list of bundle identifiers that replaces the defaults                                      |
 
 Find an app's identifier with `osascript -e 'id of app "Name"'`.
 
@@ -116,9 +118,9 @@ Thumbnails are loaded from encrypted storage (or from the file itself, for copie
 <details>
 <summary>Security details</summary>
 
-Copies marked concealed, transient or auto-generated ([nspasteboard.org](http://nspasteboard.org) types) are never read. Dupin also skips copies that report an excluded app as their source or arrive while an excluded app is frontmost. Because Dupin checks which app is frontmost at the polls immediately before and after a copy, switching apps several times within half a second can slip past that check; for secrets, rely on the concealed marker set by password managers.
+Copies marked concealed, transient or auto-generated ([nspasteboard.org](http://nspasteboard.org) types) are never read. Dupin also skips copies that report an excluded app as their source or arrive while an excluded app is frontmost. Because Dupin checks which app is frontmost only at the polls from just before a copy starts until its content is written, switching apps several times within half a second can slip past that check; for secrets, rely on the concealed marker set by password managers.
 
-`retention`, `include_images`, `include_files` and `max_entries` are passed to the extension as preferences; `max_entry_bytes`, `max_image_bytes` and app exclusions are enforced by the clipboard service itself and apply to every extension that reads or watches the clipboard. An extension also needs [`clipboard:fulltext`](./extension-permissions.md#clipboard) to receive watched text beyond 64 KiB. With that scope denied, Clipboard History skips these larger copies.
+`retention`, `merge_separator`, `include_images`, `include_files` and `max_entries` are passed to the extension as preferences; `max_entry_bytes`, `max_image_bytes` and app exclusions are enforced by the clipboard service itself and apply to every extension that reads or watches the clipboard. An extension also needs [`clipboard:fulltext`](./extension-permissions.md#clipboard) to receive watched text beyond 64 KiB. With that scope denied, Clipboard History skips these larger copies.
 
 </details>
 

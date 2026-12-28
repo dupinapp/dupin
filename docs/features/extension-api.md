@@ -25,13 +25,13 @@ The manifest is on [Extension manifest](./extension-manifest.md) and the host se
 <details>
 <summary>search or items</summary>
 
-The module exports `search`, `items` or both; each may be a regular or `async` function. Use `search` for results that must be computed from the query, such as a calculation or a lookup, and `items` for a list such as bookmarks or clipboard history, which Dupin matches as you type using the same matcher and usage ranking as apps without running the package. A package with both lists what `search` computes for the query first, followed by the catalogue's matches.
+The module exports `search`, `items` or both; each may be a regular or `async` function. Use `search` for results that must be computed from the query, such as a calculation or a lookup, and `items` for a list such as bookmarks or clipboard history, which Dupin matches as you type using the same matcher and usage ranking as apps without running the package. By default, a package with both lists what `search` computes for the query first, followed by the catalogue's matches.
 
 </details>
 
 ## `search(query, ctx)`
 
-`search` receives the text typed after the keyword and returns items; return `[]` for no results.
+`search` receives the text typed after the keyword and returns items. Return `[]` for no results. The frozen context contains `ctx.limit`, the number of rows available, and `ctx.preferences`, this extension's [preferences](./extension-manifest.md#preferences).
 
 | Item field | Meaning                                                    |
 | ---------- | ---------------------------------------------------------- |
@@ -149,6 +149,10 @@ export function items() {
 
 Typing the keyword and Space (such as `bm`) lists the catalogue in its original order, grouped under its sections. Typing more ranks every item by how well its title or keywords match, just as apps are ranked, and puts the items you pick most often for that query first; headings then give way to a single ranked list.
 
+For a fast local index and a slower lookup, export both functions and set `"catalogueFirst": true` in the `dupin` object of `package.json`. For example, return saved bookmarks from `items` and look up other pages in `search`. Dupin shows matching bookmarks before calling `search` and appends the returned pages without moving the bookmarks. Give each page a stable ID. Dupin skips computed rows whose IDs already appear in the displayed catalogue. Dupin keeps at least one place for the lookup, and `ctx.limit` counts the room left plus the bookmarks already shown, up to 50, so return that many: repeats are dropped before the answer is cut to the room left. With only one place, it tries the lookup first. A failed lookup leaves the bookmarks visible. Permission requests already waiting are listed above them, and ones the lookup raises follow them; Dupin holds places for those, so a long catalogue can't push them out. Bookmarks that gave up their place follow the lookup's rows when there is room. If the package's access changes while the lookup runs, Dupin withdraws the bookmarks along with the answer.
+
+Build the index in `items` on first use. Return a `cursor` and a `ttl` to [update it incrementally](#updates), or call `items.invalidate()` from an action or event handler when the source changes. Dupin has no periodic guest job while the panel is closed. An `async` function can await a host service, and a [background execution profile](./extension-permissions.md#exec) lets an approved program run during indexing. Neither schedules a refresh.
+
 Every catalogue item needs an `id` that stays with it as the list changes: Dupin applies updates and remembers which items you pick by `id`, so using a list index would transfer one item's history to whatever takes its place.
 
 </details>
@@ -194,6 +198,8 @@ An item with `file` shows that file's Finder icon unless it has an `icon` or `im
 A single response carries at most 500 items and 1 MiB of text, so larger catalogues arrive in parts using `more`. Dupin accepts as many parts as a full catalogue needs when each ends at its items or its text, 29, and drops the catalogue if more keep coming. Every part, including the first, must arrive within the 2 seconds Dupin gives the requesting search, so pagination adds capacity for more items, not more time.
 
 Dupin keeps each catalogue in memory, up to 10,000 items and 8 MiB of text per catalogue, and 24 MiB across all extensions; past that limit, the least recently used catalogue is dropped and requested again on next use. Reloading the package, including any edit to its files, clears the catalogue. Nothing is written to disk: a catalogue takes one call to rebuild after Dupin starts, and persisting it would leave listed data, such as clipboard history, on disk outside the package's control. A list that must survive a restart belongs in the package's [`storage`](./extension-permissions.md#storage), which `items` reads.
+
+A `text` preference arrives in `ctx.preferences` as a string, including `""` when cleared. Validate it for its intended use, such as a project ID, before passing it to a command. Never request secrets through preferences.
 
 Changing preferences drops the catalogue so the next use rebuilds it with the new values.
 
@@ -393,6 +399,30 @@ export const actions = {
 	},
 };
 ```
+
+In TypeScript, give each `run` name a JSON payload type. Use the same map on the actions you offer and the handlers you export. Declare the map, and any object type inside it, with `type`, not `interface`: an interface isn't accepted as a JSON object.
+
+```ts
+import type { Action, Actions } from 'dupin';
+
+type Payloads = { show: { text: string } };
+
+export function search(query: string) {
+	const actions = [
+		{ title: 'Show', run: 'show', data: { text: query } },
+	] satisfies Action<Payloads>[];
+	return [{ title: 'Show query', actions }];
+}
+
+export const actions = {
+	show(data) {
+		if (typeof data?.text !== 'string' || !data.text) throw new Error('Expected text');
+		return { type: 'toast', text: data.text };
+	},
+} satisfies Actions<Payloads>;
+```
+
+With strict null checks, you can omit `data` only when the payload accepts `null`, which Dupin passes for missing data. Plain `Action` and `Actions` still accept arbitrary names and JSON. Dupin erases the types, so validate incoming data before using it. The same size and nesting limits apply.
 
 <details>
 <summary>Every action and option</summary>

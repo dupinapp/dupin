@@ -127,6 +127,7 @@ pub(crate) fn configured_with(
         .registry
         .set_default_providers(std::mem::take(&mut commands.defaults), commands.pinned.take())?;
     append_sources(config, &mut commands);
+    report_missing_preferred_apps(config, &mut commands);
     for feature in MANIFEST {
         (feature.prepare)(config, &mut commands);
     }
@@ -139,6 +140,21 @@ pub(crate) fn configured_with(
         package_aliases: commands.package_aliases,
         alias_problems: commands.alias_problems,
     })
+}
+
+fn report_missing_preferred_apps(config: &Config, commands: &mut Configure) {
+    let missing: Vec<_> = config
+        .preferred_apps
+        .iter()
+        .filter(|(_, bundle)| (commands.application)(bundle).is_none())
+        .map(|(extension, bundle)| format!("`{extension}` names `{bundle}`"))
+        .collect();
+    if !missing.is_empty() {
+        commands.notices.push(format!(
+            "Some preferred apps in config.jsonc aren't installed, so their files open with the system default: {}.",
+            missing.join("; ")
+        ));
+    }
 }
 
 fn append_sources(config: &Config, commands: &mut Configure) {

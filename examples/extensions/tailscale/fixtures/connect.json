@@ -1,0 +1,78 @@
+{
+	"fixture": 1,
+	"description": "Open only the confirmed SSH URL with the macOS handler.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "devices",
+				"args": ["status", "--json"],
+				"status": 0,
+				"stdout": "{\"Self\":{\"DNSName\":\"local.example.\"},\"Peer\":{\"a\":{\"DNSName\":\"build.example.\",\"Online\":true,\"TailscaleIPs\":[\"100.70.0.9\"]},\"b\":{\"DNSName\":\"lab.example.\",\"Online\":false,\"TailscaleIPs\":[\"100.128.0.1\",\"100.64.0.999\",\"-option\"]},\"c\":{\"DNSName\":\"-bad\"},\"d\":{\"DNSName\":\"user@host\"},\"e\":{\"TailscaleIPs\":[\"100.64.0.1\"]}}}",
+				"stderr": ""
+			},
+			{
+				"profile": "connect",
+				"args": ["ssh://100.70.0.9"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "100.70.0.9",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "build.example",
+								"title": "Copy SSH Target"
+							},
+							{
+								"copy": "100.70.0.9",
+								"title": "Copy Tailscale IP"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "100.70.0.9"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "100.70.0.9",
+						"keywords": ["100.70.0.9"],
+						"subtitle": "Online · 100.70.0.9",
+						"title": "build.example"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Connect via SSH",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "connect",
+						"data": "100.70.0.9"
+					}
+				},
+				"toasts": ["Opened SSH URL"]
+			}
+		}
+	]
+}

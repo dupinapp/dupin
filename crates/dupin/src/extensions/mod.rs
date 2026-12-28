@@ -32,9 +32,9 @@ use dupin_js_runtime::{
     Sources, ViewAnswer,
 };
 
-use catalogue::Asking;
+use catalogue::{Asking, Convert};
 
-pub use fixtures::{Rendered, render, test};
+pub use fixtures::{Rendered, Report, bench, render, test};
 pub use provider::{ACTION_DEADLINE, ExtensionProvider, QUERY_DEADLINE, Role, answer, catalogue_row};
 pub(crate) use provider::{hand_over_kinds, is_answered_consent_row, on_catalogue_refreshed, stands_in};
 
@@ -52,8 +52,9 @@ pub struct Extension {
     pub icon: Option<dupin_core::Icon>,
     pub default_search: bool,
     pub empty_query: bool,
+    pub catalogue_first: bool,
     pub matching: dupin_core::catalogue::Matching,
-    preferences: preferences::Preferences,
+    pub(crate) preferences: preferences::Preferences,
     exports: OnceLock<Exports>,
     catalogue: catalogue::Cached,
     web_searches_noted: AtomicBool,
@@ -107,6 +108,12 @@ impl Extension {
         Ok(*self.exports.get_or_init(|| exports))
     }
 
+    fn remove_listed(&self, rows: &mut Vec<Row>, listed: &std::collections::HashSet<String>) {
+        if !listed.is_empty() {
+            rows.retain(|row| !listed.contains(&row.id) && !listed.contains(&self.entry_id(&row.id)));
+        }
+    }
+
     pub fn query(
         &self,
         query: &str,
@@ -115,7 +122,15 @@ impl Extension {
         is_cancelled: impl Fn() -> bool + 'static,
         services: &Arc<dyn Services>,
     ) -> Result<Vec<Row>, RunError> {
-        host().search(&self.compiled, query, limit, deadline, &is_cancelled, services)
+        host().search_with_preferences(
+            &self.compiled,
+            query,
+            limit,
+            &self.preferences(),
+            deadline,
+            &is_cancelled,
+            services,
+        )
     }
 
     pub fn filter(
@@ -369,7 +384,7 @@ impl Extension {
     }
 
     pub fn owns_row(&self, id: &str) -> bool {
-        let prefix = catalogue::Convert::entry_id(self, "");
+        let prefix = self.entry_id("");
         !prefix.is_empty() && id.starts_with(&prefix)
     }
 
@@ -403,11 +418,7 @@ impl Extension {
     }
 
     fn preferences_with(&self, settings: &Preferences) -> serde_json::Value {
-        let mut values = self.preferences.values(&self.id);
-        if let serde_json::Value::Object(values) = &mut values {
-            values.extend(settings.clone());
-        }
-        values
+        self.preferences.values(&self.id, settings)
     }
 
     fn located(&self, error: RunError) -> RunError {
@@ -934,6 +945,7 @@ fn load_with(
             icon,
             default_search: manifest.default_search,
             empty_query: manifest.empty_query,
+            catalogue_first: manifest.catalogue_first,
             matching: manifest.matching,
             preferences: manifest.preferences,
             exports: OnceLock::new(),
@@ -1219,6 +1231,7 @@ pub(crate) mod tests {
             icon: None,
             default_search: false,
             empty_query: false,
+            catalogue_first: false,
             matching: Default::default(),
             preferences: Default::default(),
             exports: OnceLock::new(),

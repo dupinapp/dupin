@@ -36,6 +36,28 @@ fn host() -> Host {
     }))
 }
 
+struct NamesEveryPackage;
+
+impl storage::SyncHost for NamesEveryPackage {
+    fn synced_name(&self, _: &PackageId) -> Option<String> {
+        Some("ext-s-portable".into())
+    }
+
+    fn open(
+        &self,
+        _: &dupin_storage::Storage,
+        _: &str,
+        _: &str,
+        _: dupin_storage::Limits,
+    ) -> Option<Result<dupin_storage::Store, dupin_storage::Error>> {
+        None
+    }
+
+    fn opened(&self, _: &str, _: &str, _: &Arc<dupin_storage::Store>) {}
+
+    fn left(&self, _: &str) {}
+}
+
 #[derive(Clone)]
 struct FakeClock(Arc<AtomicU64>);
 
@@ -93,10 +115,13 @@ fn world_with(
         ..fixture::Exec::default()
     });
     let clock = FakeClock(Arc::new(AtomicU64::new(1_700_000_000_000)));
-    let storage = Arc::new(PackageStorage::new(
-        dupin_storage::Storage::new(folder.path().join("storage"), dupin_storage::MemoryKey::random())
-            .with_clock(clock.clone()),
-    ));
+    let storage = Arc::new(
+        PackageStorage::new(
+            dupin_storage::Storage::new(folder.path().join("storage"), dupin_storage::MemoryKey::random())
+                .with_clock(clock.clone()),
+        )
+        .with_sync(Arc::new(NamesEveryPackage)),
+    );
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
     let audio = Arc::new(fixture::Audio::default());
@@ -223,6 +248,19 @@ impl World {
         .unwrap();
         let records = store.with(|store| store.list(None, 200)).unwrap().records;
         records.into_iter().map(|record| record.data).collect()
+    }
+
+    fn watched_file(&self, id: &PackageId, path: &str) -> serde_json::Value {
+        let (send, receive) = std::sync::mpsc::channel();
+        self.bridge
+            .watch_clipboard(id, &revision(), move |event, _| send.send(event).unwrap());
+        self.clipboard.pending_event(serde_json::json!({
+            "type": "files", "files": [{ "path": path }]
+        }))();
+        let event = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        self.bridge.unwatch_clipboard(id);
+        assert_eq!(event["files"][0]["path"], path);
+        event["files"][0].clone()
     }
 
     fn grant(&self, key: &str) {
@@ -797,6 +835,9 @@ fn hostile_requests_are_refused_before_any_service_runs() {
         );
     }
     assert_eq!(ask("process.spawn", b"{}")["error"]["code"], "unknown-operation");
+    for op in ["apps", "audio.setVolume.extra", "http.get"] {
+        assert_eq!(ask(op, b"not json")["error"]["code"], "unknown-operation", "{op}");
+    }
 }
 
 #[test]
@@ -805,7 +846,8 @@ fn files_read_and_list_only_inside_the_folder_the_user_picked() {
     let world = world(
         serde_json::json!({ "files": { "notes": { "kind": "directory", "access": ["read", "list"] } } }),
         &guest(
-            "export async function search() {
+            "export async function search(query) {
+               if (query) return [{ title: await report(() => files.readText('notes', 'x'.repeat(4097))) }];
                const names = (await files.list('notes')).map((entry) => `${entry.name}:${entry.kind}`).sort();
                return [{ title: `${names.join(',')} ${await files.readText('notes', 'today.md')}` }];
              }",
@@ -813,6 +855,8 @@ fn files_read_and_list_only_inside_the_folder_the_user_picked() {
     );
     std::fs::write(world.folder.path().join("today.md"), "Buy milk").unwrap();
     world.enable();
+    assert_eq!(world.first("oversized path"), "invalid");
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
     world.grant("files:notes");
     let title = world.first("");
     assert!(title.contains("today.md:file"), "{title}");
@@ -1116,6 +1160,15 @@ fn a_call_opens_only_the_contact_links_its_own_reads_returned() {
             String::from_utf8_lossy(args)
         );
     }
+
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    let denied = world.bridge.call(&world.id, Trigger::Query);
+    assert_eq!(ask(&denied, "contacts.list", b"{}")["error"]["code"], "os-denied");
+    assert!(denied.met_refusal());
+    assert!(!denied.services.opens(issued[0]));
+    assert!(!listed.met_refusal());
 }
 
 #[test]
@@ -1272,6 +1325,66 @@ fn clipboard_changes_reach_the_handler_while_the_package_may_watch() {
 }
 
 #[test]
+fn a_missing_clip_is_rejected_before_asking_for_storage() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "storage": { "quotaBytes": 1024 } }),
+        &guest("export const search = () => [];"),
+    );
+    world.enable();
+    let call = world.bridge.call(&world.id, Trigger::Query);
+    let reply = call.services.call(
+        ASKED,
+        "storage.put",
+        br#"{"data":null,"blobs":[{"clip":"clip:0"}]}"#,
+        Instant::now() + Duration::from_secs(1),
+        &Default::default(),
+    );
+    let reply: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+    assert_eq!(reply["error"]["code"], "not-found");
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    assert!(!world.namespace_dir().exists());
+}
+
+#[test]
+fn a_trace_holds_only_what_the_extension_asked_for() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "clipboard": ["watch"], "storage": { "quotaBytes": 4096 } }),
+        &guest(
+            "export async function search() {
+               return [{ title: await report(() => storage.usage().then(() => 'read')) }];
+             }",
+        ),
+    );
+    world.enable();
+    world.grant("clipboard:watch");
+    world.grant("storage");
+    let start = dupin_broker::TraceAction::Start {
+        package: world.id.clone(),
+    };
+    world.bridge.trace(start).unwrap();
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
+    let file = world.watched_file(&world.id, "/copied/file");
+    let image = ImageRef::File {
+        path: "/copied/file",
+        handle: file["handle"].as_str().unwrap(),
+    };
+    world.bridge.read_image(&world.id, &image, |_| ()).unwrap();
+    assert_eq!(world.first(""), r#"ok "read""#);
+    let trace = world.bridge.trace(dupin_broker::TraceAction::Show).unwrap();
+    let asked: Vec<_> = trace["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| (event["capability"].as_str(), event["decision"].as_str()))
+        .collect();
+    assert_eq!(asked, [(Some("storage"), Some("allowed"))]);
+}
+
+#[test]
 fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
@@ -1372,7 +1485,7 @@ fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
 fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
-        serde_json::json!({ "clipboard": ["write"], "storage": { "quotaBytes": 4096 } }),
+        serde_json::json!({ "clipboard": ["watch", "write"], "storage": { "quotaBytes": 4096 } }),
         &guest(
             "export const search = () => [];
              export const actions = {
@@ -1388,10 +1501,16 @@ fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     );
     world.enable();
     world.grant("clipboard:write");
-    world.grant("storage");
+    world.grant("clipboard:watch");
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
     let secret = world.folder.path().join("id_ed25519");
     std::fs::write(&secret, "key").unwrap();
     let path = secret.to_string_lossy().into_owned();
+    assert!(world.watched_file(&world.id, &path).get("handle").is_none());
+    assert!(world.bridge.pending(Some(&world.id)).is_empty());
+    world.grant("storage");
     let toast = |name: &str, data: serde_json::Value| match world.act(name, data).unwrap().effect {
         Some(ActionEffect::Toast { text }) => text,
         other => panic!("{other:?}"),
@@ -1403,11 +1522,8 @@ fn only_a_handle_the_watch_gave_puts_a_file_on_the_clipboard() {
     );
     assert_eq!(*world.clipboard.text.lock().unwrap(), None);
 
-    let handle = world
-        .bridge
-        .session(&world.id, Trigger::Background)
-        .and_then(|session| session.file_handle(&path))
-        .unwrap();
+    let file = world.watched_file(&world.id, &path);
+    let handle = file["handle"].as_str().unwrap();
     assert_eq!(
         toast("write", serde_json::json!({ "path": path, "handle": handle })),
         "ok undefined"
@@ -1763,7 +1879,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
     let declares = |value| Capabilities::parse(&value).unwrap();
     let _ = bridge.install(&id, revision(), declares(serde_json::json!({})));
     bridge.set_enabled(&id, true).unwrap();
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "undeclared");
 
     let _ = bridge.install(
@@ -1771,7 +1887,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         revision(),
         declares(serde_json::json!({ "clipboard": ["paste"] })),
     );
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "needs-consent");
     let pending = bridge.pending(Some(&id));
     assert_eq!(pending[0].key().to_string(), "clipboard:paste");
@@ -1780,7 +1896,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         bridge.authorize(&id, &paste, Trigger::Query).unwrap_err().code(),
         "needs-activation"
     );
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "needs-consent");
     assert_eq!(
         bridge.pending(Some(&id))[0].permission,
@@ -1788,20 +1904,20 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
     );
 
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "os-denied");
     assert!(
         bridge.os_refused(&id).is_empty(),
         "Dupin's own paste falls back to copying, so its refusal isn't the package's"
     );
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
-    let permit = bridge.authorize(&id, &paste, Trigger::Activation).unwrap();
-    assert!(bridge.validate(&permit));
+    let permit = bridge.permit_paste(&id).unwrap();
+    assert!(bridge.may_still_paste(&permit));
     bridge
         .revoke(&id, &ScopeKey::Clipboard(ClipboardAccess::Paste))
         .unwrap();
     assert!(
-        !bridge.validate(&permit),
+        !bridge.may_still_paste(&permit),
         "a revocation reaches a paste not yet made"
     );
     let missing = PackageId::new("missing").unwrap();
@@ -1817,7 +1933,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
 #[test]
 fn a_row_draws_only_images_from_its_own_package() {
     dupin_extension_host::skip_inside_a_sandbox!();
-    let capabilities = serde_json::json!({ "storage": { "quotaBytes": 4096 } });
+    let capabilities = serde_json::json!({ "clipboard": ["watch"], "storage": { "quotaBytes": 4096 } });
     let world = world(
         capabilities.clone(),
         &guest(
@@ -1842,6 +1958,10 @@ fn a_row_draws_only_images_from_its_own_package() {
     );
 
     world.grant("storage");
+    world.grant("clipboard:watch");
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
     let handle = world.first("");
     assert_eq!(
         draw(&world.id, ImageRef::Blob(&handle)).unwrap(),
@@ -1853,8 +1973,12 @@ fn a_row_draws_only_images_from_its_own_package() {
         .bridge
         .install(&other, revision(), Capabilities::parse(&capabilities).unwrap());
     world.bridge.set_enabled(&other, true).unwrap();
-    let scope = world.bridge.scopes(&other).remove(0).scope;
-    world.bridge.allow(&other, &revision(), &scope, None).unwrap();
+    for entry in world.bridge.scopes(&other) {
+        world
+            .bridge
+            .allow(&other, &revision(), &entry.scope, None)
+            .unwrap();
+    }
     assert_eq!(
         draw(&other, ImageRef::Blob(&handle)).unwrap_err().code(),
         "not-found",
@@ -1870,11 +1994,10 @@ fn a_row_draws_only_images_from_its_own_package() {
     let path = world.folder.path().join("Screenshot.png");
     let path = path.to_string_lossy().into_owned();
     let handle_of = |id: &PackageId| {
-        world
-            .bridge
-            .session(id, Trigger::Background)
-            .and_then(|session| session.file_handle(&path))
+        world.watched_file(id, &path)["handle"]
+            .as_str()
             .unwrap()
+            .to_owned()
     };
     let delivered = handle_of(&world.id);
     assert_eq!(
@@ -2764,5 +2887,251 @@ fn a_question_stands_once_something_that_finished_asking_asked_it() {
         assert_eq!(bridge.pending(Some(&id)).len(), 1);
         bridge.forget_grants(&id).unwrap();
         bridge.set_enabled(&id, true).unwrap();
+    }
+}
+
+#[test]
+fn window_and_menu_selections_require_live_grants_and_a_matching_user_action() {
+    use dupin_host_services::windows::Catalogue;
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({"windows":["read","arrange","list","focus","menu","press"]}),
+        "export function search() { return []; }",
+    );
+    world.enable();
+    world
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    let invoke = |call: &Call, op, args: serde_json::Value| -> serde_json::Value {
+        serde_json::from_slice(&call.services.call(
+            ASKED,
+            op,
+            &serde_json::to_vec(&args).unwrap(),
+            Instant::now() + Duration::from_secs(1),
+            &Default::default(),
+        ))
+        .unwrap()
+    };
+    let call = |trigger, op, args| invoke(&world.bridge.call(&world.id, trigger), op, args);
+    let list = |op| call(Trigger::Query, op, serde_json::json!({}));
+    world.grant("windows:read");
+    world.grant("windows:arrange");
+    for op in ["windows.list", "windows.menu"] {
+        assert_eq!(list(op)["error"]["code"], "needs-consent");
+    }
+    for key in ["windows:list", "windows:focus", "windows:menu", "windows:press"] {
+        world.grant(key);
+    }
+    for (kind, title, op, action, other) in [
+        (
+            Catalogue::Windows,
+            "Draft",
+            "windows.list",
+            "windows.focus",
+            "windows.press",
+        ),
+        (
+            Catalogue::Menu,
+            "Save",
+            "windows.menu",
+            "windows.press",
+            "windows.focus",
+        ),
+    ] {
+        assert_eq!(
+            call(Trigger::Background, op, serde_json::json!({}))["error"]["code"],
+            "needs-activation"
+        );
+        let selection = || serde_json::json!({"id": list(op)["ok"]["choices"][0]["id"]});
+        let choose = |chosen: &serde_json::Value, title, subtitle| {
+            world.bridge.begin_choice(
+                &world.id,
+                &revision(),
+                &SelectedChoice {
+                    kind,
+                    id: chosen["id"].as_str().unwrap(),
+                    title,
+                    subtitle,
+                },
+            )
+        };
+        let closed = selection();
+        world.bridge.clear_window_choices();
+        let chosen = choose(&closed, title, "Editor").unwrap();
+        assert_eq!(invoke(&chosen, action, closed)["error"]["code"], "not-found");
+        let old = selection();
+        let live = selection();
+        assert_ne!(old, live);
+        for trigger in [Trigger::Background, Trigger::Query] {
+            assert_eq!(
+                call(trigger, action, live.clone())["error"]["code"],
+                "needs-activation"
+            );
+        }
+        let select = |title, subtitle| choose(&live, title, subtitle);
+        for changed in [select("Another choice", "Editor"), select(title, "Another app")] {
+            assert_eq!(
+                invoke(&changed.unwrap(), action, live.clone())["error"]["code"],
+                "invalid"
+            );
+        }
+        assert_eq!(
+            call(Trigger::Activation, action, live.clone())["error"]["code"],
+            "invalid"
+        );
+        let chosen = select(title, "Editor").unwrap();
+        let act = |op, data| invoke(&chosen, op, data);
+        assert_eq!(act(other, live.clone())["error"]["code"], "invalid");
+        assert_eq!(act(action, old)["error"]["code"], "invalid");
+        assert_eq!(
+            act(action, serde_json::json!({"id":"forged"}))["error"]["code"],
+            "invalid"
+        );
+        assert_eq!(act(action, live.clone()), serde_json::json!({"ok":null}));
+        assert_eq!(act(action, live)["error"]["code"], "not-found");
+    }
+    world
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    assert_eq!(list("windows.menu")["error"]["code"], "os-denied");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Accessibility]);
+    world
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    let menu = list("windows.menu");
+    let menu_id = menu["ok"]["choices"][0]["id"].as_str().unwrap();
+    let select_menu = || {
+        world.bridge.begin_choice(
+            &world.id,
+            &revision(),
+            &SelectedChoice {
+                kind: Catalogue::Menu,
+                id: menu_id,
+                title: "Save",
+                subtitle: "Editor",
+            },
+        )
+    };
+    let pending = select_menu().unwrap();
+    assert!(pending.services.active());
+    world.bridge.set_blocked(&world.id, &revision(), true).unwrap();
+    assert!(!pending.services.active());
+    assert!(select_menu().is_none());
+    world.bridge.set_blocked(&world.id, &revision(), false).unwrap();
+    assert!(!world.bridge.is_enabled(&world.id));
+    world.enable();
+    assert_eq!(
+        invoke(
+            &select_menu().unwrap(),
+            "windows.press",
+            serde_json::json!({"id": menu_id})
+        )["error"]["code"],
+        "not-found"
+    );
+    assert!(!pending.services.active());
+    assert_eq!(list("windows.menu")["error"]["code"], "needs-consent");
+    world.grant("windows:menu");
+    world.grant("windows:press");
+    let old = list("windows.menu")["ok"]["choices"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(menu_id, old);
+    world
+        .bridge
+        .revoke(&world.id, &ScopeKey::Windows(WindowsAccess::Menu))
+        .unwrap();
+    world.grant("windows:menu");
+    let revoked = world
+        .bridge
+        .begin_choice(
+            &world.id,
+            &revision(),
+            &SelectedChoice {
+                kind: Catalogue::Menu,
+                id: &old,
+                title: "Save",
+                subtitle: "Editor",
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        invoke(&revoked, "windows.press", serde_json::json!({"id": old}))["error"]["code"],
+        "not-found"
+    );
+    assert_eq!(
+        *world.windows.selected.lock().unwrap(),
+        [Catalogue::Windows, Catalogue::Menu]
+    );
+}
+
+#[test]
+fn window_and_menu_examples_filter_and_hide_after_the_first_action() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    for (folder, title) in [("window-switcher", "Draft"), ("menu-search", "Save")] {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/extensions")
+            .join(folder);
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("package.json")).unwrap()).unwrap();
+        let capabilities = &manifest["dupin"]["capabilities"];
+        let mut world = world(capabilities.clone(), "export function search() { return []; }");
+        let sources = Sources::read(&root, "main.ts").unwrap();
+        world.package = world
+            .host
+            .compile(&sources, Trust::Own, Duration::from_secs(5), &|| false)
+            .unwrap();
+        world.enable();
+        for access in capabilities["windows"].as_array().unwrap() {
+            world.grant(&format!("windows:{}", access.as_str().unwrap()));
+        }
+        world
+            .bridge
+            .set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+        assert!(world.search("absent").unwrap().is_empty());
+        world.windows.truncated.store(true, Ordering::Relaxed);
+        assert_eq!(world.search(title).unwrap().len(), 2, "a cut listing says so");
+        world.windows.truncated.store(false, Ordering::Relaxed);
+        let row = world.search(&format!("editor {title}")).unwrap().remove(0);
+        assert_eq!(row.title, title);
+        let dupin_js_runtime::row::RowEffect::Run {
+            handler,
+            data: Some(id),
+        } = &row.actions[0].effect
+        else {
+            panic!()
+        };
+        let selected = SelectedChoice {
+            kind: if folder == "window-switcher" {
+                dupin_host_services::windows::Catalogue::Windows
+            } else {
+                dupin_host_services::windows::Catalogue::Menu
+            },
+            id: id.as_str().unwrap(),
+            title: &row.title,
+            subtitle: "Editor",
+        };
+        let call = world
+            .bridge
+            .begin_choice(&world.id, &revision(), &selected)
+            .unwrap();
+        assert_eq!(
+            world
+                .host
+                .action(
+                    &world.package,
+                    handler,
+                    id,
+                    &dupin_extension_host::PageContext::default(),
+                    &serde_json::json!({}),
+                    Instant::now() + Duration::from_secs(5),
+                    &|| false,
+                    &call.services,
+                )
+                .unwrap()
+                .effect,
+            Some(ActionEffect::Hide)
+        );
+        assert_eq!(world.windows.selected.lock().unwrap().len(), 1);
     }
 }

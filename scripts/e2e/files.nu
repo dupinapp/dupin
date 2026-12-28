@@ -11,8 +11,184 @@ use driver.nu [
     wait-condition
     wait-for-log
 ]
-use ../e2e-file-fixtures.nu [documents trashed viewer-running]
+use ../e2e-file-fixtures.nu [alternate-viewer documents trashed viewer-running]
 use ../e2e-state.nu [has-match is-focused-query]
+
+export def preferred-apps-stage [out: path] {
+    let log = $out | path join dupin.log
+    let config = $out | path join config dupin config.jsonc
+    let original = open --raw $config
+    let file = documents $out | path join open-me.dupine2e
+    let package = documents $out | path join bundle-me.rtfd
+    let preferred = alternate-viewer $out | path dirname | path join opened.json
+    let default = $out | path join fixtures opened.json
+    let alternate = {dupine2e: org.dupin.e2e.alternate}
+    try {
+        mkdir $package
+        '{\rtf1\ansi Dupin disposable fixture}' | save ($package | path join TXT.rtf)
+        rm --force $default
+        file-find $out open-me {|r| has-match $r }
+        open-row $out preferred-apps-default
+        expect-delivery preferred-apps-default $file $default $preferred
+
+        configure $log $config $original {
+            preferred_apps: {dupine2e: org.dupin.e2e.missing}
+        }
+        file-find $out open-me {|r| has-match $r }
+        (wait-for-notice
+            $out
+            preferred-apps-missing
+            'org.dupin.e2e.missing'
+        )
+        open-row $out preferred-apps-fallback
+        (expect-delivery
+            preferred-apps-fallback
+            $file
+            $default
+            $preferred
+        )
+
+        configure $log $config $original {preferred_apps: $alternate}
+        file-find $out open-me {|r| has-match $r }
+        open-row $out preferred-apps-open
+        expect-delivery preferred-apps-open $file $preferred $default
+
+        write-configuration $config $original {
+            preferred_apps: ($alternate | insert MD org.dupin.e2e.viewer)
+        }
+        file-find $out open-me {|r| has-match $r }
+        (wait-for-notice
+            $out
+            preferred-apps-refused
+            'a lowercase file extension without a dot'
+        )
+        open-row $out preferred-apps-kept
+        expect-delivery preferred-apps-kept $file $preferred $default
+
+        configure $log $config $original {
+            preferred_apps: $alternate
+            bindings: {
+                'ctrl+alt+o': {
+                    target: dupin
+                    command: $'file:($file)'
+                }
+            }
+        }
+        press $out preferred-apps-shortcut ctrl+alt+o | ignore
+        (expect-delivery
+            preferred-apps-shortcut
+            $file
+            $preferred
+            $default
+        )
+
+        configure $log $config $original {
+            preferred_apps: {rtfd: org.dupin.e2e.alternate}
+        }
+        browse-row $out preferred-apps-package $package
+        open-row $out preferred-apps-package
+        (expect-delivery
+            preferred-apps-package
+            $package
+            $preferred
+            $default
+        )
+
+        let restored = log-count $log 'dupin-trace: config applied '
+        $original | save --force $config
+        wait-for-log --after $restored $log 'dupin-trace: config applied '
+        rm --recursive $package
+    } catch {|failure|
+        try { evidence $out preferred-apps-failure }
+        try { cp $log ($out | path join preferred-apps-failure.log) }
+        try {
+            $original | save --force $config
+        }
+        try { rm --recursive $package }
+        error make $failure
+    }
+}
+
+def write-configuration [config: path, original: string, added: record] {
+    let entries = $added | to json --raw | str substring 1..-2
+    $original | str replace '{' $'{($entries),' | save --force $config
+}
+
+def configure [
+    log: path
+    config: path
+    original: string
+    added: record
+] {
+    let applied = log-count $log 'dupin-trace: config applied '
+    write-configuration $config $original $added
+    wait-for-log --after $applied $log 'dupin-trace: config applied '
+}
+
+def wait-for-notice [out: path, name: string, text: string] {
+    (poll
+        $out
+        $'($name)-notice'
+        {|r| $r.ok and ($r.data | to json --raw | str contains $text) }
+        snapshot
+        --app
+        $DUPIN
+    ) | ignore
+}
+
+def open-row [out: path, name: string] {
+    evidence $out $'($name)-row'
+    press $out $name return | ignore
+}
+
+def expect-delivery [
+    name: string
+    target: path
+    expected: path
+    other: path
+] {
+    wait-condition $'($name) delivering the exact path' {
+        (
+            ($expected | path exists)
+            and (open $expected | each {|opened| $opened | str trim --right --char '/' }) == [$target]
+        )
+    }
+    if ($other | path exists) { error make {msg: $'($name) opened the file in both fixture apps'} }
+    for app in [org.dupin.e2e.viewer org.dupin.e2e.alternate] {
+        ^osascript -e $'if application id "($app)" is running then tell application id "($app)" to quit'
+    }
+    wait-condition 'fixture viewers quitting' {
+        (^pgrep -f 'DupinE2E[A-Za-z]*.app/Contents/MacOS/viewer' | complete).exit_code == 1
+    }
+    rm $expected
+}
+
+def browse-row [out: path, name: string, target: path] {
+    summon $out $'($name)-summon' | ignore
+    (poll
+        $out
+        $'($name)-panel'
+        {|r| is-focused-query $r '' }
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --first
+    ) | ignore
+    type-text $out $'($name)-path' $target | ignore
+    (poll
+        $out
+        $'($name)-listed'
+        {|r| has-match $r }
+        find
+        --app
+        $DUPIN
+        --name
+        ($target | path basename)
+        --first
+    ) | ignore
+}
 
 export def file-actions-stage [out: path] {
     let found = {|r| has-match $r }
@@ -21,6 +197,8 @@ export def file-actions-stage [out: path] {
     let open_path = documents $out | path join open-me.dupine2e
     let trash_path = documents $out | path join trash-me.dupine2e
     try {
+        select-files $out $found
+        refuse-line-break-path $out $found
         file-search $out open-me $found
         let loading = log-count $log 'dupin-trace: action-screen applications loading'
         let ready = log-count $log 'dupin-trace: action-screen applications ready'
@@ -126,6 +304,88 @@ export def file-actions-stage [out: path] {
     }
 }
 
+def select-files [out: path, found: closure] {
+    let log = $out | path join dupin.log
+    let files = [trash-me open-me] | each {|name| documents $out | path join $'($name).dupine2e' }
+    file-search $out trash-me $found
+    press $out file-selection-first escape cmd+b | ignore
+    poll $out file-selection-one $found find --app $DUPIN --name '1 selected' --exact --first | ignore
+    press $out file-selection-next-query cmd+a | ignore
+    type-text $out file-selection-next-type open-me.dupine2e | ignore
+    (poll
+        $out
+        file-selection-next-row
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        (file-row-name $out open-me)
+        --exact
+        --first
+    ) | ignore
+    press $out file-selection-second cmd+b | ignore
+    poll $out file-selection-two $found find --app $DUPIN --name '2 selected' --exact --first | ignore
+    poll $out file-selection-order $found find --app $DUPIN --name '✓ 2 of 2' --first | ignore
+    evidence $out file-selection
+    press $out file-selection-actions cmd+k | ignore
+    type-text $out file-selection-filter 'Copy selected paths' | ignore
+    (poll
+        $out
+        file-selection-paths
+        $found
+        find
+        --app
+        $DUPIN
+        --name
+        'Copy selected paths (2)'
+        --first
+    ) | ignore
+    evidence $out file-selection-actions
+    let closed = log-count $log 'dupin-trace: panel closed '
+    'Dupin E2E clipboard baseline' | ^pbcopy
+    press $out file-selection-copy return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    let copied = ^pbpaste | lines
+    if $copied != $files {
+        error make {
+            msg: $'Expected the paths ($files | to json --raw), but the clipboard holds ($copied | to json --raw)'
+        }
+    }
+}
+
+def refuse-line-break-path [out: path, found: closure] {
+    let log = $out | path join dupin.log
+    let folder = mktemp --directory
+    'plain' | save ($folder | path join a-plain.txt)
+    'broken' | save ($folder | path join "b-broken\nname.txt")
+    summon $out line-break-summon | ignore
+    poll $out line-break-panel {|r| is-focused-query $r '' } find --app $DUPIN --role textfield --first | ignore
+    type-text $out line-break-folder $'($folder)/' | ignore
+    poll $out line-break-listed $found find --app $DUPIN --name a-plain.txt --first | ignore
+    press $out line-break-first cmd+b | ignore
+    poll $out line-break-one $found find --app $DUPIN --name '1 selected' --exact --first | ignore
+    press $out line-break-second down cmd+b | ignore
+    poll $out line-break-two $found find --app $DUPIN --name '2 selected' --exact --first | ignore
+    let baseline = 'Dupin E2E clipboard baseline'
+    $baseline | ^pbcopy
+    press $out line-break-actions cmd+k | ignore
+    type-text $out line-break-filter 'selected paths' | ignore
+    poll $out line-break-paths $found find --app $DUPIN --name 'Copy selected paths (2)' --first | ignore
+    press $out line-break-copy-paths return | ignore
+    poll $out line-break-refused $found find --app $DUPIN --name 'A file name has a line break' --first | ignore
+    poll $out line-break-kept $found find --app $DUPIN --name '2 selected' --exact --first | ignore
+    if (^pbpaste) != $baseline { error make {msg: 'A refused path copy changed the clipboard'} }
+    evidence $out line-break-refused
+    press $out line-break-files-actions cmd+k | ignore
+    type-text $out line-break-files-filter 'selected files' | ignore
+    poll $out line-break-files $found find --app $DUPIN --name 'Copy selected files (2)' --first | ignore
+    let closed = log-count $log 'dupin-trace: panel closed '
+    press $out line-break-copy-files return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    rm --recursive $folder
+}
+
 def open-trash-confirmation [out: path, name: string] {
     mut selected = ''
     for step in 0..<20 {
@@ -178,7 +438,7 @@ def file-parent [out: path]: nothing -> string {
     $parent
 }
 
-def file-search [out: path, query: string, found: closure] {
+def file-find [out: path, query: string, found: closure] {
     let file = $'($query).dupine2e'
     let log = $out | path join dupin.log
     (poll
@@ -241,6 +501,12 @@ def file-search [out: path, query: string, found: closure] {
         --exact
         --first
     ) | ignore
+}
+
+def file-search [out: path, query: string, found: closure] {
+    file-find $out $query $found
+    let file = $'($query).dupine2e'
+    let log = $out | path join dupin.log
     let right = log-count $log 'dupin-trace: key Right '
     press $out $'file-actions-($query)-actions' right | ignore
     wait-for-log --after $right $log 'dupin-trace: key Right '

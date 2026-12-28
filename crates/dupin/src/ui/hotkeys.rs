@@ -11,9 +11,19 @@ use crate::extensions::Extension;
 use super::Ui;
 
 impl Ui {
+    pub(super) fn current_press(&self, press: &crate::hotkey::Press, extension: &Arc<Extension>) -> bool {
+        press.current()
+            && self
+                .registered_extension(&extension.id)
+                .is_some_and(|current| Arc::ptr_eq(&current, extension))
+    }
+
     pub fn activate_hotkey(&mut self, shortcut: &rune::Shortcut, tx: &mut Tx) {
         use crate::hotkey::{LauncherShortcut, Target};
         use dupin_core::config::HotkeyTarget;
+        if self.record_registered_shortcut(shortcut, tx) {
+            return;
+        }
         crate::trace::hotkey(&shortcut.to_string());
 
         match self.configuration.hotkey.target(shortcut) {
@@ -71,13 +81,12 @@ impl Ui {
             }
             Address::Alias(AliasTarget::File(path)) => {
                 self.dismiss(tx);
-                let path = crate::features::aliases::expand(&path);
-                self.run_workspace_action(dupin_mac::workspace::Action::Open(path));
+                self.open_file(crate::features::aliases::expand(&path));
             }
             Address::Row { command, row } if command == crate::features::system::BINDING_NAME => {
                 self.run_bound_system_row(&keys, &row, tx);
             }
-            Address::Row { command, row } => self.find_bound_row(keys, &command, row, tx),
+            Address::Row { command, row } => self.find_bound_row(shortcut, &command, row, tx),
         }
     }
 
@@ -106,8 +115,7 @@ impl Ui {
             None => self.session.search_main(query),
         };
         self.action_screen = None;
-        self.apply(effects, tx);
-        self.show(tx);
+        self.show_with(tx, |ui, tx| ui.apply(effects, tx));
     }
 
     fn run_bound_system_row(&mut self, keys: &str, row: &str, tx: &mut Tx) {
@@ -128,7 +136,9 @@ impl Ui {
         self.apply(vec![Effect::Run(row.action)], tx);
     }
 
-    fn find_bound_row(&mut self, keys: String, package: &str, row: String, tx: &mut Tx) {
+    fn find_bound_row(&mut self, shortcut: &rune::Shortcut, package: &str, row: String, tx: &mut Tx) {
+        let keys = shortcut.keycaps().join("");
+        let press = self.configuration.hotkey.press(shortcut);
         let Some(extension) = self.registered_extension(package) else {
             return self.show_notice(
                 format!(
@@ -137,7 +147,7 @@ impl Ui {
                 tx,
             );
         };
-        if !self.shown {
+        if !self.shown && !self.show_after_close {
             self.front.capture();
         }
         let bridge = self.extensions.bridge.clone();
@@ -160,11 +170,11 @@ impl Ui {
             let deadline = crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE);
             let found = crate::extensions::catalogue_row(&extension, &row, deadline, &call);
             me.update(move |ui, tx| {
-                if !call.services.active() {
+                if !call.services.active() || !ui.current_press(&press, &extension) {
                     return;
                 }
                 match found {
-                    Ok(Some(item)) => ui.run_bound_row(extension, item, tx),
+                    Ok(Some(item)) => ui.run_bound_row(extension, (item, press), tx),
                     Ok(None) => ui.show_notice(
                         format!(
                             "Couldn't run {keys}'s command: {} lists no row `{row}`.",
@@ -183,7 +193,10 @@ impl Ui {
         });
     }
 
-    pub(super) fn run_bound_row(&mut self, extension: Arc<Extension>, item: Item, tx: &mut Tx) {
+    pub(super) fn run_bound_row(&mut self, extension: Arc<Extension>, (item, press): BoundRow, tx: &mut Tx) {
+        if !self.current_press(&press, &extension) {
+            return;
+        }
         let bridge = &self.extensions.bridge;
         let asking = !bridge.pending(Some(&extension.package)).is_empty()
             || bridge.asked_while_off(&extension.package);
@@ -204,7 +217,7 @@ impl Ui {
                         since: tx.clock(),
                     },
                     extension: extension.clone(),
-                    item: item.clone(),
+                    row: (item.clone(), press),
                 });
                 return self.show_bound_package(&extension, &item, tx);
             }
@@ -224,7 +237,7 @@ impl Ui {
             Action::Extension {
                 extension: package,
                 request: dupin_core::ExtensionRequest::Run { action, data },
-            } => self.run_bound_extension_action(package, action, data.unwrap_or_default(), item),
+            } => self.run_bound_extension_action(package, action, data.unwrap_or_default(), (item, press)),
             action => self.apply(vec![Effect::Run(action)], tx),
         }
     }
@@ -241,7 +254,7 @@ impl Ui {
             return;
         };
         match waiting.hold.resumes(&self.extensions.bridge, package, tx.clock()) {
-            Resume::Run => self.run_bound_row(waiting.extension, waiting.item, tx),
+            Resume::Run => self.run_bound_row(waiting.extension, waiting.row, tx),
             Resume::Wait => self.bound_waiting = Some(waiting),
             Resume::Drop => {}
         }
@@ -386,7 +399,7 @@ impl Ui {
     }
 
     pub(super) fn refresh_hotkeys_unless_saving(&mut self) {
-        if self.control_save.is_none() {
+        if self.pending_save.is_none() {
             self.refresh_hotkeys();
         }
     }
@@ -403,10 +416,12 @@ impl Ui {
 
 const CONSENT_WAIT_SECS: f64 = 120.0;
 
+pub(super) type BoundRow = (Item, crate::hotkey::Press);
+
 pub(super) struct Waiting {
     hold: Hold,
     extension: Arc<Extension>,
-    item: Item,
+    row: BoundRow,
 }
 
 struct Hold {

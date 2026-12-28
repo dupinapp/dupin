@@ -22,7 +22,6 @@ export def system-pane [out: path] {
             msg: 'System Settings was already running; a stale pane could falsely pass'
         }
     }
-    press $out bluetooth-evidence-close-preferences cmd+w | ignore
     summon $out bluetooth-evidence-hotkey | ignore
     (poll
         $out

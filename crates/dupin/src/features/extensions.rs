@@ -88,7 +88,7 @@ const DEFAULT_SEARCH_ROWS: usize = 8;
 
 pub(super) fn register(ui: &mut Ui, config: &Config, commands: &mut ConfiguredCommands) -> bool {
     ui.watch_extensions(config.extensions);
-    ui.install_extensions(commands)
+    ui.install_extensions(commands, config)
 }
 
 pub(crate) fn provider(

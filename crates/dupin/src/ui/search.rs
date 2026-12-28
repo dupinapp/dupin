@@ -27,6 +27,11 @@ impl Ui {
             crate::latency::delivered(&origin, sent, |generation| {
                 self.session.pending(&origin, generation)
             });
+            if self.session.results() == (dupin_core::session::Results::Searching { replaced: true })
+                && !self.session.private_results()
+            {
+                crate::trace::results_partial(&self.query.text, self.session.items().len());
+            }
             if self.session.results() == dupin_core::session::Results::Done {
                 let row = |origin: &CommandId, item: &dupin_core::Item| self.row_package(origin, item);
                 let extension = |id: &str| {
@@ -40,7 +45,7 @@ impl Ui {
                         extension: &extension,
                     },
                 );
-                if !self.session.command().private_results {
+                if !self.session.private_results() {
                     crate::trace::results_done(&self.query.text, self.session.items().len());
                 }
             }
@@ -51,13 +56,7 @@ impl Ui {
             {
                 self.deadlines.remove(&origin);
             }
-            if self
-                .action_screen
-                .as_ref()
-                .is_some_and(|screen| !screen.is_current(&self.session))
-            {
-                self.action_screen = None;
-            }
+            self.drop_stale_action_screen();
             if self.session.selected() != 0 || self.list_offset.get() > 0.0 {
                 self.reveal_selection(tx);
             }
@@ -87,6 +86,7 @@ impl Ui {
         let limit = spec.candidate_limit();
         let due = tx.clock() + spec.deadline.as_secs_f64();
         if let Some(searcher) = self.searchers.get(&command) {
+            self.extensions.starting_search(&command);
             crate::latency::search_started(&command, generation, self.extensions.package(&command));
             searcher.search(generation, query, folder, page, limit);
             self.deadlines.insert(command, (generation, due));
@@ -104,7 +104,7 @@ impl Ui {
     }
 
     pub(super) fn cancel_search(&mut self) {
-        self.action_screen = None;
+        self.discard_action_screen();
         for (id, _) in self.deadlines.drain() {
             if let Some(worker) = self.searchers.get(&id) {
                 worker.cancel();

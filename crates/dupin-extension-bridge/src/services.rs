@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 use dupin_extension_http as http;
 use dupin_host_services::clipboard::Write;
@@ -95,6 +96,7 @@ pub trait Storage: Send + Sync {
         None
     }
     fn discard(&self, namespace: &str) -> Result<(), Failure>;
+    fn has_records(&self, namespace: &str) -> bool;
 }
 
 impl<T: Storage> Storage for Arc<T> {
@@ -113,6 +115,10 @@ impl<T: Storage> Storage for Arc<T> {
 
     fn discard(&self, namespace: &str) -> Result<(), Failure> {
         T::discard(self, namespace)
+    }
+
+    fn has_records(&self, namespace: &str) -> bool {
+        T::has_records(self, namespace)
     }
 }
 
@@ -165,6 +171,17 @@ pub struct EventsRead<'a> {
 }
 
 pub trait Windows: Send + Sync {
+    fn choices(
+        &self,
+        _: windows::Catalogue,
+        _: Instant,
+        _: &dyn Fn() -> bool,
+    ) -> Result<windows::Listing, Failure> {
+        Err(Failure::new(
+            "unsupported",
+            "Window and menu search are unavailable.",
+        ))
+    }
     fn displays(&self) -> Result<Value, Failure>;
     fn focused(&self) -> Result<Value, Failure>;
     fn set_frame(&self, frame: windows::Frame, authority: Authority<'_>) -> Result<Value, Failure>;
@@ -291,6 +308,9 @@ impl Storage for Unavailable {
     }
     fn discard(&self, _namespace: &str) -> Result<(), Failure> {
         Err(self.failure())
+    }
+    fn has_records(&self, _namespace: &str) -> bool {
+        false
     }
 }
 
@@ -624,6 +644,10 @@ pub(crate) mod fixture {
 
         pub(crate) fn pending_copy(&self, text: &str) -> impl FnOnce() + use<> {
             *self.text.lock().unwrap() = Some(text.into());
+            self.pending_event(serde_json::json!({ "type": "text", "text": text }))
+        }
+
+        pub(crate) fn pending_event(&self, event: Value) -> impl FnOnce() + use<> {
             let watchers: Vec<_> = self
                 .watchers
                 .lock()
@@ -631,7 +655,6 @@ pub(crate) mod fixture {
                 .iter()
                 .map(|(_, watcher)| watcher.clone())
                 .collect();
-            let event = serde_json::json!({ "type": "text", "text": text });
             move || {
                 for watcher in watchers {
                     watcher(event.clone());
@@ -707,10 +730,46 @@ pub(crate) mod fixture {
 
     #[derive(Default)]
     pub(crate) struct Windows {
+        pub(crate) selected: Mutex<Vec<super::windows::Catalogue>>,
+        pub(crate) truncated: AtomicBool,
         pub(crate) moves: Mutex<Vec<super::windows::Frame>>,
     }
 
+    struct Selected(Arc<Windows>, super::windows::Catalogue);
+
+    impl super::windows::Target for Selected {
+        fn activate(
+            self: Box<Self>,
+            authority: Authority<'_>,
+        ) -> Result<(), dupin_host_services::ServiceError> {
+            authority.check()?;
+            self.0.selected.lock().unwrap().push(self.1);
+            Ok(())
+        }
+    }
+
     impl super::Windows for Arc<Windows> {
+        fn choices(
+            &self,
+            kind: super::windows::Catalogue,
+            _: std::time::Instant,
+            _: &dyn Fn() -> bool,
+        ) -> Result<super::windows::Listing, Failure> {
+            let choice = super::windows::Choice {
+                title: match kind {
+                    super::windows::Catalogue::Windows => "Draft",
+                    super::windows::Catalogue::Menu => "Save",
+                }
+                .into(),
+                subtitle: "Editor".into(),
+                target: Box::new(Selected(self.clone(), kind)),
+            };
+            Ok(super::windows::Listing {
+                choices: vec![choice],
+                truncated: self.truncated.load(std::sync::atomic::Ordering::Relaxed),
+            })
+        }
+
         fn displays(&self) -> Result<Value, Failure> {
             Ok(serde_json::json!([{
                 "frame": { "x": 0, "y": 0, "width": 1440, "height": 900 },
