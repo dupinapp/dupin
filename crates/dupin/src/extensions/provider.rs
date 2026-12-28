@@ -665,6 +665,9 @@ fn row_item_with(kinds: &Kinds, extension: &Extension, row: Row, catalogue: bool
         })
         .collect();
     actions.extend(configured);
+    if catalogue && let Some(primary) = actions.first_mut() {
+        primary.catalogue_entry = true;
+    }
     let view = match answer {
         Some(result) => View::Pair {
             source: title,
@@ -1341,7 +1344,11 @@ mod tests {
                 },
             ),
         ];
+        let registered = row_item_with(&kinds, &extension, row.clone(), true).item;
+        assert!(registered.actions[0].catalogue_entry);
+        row.id.clone_from(&registered.id);
         let item = row_item_with(&kinds, &extension, row, false).item;
+        assert!(!item.actions[0].catalogue_entry);
         let ids: Vec<_> = item.actions.iter().map(|action| action.id.as_str()).collect();
         assert_eq!(
             ids,

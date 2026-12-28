@@ -14,6 +14,20 @@ pub(super) fn action_header(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
         ActionStage::List => ("Filter actions", "← Search"),
         ActionStage::Applications { .. } => ("Filter apps", "← Actions"),
         ActionStage::Receivers { .. } => (SEND_TO, "← Actions"),
+        ActionStage::Record(recording) => {
+            return row()
+                .key("record-shortcut")
+                .role("button")
+                .label(recording.label())
+                .a11y_value(recording.value())
+                .description("Press a shortcut. Escape cancels; Backspace clears.")
+                .focusable(true)
+                .on_physical_input(Ui::record_input)
+                .h(HEADER_H)
+                .px(18.0)
+                .center_y()
+                .child(text(recording.title()).color(t.text).a11y_hidden());
+        }
         ActionStage::Confirm { .. } => return confirmation_header(s, t),
     };
     let icon = item_icon(s, screen.item.icon.as_ref(), false, t.text);
@@ -208,7 +222,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                         let index = found.index;
                         let title =
                             matched_title(&actions[index].title, found, place == filter_selected, t, accent);
-                        action_row(title, place, filter_selected, row_height, false, t, accent)
+                        action_row(title, place, filter_selected, row_height, Tone::Plain, t, accent)
                             .on_press_tx(move |s: &mut Ui, tx| s.pick_receiver(index, tx))
                     })
                     .collect(),
@@ -304,6 +318,17 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                 .py(LIST_PAD)
                 .children(list_order(prompt.chain(buttons).collect(), s.grows_up()));
         }
+        ActionStage::Record(recording) => {
+            let message = match recording.refusal() {
+                Some(refusal) => text(refusal).role("alert").color(t.destructive),
+                None => text(recording.progress()).color(t.text),
+            };
+            return col()
+                .padding(16.0)
+                .gap(8.0)
+                .child(message.wrap())
+                .child(text("Press a shortcut · ⌫ Clear · ⎋ Cancel").color(t.text_secondary));
+        }
         ActionStage::List => {}
     }
     let rows = found
@@ -311,21 +336,36 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
         .enumerate()
         .map(|(place, found)| {
             let on = place == filter_selected;
-            let row = |title: &str, destructive| {
+            let row = |title: &str, tone| {
                 let title = matched_title(title, found, on, t, accent);
-                action_row(title, place, filter_selected, row_height, destructive, t, accent)
+                action_row(title, place, filter_selected, row_height, tone, t, accent)
             };
             let index = found.index;
+            if let Some(title) = screen.recording_title(index) {
+                let locked = screen.recording_locked();
+                let tone = if locked { Tone::Disabled } else { Tone::Plain };
+                let row = row(title, tone).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
+                return if locked {
+                    row.disabled(true).layer_opacity(0.5)
+                } else {
+                    row
+                };
+            }
             if let Some(title) = screen.collection_title(index) {
-                return row(title, false).on_press_tx(move |s: &mut Ui, tx| s.pick_operation(index, tx));
+                return row(title, Tone::Plain)
+                    .on_press_tx(move |s: &mut Ui, tx| s.pick_operation(index, tx));
             }
             let Some(action) = screen.item.actions.get(index) else {
-                return row(SEND_TO, false).on_press_tx(Ui::show_receivers);
+                return row(SEND_TO, Tone::Plain).on_press_tx(Ui::show_receivers);
             };
             let key = screen.key.clone();
             let id = action.id.clone();
-            let destructive = action.confirmation().is_some() && action.handoff_recipient().is_none();
-            row(&action.title, destructive).on_press_tx(move |s: &mut Ui, tx| s.pick_action(&key, &id, tx))
+            let tone = if action.confirmation().is_some() && action.handoff_recipient().is_none() {
+                Tone::Destructive
+            } else {
+                Tone::Plain
+            };
+            row(&action.title, tone).on_press_tx(move |s: &mut Ui, tx| s.pick_action(&key, &id, tx))
         })
         .collect();
     action_options("actions", s, row_height, t, rows)
@@ -354,12 +394,19 @@ fn matched_title(title: &str, found: &Found, on: bool, t: &ResolvedTheme, accent
     matched_text(title, &found.matched, if on { t.selected_text } else { accent })
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Tone {
+    Plain,
+    Destructive,
+    Disabled,
+}
+
 fn action_row(
     title: El,
     index: usize,
     selected: usize,
     height: f32,
-    destructive: bool,
+    tone: Tone,
     t: &ResolvedTheme,
     accent: Color,
 ) -> El {
@@ -384,7 +431,7 @@ fn action_row(
                         .font(t.font(type_::BODY))
                         .color(if on {
                             t.selected_text
-                        } else if destructive {
+                        } else if tone == Tone::Destructive {
                             t.destructive
                         } else {
                             t.text
@@ -394,7 +441,7 @@ fn action_row(
                         .truncate(),
                 )
                 .child(
-                    text(if on { "↩" } else { "" })
+                    text(if on && tone != Tone::Disabled { "↩" } else { "" })
                         .font(t.font(type_::LABEL))
                         .color(t.selected_text.alpha(0.78)),
                 ),

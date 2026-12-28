@@ -83,6 +83,12 @@ impl Extensions {
             .any(|package| self.lists_catalogue_of(current, package))
     }
 
+    pub(super) fn id_of(&self, command: &CommandId) -> Option<&str> {
+        self.registered
+            .get(command)
+            .map(|(extension, _)| extension.id.as_str())
+    }
+
     pub(super) fn package(&self, command: &CommandId) -> Option<&str> {
         self.registered
             .get(command)
@@ -734,7 +740,7 @@ impl Ui {
         extension: String,
         action: String,
         data: serde_json::Value,
-        item: dupin_core::Item,
+        item: super::hotkeys::BoundRow,
     ) {
         self.start_extension_action(extension, action, data, Some(item), None, None);
     }
@@ -744,7 +750,7 @@ impl Ui {
         extension: String,
         action: String,
         data: serde_json::Value,
-        bound: Option<dupin_core::Item>,
+        bound: Option<super::hotkeys::BoundRow>,
         transfer: Option<Transfer>,
         selection: Option<Selection>,
     ) -> bool {
@@ -804,6 +810,12 @@ impl Ui {
             acting.acted(move |ui, tx| {
                 drop(running);
                 ui.form_answered(&anchor);
+                if bound
+                    .as_ref()
+                    .is_some_and(|(_, press)| !ui.current_press(press, &extension))
+                {
+                    return;
+                }
                 let handoff = transfer.is_some();
                 let stale = transfer
                     .as_ref()
@@ -841,7 +853,7 @@ impl Ui {
         extension: &Extension,
         anchor: &Anchor,
         result: Result<Acted, RunError>,
-        bound: Option<dupin_core::Item>,
+        bound: Option<super::hotkeys::BoundRow>,
         handoff: bool,
         tx: &mut Tx,
     ) {

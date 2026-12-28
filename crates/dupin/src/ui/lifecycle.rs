@@ -181,6 +181,7 @@ impl Ui {
     pub(super) fn hide(&mut self, tx: &mut Tx) {
         let effects = self.session.end_private_search();
         self.collection.clear();
+        self.recorded_key = None;
         self.front.end_search();
         self.extensions.bridge.clear_window_choices();
         self.script_entry = None;
