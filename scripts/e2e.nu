@@ -4,6 +4,7 @@
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
 use e2e/bottom.nu bottom-stage
+use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
@@ -33,6 +34,8 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
         bottom-stage $out
+        pause-history-stage $out
+        forget-usage-stage $out
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out $cli

@@ -15,9 +15,7 @@ impl Ui {
         match update {
             UsageUpdate::Loaded { own, others } => {
                 self.session.set_others(others);
-                let picked_before_loading = !self.session.own_history().is_empty();
-                self.session.load_own(&own);
-                if picked_before_loading {
+                if self.session.load_own(&own) {
                     self.sync.save_usage(self.session.own_history());
                 }
             }
