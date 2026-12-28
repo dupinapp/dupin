@@ -875,6 +875,17 @@
       "default": "center",
       "description": "Where the query field sits: \"center\" in the middle of the display, \"top\" near its top, or \"bottom\" near its bottom with the results above it."
     },
+    "preferred_apps": {
+      "additionalProperties": {
+        "pattern": "^[A-Za-z0-9._-]+$",
+        "type": "string"
+      },
+      "description": "Lowercase file extensions without dots mapped to application bundle identifiers for Open.",
+      "propertyNames": {
+        "pattern": "^[^./\\sA-Z]+$"
+      },
+      "type": "object"
+    },
     "rows": {
       "allOf": [
         {

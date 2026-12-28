@@ -132,7 +132,7 @@ impl Ui {
                     Action::Compress(path) => self.compress_file(path),
                     Action::OpenWith { path, application } => self
                         .run_workspace_action(dupin_mac::workspace::Action::OpenWith { path, application }),
-                    Action::Open(path) => self.run_workspace_action(dupin_mac::workspace::Action::Open(path)),
+                    Action::Open(path) => self.open_file(path),
                     Action::Reveal(path) => {
                         self.run_workspace_action(dupin_mac::workspace::Action::Reveal(path))
                     }
@@ -165,6 +165,18 @@ impl Ui {
                 &self.session.layout_key(self.session.selected()),
             ));
         }
+    }
+
+    pub(super) fn open_file(&self, path: std::path::PathBuf) {
+        let preferred = self
+            .configuration
+            .values
+            .borrow()
+            .preferred_app(&path)
+            .map(str::to_owned);
+        self.run_native_action(move || {
+            dupin_mac::workspace::run(&dupin_mac::workspace::open_action(path, preferred.as_deref()))
+        });
     }
 
     pub(super) fn run_workspace_action(&self, action: dupin_mac::workspace::Action) {

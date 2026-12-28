@@ -20,6 +20,25 @@ pub enum Action {
     Trash(PathBuf),
 }
 
+pub fn open_action(path: PathBuf, preferred: Option<&str>) -> Action {
+    if let Some(bundle) = preferred
+        && is_document(&path)
+        && let Some(application) = application_path(bundle)
+    {
+        return Action::OpenWith { path, application };
+    }
+    Action::Open(path)
+}
+
+fn is_document(path: &Path) -> bool {
+    path.is_file()
+        || (path.is_dir()
+            && crate::folder::is_package(path)
+            && !path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("app")))
+}
+
 pub fn run(action: &Action) -> Result<(), String> {
     autoreleasepool(|_| match action {
         Action::Open(path) => open(path)
@@ -194,4 +213,24 @@ fn reveal(path: &Path) {
 
 fn file_url(path: &Path) -> objc2::rc::Retained<NSURL> {
     NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_preferred_app_takes_files_and_document_packages() {
+        let root = tempfile::tempdir().unwrap();
+        let path = |name: &str| root.path().join(name);
+        std::fs::write(path("notes.md"), "").unwrap();
+        for folder in ["letter.rtfd", "plain.d", "Tool.app/Contents"] {
+            std::fs::create_dir_all(path(folder)).unwrap();
+        }
+        assert!(is_document(&path("notes.md")));
+        assert!(is_document(&path("letter.rtfd")));
+        for other in ["plain.d", "Tool.app", "missing.md"] {
+            assert!(!is_document(&path(other)), "{other}");
+        }
+    }
 }
