@@ -2,17 +2,68 @@ use std::sync::Arc;
 
 use dupin_broker::{Permit, Request, Scope, StorageOp};
 
+use dupin_host_services::effects::{Effect, Handler};
+
 use crate::call::authority::revoked;
 use crate::call::host::Host;
-use crate::call::storage::blob_handle;
-use crate::storage::Namespace;
+use crate::call::storage::{Clear, DeleteRecord, Usage, blob_handle};
+use crate::storage::{Namespace, Reader};
 use crate::{Asker, Failure, Session, failure_for};
 
 impl Host<'_> {
-    pub(super) fn open_storage(&self, op: StorageOp) -> Result<(Permit, Arc<Namespace>), Failure> {
+    fn open_storage(&self, op: StorageOp) -> Result<(Permit, Arc<Namespace>), Failure> {
         let permit = self.session.permit(&Request::Storage { op }, self.asker)?;
         let store = self.session.open_namespace(&permit)?;
         Ok((permit, store))
+    }
+
+    pub(in crate::call::host) fn read_storage<T>(
+        &self,
+        read: impl FnOnce(Reader<'_>) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let (permit, namespace) = self.open_storage(StorageOp::Read)?;
+        let value = read(namespace.reader())?;
+        self.session.release(&permit, self.asker)?;
+        Ok(value)
+    }
+
+    pub(super) fn put_record(
+        &self,
+        key: Option<&str>,
+        record: dupin_storage::NewRecord,
+        candidates: &[dupin_storage::Cursor],
+    ) -> Result<dupin_storage::Record, Failure> {
+        let (permit, namespace) = self.open_storage(StorageOp::Write)?;
+        self.session.perform(&permit, self.asker, || {
+            namespace.with(|store| store.put_evicting(key, record, candidates))
+        })
+    }
+}
+
+impl Handler<DeleteRecord> for Host<'_> {
+    fn handle(&self, delete: DeleteRecord) -> Result<bool, Failure> {
+        let (permit, namespace) = self.open_storage(StorageOp::Delete)?;
+        self.session.perform(&permit, self.asker, || {
+            namespace.with(|store| store.delete_if_current(&delete.id, delete.version))
+        })
+    }
+}
+
+impl Handler<Clear> for Host<'_> {
+    fn handle(&self, _: Clear) -> Result<(), Failure> {
+        let (permit, namespace) = self.open_storage(StorageOp::Delete)?;
+        self.session.perform(&permit, self.asker, || {
+            namespace.with(dupin_storage::Store::clear)
+        })
+    }
+}
+
+impl Handler<Usage> for Host<'_> {
+    fn handle(&self, _: Usage) -> <Usage as Effect>::Output {
+        let (permit, namespace) = self.open_storage(StorageOp::Read)?;
+        let (checkpoint, usage) = namespace.reader().checkpoint()?;
+        self.session.release(&permit, self.asker)?;
+        Ok((checkpoint, usage, storage_limits(&permit)?))
     }
 }
 
@@ -97,7 +148,7 @@ impl Session {
     }
 }
 
-pub(super) fn storage_limits(permit: &Permit) -> Result<dupin_storage::Limits, Failure> {
+fn storage_limits(permit: &Permit) -> Result<dupin_storage::Limits, Failure> {
     match permit.scope() {
         Scope::Storage {
             quota_bytes,
