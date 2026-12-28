@@ -11,7 +11,7 @@ use crate::features::{
     apps::APPS,
     clipboard::CLIPBOARD,
     files::{BROWSE, CONTENTS, FILES},
-    recent::RECENT,
+    recent::{FOLDERS, RECENT},
 };
 
 const LIMIT: usize = 64;
@@ -70,7 +70,9 @@ impl Collection {
         let command = session.command_id().as_str();
         match self.rows.first() {
             Some(Target::Clip(..)) if command != CLIPBOARD => self.clear(),
-            Some(Target::File(_)) if !matches!(command, APPS | FILES | CONTENTS | BROWSE | RECENT) => {
+            Some(Target::File(_))
+                if !matches!(command, APPS | FILES | CONTENTS | BROWSE | RECENT | FOLDERS) =>
+            {
                 self.clear()
             }
             Some(Target::Text(..)) => {
@@ -164,7 +166,7 @@ impl Ui {
         let item = self.session.items().get(index)?;
         let origin = &self.session.origins()[index];
         match origin.as_str() {
-            FILES | CONTENTS | BROWSE | RECENT => {
+            FILES | CONTENTS | BROWSE | RECENT | FOLDERS => {
                 let Action::CopyFiles(paths) = copy_action(item, "copy")? else {
                     return None;
                 };
