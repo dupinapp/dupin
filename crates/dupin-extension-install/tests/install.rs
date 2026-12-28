@@ -249,12 +249,16 @@ fn a_shader_the_manifest_names_must_be_in_the_package() {
 }
 
 #[test]
-fn updates_report_the_scopes_they_add_and_drop() {
+fn preview_compares_declarations_without_changing_the_installation() {
     let fixture = Fixture::new();
     fixture.package(
         "weather",
         "wx",
-        r#"{"http":[{"origin":"https://api.example.com","methods":["GET"]}],"clipboard":["write"]}"#,
+        r#"{"http":[
+            {"origin":"https://api.example.com","methods":["GET"]},
+            {"origin":"https://read.example.com","methods":["GET","POST"]},
+            {"origin":"https://change.example.com","methods":["GET"]}
+        ],"clipboard":["write"]}"#,
     );
     fixture.commit("one");
     fixture.tag("v1.0.0");
@@ -266,17 +270,52 @@ fn updates_report_the_scopes_they_add_and_drop() {
     fixture.package(
         "weather",
         "wx",
-        r#"{"http":[{"origin":"https://api.example.com","methods":["GET"]}],"files":{"notes":{"kind":"directory","access":["read"]}}}"#,
+        r#"{"http":[
+            {"origin":"https://api.example.com","methods":["GET","POST"]},
+            {"origin":"https://read.example.com","methods":["GET"]},
+            {"origin":"https://change.example.com","methods":["POST"]}
+        ],"files":{"notes":{"kind":"directory","access":["read"]}}}"#,
     );
     let second = fixture.commit("two");
     fixture.tag("v2.0.0");
+    let original = fixture.lock();
+    let preview = fixture.installer.preview_update("weather", &|_| None).unwrap();
+    assert_eq!(preview.widened, ["http:https://api.example.com"]);
+    assert_eq!(preview.narrowed, ["http:https://read.example.com"]);
+    assert_eq!(preview.replaced, ["http:https://change.example.com"]);
+    assert_ne!(
+        preview.change.entry.provenance(),
+        original.packages["weather"].provenance()
+    );
+    assert_eq!(preview.change.added, ["files:notes"]);
+    assert_eq!(preview.change.removed, ["clipboard:write"]);
+    assert_eq!(preview.change.entry.commit.as_deref(), Some(second.as_str()));
+    assert_eq!(fixture.lock(), original);
+    assert_eq!(fixture.installer.list().unwrap()[0].state, State::Installed);
+    std::fs::write(fixture.installed("weather").join("main.js"), "changed").unwrap();
+    assert_eq!(
+        fixture
+            .installer
+            .preview_update("weather", &|_| None)
+            .unwrap_err()
+            .code,
+        "invalid-installation"
+    );
     let updated = fixture.installer.update(None, &|_| None).unwrap();
     let change = updated[0].1.as_ref().unwrap();
     assert_eq!(change.entry.commit.as_deref(), Some(second.as_str()));
     assert_eq!(change.added, ["files:notes"]);
     assert_eq!(change.removed, ["clipboard:write"]);
     let entry = &fixture.lock().packages["weather"];
-    assert_eq!(entry.requested, ["files:notes", "http:https://api.example.com"]);
+    assert_eq!(
+        entry.requested,
+        [
+            "files:notes",
+            "http:https://api.example.com",
+            "http:https://change.example.com",
+            "http:https://read.example.com"
+        ]
+    );
 
     assert_eq!(
         fixture

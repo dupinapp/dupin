@@ -131,6 +131,14 @@ The search uses macOS system curl, just like a `github:` install. GitHub allows 
 
 </details>
 
+## Previewing an update
+
+Run `dupin ext update weather --dry-run` to fetch and validate a candidate for the installed package `weather`. The preview names the candidate's version, ref, commit and content hash. Dupin checks the installed files against the pin, then compares the two declarations without installing the candidate or changing any grants. If the installed files are missing or modified, the comparison fails.
+
+The preview lists added and dropped keys. For a key present in both versions it reports wider access, narrower access or a replacement when neither scope covers the other. For example, adding POST to an origin that allowed only GET widens its scope. Changing the directory behind a named file scope can replace it.
+
+The preview reports a change of source identity separately. It cannot predict which grants carry over. The broker checks the source, sandbox policy and revision when the package loads. The content hash identifies the candidate you inspected. A later `dupin ext update weather` resolves the source again and may find a different revision.
+
 ## Blocking a build on this Mac
 
 If an update looks wrong, open **Settings → Extensions**, choose the installed extension and select **Block This Build**. Dupin stops that build, cancels pending requests and clears its local approvals. Previously sent data and completed actions cannot be recalled. Use **Delete Data** separately to remove saved extension data.
