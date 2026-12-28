@@ -1,6 +1,6 @@
 mod recording;
 
-pub(super) use recording::Paths as ShortcutPaths;
+pub(super) use recording::Resolution;
 
 use std::sync::atomic::Ordering;
 

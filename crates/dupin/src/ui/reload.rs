@@ -73,8 +73,7 @@ impl Ui {
 
     pub fn reload_config(&mut self, update: crate::settings::Update, tx: &mut Tx) {
         if update.revision != self.configuration.files.revision() {
-            let saved = update.result.ok();
-            return self.finish_save(update.revision, update.save_problem, saved, tx);
+            return self.superseded_save(update, tx);
         }
         if let Some(locked_keys) = update.locked_keys {
             self.configuration.locked_keys = locked_keys;
@@ -109,7 +108,9 @@ impl Ui {
                 Some(error)
             }
         };
-        let save_error = problem.clone().or_else(|| update.save_problem.clone());
+        let save_error = problem
+            .clone()
+            .or_else(|| update.save_problem.clone().filter(|_| !self.save_written));
         let problems: Vec<_> = [
             problem,
             read_problem,
@@ -128,7 +129,7 @@ impl Ui {
             crate::log::warn(problem);
         }
         self.config_problem = problem.clone();
-        self.finish_save(update.revision, save_error, None, tx);
+        self.finish_save(update.revision, save_error, tx);
         let config = self.configuration.values.borrow().clone();
         let locked_keys = self.configuration.locked_keys.clone();
         self.prefs.update(move |prefs, _| {
@@ -136,14 +137,32 @@ impl Ui {
         });
     }
 
-    fn finish_save(&mut self, revision: u64, problem: Option<String>, saved: Option<Config>, tx: &mut Tx) {
+    fn superseded_save(&mut self, update: crate::settings::Update, tx: &mut Tx) {
+        let ours = self
+            .pending_save
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending <= update.revision);
+        if !ours || self.save_written {
+            return;
+        }
+        match update.save_problem.or_else(|| update.result.err()) {
+            Some(problem) => {
+                self.configuration.hotkey.discard_reservations();
+                self.finish_save(update.revision, Some(problem), tx);
+            }
+            None => self.save_written = true,
+        }
+    }
+
+    fn finish_save(&mut self, revision: u64, problem: Option<String>, tx: &mut Tx) {
         let Some((pending, saving)) = self.pending_save.take_if(|(pending, _)| *pending <= revision) else {
             return;
         };
+        self.save_written = false;
         match saving {
             Saving::Control(call) => call.finish(match problem {
                 Some(error) => Err(error),
-                None => serde_json::to_value(saved.as_ref().unwrap_or(&self.configuration.values.borrow()))
+                None => serde_json::to_value(&*self.configuration.values.borrow())
                     .map_err(|_| "could not encode settings".into()),
             }),
             Saving::Recording => self.recording_saved(pending, problem, tx),
