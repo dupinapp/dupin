@@ -10,7 +10,7 @@ impl Session {
         if self.page().is_some() {
             return Err("A view opened from a result can’t be saved yet.".into());
         }
-        if self.command().private_results {
+        if self.private_results() {
             return Err("This search cannot be saved as a snapshot.".into());
         }
         if self.search.results != Results::Done || self.search.items.is_empty() {

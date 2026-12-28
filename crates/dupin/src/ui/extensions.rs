@@ -2,11 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dupin_core::{Anchor, CommandId, ExtensionRequest, Navigated, Page, Provider};
-use dupin_extension_bridge::{Bridge, Notice, PackageId, ScopeKey, Trigger};
+use dupin_extension_bridge::{Bridge, Generation, Notice, PackageId, ScopeKey, SelectedChoice, Trigger};
 use dupin_extension_host::ActionEffect;
+use dupin_host_services::windows::Catalogue;
 use dupin_js_runtime::{Acted, PageContext, RunError};
 use rune::Tx;
 
+use super::handoff::{self, Party, Transfer};
 use super::{Busy, Ui, search::spawn_searcher};
 use crate::extensions::packages::{Listed, Packages};
 use crate::extensions::{ACTION_DEADLINE, Catalog, Extension, Origin, Role, Watch};
@@ -18,6 +20,7 @@ pub(crate) struct Extensions {
     packages: Packages,
     active: Vec<Arc<Extension>>,
     registered: HashMap<CommandId, (Arc<Extension>, Role)>,
+    results: HashMap<CommandId, (PackageId, Generation)>,
     ports: HashMap<CommandId, Arc<Port>>,
     pub(super) bridge: Bridge,
     search_on_change: HashSet<PackageId>,
@@ -45,6 +48,7 @@ impl Extensions {
             packages: Packages::new(bridge.clone()),
             active: Vec::new(),
             registered: HashMap::new(),
+            results: HashMap::new(),
             ports,
             bridge,
             search_on_change: HashSet::new(),
@@ -79,10 +83,52 @@ impl Extensions {
             .any(|package| self.lists_catalogue_of(current, package))
     }
 
+    pub(super) fn id_of(&self, command: &CommandId) -> Option<&str> {
+        self.registered
+            .get(command)
+            .map(|(extension, _)| extension.id.as_str())
+    }
+
     pub(super) fn package(&self, command: &CommandId) -> Option<&str> {
         self.registered
             .get(command)
             .map(|(extension, _)| extension.package.as_str())
+    }
+
+    pub(super) fn starting_search(&mut self, command: &CommandId) -> bool {
+        let started = self.registered.get(command).and_then(|(extension, _)| {
+            let generation = self.bridge.generation(&extension.package)?;
+            Some((extension.package.clone(), generation))
+        });
+        let previous = match &started {
+            Some(started) => self.results.insert(command.clone(), started.clone()),
+            None => self.results.remove(command),
+        };
+        previous.is_some_and(|previous| Some(previous) != started)
+    }
+
+    pub(super) fn searched(&self, command: &CommandId) -> Option<Party> {
+        let (package, generation) = self.results.get(command)?;
+        Some(Party {
+            package: package.clone(),
+            generation: *generation,
+        })
+    }
+
+    pub(super) fn result_generation(&self, origin: &CommandId) -> Option<Generation> {
+        let (extension, _) = self.registered.get(origin)?;
+        let (package, generation) = self.results.get(origin)?;
+        (extension.package == *package
+            && self.bridge.is_current(package, Some(*generation))
+            && self.bridge.is_enabled(package))
+        .then_some(*generation)
+    }
+
+    fn access_generation(&self, origin: &CommandId) -> Option<Generation> {
+        let (extension, _) = self.registered.get(origin)?;
+        self.bridge
+            .generation(&extension.package)
+            .filter(|_| self.bridge.is_enabled(&extension.package))
     }
 
     fn lists_catalogue_of(&self, current: &CommandId, package: &PackageId) -> bool {
@@ -197,6 +243,18 @@ pub(crate) struct Installed {
     pub current_changed: bool,
 }
 
+enum Selection {
+    Collected { expected: Generation, running: Arc<()> },
+    Row(ChosenRow),
+}
+
+struct ChosenRow {
+    kind: Catalogue,
+    id: String,
+    title: String,
+    subtitle: String,
+}
+
 impl Ui {
     pub(crate) fn watch_extensions(&mut self, enabled: bool) {
         if self.extensions.bundled.epoch == 0 {
@@ -256,6 +314,7 @@ impl Ui {
             return;
         }
         self.extensions.scanned(origin, catalog);
+        self.withdraw_stale_handoff(tx);
         self.install_declarations();
         let config = self.configuration.values.borrow().clone();
         self.apply_config(&config, tx);
@@ -264,9 +323,37 @@ impl Ui {
     pub(crate) fn install_extensions(
         &mut self,
         registration: &mut crate::commands::ConfiguredCommands,
+        config: &dupin_core::Config,
     ) -> bool {
         let current = self.session.command_id().clone();
         let installed = self.extensions.install(registration, &current);
+        let mut fields = Vec::new();
+        let mut preferences_changed = false;
+        for (_, extension) in self.extensions.packages.present() {
+            let package = extension.package.as_str();
+            if package != extension.id {
+                continue;
+            }
+            let values = extension.preferences.configured(config, package);
+            if crate::extensions::preferences::set(package, values) {
+                extension.forget_catalogue();
+                preferences_changed = true;
+            }
+            for (name, title, default) in extension.preferences.text_fields() {
+                let saved = config
+                    .extension_preferences
+                    .get(package)
+                    .and_then(|fields| fields.get(name))
+                    .map_or(default, String::as_str);
+                fields.push(crate::prefs::TextPreference {
+                    package: package.to_owned(),
+                    name: name.to_owned(),
+                    title: title.to_owned(),
+                    default: default.to_owned(),
+                    saved: saved.to_owned(),
+                });
+            }
+        }
         let kinds_changed = self.composition.set_extensions(self.extensions.active.clone());
         if kinds_changed {
             self.extensions.forget_catalogues();
@@ -283,9 +370,10 @@ impl Ui {
         let bridge = self.extensions.bridge.clone();
         self.prefs.update(move |prefs, _| {
             prefs.reflect_extensions(listing, problems);
+            prefs.reflect_text_preferences(fields);
             prefs.reflect_extension_access(bridge);
         });
-        installed.current_changed || kinds_changed
+        installed.current_changed || kinds_changed || preferences_changed
     }
 
     pub(super) fn install_declarations(&mut self) {
@@ -311,17 +399,16 @@ impl Ui {
                 bridge.unwatch_clipboard(id);
                 continue;
             }
-            let (watcher, bridge_for_watch) = (Arc::downgrade(&extension), bridge.clone());
+            let watcher = Arc::downgrade(&extension);
             let id_for_watch = id.clone();
             let me = self.me.clone();
-            bridge.watch_clipboard(id, move |event| {
+            bridge.watch_clipboard(id, &extension.revision, move |event, call| {
                 let Some(extension) = watcher.upgrade() else {
                     return;
                 };
-                let call = bridge_for_watch.call(&id_for_watch, Trigger::Background);
                 let deadline = crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE);
                 match extension.event("clipboard", &event, deadline, &call.services) {
-                    Ok(handled) if handled.invalidated => {
+                    Ok(handled) if handled.invalidated && call.services.active() => {
                         let id = id_for_watch.clone();
                         me.update(move |ui, tx| ui.search_again_if_listed(&id, true, tx));
                     }
@@ -375,6 +462,7 @@ impl Ui {
 
     pub(crate) fn extension_access_changed(&mut self, notice: Notice, tx: &mut Tx) {
         if let Notice::Changed(id) = &notice {
+            self.withdraw_stale_handoff(tx);
             self.resume_bound_row(id, tx);
             self.thumbnails.retry_failed();
             for (extension, _) in self.extensions.registered.values() {
@@ -391,6 +479,8 @@ impl Ui {
                 .map(|(command, _)| command.clone())
                 .collect();
             for command in commands {
+                self.collection
+                    .discard_stale(&command, self.extensions.access_generation(&command));
                 self.session.forget_rows(&command, |row| {
                     crate::extensions::is_answered_consent_row(row, bridge, id)
                 });
@@ -470,8 +560,12 @@ impl Ui {
                 };
                 return self.run_paste(&extension, text, template, tx);
             }
-            ExtensionRequest::Kind { action, subject } => {
-                return self.run_kind_action(&extension, action, &subject, tx);
+            ExtensionRequest::Kind {
+                action,
+                subject,
+                source,
+            } => {
+                return self.run_kind_action(&extension, action, &subject, source.as_deref(), tx);
             }
             ExtensionRequest::OpenHeld { link } => {
                 let Some(extension) = self.registered_extension(&extension) else {
@@ -486,7 +580,48 @@ impl Ui {
                 return self.answer_extension_row(None, extension, request, tx);
             }
         };
-        self.run_extension_action(extension, action, data.unwrap_or_default());
+        let data = data.unwrap_or_default();
+        let chosen = self.chosen_row(&extension, &action, &data).map(Selection::Row);
+        self.start_extension_action(extension, action, data, None, None, chosen);
+    }
+
+    fn chosen_row(&self, extension: &str, action: &str, data: &serde_json::Value) -> Option<ChosenRow> {
+        let (kind, (label, _)) = [Catalogue::Windows, Catalogue::Menu]
+            .map(|kind| (kind, kind.action()))
+            .into_iter()
+            .find(|(_, (_, run))| *run == action)?;
+        let id = data.as_str()?;
+        let item = self.session.selected_item()?;
+        let origin = self.session.origins().get(self.session.selected())?;
+        let (provider, _) = self.extensions.registered.get(origin)?;
+        let [primary] = item.actions.as_slice() else {
+            return None;
+        };
+        let dupin_core::View::Text { title, subtitle } = &item.view else {
+            return None;
+        };
+        let dupin_core::Action::Extension {
+            extension: owner,
+            request:
+                ExtensionRequest::Run {
+                    action: handler,
+                    data: Some(value),
+                },
+        } = item.action(&primary.id)?
+        else {
+            return None;
+        };
+        (provider.id == extension
+            && owner == extension
+            && primary.title == label
+            && handler == action
+            && value == data)
+            .then(|| ChosenRow {
+                kind,
+                id: id.to_owned(),
+                title: title.clone(),
+                subtitle: subtitle.clone(),
+            })
     }
 
     fn open_held(&mut self, extension: &Extension, link: &str) {
@@ -507,22 +642,39 @@ impl Ui {
         package: &str,
         action: String,
         subject: &dupin_core::kind::Subject,
+        source: Option<&str>,
         tx: &mut Tx,
     ) {
+        let source = match source {
+            None => None,
+            Some(sender) => {
+                let searched = self
+                    .session
+                    .origins()
+                    .get(self.session.selected())
+                    .and_then(|origin| self.extensions.searched(origin));
+                match searched {
+                    Some(party)
+                        if party.package.as_str() == sender && party.current(&self.extensions.bridge) =>
+                    {
+                        Some(party)
+                    }
+                    _ => return self.show_handoff_notice(handoff::REFUSED.into(), tx),
+                }
+            }
+        };
+        let handoff = source.is_some();
         let Some(extension) = self.registered_extension(package) else {
-            return self.show_notice(
+            return self.show_action_notice(
+                handoff,
                 format!("No extension called {package} runs now, so its action didn't run."),
                 tx,
             );
         };
         let kind = crate::composition::row_kind(subject);
-        let Some(field) = extension
-            .provides
-            .kinds
-            .get(&(kind, action.clone()))
-            .map(|provision| provision.field)
-        else {
-            return self.show_notice(
+        let Some(field) = handoff::declared_field(&extension, &action, subject) else {
+            return self.show_action_notice(
+                handoff,
                 format!(
                     "{} provides no {} action called {action}.",
                     extension.name,
@@ -532,7 +684,8 @@ impl Ui {
             );
         };
         let Some(value) = crate::composition::row_field(subject, field) else {
-            return self.show_notice(
+            return self.show_action_notice(
+                handoff,
                 format!(
                     "{}'s action didn't run: the {} isn't text it can be handed.",
                     extension.name,
@@ -547,15 +700,29 @@ impl Ui {
             Ok(permit) if bridge.validate(&permit) => {
                 let mut data = serde_json::Map::new();
                 data.insert(field.as_str().to_owned(), value.into());
-                self.run_extension_action(extension.id.clone(), action, data.into());
+                let transfer = source.map(|source| Transfer { permit, source });
+                let started = self.start_extension_action(
+                    extension.id.clone(),
+                    action,
+                    data.into(),
+                    None,
+                    transfer,
+                    None,
+                );
+                if handoff && !started {
+                    self.show_handoff_notice(handoff::REFUSED.into(), tx);
+                }
             }
-            Ok(_) => self.show_notice(
+            Ok(_) => self.show_action_notice(
+                handoff,
                 format!("{}'s access changed, so its action didn't run.", extension.name),
                 tx,
             ),
-            Err(refused) => {
-                self.show_notice(format!("{}'s action didn't run: {refused}", extension.name), tx)
-            }
+            Err(refused) => self.show_action_notice(
+                handoff,
+                format!("{}'s action didn't run: {refused}", extension.name),
+                tx,
+            ),
         }
     }
 
@@ -576,7 +743,25 @@ impl Ui {
         action: String,
         data: serde_json::Value,
     ) {
-        self.start_extension_action(extension, action, data, None);
+        self.start_extension_action(extension, action, data, None, None, None);
+    }
+
+    pub(super) fn run_selected_extension_action(
+        &mut self,
+        extension: String,
+        action: String,
+        data: serde_json::Value,
+        expected: Generation,
+        running: Arc<()>,
+    ) -> bool {
+        self.start_extension_action(
+            extension,
+            action,
+            data,
+            None,
+            None,
+            Some(Selection::Collected { expected, running }),
+        )
     }
 
     pub(super) fn run_bound_extension_action(
@@ -584,9 +769,9 @@ impl Ui {
         extension: String,
         action: String,
         data: serde_json::Value,
-        item: dupin_core::Item,
+        item: super::hotkeys::BoundRow,
     ) {
-        self.start_extension_action(extension, action, data, Some(item));
+        self.start_extension_action(extension, action, data, Some(item), None, None);
     }
 
     fn start_extension_action(
@@ -594,46 +779,102 @@ impl Ui {
         extension: String,
         action: String,
         data: serde_json::Value,
-        bound: Option<dupin_core::Item>,
-    ) {
+        bound: Option<super::hotkeys::BoundRow>,
+        transfer: Option<Transfer>,
+        selection: Option<Selection>,
+    ) -> bool {
         let Some(extension) = self.registered_extension(&extension) else {
             let anchor = self.session.anchor();
             self.form_answered(&anchor);
-            return;
+            return false;
         };
         let anchor = self.session.anchor();
-        let page = self.page_context(&extension);
+        let page = match transfer {
+            Some(_) => PageContext::default(),
+            None => self.page_context(&extension),
+        };
         let bridge = self.extensions.bridge.clone();
+        let begin = || bridge.begin(&extension.package, &extension.revision, Trigger::Activation);
+        let (call, running) = match selection {
+            Some(Selection::Row(row)) => {
+                let chosen = SelectedChoice {
+                    kind: row.kind,
+                    id: &row.id,
+                    title: &row.title,
+                    subtitle: &row.subtitle,
+                };
+                let call = bridge.begin_choice(&extension.package, &extension.revision, &chosen);
+                (call, None)
+            }
+            Some(Selection::Collected { expected, running }) => (
+                begin().filter(|call| call.generation == Some(expected)),
+                Some(running),
+            ),
+            None => (begin(), None),
+        };
+        let Some(call) = call else {
+            self.form_answered(&anchor);
+            return false;
+        };
         let acting = self.on_acted();
         let busy = Busy::new(self.running.clone());
         std::thread::spawn(move || {
-            let call = bridge.call(&extension.package, Trigger::Activation);
-            let result = extension.act(
-                &action,
-                &data,
-                &page,
-                crate::extensions::deadline_in(ACTION_DEADLINE),
-                &call.services,
-            );
-            let stale = !bridge.is_current(&extension.package, call.generation);
+            let current = |bridge: &Bridge| {
+                transfer
+                    .as_ref()
+                    .is_none_or(|transfer| transfer.current(bridge, call.generation))
+            };
+            let skipped = !current(&bridge);
+            let result = if skipped {
+                Err(RunError::Cancelled)
+            } else {
+                extension.act(
+                    &action,
+                    &data,
+                    &page,
+                    crate::extensions::deadline_in(ACTION_DEADLINE),
+                    &call.services,
+                )
+            };
             acting.acted(move |ui, tx| {
+                drop(running);
                 ui.form_answered(&anchor);
-                if stale {
-                    ui.show_notice(
-                        format!(
-                            "{}'s access changed while it ran, so its result was dropped.",
-                            extension.name
-                        ),
+                if bound
+                    .as_ref()
+                    .is_some_and(|(_, press)| !ui.current_press(press, &extension))
+                {
+                    return;
+                }
+                let handoff = transfer.is_some();
+                let stale = transfer
+                    .as_ref()
+                    .is_some_and(|transfer| !transfer.current(&bridge, call.generation));
+                if skipped {
+                    ui.show_handoff_notice(handoff::REFUSED.into(), tx);
+                    let effects = ui.session.refresh();
+                    ui.apply(effects, tx);
+                } else if stale || !call.services.active() {
+                    let name = &extension.name;
+                    ui.show_action_notice(
+                        handoff,
+                        if handoff {
+                            format!(
+                                "{name}'s result was dropped: an extension in the handoff changed while it ran."
+                            )
+                        } else {
+                            format!("{name}'s access changed while it ran, so its result was dropped.")
+                        },
                         tx,
                     );
                     let effects = ui.session.refresh();
                     ui.apply(effects, tx);
                 } else {
-                    ui.extension_acted(&extension, &anchor, result, bound, tx);
+                    ui.extension_acted(&extension, &anchor, result, bound, handoff, tx);
                 }
             });
             drop(busy);
         });
+        true
     }
 
     fn extension_acted(
@@ -641,7 +882,8 @@ impl Ui {
         extension: &Extension,
         anchor: &Anchor,
         result: Result<Acted, RunError>,
-        bound: Option<dupin_core::Item>,
+        bound: Option<super::hotkeys::BoundRow>,
+        handoff: bool,
         tx: &mut Tx,
     ) {
         if let Some(item) = bound.as_ref()
@@ -670,6 +912,20 @@ impl Ui {
                 None
             }
         };
+        let accepted = |effect: &ActionEffect| {
+            handoff::accepts(effect, |command| {
+                crate::features::aliases::command(command, &self.session.command_ids())
+                    .is_ok_and(|id| self.extensions.package(&id) == Some(extension.package.as_str()))
+            })
+        };
+        if handoff && effect.as_ref().is_some_and(|effect| !accepted(effect)) {
+            return self.show_handoff_notice(
+                format!(
+                    "{name}'s result was dropped: after a handoff it can only show a message, close the panel, paste or open its own command."
+                ),
+                tx,
+            );
+        }
         if let Some(text) = effect.as_ref().and_then(ActionEffect::toast) {
             if bound && !self.shown {
                 self.show_notice(text.to_owned(), tx);
@@ -683,6 +939,7 @@ impl Ui {
                 Some(ActionEffect::Push { .. } | ActionEffect::Enter { .. })
             );
         let navigated = match effect {
+            None | Some(ActionEffect::Toast { .. }) if handoff => return,
             None | Some(ActionEffect::Toast { .. }) => Navigated::Done(self.session.refresh()),
             Some(effect @ (ActionEffect::Hide | ActionEffect::Paste)) => {
                 self.close_after_copy(extension, effect == ActionEffect::Paste, tx);
@@ -730,9 +987,10 @@ impl Ui {
         };
         match navigated {
             Navigated::Done(effects) => {
-                self.apply(effects, tx);
                 if reveals {
-                    self.show(tx);
+                    self.show_with(tx, |ui, tx| ui.apply(effects, tx));
+                } else {
+                    self.apply(effects, tx);
                 }
             }
             Navigated::Stale | Navigated::NoPage => {}
@@ -770,10 +1028,12 @@ impl Ui {
                 return;
             }
             ExtensionRequest::Allow { scope, revision } => match pending(&scope) {
-                Some(request) if request.revision.as_str() == revision => bridge
-                    .allow(&id, &request.revision, &request.scope, None)
-                    .map(|()| format!("Allowed {} to {}.", extension.name, request.description))
-                    .map_err(|error| error.to_string()),
+                Some(request) if request.revision.as_str() == revision && request.can_allow_in_panel() => {
+                    bridge
+                        .allow(&id, &request.revision, &request.scope, None)
+                        .map(|()| format!("Allowed {} to {}.", extension.name, request.description))
+                        .map_err(|error| error.to_string())
+                }
                 _ => Err("That request changed; check Settings → Extensions.".into()),
             },
             ExtensionRequest::Deny { scope } => match scope.parse::<ScopeKey>() {
@@ -809,14 +1069,14 @@ impl Ui {
                     None => Ok(String::new()),
                 }
             }
-            ExtensionRequest::TurnOn => bridge
-                .set_enabled(&id, true)
+            ExtensionRequest::TurnOn { revision } => bridge
+                .turn_on(&id, &revision)
                 .map(|()| format!("Turned on {}.", extension.name))
                 .map_err(|error| error.to_string()),
             ExtensionRequest::Review => {
                 self.prefs.update(move |prefs, tx| prefs.show_extensions(id, tx));
                 self.prepare_settings();
-                self.hide(tx);
+                self.hide_and_reset(tx);
                 return;
             }
         };
@@ -847,7 +1107,10 @@ impl Ui {
 }
 
 fn searches_again(request: &ExtensionRequest) -> bool {
-    matches!(request, ExtensionRequest::TurnOn | ExtensionRequest::Allow { .. })
+    matches!(
+        request,
+        ExtensionRequest::TurnOn { .. } | ExtensionRequest::Allow { .. }
+    )
 }
 
 fn take_search_on_change(
@@ -903,7 +1166,12 @@ fn lists_catalogue_of<'a>(
 fn only_turning_on_or_allowing_searches_again() {
     let scope = || "storage".to_owned();
     for (request, again) in [
-        (ExtensionRequest::TurnOn, true),
+        (
+            ExtensionRequest::TurnOn {
+                revision: "one".into(),
+            },
+            true,
+        ),
         (
             ExtensionRequest::Allow {
                 scope: scope(),

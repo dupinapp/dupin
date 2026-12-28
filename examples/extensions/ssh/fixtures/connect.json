@@ -1,0 +1,68 @@
+{
+	"fixture": 1,
+	"description": "Open only the confirmed SSH URL with the macOS handler.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"files": {
+			"config": "Host build staging copy_only *.example !hidden -bad user@server # ignored\n  HostName internal\nHOST=BUILD\nInclude more\nMatch exec something\nHost \"quoted name\"\n"
+		},
+		"exec": [
+			{
+				"profile": "connect",
+				"args": ["ssh://build"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "build",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "build",
+								"title": "Copy SSH Target"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "build"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "build",
+						"title": "build"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Connect via SSH",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "connect",
+						"data": "build"
+					}
+				},
+				"toasts": ["Opened SSH URL"]
+			}
+		}
+	]
+}

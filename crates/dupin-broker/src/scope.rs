@@ -4,6 +4,9 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::exec::ExecAccess;
+use crate::{CalendarBounds, StorageBounds};
+
 macro_rules! string_type {
     ($name:ident, $check:expr) => {
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -65,6 +68,22 @@ string_type!(Revision, |value| {
         Err("a revision is 1–128 letters, digits or `:_+/=-`".into())
     }
 });
+
+impl Revision {
+    pub fn for_package(content: &str, context: &str) -> Result<Self, String> {
+        Self::new(format!("blake3:{content}:trust:{context}"))
+    }
+
+    pub fn content(&self) -> &str {
+        self.as_str()
+            .split_once(":trust:")
+            .map_or(self.as_str(), |(content, _)| content)
+    }
+
+    pub fn context(&self) -> Option<&str> {
+        self.as_str().split_once(":trust:").map(|(_, context)| context)
+    }
+}
 
 string_type!(ScopeName, |value| {
     let valid = (1..=64).contains(&value.len())
@@ -261,6 +280,7 @@ pub enum ClipboardAccess {
     Read,
     Write,
     Watch,
+    FullText,
     Paste,
 }
 
@@ -270,6 +290,7 @@ impl ClipboardAccess {
             Self::Read => "read",
             Self::Write => "write",
             Self::Watch => "watch",
+            Self::FullText => "fulltext",
             Self::Paste => "paste",
         }
     }
@@ -280,6 +301,10 @@ impl ClipboardAccess {
 pub enum WindowsAccess {
     Read,
     Arrange,
+    List,
+    Focus,
+    Menu,
+    Press,
 }
 
 impl WindowsAccess {
@@ -287,6 +312,10 @@ impl WindowsAccess {
         match self {
             Self::Read => "read",
             Self::Arrange => "arrange",
+            Self::List => "list",
+            Self::Focus => "focus",
+            Self::Menu => "menu",
+            Self::Press => "press",
         }
     }
 }
@@ -495,13 +524,6 @@ impl OsPermission {
     }
 }
 
-pub const EXEC_OUTPUT_BYTES: u32 = 64 * 1024;
-pub const MAX_EXEC_OUTPUT_BYTES: u32 = 1024 * 1024;
-
-fn output_limit(declared: Option<u32>) -> u32 {
-    declared.unwrap_or(EXEC_OUTPUT_BYTES)
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Scope {
@@ -577,6 +599,18 @@ pub enum Scope {
     Query,
 }
 
+impl CalendarBounds {
+    pub fn of(scope: &Scope) -> Option<Self> {
+        match *scope {
+            Scope::Calendar {
+                past_days,
+                future_days,
+            } => Some(Self::new(past_days, future_days)),
+            _ => None,
+        }
+    }
+}
+
 impl Scope {
     pub fn key(&self) -> ScopeKey {
         match self {
@@ -638,22 +672,30 @@ impl Scope {
                     output_bytes,
                 },
                 Self::Exec {
-                    name: n,
-                    args: a,
-                    output: o,
-                    program: p,
-                    background: b,
-                    ssh_agent: s,
-                    output_bytes: m,
+                    name: new_name,
+                    args: new_args,
+                    output: new_output,
+                    program: new_program,
+                    background: new_background,
+                    ssh_agent: new_ssh_agent,
+                    output_bytes: new_output_bytes,
                 },
             ) => {
-                name == n
-                    && args == a
-                    && (*output || !o)
-                    && program == p
-                    && (*background || !b)
-                    && (*ssh_agent || !s)
-                    && output_limit(*output_bytes) >= output_limit(*m)
+                name == new_name
+                    && args == new_args
+                    && program == new_program
+                    && ExecAccess {
+                        output: *output,
+                        background: *background,
+                        ssh_agent: *ssh_agent,
+                        output_bytes: *output_bytes,
+                    }
+                    .covers(&ExecAccess {
+                        output: *new_output,
+                        background: *new_background,
+                        ssh_agent: *new_ssh_agent,
+                        output_bytes: *new_output_bytes,
+                    })
             }
             (Self::Script { name, output }, Self::Script { name: n, output: o }) => {
                 name == n && (*output || !o)
@@ -667,14 +709,14 @@ impl Scope {
                     quota_bytes: q,
                     retention_days: r,
                 },
-            ) => {
-                quota_bytes >= q
-                    && match (retention_days, r) {
-                        (None, _) => true,
-                        (Some(_), None) => false,
-                        (Some(approved), Some(declared)) => approved >= declared,
-                    }
+            ) => StorageBounds {
+                quota_bytes: *quota_bytes,
+                retention_days: *retention_days,
             }
+            .covers(&StorageBounds {
+                quota_bytes: *q,
+                retention_days: *r,
+            }),
             (Self::Clipboard { access }, Self::Clipboard { access: a }) => access == a,
             (Self::Dictionary, Self::Dictionary)
             | (Self::StorageSync, Self::StorageSync)
@@ -690,7 +732,7 @@ impl Scope {
                     past_days: p,
                     future_days: f,
                 },
-            ) => past_days >= p && future_days >= f,
+            ) => CalendarBounds::new(*past_days, *future_days).covers(&CalendarBounds::new(*p, *f)),
             (Self::Windows { access }, Self::Windows { access: a }) => access == a,
             (Self::Context { access }, Self::Context { access: a }) => access == a,
             (Self::Apps { access }, Self::Apps { access: a }) => access == a,
@@ -714,7 +756,7 @@ impl Scope {
             Self::Contacts { .. } => Some(OsPermission::Contacts),
             Self::Reminders { .. } | Self::RemindersComplete => Some(OsPermission::Reminders),
             Self::Clipboard {
-                access: ClipboardAccess::Read | ClipboardAccess::Watch,
+                access: ClipboardAccess::Read | ClipboardAccess::Watch | ClipboardAccess::FullText,
             } => Some(OsPermission::Pasteboard),
             Self::Clipboard {
                 access: ClipboardAccess::Paste,
@@ -739,6 +781,41 @@ impl Scope {
 
     pub fn needs_pick(&self) -> bool {
         self.needs_binding() && self.declared_path().is_none()
+    }
+
+    pub fn local_data(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Files { .. } => "files and folders",
+            Self::Storage { .. } => "saved extension data",
+            Self::StorageSync => "synced extension data",
+            Self::Exec { output: true, .. } => "command output",
+            Self::Script { output: true, .. } => "script output",
+            Self::Clipboard {
+                access: ClipboardAccess::Read | ClipboardAccess::Watch | ClipboardAccess::FullText,
+            } => "clipboard contents",
+            Self::Calendar { .. } => "calendar events",
+            Self::Contacts { .. } => "contacts",
+            Self::Reminders { .. } => "reminders",
+            Self::Context { .. } => "the app or document in use",
+            Self::Windows { access } => match access {
+                WindowsAccess::Read => "windows and displays",
+                WindowsAccess::List => "open window titles and app names",
+                WindowsAccess::Menu => "menu commands and app names",
+                WindowsAccess::Arrange | WindowsAccess::Focus | WindowsAccess::Press => return None,
+            },
+            Self::Apps {
+                access: AppsAccess::Read,
+            } => "running apps",
+            Self::Audio {
+                access: AudioAccess::Read,
+            } => "audio devices",
+            Self::Bluetooth {
+                access: BluetoothAccess::Read,
+            } => "Bluetooth devices",
+            Self::Rows { .. } => "search results",
+            Self::Query => "search text",
+            _ => return None,
+        })
     }
 }
 
@@ -835,6 +912,9 @@ impl fmt::Display for Scope {
                 ClipboardAccess::Read => f.write_str("read the clipboard"),
                 ClipboardAccess::Write => f.write_str("write to the clipboard"),
                 ClipboardAccess::Watch => f.write_str("see each new clipboard entry"),
+                ClipboardAccess::FullText => {
+                    f.write_str("receive watched text past 64 KiB up to your clipboard limit")
+                }
                 ClipboardAccess::Paste => f.write_str("paste into the app you were using"),
             },
             Self::Dictionary => f.write_str("look words up in the system dictionaries"),
@@ -852,6 +932,14 @@ impl fmt::Display for Scope {
             Self::Windows { access } => match access {
                 WindowsAccess::Read => f.write_str("see your displays and the focused window"),
                 WindowsAccess::Arrange => f.write_str("move and resize the focused window"),
+                WindowsAccess::List => f.write_str("see open window titles and app names"),
+                WindowsAccess::Focus => f.write_str("bring the window you choose to the front"),
+                WindowsAccess::Menu => {
+                    f.write_str("see menu commands in the app you were using when Dupin opened")
+                }
+                WindowsAccess::Press => {
+                    f.write_str("use menus in the app you were using, even to quit it or delete data")
+                }
             },
             Self::Context { access } => match access {
                 ContextAccess::Frontmost => f.write_str("see which app you were using when Dupin opened"),
@@ -887,12 +975,28 @@ impl fmt::Display for Scope {
                 days(*completed_days)
             ),
             Self::RemindersComplete => f.write_str("mark your reminders as completed"),
-            Self::Rows { kind, fields } => write!(
-                f,
-                "see the {} of {} Dupin finds, where you compose its filters or actions",
-                list(fields, |field| field.described()),
-                kind.plural()
-            ),
+            Self::Rows { kind, fields } => {
+                write!(
+                    f,
+                    "see the {} of {} Dupin finds, where you compose its filters or actions",
+                    list(fields, |field| field.described()),
+                    kind.plural()
+                )?;
+                let handed = match kind {
+                    RowKind::Text => Some(RowField::Text),
+                    RowKind::Url => Some(RowField::Url),
+                    RowKind::File | RowKind::App => None,
+                };
+                match handed.filter(|field| fields.contains(field)) {
+                    Some(field) => write!(
+                        f,
+                        ", and the {} of {} from extensions you configure a handoff from",
+                        field.described(),
+                        kind.plural()
+                    ),
+                    None => Ok(()),
+                }
+            }
             Self::Query => f.write_str("see what you type beyond its own keyword"),
         }
     }
@@ -973,9 +1077,14 @@ impl FromStr for ScopeKey {
             Some(("clipboard", "read")) => Self::Clipboard(ClipboardAccess::Read),
             Some(("clipboard", "write")) => Self::Clipboard(ClipboardAccess::Write),
             Some(("clipboard", "watch")) => Self::Clipboard(ClipboardAccess::Watch),
+            Some(("clipboard", "fulltext")) => Self::Clipboard(ClipboardAccess::FullText),
             Some(("clipboard", "paste")) => Self::Clipboard(ClipboardAccess::Paste),
             Some(("windows", "read")) => Self::Windows(WindowsAccess::Read),
             Some(("windows", "arrange")) => Self::Windows(WindowsAccess::Arrange),
+            Some(("windows", "list")) => Self::Windows(WindowsAccess::List),
+            Some(("windows", "focus")) => Self::Windows(WindowsAccess::Focus),
+            Some(("windows", "menu")) => Self::Windows(WindowsAccess::Menu),
+            Some(("windows", "press")) => Self::Windows(WindowsAccess::Press),
             Some(("context", "frontmost")) => Self::Context(ContextAccess::Frontmost),
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),

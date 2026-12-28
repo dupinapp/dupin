@@ -1,13 +1,14 @@
 pub use dupin_panel::HEADER_H;
 pub(super) use dupin_panel::mode_chip;
-use rune::{Color, El};
+use rune::tok::type_;
+use rune::{Color, El, text};
 
 use crate::ui::Ui;
 
 use super::theme::ResolvedTheme;
 
 pub(super) fn header(s: &Ui, t: &ResolvedTheme) -> El {
-    dupin_panel::header(
+    let header = dupin_panel::header(
         &s.session,
         t,
         &s.query_display(),
@@ -19,6 +20,16 @@ pub(super) fn header(s: &Ui, t: &ResolvedTheme) -> El {
                 .on_input_key(Ui::key)
                 .on_input_change(Ui::edited)
         },
+    );
+    let count = s.collection_count();
+    if count == 0 {
+        return header;
+    }
+    header.child(
+        text(format!("{count} selected"))
+            .key("collection-count")
+            .font(t.font(type_::LABEL))
+            .color(t.text_secondary),
     )
 }
 

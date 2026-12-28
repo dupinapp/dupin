@@ -1,0 +1,65 @@
+{
+	"fixture": 1,
+	"description": "A Settings pane that doesn't open is reported.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "settings",
+				"args": ["x-apple.systempreferences:com.apple.BluetoothSettings"],
+				"status": 1,
+				"stdout": "",
+				"stderr": ""
+			}
+		],
+		"bluetooth": {
+			"devices": []
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"id": "none",
+						"subtitle": "Pair a device in Bluetooth Settings",
+						"title": "No paired Bluetooth devices"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Open Bluetooth Settings",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "settings",
+						"data": null
+					}
+				},
+				"toasts": ["Couldn't open Bluetooth Settings"]
+			}
+		}
+	]
+}

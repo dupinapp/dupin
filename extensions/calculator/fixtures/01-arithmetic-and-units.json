@@ -164,7 +164,7 @@
 					{
 						"id": "answer",
 						"title": "1 GiB in MB",
-						"answer": "1073.741824 MB",
+						"answer": "1,073.741824 MB",
 						"actions": [
 							{
 								"title": "Copy number",
@@ -182,7 +182,7 @@
 					{
 						"id": "answer",
 						"title": "5 miles to feet",
-						"answer": "26400 feet",
+						"answer": "26,400 feet",
 						"actions": [
 							{
 								"title": "Copy number",

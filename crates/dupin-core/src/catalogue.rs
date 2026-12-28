@@ -319,7 +319,7 @@ impl Catalogue {
         for (score, at, on_title) in hits {
             let row = &self.rows[at];
             let positions = on_title
-                .then(|| fuzzy::score_prepared(&query, &row.title))
+                .then(|| fuzzy::score_prepared(&query, &row.title, &mut scratch))
                 .flatten()
                 .map(|found| found.positions)
                 .unwrap_or_default();
@@ -557,6 +557,7 @@ fn action_bytes(action: &Action) -> usize {
         | Action::Preview(p)
         | Action::ScriptArguments(p)
         | Action::SetPinned { app: p, .. } => path(p),
+        Action::SetFinderTag { path: p, tag, .. } => path(p) + tag.len(),
         Action::OpenWith { path: p, application } => path(p) + path(application),
         Action::ChooseDestination { path: p, .. } => path(p),
         Action::OpenUrl(text) | Action::Copy(text) | Action::Keyword(text) | Action::Snippet { text, .. } => {
@@ -597,13 +598,23 @@ fn action_bytes(action: &Action) -> usize {
                     ExtensionRequest::Deny { scope } | ExtensionRequest::RequestAccess { scope } => {
                         scope.len()
                     }
-                    ExtensionRequest::TurnOn | ExtensionRequest::Review => 0,
-                    ExtensionRequest::Kind { action, subject } => action.len() + subject.value_bytes(),
+                    ExtensionRequest::TurnOn { revision } => revision.len(),
+                    ExtensionRequest::Review => 0,
+                    ExtensionRequest::Kind {
+                        action,
+                        subject,
+                        source,
+                    } => action.len() + subject.value_bytes() + source.as_ref().map_or(0, String::len),
                 }
         }
         Action::OpenSnapshots(id) => id.as_ref().map_or(0, String::len),
         Action::ResumeSnapshot(id) => id.len(),
-        Action::System(_) | Action::App(_) | Action::RequestClipboardAccess | Action::OpenPreferences => 0,
+        Action::PauseHistory
+        | Action::ForgetUsage
+        | Action::System(_)
+        | Action::App(_)
+        | Action::RequestClipboardAccess
+        | Action::OpenPreferences => 0,
     }
 }
 

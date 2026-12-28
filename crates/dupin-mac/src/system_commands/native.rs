@@ -1,14 +1,14 @@
 use std::ffi::{CStr, c_long, c_void};
 use std::ptr::{self, NonNull};
 
-use dupin_core::SystemCommand;
+use super::CheckedCommand;
 
 const TYPE_APPLICATION_BUNDLE_ID: u32 = 0x6275_6e64;
 const EMPTY_TRASH_REPLY_TIMEOUT_TICKS: c_long = 5 * 60 * 60;
 
-pub fn run(command: SystemCommand) -> Result<(), String> {
-    use SystemCommand::*;
-    match command {
+pub fn run(command: CheckedCommand) -> Result<(), String> {
+    use dupin_core::SystemCommand::*;
+    match command.into_command() {
         Sleep => sleep(),
         LockScreen => lock_screen(),
         SleepDisplays => sleep_displays(),

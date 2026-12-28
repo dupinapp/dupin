@@ -110,6 +110,8 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     activate: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<KindAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     event: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     data: Option<Value>,
@@ -123,10 +125,25 @@ pub struct Step {
     pub expect: Option<Map<String, Value>>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindAction {
+    pub action: String,
+    pub input: KindInput,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KindInput {
+    Text(String),
+    Url(String),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action<'a> {
     Query(&'a str),
     Select(usize),
+    Kind(&'a KindAction),
     Activate(&'a str),
     Event(&'a str, &'a Value),
     Back,
@@ -136,6 +153,9 @@ pub enum Action<'a> {
 
 impl Step {
     pub fn action(&self) -> Action<'_> {
+        if let Some(kind) = &self.kind {
+            return Action::Kind(kind);
+        }
         if self.back.is_some() {
             return Action::Back;
         }
@@ -162,6 +182,7 @@ impl Action<'_> {
         match self {
             Action::Query(query) => format!("query {}", Value::from(*query)),
             Action::Select(row) => format!("select {row}"),
+            Action::Kind(kind) => format!("kind {}", Value::from(kind.action.as_str())),
             Action::Activate(action) => format!("activate {}", Value::from(*action)),
             Action::Event(event, _) => format!("event {}", Value::from(*event)),
             Action::Back => "back".into(),
@@ -393,10 +414,12 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Fixture, Diagnostic> {
     if fixture.steps.is_empty() || fixture.steps.len() > MAX_STEPS {
         return Err(invalid(format!("must have 1–{MAX_STEPS} steps")).field("steps"));
     }
-    if fixture.steps[0].query.is_none() {
-        return Err(invalid("must start with a `query` step".into())
+    if fixture.steps[0].query.is_none() && fixture.steps[0].kind.is_none() {
+        return Err(invalid("must start with a `query` or `kind` step".into())
             .field("steps[0]")
-            .hint("Type a query first: `{ \"query\": \"…\" }`."));
+            .hint(
+                "Type a query first: `{ \"query\": \"…\" }`, or replay a row's action with a `kind` step.",
+            ));
     }
     for (index, step) in fixture.steps.iter().enumerate() {
         let at = |message: String| invalid(message).field(format!("steps[{index}]"));
@@ -404,6 +427,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Fixture, Diagnostic> {
             step.query.is_some(),
             step.select.is_some(),
             step.activate.is_some(),
+            step.kind.is_some(),
             step.event.is_some(),
             step.back.is_some(),
             step.fill.is_some(),
@@ -411,7 +435,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Fixture, Diagnostic> {
         ];
         if given.iter().filter(|given| **given).count() != 1 {
             return Err(at(
-                "must have exactly one of `query`, `select`, `activate`, `event`, `back`, `fill` and `submit`"
+                "must have exactly one of `query`, `select`, `activate`, `kind`, `event`, `back`, `fill` and `submit`"
                     .into(),
             ));
         }
@@ -430,6 +454,17 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Fixture, Diagnostic> {
         }
         if step.fill.as_ref().is_some_and(Map::is_empty) {
             return Err(at("`fill` names no field".into()));
+        }
+        if let Some(kind) = &step.kind
+            && (!(1..=64).contains(&kind.action.len())
+                || !kind
+                    .action
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
+        {
+            return Err(at(
+                "`kind.action` must be 1–64 letters, digits or underscores".into()
+            ));
         }
         if step.data.is_some() && step.event.is_none() {
             return Err(at("`data` goes with an `event`".into()));

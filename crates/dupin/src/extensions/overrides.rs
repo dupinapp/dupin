@@ -27,20 +27,20 @@ fn case(name: &str) -> Option<Override> {
     Some(match name {
         "calendar" => Override::built_in(
             "calendar",
-            Config::parse("[calendar]\nenabled = true").unwrap(),
+            Config::parse(r#"{ "calendar": { "enabled": true } }"#).unwrap(),
             Some(Config::default()),
             Some(Use::Search),
         ),
         "clipboard-history" => Override::built_in(
             "clipboard-history",
-            Config::parse("[clipboard]\nenabled = true").unwrap(),
+            Config::parse(r#"{ "clipboard": { "enabled": true } }"#).unwrap(),
             Some(Config::default()),
             Some(Use::Effect(Request::Clipboard(ClipboardAccess::Paste))),
         ),
         "calculator" => Override::built_in(
             "calculator",
             Config::default(),
-            Some(Config::parse("calculator = false").unwrap()),
+            Some(Config::parse(r#"{ "calculator": false }"#).unwrap()),
             Some(Use::Search),
         ),
         "dictionary" => Override::built_in("dictionary", Config::default(), None, Some(Use::Search)),
@@ -164,8 +164,7 @@ impl Override {
         };
         let seals = bundled::Seals::shipped();
         let mut bundled_scan = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| seals.check(folder))),
-            bundled: true,
+            integrity: Some(super::Integrity::Bundled(seals)),
             ..Scanner::default()
         };
         let catalog = bundled_scan.scan(&shipped);
@@ -408,6 +407,10 @@ impl Override {
                 .all(|(_, state)| *state == ConsentState::Undecided),
             "nothing allowed for the earlier copy passes to it"
         );
+        let keyword = crate::features::ported_role(self.name) == super::Role::Keyword;
+        let prompt = keyword.then(|| format!("Turn on {}?", another.title));
+        assert_eq!(launcher.search(&self.command), Some(prompt.into_iter().collect()));
+        bridge.set_enabled(&another.package, true).unwrap();
         let answer = if crate::features::ported_role(self.name) == super::Role::MainSearch {
             Vec::new()
         } else {

@@ -1,10 +1,9 @@
-use dupin_broker::{Request, WindowsAccess};
-use dupin_host_services::windows::Frame;
+use dupin_host_services::effects::{Effect, Handler};
+use dupin_host_services::windows::{Catalogue, Frame};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, Op};
-use crate::Session;
+use super::{Nothing, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -16,33 +15,63 @@ struct FrameArgs {
     height: f64,
 }
 
-impl Session {
-    pub(super) fn windows(&self, op: &Op<'_>) -> Result<Value, Failure> {
-        let windows = &self.bridge.services.windows;
-        match op.method {
-            "displays" => {
-                let Nothing {} = op.decode()?;
-                let permit = self.permit(&Request::Windows(WindowsAccess::Read), op.asker)?;
-                let displays = windows.displays()?;
-                self.release(&permit, op.asker)?;
-                Ok(json!({ "displays": displays }))
-            }
-            "focused" => {
-                let Nothing {} = op.decode()?;
-                let permit = self.permit(&Request::Windows(WindowsAccess::Read), op.asker)?;
-                let window = windows.focused()?;
-                self.release(&permit, op.asker)?;
-                Ok(json!({ "window": window }))
-            }
-            "setFrame" => {
-                let FrameArgs { x, y, width, height } = op.decode()?;
-                let permit = self.permit(&Request::Windows(WindowsAccess::Arrange), op.asker)?;
-                let frame = self.effect(&permit, op.asker, |authority| {
-                    windows.set_frame(Frame::new(x, y, width, height), authority)
-                })?;
-                Ok(json!({ "frame": frame }))
-            }
-            _ => Err(op.unknown()),
-        }
-    }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    id: String,
+}
+
+pub(super) enum Read {
+    Displays,
+    Focused,
+}
+
+impl Effect for Read {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) struct SetFrame(pub(super) Frame);
+
+impl Effect for SetFrame {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) struct List(pub(super) Catalogue);
+
+impl Effect for List {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) struct Select {
+    pub(super) kind: Catalogue,
+    pub(super) id: String,
+}
+
+impl Effect for Select {
+    type Output = Result<Value, Failure>;
+}
+
+pub(super) fn read(host: &impl Handler<Read>, args: &[u8], read: Read) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
+    let field = match read {
+        Read::Displays => "displays",
+        Read::Focused => "window",
+    };
+    Ok(json!({ (field): host.handle(read)? }))
+}
+
+pub(super) fn set_frame(host: &impl Handler<SetFrame>, args: &[u8]) -> Result<Value, Failure> {
+    let FrameArgs { x, y, width, height } = decode(args)?;
+    let frame = host.handle(SetFrame(Frame::new(x, y, width, height)))?;
+    Ok(json!({ "frame": frame }))
+}
+
+pub(super) fn list(host: &impl Handler<List>, args: &[u8], kind: Catalogue) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
+    host.handle(List(kind))
+}
+
+pub(super) fn select(host: &impl Handler<Select>, args: &[u8], kind: Catalogue) -> Result<Value, Failure> {
+    let Selection { id } = decode(args)?;
+    host.handle(Select { kind, id })
 }

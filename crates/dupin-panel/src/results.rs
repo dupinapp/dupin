@@ -29,21 +29,16 @@ pub fn results_box(session: &Session) -> El {
 
 pub fn windowed_results(
     session: &Session,
-    budget: f32,
-    row_height: f32,
+    height: f32,
     grows_up: bool,
-    rows: Vec<El>,
     configure_list: impl FnOnce(El) -> El,
     configure_scroll: impl FnOnce(El) -> El,
 ) -> El {
-    let height = rows.len().min(visible_rows(budget, row_height)) as f32 * row_height;
     let list = col()
         .key("rows")
         .w_full()
         .growth(GrowthSpec::default())
-        .no_scroll_anchor()
-        .virtualize(row_height)
-        .children(list_order(rows, grows_up));
+        .no_scroll_anchor();
     let scroll = col()
         .key("scroll")
         .w_full()

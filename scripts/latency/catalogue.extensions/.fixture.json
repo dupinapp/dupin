@@ -1,0 +1,5 @@
+{
+	"fixture": 1,
+	"description": "The local catalogue is active before a measured search.",
+	"steps": [{ "query": "term" }]
+}

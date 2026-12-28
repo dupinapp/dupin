@@ -29,7 +29,13 @@ On a contact's page, type to narrow its rows by address, number or label:
 | A phone number       | Calls it                                    | **Copy**, **FaceTime** |
 | **Open in Contacts** | Shows the contact in Contacts               |                        |
 
-A number is called with every digit and letter it holds, letters as a phone's keypad spells them (`1-800-FLOWERS`), and without an extension written after it (`x12`, `ext. 12`, `,12`); a number with anything else, such as `*` or `#`, isn't listed. Only an address that is one plain address is listed, so a contact can never add a subject, a body or another recipient to the message.
+**Copy** keeps the number as it appears on the card. Calls and FaceTime use keypad digits for letters (`1-800-FLOWERS`) and read full-width digits and separators. Dupin skips a trailing extension (`x12`, `ext. 12`, `,12`). Numbers with unsupported characters such as `*` or `#` are left out.
+
+Dupin treats `home`, `work`, `mobile` and `代表` after a space or in parentheses as labels once the number has at least seven keypad digits, or eleven if it starts with `1`. So `555-0100 home` calls `5550100`, while `1-800 555 HOME` calls `18005554663`.
+
+In international numbers, Dupin drops an optional `(0)` after a known country code that uses it as a national prefix, as in `+44 (0)20 7946 0000`. It keeps significant zeros, as in `+39 (0)6`.
+
+Only an address that is one plain address is listed, so a contact can never add a subject, a body or another recipient to the message.
 
 Other keys: [Keys](../usage.md#keys).
 
@@ -44,7 +50,7 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Configuration
 
-Contacts has no setting in `config.toml`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.toml` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
+Contacts has no setting in `config.jsonc`. Turn it on or off in Settings → Extensions, or ahead of time in `extension-grants.toml` beside `config.jsonc` ([Declaring them with Nix](./extensions.md#declaring-them-with-nix)):
 
 ```toml
 version = 1
@@ -62,7 +68,7 @@ Contacts holds one scope, which Settings → Extensions lists with the extension
 | --------------- | -------------------------------------------------------------- |
 | `contacts:read` | Read your contacts' names, companies, emails and phone numbers |
 
-As a bundled extension it has it while it runs as shipped; revoking it there stops the list.
+As a bundled extension, it has this scope while it runs as shipped; revoking it there stops the list.
 
 </details>
 

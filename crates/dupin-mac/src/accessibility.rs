@@ -3,13 +3,16 @@ use std::ptr::{self, NonNull};
 use std::sync::Once;
 
 use objc2::rc::autoreleasepool;
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFGetTypeID, CFRetained, CFString, CFType, CFTypeID};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFGetTypeID, CFRetained, CFString, CFType, CFTypeID,
+};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSUserDefaults};
 
 const AX_ILLEGAL_ARGUMENT: i32 = -25201;
 pub(crate) const AX_NO_VALUE: i32 = -25212;
 pub(crate) const AX_POINT: u32 = 1;
 pub(crate) const AX_SIZE: u32 = 2;
+const AX_ERROR: u32 = 5;
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
@@ -21,6 +24,12 @@ unsafe extern "C" {
     fn AXUIElementCreateSystemWide() -> *mut CFType;
     fn AXUIElementSetMessagingTimeout(element: &CFType, timeout: f32) -> i32;
     fn AXUIElementCopyAttributeValue(element: &CFType, attribute: &CFString, value: &mut *mut CFType) -> i32;
+    fn AXUIElementCopyMultipleAttributeValues(
+        element: &CFType,
+        attributes: &CFArray<CFString>,
+        options: u32,
+        values: &mut *mut CFArray<CFType>,
+    ) -> i32;
     fn AXValueGetTypeID() -> CFTypeID;
     fn AXValueGetValue(value: &CFType, kind: u32, out: *mut c_void) -> u8;
 }
@@ -111,6 +120,42 @@ pub(crate) fn attribute(element: &CFType, name: &str) -> Result<CFRetained<CFTyp
             return Err(status);
         }
         Ok(CFRetained::from_raw(NonNull::new(value).ok_or(AX_NO_VALUE)?))
+    }
+}
+
+pub(crate) fn attributes<const N: usize>(
+    element: &CFType,
+    names: [&str; N],
+) -> Option<[Result<CFRetained<CFType>, i32>; N]> {
+    if !is_element(element) {
+        return None;
+    }
+    let names = names.map(CFString::from_str);
+    let names = CFArray::from_objects(&names.each_ref().map(|name| &**name));
+    let mut values = ptr::null_mut();
+    // SAFETY: The element was checked above, and Copy returns an owned array with a value per name.
+    let values = unsafe {
+        if AXUIElementCopyMultipleAttributeValues(element, &names, 0, &mut values) != 0 {
+            return None;
+        }
+        CFRetained::from_raw(NonNull::new(values)?)
+    };
+    Some(std::array::from_fn(|index| {
+        let value = values.get(index).ok_or(AX_NO_VALUE)?;
+        match error_value(&value) {
+            Some(error) => Err(error),
+            None => Ok(value),
+        }
+    }))
+}
+
+fn error_value(value: &CFType) -> Option<i32> {
+    let mut error = 0;
+    // SAFETY: AXValueGetValue checks the kind and writes an AXError, which is an i32.
+    unsafe {
+        (CFGetTypeID(Some(value)) == AXValueGetTypeID()
+            && AXValueGetValue(value, AX_ERROR, ptr::from_mut(&mut error).cast()) != 0)
+            .then_some(error)
     }
 }
 

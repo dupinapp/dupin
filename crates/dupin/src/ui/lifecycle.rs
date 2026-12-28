@@ -3,6 +3,7 @@ use dupin_mac::{accessibility, quick_look::Previewer, window::DisplayNotice};
 use rune::Tx;
 use rune::raw_window_handle::RawWindowHandle;
 
+use super::snippets::{Delivery, RowText};
 use super::{PendingPaste, Ui, selection::SelectionRequest};
 
 impl Ui {
@@ -25,6 +26,16 @@ impl Ui {
     }
 
     pub(super) fn show(&mut self, tx: &mut Tx) {
+        self.show_with(tx, |_, _| {});
+    }
+
+    pub(super) fn show_with(&mut self, tx: &mut Tx, prepare: impl FnOnce(&mut Self, &mut Tx)) {
+        if !self.shown && !self.show_after_close && !rune::tooling::is_headless() {
+            self.front.capture();
+            self.front.begin_search();
+            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
+        }
+        prepare(self, tx);
         if self.closing() {
             self.show_after_close = true;
             return;
@@ -42,10 +53,6 @@ impl Ui {
             self.selection_request = SelectionRequest::Superseded;
         }
         crate::trace::summoned();
-        if !self.shown && !rune::tooling::is_headless() {
-            self.front.capture();
-            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
-        }
         if let Some(problem) = self.backdrop.refresh() {
             crate::log::warn(problem);
         }
@@ -143,12 +150,12 @@ impl Ui {
             });
         }
         match self.paste_after_close.take() {
-            Some(PendingPaste::Snippet(snippet)) => self.deliver_snippet(snippet, true, tx),
-
-            Some(PendingPaste::Clipboard { permit }) => self.paste_clipboard(&permit),
+            Some(PendingPaste::Snippet(snippet)) => {
+                self.hand_over(RowText::Template(snippet), Delivery::Paste, tx);
+            }
+            Some(PendingPaste::Clipboard { permit }) => self.post_paste(None, Some(permit)),
             Some(PendingPaste::Extension { text, permit }) => {
-                let paste = self.extensions.bridge.validate(&permit);
-                self.hand_over(text, paste, tx);
+                self.hand_over(text, Delivery::Extension(permit), tx);
             }
             None => {}
         }
@@ -173,6 +180,11 @@ impl Ui {
     }
 
     pub(super) fn hide(&mut self, tx: &mut Tx) {
+        let effects = self.session.end_private_search();
+        self.collection.clear();
+        self.recorded_key = None;
+        self.front.end_search();
+        self.extensions.bridge.clear_window_choices();
         self.script_entry = None;
         self.script_card = None;
         crate::trace::panel("hide", self.me.is_visible(), self.shown);
@@ -189,6 +201,7 @@ impl Ui {
         self.notices.clear();
         self.selection_permission_required = false;
         tx.close_window();
+        self.apply(effects, tx);
         if !self.settings_after_close
             && !self.snapshots_after_close
             && self.script_output_after_close.is_none()
