@@ -14,6 +14,21 @@ use crate::{Inner, PackageAccess};
 
 const MAX_EVENT_TEXT_BYTES: usize = 64 * 1024;
 
+pub(crate) struct WatchedFile<'a> {
+    watch: &'a Permit,
+    path: &'a str,
+}
+
+impl WatchedFile<'_> {
+    pub(crate) fn watch(&self) -> &Permit {
+        self.watch
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        self.path
+    }
+}
+
 struct Staged {
     generation: Generation,
     token: String,
@@ -188,7 +203,7 @@ impl Inner {
         if let Some(Value::Array(files)) = event.get_mut("files") {
             for file in files {
                 if let Some(path) = file.get("path").and_then(Value::as_str)
-                    && let Some(handle) = package.file_handle(path)
+                    && let Some(handle) = package.file_handle(WatchedFile { watch: permit, path })
                 {
                     file["handle"] = handle.into();
                 }
