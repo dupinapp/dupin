@@ -128,7 +128,7 @@ export def checked-results []: any -> record {
         if not (($ranks | describe) =~ '^(list|table)') or ($ranks | length) != ($query | split chars | length) {
             error make {msg: $"($id)'s ranks are not one per character of its query"}
         }
-        let ranks = $ranks | each {|rank|
+        let ranks = $ranks | each --keep-empty {|rank|
             if $rank != null and (($rank | describe) != int or $rank < 1 or $rank > $MOST_RANK) {
                 error make {msg: $"($id)'s ranks are not ranks"}
             }

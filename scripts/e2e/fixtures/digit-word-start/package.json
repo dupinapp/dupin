@@ -1,0 +1,10 @@
+{
+	"name": "e2e-digit-word-start",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Digit Word Start",
+		"keyword": "e2edigit",
+		"main": "main.js",
+		"defaultSearch": true
+	}
+}

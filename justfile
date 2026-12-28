@@ -33,6 +33,10 @@ run: build
 web-demo out="website/public/demo":
     ./scripts/web-demo.nu "$1"
 
+# Regenerate website/public/config.schema.json from the Rust `Config` type
+config-schema:
+    cargo run --locked -p dupin-core --bin generate-config-schema -- website/public/config.schema.json
+
 package channel="nightly" identity="-":
     ./scripts/package-app.nu --channel "$1" --identity "$2"
 
@@ -101,8 +105,8 @@ warm-tests:
     cargo test --workspace --no-run --locked
 
 # Build the latency binary of the flake at `flake`, another commit's checkout to record its native baseline
-latency-build flake=".":
-    nix build "$1#dupin-latency" --out-link result-latency
+latency-build flake="." out="result-latency":
+    nix build "$1#dupin-latency" --out-link "$2"
 
 # Measure keypress latency with `latency-build`'s binary (scripts/latency.nu run)
 latency-measure *args:

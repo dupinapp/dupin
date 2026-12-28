@@ -16,6 +16,7 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub package: PackageId,
+    pub revision: dupin_extension_bridge::Revision,
     pub title: String,
     pub keyword: Option<String>,
     pub icon: Option<dupin_core::Icon>,
@@ -41,10 +42,14 @@ impl Packages {
     }
 
     pub fn await_bundled(&mut self) {
+        for (_, extension) in self.present() {
+            self.bridge.unload(&extension.package);
+        }
         self.bundled = None;
     }
 
     pub fn set(&mut self, origin: Origin, extensions: Vec<Arc<Extension>>) {
+        let previous = self.present();
         match origin {
             Origin::Bundled => self.bundled = Some(extensions),
             Origin::User => self.user = extensions,
@@ -58,7 +63,14 @@ impl Packages {
             self.bridge
                 .set_bundled(&extension.package, extension.revision.clone(), on);
         }
-        for (kind, extension) in self.present() {
+        let present = self.present();
+        let loaded: HashSet<_> = present.iter().map(|(_, extension)| &extension.package).collect();
+        for (_, old) in previous {
+            if !loaded.contains(&old.package) {
+                self.bridge.unload(&old.package);
+            }
+        }
+        for (kind, extension) in present {
             let install = if kind == Kind::Bundled {
                 Bridge::install_bundled
             } else {
@@ -107,6 +119,7 @@ impl Packages {
             .into_iter()
             .map(|(kind, extension)| Listed {
                 package: extension.package.clone(),
+                revision: extension.revision.clone(),
                 title: extension.name.clone(),
                 keyword: extension.keyword.clone(),
                 icon: extension.icon.clone(),
@@ -295,7 +308,8 @@ mod tests {
 
     #[test]
     fn user_extensions_wait_for_the_bundled_scan() {
-        let mut packages = Packages::new(bridge(None));
+        let bridge = bridge(None);
+        let mut packages = Packages::new(bridge.clone());
         packages.set(
             Origin::User,
             vec![package(Origin::User, "Help", "help", "blake3:user")],
@@ -309,14 +323,23 @@ mod tests {
         );
         assert_eq!(ids(&packages.active()), ["dupin", "help"]);
 
+        let user = listed(&packages, "help").package;
+        bridge.set_enabled(&user, true).unwrap();
+        let revision = bridge.revision(&user).unwrap();
+        let call = bridge
+            .begin(&user, &revision, dupin_extension_bridge::Trigger::Query)
+            .unwrap();
         packages.await_bundled();
+        assert!(!call.services.active());
         assert!(packages.active().is_empty());
         packages.set(Origin::Bundled, Vec::new());
         assert_eq!(ids(&packages.active()), ["help"]);
+        assert!(!call.services.active());
+        assert!(bridge.is_enabled(&user));
     }
 
     #[test]
-    fn a_user_extension_runs_until_turned_off_and_the_choice_survives_a_restart() {
+    fn a_user_keyword_is_registered_until_turned_off_and_the_choice_survives_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let key = DataKey::generate().unwrap();
         let load = |key: &DataKey| {
@@ -335,13 +358,24 @@ mod tests {
         let (bridge, packages) = load(&key);
         let words = listed(&packages, "words").package;
         assert_eq!(ids(&packages.active()), ["about", "words"]);
-        assert!(!bridge.is_enabled(&words), "it runs but can use nothing yet");
+        assert!(
+            !bridge.is_enabled(&words),
+            "the keyword is visible before the extension can run"
+        );
+        let revision = bridge.revision(&words).unwrap();
+        let begin = || bridge.begin(&words, &revision, dupin_extension_bridge::Trigger::Query);
+        assert!(begin().is_none());
+        bridge.set_enabled(&words, true).unwrap();
+        let running = begin().unwrap();
+        assert!(running.services.active());
         bridge
             .set_enabled(&listed(&packages, "about").package, false)
             .unwrap();
         bridge.set_enabled(&words, false).unwrap();
+        assert!(begin().is_none());
+        assert!(!running.services.active());
         assert!(packages.active().is_empty());
-        drop((bridge, packages));
+        drop((running, bridge, packages));
 
         let (bridge, restarted) = load(&key);
         assert!(restarted.active().is_empty());

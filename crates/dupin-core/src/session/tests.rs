@@ -1411,6 +1411,130 @@ fn ranked(name: &str, score: i32) -> Item {
 }
 
 #[test]
+fn pausing_keeps_ranking_but_records_nothing_across_sync_and_mode_changes() {
+    let mut s = session();
+    complete_query(&mut s, "public");
+    s.reset();
+    let recent = s.recent_history();
+    s.start_private_search();
+    assert!(s.private_search());
+    let mut remote = History::default();
+    remote.record("/x/Notes", "private", unix_now());
+    s.set_others(remote);
+    assert_eq!(recent.ranked_ids(), ["/x/Notes"]);
+    s.intent(Intent::Up);
+    assert_eq!(s.query(), "");
+    s.set_query("d ");
+    let generation = searched(&s.set_query("private")).1;
+    s.deliver(Delivery::Batch {
+        generation,
+        items: vec![ranked("Numbers", 90), ranked("Notes", 80)],
+    });
+    s.deliver(Delivery::Done { generation });
+    assert_eq!(s.selected_item().unwrap().id, "/x/Notes");
+    assert!(s.capture().is_err());
+    assert!(!s.intent(Intent::Open).unwrap().contains(&Effect::SaveHistory));
+    assert!(s.own_history().is_empty());
+    s.end_private_search();
+    assert!(!s.private_search());
+    s.intent(Intent::Up);
+    assert_eq!((s.command_id(), s.query()), (&app_command(), "public"));
+    s.start_private_search();
+    searched(&s.set_query("unfinished"));
+    assert!(!s.end_private_search().is_empty());
+}
+
+#[test]
+fn exclusions_filter_both_devices_and_skip_learning_and_recall_on_open() {
+    let mut saved = History::default();
+    saved.record("/x/Notes", "n", 1);
+    let mut s = session();
+    s.set_history_exclusions(&["/x/Notes".into()]);
+    s.load_own(&saved);
+    s.set_others(saved.clone());
+    assert!(s.recent_history().ranked_ids().is_empty());
+    let generation = searched(&s.set_query("n")).1;
+    s.deliver(Delivery::Batch {
+        generation,
+        items: vec![ranked("Numbers", 90), ranked("Notes", 80)],
+    });
+    s.deliver(Delivery::Done { generation });
+    assert_eq!(s.selected_item().unwrap().id, "/x/Numbers");
+    s.intent(Intent::Down);
+    assert!(!s.intent(Intent::Open).unwrap().contains(&Effect::SaveHistory));
+    assert_eq!(s.own_history(), &saved);
+    assert!(s.queries.is_empty());
+    s.set_history_exclusions(&[]);
+    assert_eq!(s.recent_history().ranked_ids(), ["/x/Notes"]);
+}
+
+#[test]
+fn forgetting_an_app_removes_only_local_usage_and_its_menu_entry() {
+    let mut s = session();
+    let mut saved = History::default();
+    saved.record("/x/Notes", "n", 1);
+    s.load_own(&saved);
+    s.set_others(saved.clone());
+    let generation = searched(&s.set_query("n")).1;
+    let mut app = crate::kind::Kinds::native(vec![]).app("/x/Notes".into(), "Notes".into(), vec![]);
+    app.score = Some(80);
+    s.deliver(Delivery::Batch {
+        generation,
+        items: vec![app.clone()],
+    });
+    let key = s.result_key(0);
+    let mut menu = app;
+    s.prepare_history_actions(&mut menu);
+    assert!(menu.item_action("forget-usage").is_some());
+    assert_eq!(
+        s.run_key_action(&key, "forget-usage"),
+        [Effect::Run(Action::ForgetUsage)]
+    );
+    assert!(s.forget_usage().contains(&Effect::SaveHistory));
+    assert!(s.own_history().is_empty());
+    assert_eq!(*s.history(), saved);
+    s.prepare_history_actions(&mut menu);
+    assert!(menu.item_action("forget-usage").is_none());
+}
+
+#[test]
+fn a_forget_made_before_the_saved_history_loads_outlasts_it() {
+    let mut s = session();
+    let search = |s: &mut Session| {
+        let generation = searched(&s.set_query("n")).1;
+        s.deliver(Delivery::Batch {
+            generation,
+            items: vec![ranked("Notes", 80)],
+        });
+        s.deliver(Delivery::Done { generation });
+    };
+    search(&mut s);
+    s.intent(Intent::Open);
+    search(&mut s);
+    assert!(s.forget_usage().contains(&Effect::SaveHistory));
+    let mut saved = History::default();
+    saved.record("/x/Notes", "n", 1);
+    assert!(s.load_own(&saved));
+    assert!(s.own_history().is_empty());
+}
+
+#[test]
+fn excluded_apps_take_no_place_from_others_in_the_ranking() {
+    let mut own = History::default();
+    own.record("/x/Excluded", "", unix_now());
+    own.record("/x/Excluded", "", unix_now());
+    let mut others = History::default();
+    for i in 0..500 {
+        others.record(&format!("/x/{i}"), "", unix_now());
+    }
+    let mut s = session();
+    s.set_history_exclusions(&["/x/Excluded".into()]);
+    s.load_own(&own);
+    s.set_others(others);
+    assert_eq!(s.recent_history().ranked_ids().len(), 500);
+}
+
+#[test]
 fn opening_a_result_teaches_the_history_and_asks_to_save_it() {
     let mut s = session_with_clock(History::default(), || 1_800_000_000);
     let g = searched(&s.set_query("s")).1;
@@ -1588,6 +1712,37 @@ fn query_recall_walks_backwards_and_forwards_to_the_empty_draft() {
 }
 
 #[test]
+fn selection_shortcuts_stop_at_the_ends_without_recalling_a_query() {
+    let (mut registry, default, empty) = empty_provider_registry(true);
+    registry
+        .set_default_providers(vec![default.clone(), empty.clone()], None)
+        .unwrap();
+    let mut s = Session::new(History::default(), registry).unwrap();
+    let generation = searched(&s.set_query("old search")).1;
+    s.deliver_from(default, Delivery::Done { generation });
+    let generation = searched(&s.set_query("")).1;
+    s.deliver_from(
+        empty.clone(),
+        Delivery::Batch {
+            generation,
+            items: vec![item("first"), item("second")],
+        },
+    );
+    s.deliver_from(empty, Delivery::Done { generation });
+
+    assert_eq!(s.items().len(), 2);
+    for (forward, expected) in [(false, 0), (true, 1), (true, 1), (false, 0), (false, 0)] {
+        assert_eq!(s.step_selection(forward), [Effect::RevealSelection]);
+        assert_eq!(s.selected(), expected);
+        assert_eq!(s.query(), "");
+    }
+    assert_eq!(
+        s.intent(Intent::Up).unwrap()[0],
+        Effect::ReplaceQuery("old search".into())
+    );
+}
+
+#[test]
 fn empty_up_recalls_typed_query_even_when_empty_query_suggestions_exist() {
     let (mut s, default, empty) = session_with_empty_provider();
     let typed_generation = searched(&s.set_query("typed query")).1;
@@ -1749,6 +1904,7 @@ fn recall_skips_terms_of_modes_no_longer_registered() {
         ))
         .unwrap();
     s.set_commands(registry).unwrap();
+    s.set_commands(command_registry(vec!["d".into()])).unwrap();
     s.intent(Intent::Up);
     assert_eq!((s.command_id(), s.query()), (&app_command(), "Safari"));
 }

@@ -1,0 +1,196 @@
+{
+	"fixture": 1,
+	"description": "Hostile device names are cleaned, and actions use the address.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"bluetooth": {
+			"devices": [
+				{
+					"address": "AA:BB:CC:DD:EE:12",
+					"connected": true,
+					"kind": "keyboard",
+					"name": "\u200B\u200E"
+				},
+				{
+					"address": "AA:BB:CC:DD:EE:10",
+					"connected": false,
+					"kind": "other",
+					"name": "-Evil\u200B\nDevice"
+				},
+				{
+					"address": "AA:BB:CC:DD:EE:11",
+					"connected": false,
+					"kind": "headphones",
+					"name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+				}
+			]
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Connected"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "disconnect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:12"
+									}
+								},
+								"title": "Disconnect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:12",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:keyboard",
+						"id": "AA:BB:CC:DD:EE:12",
+						"keywords": ["Keyboard", "connected"],
+						"subtitle": "Keyboard",
+						"title": "AA:BB:CC:DD:EE:12",
+						"section": "Connected"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:10"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:10",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:dot.radiowaves.left.and.right",
+						"id": "AA:BB:CC:DD:EE:10",
+						"keywords": ["Device", "disconnected"],
+						"subtitle": "Device",
+						"title": "-Evil Device",
+						"section": "Not Connected"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:11"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:11",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:headphones",
+						"id": "AA:BB:CC:DD:EE:11",
+						"keywords": ["Headphones", "disconnected"],
+						"subtitle": "Headphones",
+						"title": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+						"section": "Not Connected"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "evil",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:10"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:10",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:dot.radiowaves.left.and.right",
+						"id": "AA:BB:CC:DD:EE:10",
+						"keywords": ["Device", "disconnected"],
+						"subtitle": "Device",
+						"title": "-Evil Device"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Connect",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "connect",
+						"data": {
+							"address": "AA:BB:CC:DD:EE:10"
+						}
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Connected -Evil Device"]
+			}
+		}
+	]
+}

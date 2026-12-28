@@ -14,6 +14,7 @@ pub enum Error {
     TooManyBlobs { count: usize, limit: usize },
     QuotaExceeded { entries: usize, bytes: u64 },
     Corrupt(String),
+    Unreadable(String),
     NotFound,
     Json(serde_json::Error),
 }
@@ -35,6 +36,7 @@ impl fmt::Display for Error {
                 "storing it would leave {entries} records and {bytes} bytes, past the namespace's limits"
             ),
             Error::Corrupt(what) => write!(f, "{what} is corrupt and was dropped"),
+            Error::Unreadable(what) => write!(f, "could not read {what}"),
             Error::NotFound => f.write_str("no such stored item"),
             Error::Json(error) => write!(f, "couldn't encode the record: {error}"),
         }

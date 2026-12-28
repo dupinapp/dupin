@@ -24,6 +24,15 @@ pub(super) struct FileOperation {
 pub(super) enum NoticeOwner {
     File(FileOperation),
     Extension(String),
+    Handoff,
+}
+
+fn replaces(next: Option<&NoticeOwner>, shown: Option<&NoticeOwner>) -> bool {
+    match (next, shown) {
+        (Some(NoticeOwner::Extension(_)), Some(NoticeOwner::Handoff)) => true,
+        (Some(next), Some(shown)) => next == shown,
+        _ => false,
+    }
 }
 
 enum Lifetime {
@@ -60,7 +69,7 @@ impl Notices {
             lifetime: Lifetime::Persistent(current),
             ..
         }) = &self.0
-            && (owner.is_none() || owner != current.as_ref())
+            && !replaces(owner, current.as_ref())
         {
             return false;
         }
@@ -83,6 +92,12 @@ impl Notices {
 impl Ui {
     pub fn show_notice(&mut self, message: String, tx: &mut Tx) {
         self.show_persistent_notice(message, None, tx);
+    }
+
+    pub(super) fn show_handoff_notice(&mut self, message: String, tx: &mut Tx) {
+        self.notices.persistent(message, Some(NoticeOwner::Handoff));
+        tx.instant();
+        self.show(tx);
     }
 
     pub(super) fn show_persistent_notice(

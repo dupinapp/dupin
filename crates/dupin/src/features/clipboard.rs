@@ -86,6 +86,10 @@ fn preferences(config: &dupin_core::config::Clipboard) -> serde_json::Map<String
         ),
         ("includeImages".into(), config.include_images.into()),
         ("includeFiles".into(), config.include_files.into()),
+        (
+            "mergeSeparator".into(),
+            serde_json::to_value(config.merge_separator).unwrap_or_default(),
+        ),
         ("maxEntries".into(), config.max_entries.into()),
     ])
 }
@@ -188,13 +192,22 @@ mod tests {
     #[test]
     fn settings_reach_the_package_as_its_preferences() {
         let config = Config::parse(
-            "[clipboard]\nenabled = true\nretention = \"30d\"\ninclude_images = false\nmax_entries = 5000",
+            r#"{
+  "clipboard": {
+    "enabled": true,
+    "retention": "30d",
+    "merge_separator": "space",
+    "include_images": false,
+    "max_entries": 5000
+  }
+}"#,
         )
         .unwrap();
         assert_eq!(
             serde_json::Value::Object(preferences(&config.clipboard)),
             serde_json::json!({
                 "retention": "30d",
+                "mergeSeparator": "space",
                 "includeImages": false,
                 "includeFiles": true,
                 "maxEntries": 5000,

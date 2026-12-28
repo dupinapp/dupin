@@ -1,9 +1,10 @@
-import { exec, items as catalogue } from 'dupin';
+import { DupinError, exec, items as catalogue } from 'dupin';
 import type { Action, Actions, CatalogueItem, ItemsResult } from 'dupin';
 
 const TTL_SECONDS = 2;
 const MAX_ROWS_PER_ANSWER = 500;
 const LSOF_NONE_FOUND = 1;
+const LSOF_NAME_LIMIT = 31;
 const CONNECTED = '->';
 
 interface Listener {
@@ -22,8 +23,10 @@ interface Target {
 function endpoint(name: string): { address: string; port: number } | null {
 	if (name.includes(CONNECTED)) return null;
 	const colon = name.lastIndexOf(':');
-	const port = Number(name.slice(colon + 1));
-	if (colon < 0 || !Number.isInteger(port) || port <= 0) return null;
+	const digits = name.slice(colon + 1);
+	if (!/^[0-9]{1,5}$/.test(digits) || /[\p{Cc}\p{Cf}]/u.test(name)) return null;
+	const port = Number(digits);
+	if (colon <= 0 || !Number.isInteger(port) || port <= 0 || port > 65535) return null;
 	return { address: name.slice(0, colon), port };
 }
 
@@ -35,13 +38,15 @@ export function parseListeners(stdout: string): Listener[] {
 	for (const line of stdout.split('\n')) {
 		const field = line[0];
 		const value = line.slice(1);
-		if (field === 'p') pid = Number(value);
-		else if (field === 'c') command = value;
+		if (field === 'p') {
+			pid = /^[1-9]\d{0,8}$/.test(value) ? Number(value) : 0;
+			command = protocol = '';
+		} else if (field === 'c') command = value;
 		else if (field === 'f') protocol = '';
 		else if (field === 'P') protocol = value;
 		else if (field === 'n' && (protocol === 'TCP' || protocol === 'UDP')) {
 			const found = endpoint(value);
-			if (!found) continue;
+			if (!found || !pid || !command || /[\p{Cc}\p{Cf}]/u.test(command)) continue;
 			const key = `${protocol}-${found.port}-${pid}`;
 			const listener = listeners.get(key) ?? {
 				protocol,
@@ -59,14 +64,44 @@ export function parseListeners(stdout: string): Listener[] {
 	);
 }
 
-function row(listener: Listener, read: number): CatalogueItem {
+function local(listener: Listener): boolean {
+	return listener.addresses.some((address) =>
+		['*', '0.0.0.0', '[::]', '127.0.0.1', '[::1]'].includes(address),
+	);
+}
+
+async function projects(listeners: Listener[]): Promise<Map<number, string>> {
+	const names = new Map<number, string>();
+	const pids = [...new Set(listeners.filter(local).map((listener) => listener.pid))].slice(0, 100);
+	if (!pids.length) return names;
+	try {
+		const result = await exec.run('directories', { pids: pids.join(',') });
+		if (result.code !== 0 || result.truncated) return names;
+		let pid = 0;
+		for (const field of (result.stdout ?? '').split('\0')) {
+			const value = field.replace(/^\n/, '');
+			if (value.startsWith('p')) pid = Number(value.slice(1));
+			if (!pids.includes(pid) || !value.startsWith('n/') || /[\p{Cc}\p{Cf}]/u.test(value)) continue;
+			const name = value.split('/').at(-1);
+			if (name && name.trim() && encodeURIComponent(name).replace(/%../g, 'x').length <= 64)
+				names.set(pid, name);
+		}
+	} catch (error) {
+		if (!(error instanceof DupinError)) throw error;
+	}
+	return names;
+}
+
+function row(listener: Listener, read: number, project?: string): CatalogueItem {
 	const { protocol, port, pid, command } = listener;
 	const target: Target = { pid, name: command };
 	const actions: Action[] = [];
-	if (protocol === 'TCP')
+	const isLocal = local(listener);
+	const host = isLocal ? 'localhost' : listener.addresses[0];
+	if (protocol === 'TCP' && isLocal)
 		actions.push({ title: 'Open in Browser', open: `http://localhost:${port}` });
 	actions.push(
-		{ title: 'Copy Address', copy: `localhost:${port}` },
+		{ title: 'Copy Address', copy: `${host}:${port}` },
 		{ title: 'Copy Port', copy: String(port) },
 		{
 			title: 'Terminate',
@@ -78,11 +113,22 @@ function row(listener: Listener, read: number): CatalogueItem {
 	return {
 		id: `${protocol}-${port}-${pid}`,
 		title: String(port),
-		subtitle: `${command} · ${pid} · ${listener.addresses.join(', ')}`,
-		keywords: [command, String(pid)],
+		subtitle: `${project ? project + ' · ' : ''}${command} · ${pid} · ${listener.addresses.join(', ')}`,
+		keywords: [
+			...new Set([
+				command,
+				String(pid),
+				...(project ? [project] : []),
+				...(isLocal ? ['localhost'] : []),
+			]),
+		].filter((word) => encodeURIComponent(word).replace(/%../g, 'x').length <= 64),
 		accessories: [{ tag: protocol }, { freshness: read }],
 		actions,
 	};
+}
+
+function runs(program: string, listed: string): boolean {
+	return program === listed || (listed.length === LSOF_NAME_LIMIT && program.startsWith(listed));
 }
 
 export async function items(): Promise<ItemsResult> {
@@ -90,9 +136,11 @@ export async function items(): Promise<ItemsResult> {
 	const read = Date.now();
 	if (listed.code !== 0 && listed.code !== LSOF_NONE_FOUND)
 		throw new Error(`lsof exited ${listed.code ?? 'on a signal'}`);
-	const rows = parseListeners(listed.stdout ?? '')
-		.slice(0, MAX_ROWS_PER_ANSWER)
-		.map((listener) => row(listener, read));
+	const output = listed.stdout ?? '';
+	const complete = listed.truncated ? output.slice(0, output.lastIndexOf('\n') + 1) : output;
+	const listeners = parseListeners(complete).slice(0, MAX_ROWS_PER_ANSWER);
+	const names = await projects(listeners);
+	const rows = listeners.map((listener) => row(listener, read, names.get(listener.pid)));
 	return { items: rows, ttl: TTL_SECONDS };
 }
 
@@ -108,7 +156,7 @@ export const actions: Actions = {
 		if (program.toLowerCase() === 'dupin' || path.includes('/Dupin.app/')) {
 			return { type: 'toast', text: "Dupin doesn't quit itself" };
 		}
-		if (!program.startsWith(name) && !name.startsWith(program)) {
+		if (identified.truncated || !runs(program, name)) {
 			return {
 				type: 'toast',
 				text: `PID ${pid} now belongs to another program, so Dupin left it alone`,

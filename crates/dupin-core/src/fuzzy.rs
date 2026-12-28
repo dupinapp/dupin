@@ -11,6 +11,7 @@ const CONSECUTIVE: i32 = 24;
 const GAP: i32 = 3;
 const GAP_START: i32 = 6;
 const LENGTH: i32 = 1;
+pub(crate) const EACH_IN_RUN: i32 = MATCH + CONSECUTIVE;
 const SKIPPED_WORD: i32 = WORD_START;
 const TRAILING_WORD: i32 = 4;
 const CLASS: i32 = 2048;
@@ -20,7 +21,7 @@ const RUN_FROM_WORD_START: i32 = 2 * CLASS;
 pub(crate) const EXACT: i32 = 3 * CLASS;
 
 pub fn score(query: &str, name: &str) -> Option<Match> {
-    score_prepared(&Query::new(query)?, &Name::new(name))
+    score_prepared(&Query::new(query)?, &Name::new(name), &mut Scratch::default())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,14 +55,13 @@ impl Name {
     }
 }
 
-pub(crate) fn score_prepared(query: &Query, name: &Name) -> Option<Match> {
-    let mut from = Vec::with_capacity(query.0.len());
-    let (mut j, score) = search(query, name, &mut Scratch::default(), Some(&mut from))?;
+pub(crate) fn score_prepared(query: &Query, name: &Name, scratch: &mut Scratch) -> Option<Match> {
+    let (mut j, score) = search(query, name, scratch, true)?;
     let mut positions = vec![0; query.0.len()];
     for i in (0..query.0.len()).rev() {
         positions[i] = j;
         if i > 0 {
-            j = from[i][j];
+            j = scratch.back[(i - 1) * name.lower.len() + j];
         }
     }
     Some(Match { score, positions })
@@ -75,15 +75,10 @@ pub(crate) struct Scratch {
 }
 
 pub(crate) fn score_only(query: &Query, name: &Name, scratch: &mut Scratch) -> Option<i32> {
-    search(query, name, scratch, None).map(|(_, score)| score)
+    search(query, name, scratch, false).map(|(_, score)| score)
 }
 
-fn search(
-    query: &Query,
-    name: &Name,
-    scratch: &mut Scratch,
-    mut from: Option<&mut Vec<Vec<usize>>>,
-) -> Option<(usize, i32)> {
+fn search(query: &Query, name: &Name, scratch: &mut Scratch, track_positions: bool) -> Option<(usize, i32)> {
     let query = &query.0;
     let (chars, lower) = (&name.chars, &name.lower);
     if !is_subsequence(query, lower) {
@@ -92,15 +87,14 @@ fn search(
 
     let n = lower.len();
     let Scratch { best, next, back } = scratch;
+    if track_positions {
+        back.resize((query.len() - 1).checked_mul(n)?, 0);
+    }
     best.clear();
     best.resize(n, None);
     for (i, &q) in query.iter().enumerate() {
         next.clear();
         next.resize(n, None);
-        if from.is_some() {
-            back.clear();
-            back.resize(n, usize::MAX);
-        }
         let mut gapped: Option<(i32, usize)> = None;
         for j in 0..n {
             if j >= 2
@@ -134,15 +128,12 @@ fn search(
             };
             if let Some((s, k)) = chosen {
                 next[j] = Some(s + bonus);
-                if from.is_some() {
-                    back[j] = k;
+                if track_positions {
+                    back[(i - 1) * n + j] = k;
                 }
             }
         }
         std::mem::swap(best, next);
-        if let Some(from) = from.as_deref_mut() {
-            from.push(back.clone());
-        }
     }
 
     let (j, total) = best
@@ -154,8 +145,8 @@ fn search(
     let may_lead = !chars[0].is_alphanumeric() || lower[0] == query[0];
     let score = if may_lead && is_whole_name(query, name) {
         EXACT + total
-    } else if runs_from_word_start(query, name) {
-        RUN_FROM_WORD_START + total
+    } else if let Some(bonus) = word_run_bonus(query, name) {
+        bonus + total
     } else if may_lead && let Some(initials) = initials(query, name, best, next) {
         INITIALS + initials
     } else {
@@ -173,14 +164,19 @@ fn is_whole_name(query: &[char], name: &Name) -> bool {
     stem.iter().filter(|c| !c.is_whitespace()).eq(query)
 }
 
-fn runs_from_word_start(query: &[char], name: &Name) -> bool {
-    let (chars, lower) = (&name.chars, &name.lower);
-    lower.len() >= query.len()
-        && (0..=lower.len() - query.len()).any(|start| {
-            lower[start] == query[0]
-                && starts_word(chars, start)
-                && lower[start..start + query.len()] == *query
-        })
+fn word_run_bonus(query: &[char], name: &Name) -> Option<i32> {
+    let Name { chars, lower } = name;
+    let mut after_number = None;
+    for (start, run) in lower.windows(query.len()).enumerate() {
+        if run[0] != query[0] || !starts_word(chars, start) || run != query {
+            continue;
+        }
+        if start == 0 || !chars[start - 1].is_numeric() {
+            return Some(RUN_FROM_WORD_START);
+        }
+        after_number = Some(RUN_FROM_WORD_START - WORD_START - SKIPPED_WORD);
+    }
+    after_number
 }
 
 fn initials(
@@ -257,6 +253,7 @@ fn starts_word(chars: &[char], j: usize) -> bool {
     !prev.is_alphanumeric()
         || (prev.is_lowercase() && here.is_uppercase())
         || (!prev.is_numeric() && here.is_numeric())
+        || (prev.is_numeric() && here.is_alphabetic())
 }
 
 #[cfg(test)]
@@ -327,6 +324,28 @@ mod tests {
         assert_eq!(
             rank("ar", &["Spark", "Apple Radio", "Ardia", "Calendar"]),
             ["Ardia", "Apple Radio", "Spark", "Calendar"]
+        );
+    }
+
+    #[test]
+    fn a_letter_after_a_digit_starts_a_word() {
+        assert_eq!(class_of("pass", "1Password"), 2);
+        assert_eq!(class_of("password", "1Password"), 2);
+        assert_eq!(class_of("fa", "2FAS"), 2);
+        assert_eq!(class_of("fas", "2FAS"), 2);
+        assert_eq!(class_of("dm", "3DMark"), 2);
+        assert_eq!(class_of("1pfs", "1Password for Safari"), 1);
+        assert_eq!(class_of("pass", "Compass"), 0);
+        assert_eq!(
+            score("pass", "Compass1Password").unwrap().positions,
+            [8, 9, 10, 11]
+        );
+        assert_eq!(
+            rank(
+                "pass",
+                &["Compass", "1Password", "Password Generator Pro", "Passwords"]
+            ),
+            ["Passwords", "Password Generator Pro", "1Password", "Compass"]
         );
     }
 
@@ -481,8 +500,8 @@ mod tests {
             .max_by_key(|&(j, s)| (s, std::cmp::Reverse(j)))?;
         let score = if is_whole_name(&query, &folded) {
             EXACT + total
-        } else if runs_from_word_start(&query, &folded) {
-            RUN_FROM_WORD_START + total
+        } else if let Some(bonus) = word_run_bonus(&query, &folded) {
+            bonus + total
         } else if let Some(initials) = naive_initials(&query, &folded) {
             INITIALS + initials
         } else {
@@ -518,18 +537,32 @@ mod tests {
             ".Karabiner-VirtualHIDDevice-Manager",
             "AirDrop & Continuity",
             "Rightwards squiggle arrow",
+            "s.app",
+            "assssssssssssssssS S",
+            "İstanbul",
+            "Éclair Système",
+            "",
         ];
         let queries = [
             "s", "saf", "ss", "aba", "abab", "ab", "vsc", "ré", "ssi", "ipi", "dupin 2", "aaa", "am", "ams",
-            "agm", "btt", "ipm", "im", "kvm", "kvhm", "sys", "adc", "ac", "rsa", "rwsa",
+            "agm", "btt", "ipm", "im", "kvm", "kvhm", "sys", "adc", "ac", "rsa", "rwsa", " S ", "é", "1",
+            "i", "İ",
         ];
         let mut scratch = Scratch::default();
         for name in names {
             for query in queries {
-                assert_eq!(score(query, name), naive(query, name), "{query:?} in {name:?}");
+                let expected = naive(query, name);
+                assert_eq!(score(query, name), expected, "{query:?} in {name:?}");
+                let query = Query::new(query).unwrap();
+                let name = Name::new(name);
                 assert_eq!(
-                    score_only(&Query::new(query).unwrap(), &Name::new(name), &mut scratch),
-                    naive(query, name).map(|m| m.score),
+                    score_prepared(&query, &name, &mut scratch),
+                    expected,
+                    "{query:?} in {name:?}"
+                );
+                assert_eq!(
+                    score_only(&query, &name, &mut scratch),
+                    expected.map(|m| m.score),
                     "{query:?} in {name:?}"
                 );
             }

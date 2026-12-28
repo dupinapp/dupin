@@ -41,6 +41,20 @@
 						"-TERM",
 						"{pid}"
 					]
+				},
+				"directories": {
+					"program": "/usr/sbin/lsof",
+					"args": [
+						"-nP",
+						"-a",
+						"-p",
+						"{pids}",
+						"-d",
+						"cwd",
+						"-Fn0"
+					],
+					"output": true,
+					"background": true
 				}
 			}
 		}

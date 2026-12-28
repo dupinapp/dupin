@@ -1,3 +1,7 @@
+mod decoder;
+
+pub use decoder::LineDecoder;
+use decoder::MAX_LINE_BYTES;
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -5,7 +9,6 @@ use std::sync::Arc;
 const MAX_ARGS: usize = 64;
 const MAX_ARG_BYTES: usize = 64 * 1024;
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
-const MAX_LINE_BYTES: usize = 8 * 1024;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -335,27 +338,11 @@ fn truncate_line(text: &mut String) {
     }
 }
 
-#[derive(Default)]
-pub struct LineDecoder {
-    line: Vec<u8>,
-    truncated: bool,
-    carriage_return: bool,
-}
-
 impl LineDecoder {
     pub fn feed(&mut self, bytes: &[u8], stream: Stream, output: &mut OutputBuffer) {
         for &byte in bytes {
-            if byte == b'\n' && self.carriage_return {
-                self.carriage_return = false;
-                continue;
-            }
-            self.carriage_return = byte == b'\r';
-            if matches!(byte, b'\n' | b'\r') {
+            if self.push_byte(byte) {
                 self.finish(stream, output);
-            } else if self.line.len() < MAX_LINE_BYTES {
-                self.line.push(byte);
-            } else {
-                self.truncated = true;
             }
         }
     }
@@ -365,8 +352,7 @@ impl LineDecoder {
             self.line.extend_from_slice(b" [line truncated]");
         }
         output.push(stream, &self.line);
-        self.line.clear();
-        self.truncated = false;
+        self.clear_line();
     }
 
     pub fn has_pending(&self) -> bool {

@@ -122,9 +122,15 @@ mod tests {
                 let rows = (0..20)
                     .map(|i| el().key(format!("row-{i}")).w_full().h(52.0))
                     .collect();
-                windowed_results(&session(), 520.0, 52.0, grows_up, rows, |l| l, |s| s)
-                    .shrink()
-                    .min_h(0.0)
+                windowed_results(
+                    &session(),
+                    520.0,
+                    grows_up,
+                    |list| list.virtualize(52.0).children(list_order(rows, grows_up)),
+                    |s| s,
+                )
+                .shrink()
+                .min_h(0.0)
             }
             Body::Rigid => el().key("body").w_full().h(800.0),
             Body::Short => el().key("body").w_full().h(200.0),

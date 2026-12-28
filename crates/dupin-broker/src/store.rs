@@ -161,15 +161,43 @@ pub struct Local {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LocalPackage {
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub blocked: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
+    pub enabled: Option<Switch>,
     #[serde(default)]
     pub scopes: BTreeMap<ScopeKey, Record>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Switch {
+    Approved(String),
+    Review,
+    #[serde(untagged)]
+    Choice(bool),
+}
+
+impl Switch {
+    pub fn for_revision(enabled: bool, revision: &Revision) -> Self {
+        match (enabled, revision.context()) {
+            (true, Some(context)) => Self::Approved(context.to_owned()),
+            _ => Self::Choice(enabled),
+        }
+    }
+
+    pub fn choice(&self) -> Option<bool> {
+        match self {
+            Self::Approved(_) => Some(true),
+            Self::Review => None,
+            Self::Choice(enabled) => Some(*enabled),
+        }
+    }
+}
+
 impl LocalPackage {
     fn is_empty(&self) -> bool {
-        self.enabled.is_none() && self.scopes.is_empty()
+        self.enabled.is_none() && self.scopes.is_empty() && self.blocked.is_empty()
     }
 }
 
@@ -189,8 +217,10 @@ pub(crate) enum Record {
 #[serde(deny_unknown_fields)]
 struct LocalRecord {
     package: PackageId,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    blocked: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    enabled: Option<bool>,
+    enabled: Option<Switch>,
     #[serde(default)]
     scopes: BTreeMap<ScopeKey, Record>,
 }
@@ -241,6 +271,7 @@ impl Local {
                 }
             }
             let package = LocalPackage {
+                blocked: record.blocked,
                 enabled: record.enabled,
                 scopes: record.scopes,
             };
@@ -255,6 +286,30 @@ impl Local {
         })
     }
 
+    pub(crate) fn forget_grants(&mut self, id: &PackageId) -> bool {
+        let Some(packages) = self.packages.as_mut() else {
+            return false;
+        };
+        let Some(package) = packages.get_mut(id) else {
+            return false;
+        };
+        package.enabled = None;
+        package.scopes.clear();
+        if package.is_empty() {
+            packages.remove(id);
+        }
+        true
+    }
+
+    pub fn changes_for_removal(
+        &self,
+        id: &PackageId,
+    ) -> Result<Vec<(PackageId, Option<serde_json::Value>)>, StoreError> {
+        let mut next = self.clone();
+        next.forget_grants(id);
+        next.changes(self)
+    }
+
     pub fn record_package(record: &serde_json::Value) -> Option<PackageId> {
         PackageId::new(record.get("package")?.as_str()?).ok()
     }
@@ -266,7 +321,8 @@ impl Local {
     fn record(id: &PackageId, package: &LocalPackage) -> Result<serde_json::Value, StoreError> {
         serde_json::to_value(LocalRecord {
             package: id.clone(),
-            enabled: package.enabled,
+            blocked: package.blocked.clone(),
+            enabled: package.enabled.clone(),
             scopes: package.scopes.clone(),
         })
         .map_err(|error| StoreError::Invalid(format!("couldn't encode grants: {error}")))

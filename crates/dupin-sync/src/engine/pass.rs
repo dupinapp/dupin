@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use dupin_storage::{BlobHandle, DeviceId, Imported, RecordId, Stamp, Store, Version};
+use dupin_storage::{BlobHandle, DeviceId, Imported, RecordId, Stamp, Store, Version, hlc_millis};
 
 use super::{
-    BLOB_UNREFERENCED_FOR, COUNTER_BITS, Engine, Found, MAX_BLOB_FILE, MAX_DRIFT, MAX_RECORD_FILE, Mode,
-    Namespace, Report, Scan, TOMBSTONE_MIN_AGE, duration_ms, rec_name, record_id,
+    BLOB_UNREFERENCED_FOR, Engine, Found, MAX_BLOB_FILE, MAX_DRIFT, MAX_RECORD_FILE, Mode, Namespace, Report,
+    Scan, TOMBSTONE_MIN_AGE, duration_ms, rec_name, record_id,
 };
 use crate::descriptor::{Ack, Descriptor};
 use crate::error::Error;
@@ -437,7 +437,7 @@ impl Pass<'_> {
                 continue;
             }
             let old_enough =
-                now.saturating_sub(version.stamp.hlc >> COUNTER_BITS) >= duration_ms(TOMBSTONE_MIN_AGE);
+                now.saturating_sub(hlc_millis(version.stamp.hlc)) >= duration_ms(TOMBSTONE_MIN_AGE);
             let ack = Ack {
                 id: version.id,
                 stamp: version.stamp,

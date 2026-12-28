@@ -11,12 +11,15 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::crypto::{ID_LEN, KEY_TAG_LEN, KeySource, NONCE_LEN, NamespaceKeys, StateKeys, TAG_LEN, VERSION};
-use crate::device::{COUNTER_BITS, Device, DeviceId, Stamp, hardware_hash};
+use crate::device::{Device, DeviceId, Stamp, hardware_hash};
 use crate::fs::{Staged, create_private_dir, remove_if_exists, sync_dir};
 use crate::key::{DataKey, KeyProvider};
-use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, secret, unhex, validate_namespace};
+use crate::{Error, MAX_BLOBS_PER_RECORD, MAX_PAGE, hex, hlc, secret, unhex, validate_namespace};
 
+mod journal;
 mod sync;
+
+use journal::Journal;
 
 pub use sync::{Imported, Version};
 
@@ -243,6 +246,7 @@ impl Record {
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Page {
+    pub entries: usize,
     pub records: Vec<Record>,
     pub next: Option<Cursor>,
 }
@@ -379,6 +383,13 @@ impl Storage {
         }
     }
 
+    pub fn for_fixture(dir: PathBuf, key: DataKey) -> Result<Self, Error> {
+        let keys = StateKeys::derive(&key);
+        let storage = Self::new(dir, crate::MemoryKey::new(key));
+        Device::seed_fixture(&storage.state_path(), keys)?;
+        Ok(storage)
+    }
+
     pub fn with_clock(mut self, clock: impl Clock + 'static) -> Self {
         self.clock = Arc::new(clock);
         self
@@ -486,7 +497,21 @@ impl Storage {
     }
 
     pub fn open(&self, namespace: &str, limits: Limits) -> Result<Store, Error> {
-        self.open_as(namespace, namespace, limits, None)
+        self.open_as(namespace, namespace, limits, None, Recovery::DropDamaged)
+    }
+
+    pub fn open_preserving(
+        &self,
+        namespace: &str,
+        limits: Limits,
+        create: bool,
+    ) -> Result<Option<Store>, Error> {
+        validate_namespace(namespace)?;
+        if !create && !self.dir.join(namespace).try_exists()? {
+            return Ok(None);
+        }
+        self.open_as(namespace, namespace, limits, None, Recovery::RequireAll)
+            .map(Some)
     }
 
     pub fn open_synced(&self, namespace: &str, limits: Limits, vault: &VaultKey) -> Result<Store, Error> {
@@ -511,7 +536,7 @@ impl Storage {
             ));
         }
         validate_namespace(synced_name)?;
-        self.open_as(namespace, synced_name, limits, Some(vault))
+        self.open_as(namespace, synced_name, limits, Some(vault), Recovery::DropDamaged)
     }
 
     fn open_as(
@@ -520,6 +545,7 @@ impl Storage {
         synced_name: &str,
         limits: Limits,
         vault: Option<&VaultKey>,
+        recovery: Recovery,
     ) -> Result<Store, Error> {
         validate_namespace(namespace)?;
         limits.validate()?;
@@ -579,6 +605,11 @@ impl Storage {
 
         let check = dir.join(CHECK);
         let write_check = verify_key(&keys, &check, !found.is_empty(), !unreadable.is_empty())?;
+        if recovery == Recovery::RequireAll
+            && (!unreadable.is_empty() || report.skipped_records != 0 || !foreign.is_empty())
+        {
+            return Err(Error::Unreadable(format!("every record in {namespace}")));
+        }
         let device = self.device(&data_key)?;
         if write_check {
             write_key_check(&keys, &check)?;
@@ -665,6 +696,7 @@ impl Storage {
         let mut state = State {
             limits,
             synced,
+            changes: None,
             records: HashMap::new(),
             order: BTreeSet::new(),
             blobs,
@@ -674,13 +706,10 @@ impl Storage {
             pending: HashMap::new(),
         };
         for (id, meta) in live {
-            let intact = meta.blobs.iter().all(|blob| {
-                state
-                    .blobs
-                    .get(&blob.handle)
-                    .is_some_and(|entry| entry.len == blob.len)
-            });
-            if !intact && !synced {
+            if !synced && state.missing_blobs(&meta) {
+                if recovery == Recovery::RequireAll {
+                    return Err(Error::Unreadable(format!("blobs for record {id}")));
+                }
                 report.corrupt_records += 1;
                 remove_if_exists(&paths.records.join(id.file_name()))?;
                 continue;
@@ -702,7 +731,16 @@ impl Storage {
         sync_dir(&paths.blobs)?;
 
         state.total += state.blobs.values().map(|entry| entry.len).sum::<u64>();
+        if recovery == Recovery::RequireAll
+            && (state.records.len() > limits.max_entries || state.total > limits.max_total_bytes)
+        {
+            return Err(Error::QuotaExceeded {
+                entries: state.records.len(),
+                bytes: state.total,
+            });
+        }
         let store = Store {
+            recovery,
             namespace: namespace.to_owned(),
             paths,
             keys,
@@ -727,6 +765,14 @@ impl Storage {
 
     pub fn exists(&self, namespace: &str) -> bool {
         validate_namespace(namespace).is_ok() && self.dir.join(namespace).is_dir()
+    }
+
+    pub fn has_records(&self, namespace: &str) -> bool {
+        validate_namespace(namespace).is_ok()
+            && match fs::read_dir(self.dir.join(namespace).join(RECORDS)) {
+                Ok(mut entries) => entries.next().is_some(),
+                Err(error) => error.kind() != io::ErrorKind::NotFound,
+            }
     }
 
     pub fn discard(&self, namespace: &str) -> Result<(), Error> {
@@ -1099,7 +1145,15 @@ fn read_header(keys: &NamespaceKeys, path: &Path, id: &RecordId) -> Result<Optio
     Ok(Some(Meta::from(&header)))
 }
 
+pub struct Changes {
+    pub entries: usize,
+    pub checkpoint: String,
+    pub records: Vec<Record>,
+    pub removed: Vec<RecordId>,
+}
+
 struct State {
+    changes: Option<Journal<RecordId>>,
     limits: Limits,
     synced: bool,
     records: HashMap<RecordId, Meta>,
@@ -1111,9 +1165,25 @@ struct State {
     pending: HashMap<RecordId, Meta>,
 }
 
+impl Journal<RecordId> {
+    fn checkpoint(&self) -> String {
+        format!("{}:{}", self.epoch, self.revision)
+    }
+}
+
 impl State {
+    fn usage(&self) -> Usage {
+        Usage {
+            entries: self.records.len(),
+            bytes: self.total,
+        }
+    }
+
     fn insert(&mut self, id: RecordId, meta: Meta) {
         self.total += meta.body_len;
+        if let Some(changes) = &mut self.changes {
+            changes.record(id);
+        }
         self.order.insert((meta.stamp, id));
         self.records.insert(id, meta);
     }
@@ -1140,15 +1210,20 @@ impl State {
     }
 
     fn missing_blobs(&self, meta: &Meta) -> bool {
-        meta.blobs.iter().any(|blob| {
-            self.blobs
-                .get(&blob.handle)
-                .is_none_or(|entry| entry.len != blob.len)
-        })
+        meta.blobs.iter().any(|blob| !self.has_blob(blob))
+    }
+
+    fn has_blob(&self, blob: &BlobRef) -> bool {
+        self.blobs
+            .get(&blob.handle)
+            .is_some_and(|entry| entry.len == blob.len)
     }
 
     fn forget(&mut self, id: &RecordId) -> Option<Meta> {
         let meta = self.records.remove(id)?;
+        if let Some(changes) = &mut self.changes {
+            changes.record(*id);
+        }
         self.order.remove(&(meta.stamp, *id));
         self.total -= meta.body_len;
         Some(meta)
@@ -1156,6 +1231,76 @@ impl State {
 
     fn oldest(&self) -> Option<RecordId> {
         self.order.first().map(|(_, id)| *id)
+    }
+
+    fn evictions(
+        &self,
+        id: RecordId,
+        body_len: u64,
+        blobs: &[BlobRef],
+        candidates: &[Cursor],
+    ) -> Result<Vec<RecordId>, Error> {
+        let mut incoming = HashSet::new();
+        let mut bytes = self.total + body_len;
+        for blob in blobs {
+            if incoming.insert(blob.handle) {
+                bytes = bytes + blob.len - self.blobs.get(&blob.handle).map_or(0, |entry| entry.len);
+            }
+        }
+        let mut entries = self.records.len() + 1;
+        for (pending_id, meta) in &self.pending {
+            if *pending_id != id
+                && meta
+                    .blobs
+                    .iter()
+                    .all(|blob| self.has_blob(blob) || blobs.contains(blob))
+            {
+                entries += 1;
+                bytes += meta.body_len;
+            }
+        }
+        let mut removed_refs = HashMap::new();
+        let mut freed_blobs = |meta: &Meta| {
+            let mut freed = 0;
+            for blob in &meta.blobs {
+                if incoming.contains(&blob.handle) || self.protected.contains(&blob.handle) {
+                    continue;
+                }
+                let removed = removed_refs.entry(blob.handle).or_insert(0);
+                *removed += 1;
+                if let Some(entry) = self.blobs.get(&blob.handle)
+                    && entry.refs == *removed
+                {
+                    freed += entry.len;
+                }
+            }
+            freed
+        };
+        if let Some(replaced) = self.records.get(&id) {
+            entries -= 1;
+            bytes -= replaced.body_len + freed_blobs(replaced);
+        } else if let Some(pending) = self.pending.get(&id) {
+            bytes -= freed_blobs(pending);
+        }
+        let mut selected = Vec::new();
+        let mut seen = HashSet::new();
+        let mut candidates = candidates.iter();
+        while entries > self.limits.max_entries || bytes > self.limits.max_total_bytes {
+            let Some(candidate) = candidates.next() else {
+                return Err(Error::QuotaExceeded { entries, bytes });
+            };
+            if candidate.id == id
+                || !self.order.contains(&(candidate.stamp, candidate.id))
+                || !seen.insert(candidate.id)
+            {
+                continue;
+            }
+            entries -= 1;
+            let victim = &self.records[&candidate.id];
+            bytes -= victim.body_len + freed_blobs(victim);
+            selected.push(candidate.id);
+        }
+        Ok(selected)
     }
 
     fn current(&self, id: &RecordId) -> Option<&Meta> {
@@ -1185,7 +1330,14 @@ impl From<&Header> for Meta {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Recovery {
+    DropDamaged,
+    RequireAll,
+}
+
 pub struct Store {
+    recovery: Recovery,
     namespace: String,
     paths: Paths,
     keys: NamespaceKeys,
@@ -1234,11 +1386,69 @@ impl Store {
     }
 
     pub fn usage(&self) -> Usage {
-        let state = self.state();
-        Usage {
-            entries: state.records.len(),
-            bytes: state.total,
+        self.state().usage()
+    }
+
+    pub fn checkpoint(&self) -> Result<(String, Usage), Error> {
+        let mut state = self.state();
+        if let Some(changes) = &state.changes {
+            return Ok((changes.checkpoint(), state.usage()));
         }
+        let changes = Journal {
+            epoch: getrandom::u64().map_err(|error| Error::Io(io::Error::other(error)))?,
+            revision: 0,
+            entries: Vec::new(),
+        };
+        let checkpoint = changes.checkpoint();
+        state.changes = Some(changes);
+        Ok((checkpoint, state.usage()))
+    }
+
+    pub fn changes(&self, since: &str, max_bytes: u64) -> Result<Option<Changes>, Error> {
+        let mut state = self.state();
+        let Some(journal) = &state.changes else {
+            return Ok(None);
+        };
+        let Some((epoch, revision)) = since.split_once(':') else {
+            return Ok(None);
+        };
+        let (Ok(epoch), Ok(revision)) = (epoch.parse(), revision.parse()) else {
+            return Ok(None);
+        };
+        let Some(ids) = journal.since(epoch, revision) else {
+            return Ok(None);
+        };
+        let checkpoint = journal.checkpoint();
+        let mut missing: BTreeSet<_> = ids.iter().copied().collect();
+        let mut live = Vec::new();
+        let mut remaining = max_bytes;
+        for (_, id) in state.order.iter().rev() {
+            if !missing.remove(id) {
+                break;
+            }
+            let Some(left) = remaining.checked_sub(state.records[id].body_len) else {
+                return Ok(None);
+            };
+            remaining = left;
+            live.push(*id);
+        }
+        if missing.iter().any(|id| state.records.contains_key(id)) {
+            return Ok(None);
+        }
+        let mut records = Vec::with_capacity(live.len());
+        for id in live {
+            match self.read_record(&mut state, &id) {
+                Ok(record) => records.push(record),
+                Err(Error::Corrupt(_)) => return Ok(None),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(Some(Changes {
+            entries: state.records.len(),
+            checkpoint,
+            records,
+            removed: missing.into_iter().collect(),
+        }))
     }
 
     pub fn key_id(&self, key: &str) -> RecordId {
@@ -1254,28 +1464,40 @@ impl Store {
     }
 
     pub fn put(&self, record: NewRecord) -> Result<Record, Error> {
-        self.write(RecordId::random()?, None, record, false)
+        self.write(None, record, None)
     }
 
     pub fn put_within_limits(&self, record: NewRecord) -> Result<Record, Error> {
-        self.write(RecordId::random()?, None, record, true)
+        self.write(None, record, Some(&[]))
     }
 
     pub fn upsert(&self, key: &str, record: NewRecord) -> Result<Record, Error> {
-        self.write(self.key_id(key), Some(key), record, false)
+        self.write(Some(key), record, None)
     }
 
     pub fn upsert_within_limits(&self, key: &str, record: NewRecord) -> Result<Record, Error> {
-        self.write(self.key_id(key), Some(key), record, true)
+        self.write(Some(key), record, Some(&[]))
+    }
+
+    pub fn put_evicting(
+        &self,
+        key: Option<&str>,
+        record: NewRecord,
+        candidates: &[Cursor],
+    ) -> Result<Record, Error> {
+        self.write(key, record, Some(candidates))
     }
 
     fn write(
         &self,
-        id: RecordId,
         key: Option<&str>,
         record: NewRecord,
-        within_limits: bool,
+        candidates: Option<&[Cursor]>,
     ) -> Result<Record, Error> {
+        let id = match key {
+            Some(key) => self.key_id(key),
+            None => RecordId::random()?,
+        };
         let NewRecord { data, blobs } = record;
         let blobs: Vec<Zeroizing<Vec<u8>>> = blobs.into_iter().map(Zeroizing::new).collect();
         if blobs.len() > MAX_BLOBS_PER_RECORD {
@@ -1292,48 +1514,28 @@ impl Store {
         if bytes > limit {
             return Err(Error::TooLarge { bytes, limit });
         }
-        let handles: Vec<BlobHandle> = blobs
+        let refs: Vec<_> = blobs
             .iter()
-            .map(|blob| BlobHandle(self.keys.blob_handle(blob)))
+            .map(|blob| BlobRef {
+                handle: BlobHandle(self.keys.blob_handle(blob)),
+                len: blob.len() as u64,
+            })
             .collect();
-        if within_limits {
+        let evictions = if let Some(candidates) = candidates {
             self.enforce(&mut state)?;
-            let mut new_blobs = HashSet::new();
-            let new_blob_bytes: u64 = handles
-                .iter()
-                .zip(&blobs)
-                .filter(|(handle, _)| !state.blobs.contains_key(handle) && new_blobs.insert(**handle))
-                .map(|(_, blob)| blob.len() as u64)
-                .sum();
-            let replaced = state.records.get(&id);
-            let entries = state.records.len() + usize::from(replaced.is_none());
-            let freed: u64 = replaced.map_or(0, |meta| {
-                meta.body_len
-                    + meta
-                        .blobs
-                        .iter()
-                        .filter(|blob| !handles.contains(&blob.handle))
-                        .filter(|blob| state.blobs.get(&blob.handle).is_some_and(|entry| entry.refs == 1))
-                        .map(|blob| blob.len)
-                        .sum::<u64>()
-            });
-            let bytes = (state.total + body.len() as u64 + new_blob_bytes).saturating_sub(freed);
-            if entries > state.limits.max_entries || bytes > state.limits.max_total_bytes {
-                return Err(Error::QuotaExceeded { entries, bytes });
-            }
-        }
+            state.evictions(id, body.len() as u64, &refs, candidates)?
+        } else {
+            Vec::new()
+        };
 
-        let mut refs = Vec::with_capacity(blobs.len());
         let mut written = HashMap::new();
-        for (blob, &handle) in blobs.iter().zip(&handles) {
-            let len = blob.len() as u64;
-            let stored = state.blobs.get(&handle).is_some_and(|entry| entry.len == len);
-            if !stored && !written.contains_key(&handle) {
+        for (blob, reference) in blobs.iter().zip(&refs) {
+            let BlobRef { handle, len } = *reference;
+            if !state.has_blob(reference) && !written.contains_key(&handle) {
                 Staged::write(&self.paths.tmp, &seal_blob(&self.keys, &handle, blob)?)?
                     .commit(&self.paths.blobs.join(handle.file_name()))?;
                 written.insert(handle, len);
             }
-            refs.push(BlobRef { handle, len });
         }
         drop(blobs);
 
@@ -1373,6 +1575,9 @@ impl Store {
         state.count_refs(&meta);
         self.drop_version(&mut state, &id)?;
         state.place(id, meta);
+        for victim in evictions {
+            self.remove(&mut state, &victim)?;
+        }
         self.promote_pending(&mut state);
         let record = Record {
             id,
@@ -1394,20 +1599,40 @@ impl Store {
     }
 
     pub fn list(&self, before: Option<&Cursor>, limit: usize) -> Result<Page, Error> {
+        self.list_ordered(before, limit, false)
+    }
+
+    pub fn list_ordered(
+        &self,
+        before: Option<&Cursor>,
+        limit: usize,
+        oldest_first: bool,
+    ) -> Result<Page, Error> {
+        use std::ops::Bound::{Excluded, Unbounded};
         let limit = limit.clamp(1, MAX_PAGE);
         let mut state = self.state();
         let mut page = Page::default();
         let mut cursor = before.map(|cursor| (cursor.stamp, cursor.id));
         loop {
-            let keys: Vec<(Stamp, RecordId)> = match cursor {
-                Some(before) => state.order.range(..before),
-                None => state.order.range(..),
-            }
-            .rev()
-            .take(limit - page.records.len())
-            .copied()
-            .collect();
-            let Some(&oldest) = keys.last() else {
+            let remaining = limit - page.records.len();
+            let bound = cursor.map_or(Unbounded, Excluded);
+            let keys: Vec<_> = if oldest_first {
+                state
+                    .order
+                    .range((bound, Unbounded))
+                    .take(remaining)
+                    .copied()
+                    .collect()
+            } else {
+                state
+                    .order
+                    .range((Unbounded, bound))
+                    .rev()
+                    .take(remaining)
+                    .copied()
+                    .collect()
+            };
+            let Some(&last) = keys.last() else {
                 break;
             };
             for (_, id) in keys {
@@ -1417,15 +1642,21 @@ impl Store {
                     Err(error) => return Err(error),
                 }
             }
-            cursor = Some(oldest);
+            cursor = Some(last);
             if page.records.len() == limit {
                 break;
             }
         }
-        page.next = match page.records.last() {
-            Some(last) if state.order.range(..(last.stamp, last.id)).next().is_some() => Some(last.cursor()),
-            _ => None,
-        };
+        if let Some(last) = page.records.last() {
+            let bound = Excluded((last.stamp, last.id));
+            let more = if oldest_first {
+                state.order.range((bound, Unbounded)).next().is_some()
+            } else {
+                state.order.range((Unbounded, bound)).next_back().is_some()
+            };
+            page.next = more.then(|| last.cursor());
+        }
+        page.entries = state.records.len();
         Ok(page)
     }
 
@@ -1472,7 +1703,16 @@ impl Store {
     }
 
     pub fn delete(&self, id: &RecordId) -> Result<bool, Error> {
+        self.delete_if_current(id, None)
+    }
+
+    pub fn delete_if_current(&self, id: &RecordId, version: Option<Cursor>) -> Result<bool, Error> {
         let mut state = self.state();
+        if let Some(version) = version
+            && (version.id != *id || !state.order.contains(&(version.stamp, *id)))
+        {
+            return Ok(false);
+        }
         let Some(created_at) = state
             .records
             .get(id)
@@ -1539,21 +1779,14 @@ impl Store {
         self.enforce(&mut state)
     }
 
-    fn age_start(state: &State, meta: &Meta) -> u64 {
-        match state.synced {
-            true => meta.stamp.hlc >> COUNTER_BITS,
-            false => meta.created_at,
-        }
-    }
-
     fn enforce(&self, state: &mut State) -> Result<usize, Error> {
         let mut removed = 0;
-        if let Some(cutoff) = self.age_cutoff(state) {
+        if let Some(limit) = self.age_limit(state) {
             let expired: Vec<RecordId> = state
                 .records
                 .iter()
                 .chain(&state.pending)
-                .filter(|(_, meta)| Self::age_start(state, meta) < cutoff)
+                .filter(|(_, meta)| limit.expired(meta.created_at, meta.stamp.hlc))
                 .map(|(id, _)| *id)
                 .collect();
             for id in expired {
@@ -1571,15 +1804,18 @@ impl Store {
         Ok(removed)
     }
 
-    fn age_cutoff(&self, state: &State) -> Option<u64> {
+    fn age_limit(&self, state: &State) -> Option<hlc::AgeLimit> {
         let max_age = state.limits.max_age?;
         let now = unix_millis(self.clock.now());
-        Some(now.saturating_sub(u64::try_from(max_age.as_millis()).unwrap_or(u64::MAX)))
+        Some(hlc::AgeLimit::new(state.synced, now, max_age.as_millis()))
     }
 
     fn read_record(&self, state: &mut State, id: &RecordId) -> Result<Record, Error> {
         match self.decode_record(state, id) {
             Err(Error::Corrupt(what)) => {
+                if self.recovery == Recovery::RequireAll {
+                    return Err(Error::Unreadable(what));
+                }
                 self.remove(state, id)?;
                 Err(Error::Corrupt(what))
             }

@@ -6,10 +6,11 @@ const PACKAGE_JSON: &str = "package.json";
 const MAX_SHADERS: usize = 16;
 pub(crate) const MAX_SHADER_BYTES: u64 = 32 * 1024;
 const HINT: &str = "`shaders` takes `{ \"<name>\": { \"title\": \"<title>\", \"file\": \"<file>.wgsl\" } }`; see docs/features/shaders.md.";
-const CODE_KEYS: [&str; 7] = [
+const CODE_KEYS: [&str; 8] = [
     "main",
     "defaultSearch",
     "emptyQuery",
+    "catalogueFirst",
     "match",
     "preferences",
     "capabilities",

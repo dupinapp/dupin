@@ -35,7 +35,7 @@ mod platform {
         unsafe { sandbox_check(libc::getpid(), std::ptr::null(), 0) == 1 }
     }
 
-    const PROFILE: &CStr = c"(version 1)\n(deny default)\n";
+    pub(super) const PROFILE: &CStr = c"(version 1)\n(deny default)\n";
 
     pub fn enter() -> Result<(), String> {
         let mut error = std::ptr::null_mut();
@@ -75,3 +75,8 @@ mod platform {
 }
 
 pub use platform::{enter, inherited};
+
+#[cfg(target_os = "macos")]
+pub const PROFILE_BYTES: &[u8] = platform::PROFILE.to_bytes();
+#[cfg(not(target_os = "macos"))]
+pub const PROFILE_BYTES: &[u8] = b"unsupported";

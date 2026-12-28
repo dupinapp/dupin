@@ -141,7 +141,7 @@ pub fn check(advanced: &Advanced) -> Result<(), String> {
             })
     };
     for (name, stages) in &advanced.sources {
-        let table = format!("[advanced.sources.{name}]");
+        let table = format!("advanced.sources.{name}");
         let found = source(&table, name)?;
         if found.matcher.is_none() {
             return Err(format!(
@@ -178,6 +178,11 @@ pub fn check(advanced: &Advanced) -> Result<(), String> {
         if found.command == crate::features::files::BROWSE {
             return Err(format!(
                 "{route} names `{name}`, which lists only a folder being browsed"
+            ));
+        }
+        if found.command == crate::features::recent::FOLDERS {
+            return Err(format!(
+                "{route} names `{name}`, which only its own keyword searches"
             ));
         }
     }
@@ -274,6 +279,7 @@ impl BatchStage for GuestFilter {
             return None;
         }
         let bridge = self.guests.bridge.get()?;
+        let call = bridge.begin(&extension.package, &extension.revision, Trigger::Query)?;
         let mut permits = Vec::new();
         for request in self.requests() {
             match bridge.authorize(&extension.package, &request, Trigger::Query) {
@@ -293,6 +299,7 @@ impl BatchStage for GuestFilter {
             &self.filter,
             &input,
             crate::extensions::deadline_in(FILTER_DEADLINE),
+            &|| !call.services.active(),
         ) {
             Ok(hits) => hits,
             Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
@@ -302,7 +309,7 @@ impl BatchStage for GuestFilter {
             }
             Err(dupin_js_runtime::RunError::Cancelled) => return None,
         };
-        let still_permitted = permits.iter().all(|permit| bridge.validate(permit));
+        let still_permitted = call.services.active() && permits.iter().all(|permit| bridge.validate(permit));
         if !still_permitted {
             return None;
         }
@@ -333,6 +340,7 @@ fn provided(extensions: &[Arc<Extension>]) -> Vec<Provided> {
                 .map(|((kind, name), provision)| Provided {
                     kind: kind_name(*kind),
                     package: extension.id.clone(),
+                    recipient: extension.package.as_str().to_owned(),
                     name: name.clone(),
                     title: provision.title.clone(),
                     confirm: provision.confirm,
@@ -450,7 +458,14 @@ mod tests {
         let rows = composition.rows("apps");
         let folder = composition.rows("folder");
         let configured = advanced(
-            "[advanced.sources.apps]\nmatcher = \"builtin.prefix\"\n[advanced.sources.folder]\nsorter = \"builtin.title\"",
+            r#"{
+  "advanced": {
+    "sources": {
+      "apps": { "matcher": "builtin.prefix" },
+      "folder": { "sorter": "builtin.title" }
+    }
+  }
+}"#,
         );
         check(&configured).unwrap();
         assert_eq!(
@@ -477,12 +492,52 @@ mod tests {
     }
 
     #[test]
+    fn kana_matches_installed_app_titles_only_when_configured() {
+        use dupin_core::{Provider, Request};
+
+        let composition = Composition::native(dupin_mac::kinds::native());
+        let apps = dupin_mac::AppsProvider::fixed(
+            ["カメラ", "Kamera", "Kamrea"]
+                .map(|name| (format!("/Applications/{name}.app").into(), name.into(), vec![])),
+            composition.rows("apps"),
+        );
+        let search = |query: &str| {
+            let mut found = Vec::new();
+            apps.search(&Request::detached(query, 10), &mut |items| found.extend(items))
+                .unwrap();
+            found
+        };
+        assert!(search("かmeラ").is_empty());
+        let kana = advanced(r#"{ "advanced": { "sources": { "apps": { "matcher": "builtin.kana" } } } }"#);
+        check(&kana).unwrap();
+        assert!(composition.apply(&kana).sources);
+        let results = search("kamera");
+        assert_eq!(
+            results
+                .iter()
+                .map(dupin_core::Item::display_title)
+                .collect::<Vec<_>>(),
+            ["Kamera", "カメラ", "Kamrea"]
+        );
+        assert_eq!(results[1].matched, [0, 1, 2]);
+        assert_eq!(search("かmeラ").len(), 3);
+        assert!(composition.apply(&Advanced::default()).sources);
+        assert!(search("かmeラ").is_empty());
+    }
+
+    #[test]
     fn configured_kind_actions_reach_rows_built_from_the_composition() {
         let composition = Composition::native(dupin_mac::kinds::native());
         let rows = composition.rows("folder");
         assert_eq!(
             composition.apply(&advanced(
-                "[[advanced.kinds.file.actions]]\ntitle = \"Open in Zed\"\nscript = \"open-in-zed\""
+                r#"{
+  "advanced": {
+    "kinds": {
+      "file": { "actions": [{ "title": "Open in Zed", "script": "open-in-zed" }] }
+    }
+  }
+}"#
             )),
             Recomposed {
                 sources: false,
@@ -503,22 +558,21 @@ mod tests {
     fn settings_list_the_composition_and_nothing_without_one() {
         assert!(summary(&Advanced::default()).is_empty());
         let configured = advanced(
-            r#"
-[advanced.sources.apps]
-matcher = "builtin.prefix"
-sorter = "builtin.title"
-[advanced.commands.default]
-append_sources = ["files"]
-[[advanced.kinds.file.actions]]
-title = "Open in Zed"
-script = "open-in-zed"
-[[advanced.kinds.text.actions]]
-title = "Translate"
-url = "https://translate.example/?q={text}"
-[advanced.kinds.app]
-hide = ["quick-look"]
-order = ["reveal"]
-"#,
+            r#"{
+  "advanced": {
+    "sources": { "apps": { "matcher": "builtin.prefix", "sorter": "builtin.title" } },
+    "commands": { "default": { "append_sources": ["files"] } },
+    "kinds": {
+      "file": { "actions": [{ "title": "Open in Zed", "script": "open-in-zed" }] },
+      "text": {
+        "actions": [
+          { "title": "Translate", "url": "https://translate.example/?q={text}" }
+        ]
+      },
+      "app": { "hide": ["quick-look"], "order": ["reveal"] }
+    }
+  }
+}"#,
         );
         assert_eq!(
             summary(&configured),
@@ -546,20 +600,31 @@ order = ["reveal"]
                 .collect();
             (providers, configured.notice)
         };
-        let (before, notice) = defaults("show_recent = true");
+        let (before, notice) = defaults(r#"{ "show_recent": true }"#);
         assert_eq!(notice, None);
         let (after, notice) = defaults(
-            "show_recent = true\n[advanced.commands.default]\nappend_sources = [\"files.contents\", \"files\"]",
+            r#"{
+  "show_recent": true,
+  "advanced": {
+    "commands": { "default": { "append_sources": ["files.contents", "files"] } }
+  }
+}"#,
         );
         assert_eq!(notice, None);
         assert_eq!(after[..before.len()], before[..]);
         assert_eq!(after[before.len()..], ["files.contents", "files.names"]);
-        let (shown, notice) =
-            defaults("show_recent = true\n[advanced.commands.default]\nappend_sources = [\"recent\"]");
+        let (shown, notice) = defaults(
+            r#"{ "show_recent": true, "advanced": { "commands": { "default": { "append_sources": ["recent"] } } } }"#,
+        );
         assert_eq!(notice, None);
         assert_eq!(shown, before, "recent items are already part of the main search");
         let (around, notice) = defaults(
-            "show_recent = true\n[advanced.commands.default]\nappend_sources = [\"files.contents\", \"recent\", \"files\"]",
+            r#"{
+  "show_recent": true,
+  "advanced": {
+    "commands": { "default": { "append_sources": ["files.contents", "recent", "files"] } }
+  }
+}"#,
         );
         assert_eq!(notice, None);
         assert_eq!(
@@ -567,7 +632,8 @@ order = ["reveal"]
             ["files.contents", "files.names"],
             "a source the main search already has leaves the order alone"
         );
-        let (off, notice) = defaults("[advanced.commands.default]\nappend_sources = [\"recent\"]");
+        let (off, notice) =
+            defaults(r#"{ "advanced": { "commands": { "default": { "append_sources": ["recent"] } } } }"#);
         assert!(!off.iter().any(|id| id == "recent.items"));
         assert!(notice.unwrap().contains("names `recent`, whose feature is off"));
     }
@@ -636,7 +702,7 @@ export const filters = {
         let apps = composition.rows("apps");
         let stages = || apps.filters.current();
         composition.apply(&advanced(
-            "[advanced.sources.apps]\nmatcher = \"kana/romaji\"\nsorter = \"kana/longest\"",
+            r#"{ "advanced": { "sources": { "apps": { "matcher": "kana/romaji", "sorter": "kana/longest" } } } }"#,
         ));
         let titles = ["Safari", "Notes", "Safari Technology Preview"];
         assert_eq!(stages().batch_matches("saf", &titles), None, "no bridge yet");
@@ -667,19 +733,25 @@ export const filters = {
             .collect();
         assert_eq!(scores, [Some(6), None, Some(25)]);
 
-        composition.apply(&advanced("[advanced.sources.apps]\nsorter = \"kana/spin\""));
+        composition.apply(&advanced(
+            r#"{ "advanced": { "sources": { "apps": { "sorter": "kana/spin" } } } }"#,
+        ));
         let started = crate::extensions::host_now();
         assert_eq!(stages().batch_order(&titles), None, "an overrun falls back");
         let spent = crate::extensions::host_now() - started;
         assert!(spent < Duration::from_secs(2), "{spent:?}");
 
-        composition.apply(&advanced("[advanced.sources.apps]\nmatcher = \"kana/longest\""));
+        composition.apply(&advanced(
+            r#"{ "advanced": { "sources": { "apps": { "matcher": "kana/longest" } } } }"#,
+        ));
         assert_eq!(
             stages().batch_matches("saf", &titles),
             None,
             "a sorter can't stand in for a matcher"
         );
-        composition.apply(&advanced("[advanced.sources.apps]\nmatcher = \"kana/romaji\""));
+        composition.apply(&advanced(
+            r#"{ "advanced": { "sources": { "apps": { "matcher": "kana/romaji" } } } }"#,
+        ));
         bridge
             .revoke(&extension.package, &"rows:app".parse().unwrap())
             .unwrap();
@@ -703,7 +775,14 @@ export const filters = {
 
         let composition = Composition::native(dupin_mac::kinds::native());
         composition.apply(&advanced(
-            "[[advanced.kinds.file.actions]]\ntitle = \"Upload\"\nextension = \"uploader/upload\"\n[[advanced.kinds.text.actions]]\ntitle = \"Send\"\nextension = \"uploader/send\"",
+            r#"{
+  "advanced": {
+    "kinds": {
+      "file": { "actions": [{ "title": "Upload", "extension": "uploader/upload" }] },
+      "text": { "actions": [{ "title": "Send", "extension": "uploader/send" }] }
+    }
+  }
+}"#,
         ));
         let file = Subject::File {
             path: "/Users/test/a.txt".into(),
@@ -720,6 +799,7 @@ export const filters = {
                     request: ExtensionRequest::Kind {
                         action: "upload".into(),
                         subject: file.clone(),
+                        source: None,
                     },
                 },
             )
@@ -729,9 +809,9 @@ export const filters = {
         assert!(
             composition
                 .kinds()
-                .configured(&text, "Text", Producer::Extension)
+                .configured(&text, "Text", Producer::Extension("guest"))
                 .is_empty(),
-            "another extension's rows never reach a package's kind action"
+            "an action without an explicit source never receives another extension's rows"
         );
         assert_eq!(
             composition
@@ -759,39 +839,43 @@ export const filters = {
     fn names_dupin_lacks_and_unsupported_stages_are_rejected_by_name() {
         for (source, expected) in [
             (
-                "[advanced.sources.aps]\nmatcher = \"builtin.prefix\"",
-                "[advanced.sources.aps] names `aps`, which isn't a source Dupin has (files, files.contents, folder, apps, recent)",
+                r#"{ "advanced": { "sources": { "aps": { "matcher": "builtin.prefix" } } } }"#,
+                "advanced.sources.aps names `aps`, which isn't a source Dupin has (files, files.contents, folder, apps, recent, recent.folders)",
             ),
             (
-                "[advanced.sources.files]\nmatcher = \"builtin.prefix\"",
-                "[advanced.sources.files]: `files` matches through an index of its own",
+                r#"{ "advanced": { "sources": { "files": { "matcher": "builtin.prefix" } } } }"#,
+                "advanced.sources.files: `files` matches through an index of its own",
             ),
             (
-                "[advanced.sources.apps]\nmatcher = \"builtin.prefx\"",
-                "`builtin.prefx` isn't a matcher Dupin has (builtin.fuzzy, builtin.prefix)",
+                r#"{ "advanced": { "sources": { "apps": { "matcher": "builtin.prefx" } } } }"#,
+                "`builtin.prefx` isn't a matcher Dupin has (builtin.fuzzy, builtin.kana, builtin.prefix)",
             ),
             (
-                "[advanced.sources.apps]\nsorter = \"builtin.random\"",
+                r#"{ "advanced": { "sources": { "apps": { "sorter": "builtin.random" } } } }"#,
                 "`builtin.random` isn't a sorter Dupin has (builtin.relevance, builtin.title)",
             ),
             (
-                "[advanced.commands.default]\nappend_sources = [\"bookmarks\"]",
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["bookmarks"] } } } }"#,
                 "append_sources names `bookmarks`, which isn't a source Dupin has",
             ),
             (
-                "[advanced.commands.default]\nappend_sources = [\"apps\"]",
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["apps"] } } } }"#,
                 "which is the main search's own source",
             ),
             (
-                "[advanced.commands.default]\nappend_sources = [\"folder\"]",
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["folder"] } } } }"#,
                 "which lists only a folder being browsed",
+            ),
+            (
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["recent.folders"] } } } }"#,
+                "which only its own keyword searches",
             ),
         ] {
             let problem = check(&advanced(source)).unwrap_err();
             assert!(problem.contains(expected), "{source:?}: {problem}");
         }
         check(&advanced(
-            "[advanced.commands.default]\nappend_sources = [\"files\", \"recent\"]",
+            r#"{ "advanced": { "commands": { "default": { "append_sources": ["files", "recent"] } } } }"#,
         ))
         .unwrap();
     }

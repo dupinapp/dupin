@@ -55,9 +55,7 @@ impl BoundedOutput {
             Stream::Stdout => &mut self.stdout,
             Stream::Stderr => &mut self.stderr,
         };
-        let room = self.limit - kept.len();
-        self.truncated |= bytes.len() > room;
-        kept.extend_from_slice(&bytes[..bytes.len().min(room)]);
+        super::bounded::append(kept, &mut self.truncated, self.limit, bytes);
     }
 }
 

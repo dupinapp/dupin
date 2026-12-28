@@ -20,8 +20,17 @@ pub struct Lock {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct GitHubPublisher {
+    pub repository: std::num::NonZeroU64,
+    pub owner: std::num::NonZeroU64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Entry {
     pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<GitHubPublisher>,
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
     pub rev: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -33,6 +42,18 @@ pub struct Entry {
     pub keyword: Option<String>,
     #[serde(default)]
     pub requested: Vec<String>,
+}
+
+impl Entry {
+    pub fn provenance(&self) -> String {
+        if let Some(github) = &self.github {
+            return format!("github:{}:{}", github.repository, github.owner);
+        }
+        match &self.commit {
+            Some(commit) => format!("git:{}\0{commit}", self.source),
+            None => format!("path:{}", self.source),
+        }
+    }
 }
 
 impl Lock {
@@ -219,6 +240,7 @@ mod tests {
     fn entry() -> Entry {
         Entry {
             source: "github:ryo/word-count".into(),
+            github: None,
             rev: Some("v1.0.0".into()),
             commit: Some("a".repeat(40)),
             content_hash: "blake3:00".into(),

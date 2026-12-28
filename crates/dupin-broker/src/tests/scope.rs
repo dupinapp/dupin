@@ -37,6 +37,7 @@ fn scope_keys_round_trip_through_their_written_form() {
         "clipboard:read",
         "clipboard:write",
         "clipboard:watch",
+        "clipboard:fulltext",
         "clipboard:paste",
         "dictionary",
         "calculator",
@@ -44,6 +45,10 @@ fn scope_keys_round_trip_through_their_written_form() {
         "calendar",
         "windows:read",
         "windows:arrange",
+        "windows:list",
+        "windows:focus",
+        "windows:menu",
+        "windows:press",
         "context:frontmost",
         "context:document",
         "apps:read",
@@ -188,6 +193,7 @@ fn an_approval_covers_the_same_or_a_narrower_declaration_only() {
     let clipboard = |access| Scope::Clipboard { access };
     assert!(clipboard(ClipboardAccess::Read).covers(&clipboard(ClipboardAccess::Read)));
     assert!(!clipboard(ClipboardAccess::Write).covers(&clipboard(ClipboardAccess::Read)));
+    assert!(!clipboard(ClipboardAccess::Watch).covers(&clipboard(ClipboardAccess::FullText)));
     assert!(Scope::Dictionary.covers(&Scope::Dictionary));
     assert!(!Scope::Dictionary.covers(&storage(1, None)));
 }

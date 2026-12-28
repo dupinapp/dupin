@@ -1,0 +1,15 @@
+{
+	"name": "identifiers",
+	"version": "0.1.0",
+	"private": true,
+	"keywords": [
+		"dupin-extension"
+	],
+	"dupin": {
+		"title": "Identifiers",
+		"keyword": "uuid",
+		"icon": "sf:number",
+		"main": "main.ts",
+		"emptyQuery": true
+	}
+}

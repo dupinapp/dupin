@@ -20,6 +20,13 @@
 				"status": 0,
 				"stdout": "p4242\ncnode\nu501\nf23\nPTCP\nn127.0.0.1:5173\nf24\nPTCP\nn[::1]:5173\np321\ncSafari\nu501\nf40\nPUDP\nn*:*\nf41\nPUDP\nn[2a01::1]:62063->[2a01::2]:443\np1127\ncrapportd\nu501\nf13\nPTCP\nn*:49205\nf19\nPUDP\nn*:3722\np600\ncpostgres\nu501\nf7\nPTCP\nn127.0.0.1:5432\nf8\nPTCP\nn127.0.0.1:5432\n",
 				"stderr": ""
+			},
+			{
+				"profile": "directories",
+				"args": ["-nP", "-a", "-p", "1127,4242,600", "-d", "cwd", "-Fn0"],
+				"status": 0,
+				"stdout": "p4242\u0000\nfcwd\u0000n/Users/dev/orchard\u0000\np600\u0000\nfcwd\u0000n/\u0000\n",
+				"stderr": ""
 			}
 		]
 	},
@@ -62,8 +69,8 @@
 							}
 						],
 						"id": "TCP-5173-4242",
-						"keywords": ["node", "4242"],
-						"subtitle": "node · 4242 · 127.0.0.1, [::1]",
+						"keywords": ["node", "4242", "orchard", "localhost"],
+						"subtitle": "orchard · node · 4242 · 127.0.0.1, [::1]",
 						"title": "5173"
 					}
 				],
