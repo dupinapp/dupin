@@ -2,8 +2,11 @@ use dupin_broker::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, Request,
     WindowsAccess,
 };
+use dupin_host_services::reminders::MAX_REMINDERS;
+use serde_json::Value;
 
 use super::Host;
+use crate::call::reminders;
 use crate::services::{
     Apps, Audio, Bluetooth, Calculator, Clipboard, Contacts, Context, Dictionary, Reminders, Windows,
 };
@@ -21,16 +24,8 @@ pub(super) const CLIPBOARD: Source<dyn Clipboard> =
 pub(super) const CONTACTS: Source<dyn Contacts> =
     Source(Request::Contacts(ContactsAccess::Read), |s| &*s.contacts);
 pub(super) const DICTIONARY: Source<dyn Dictionary> = Source(Request::DictionaryLookup, |s| &*s.dictionary);
-pub(super) const DOCUMENT: Source<dyn Context> =
-    Source(Request::Context(ContextAccess::Document), |s| &*s.context);
-pub(super) const FRONTMOST: Source<dyn Context> =
-    Source(Request::Context(ContextAccess::Frontmost), |s| &*s.context);
 pub(super) const WINDOWS: Source<dyn Windows> =
     Source(Request::Windows(WindowsAccess::Read), |s| &*s.windows);
-
-pub(super) fn reminders(completed_days: u32) -> Source<dyn Reminders> {
-    Source(Request::RemindersRead { completed_days }, |s| &*s.reminders)
-}
 
 impl Host<'_> {
     pub(super) fn read<S: ?Sized, T>(
@@ -42,5 +37,24 @@ impl Host<'_> {
         let value = read(select(&self.session.bridge.services))?;
         self.session.release(&permit, self.asker)?;
         Ok(value)
+    }
+
+    pub(super) fn read_context(&self, access: ContextAccess) -> Result<Value, Failure> {
+        let source = Source::<dyn Context>(Request::Context(access), |s| &*s.context);
+        self.read(source, |context| match access {
+            ContextAccess::Frontmost => context.frontmost(),
+            ContextAccess::Document => context.document(),
+        })
+    }
+
+    pub(super) fn read_reminders(&self, read: reminders::Read) -> Result<Value, Failure> {
+        let completed_days = read.completed_days.unwrap_or(0);
+        let source = Source::<dyn Reminders>(Request::RemindersRead { completed_days }, |s| &*s.reminders);
+        self.read(source, |reminders| {
+            let limit = read
+                .limit
+                .map_or(MAX_REMINDERS, |limit| (limit as usize).min(MAX_REMINDERS));
+            reminders.list(read.query.as_deref(), completed_days, limit, &|| self.stopped())
+        })
     }
 }
