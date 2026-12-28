@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"type": "url",
+			"url": "https://example.com/hello world?x=1&y=2"
+		}
+	},
+	"steps": [
+		{
+			"query": "url encode"
+		},
+		{
+			"activate": "URL Encode Component",
+			"expect": {
+				"clipboard": ["https%3A%2F%2Fexample.com%2Fhello%20world%3Fx%3D1%26y%3D2"],
+				"panel": "hide"
+			}
+		}
+	]
+}

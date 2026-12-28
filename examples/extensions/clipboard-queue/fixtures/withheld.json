@@ -1,0 +1,18 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": null
+	},
+	"steps": [
+		{
+			"query": ""
+		},
+		{
+			"activate": "Add Clipboard Text",
+			"expect": {
+				"toasts": ["Copy non-blank text up to 8,192 UTF-16 units first."],
+				"clipboard": null
+			}
+		}
+	]
+}

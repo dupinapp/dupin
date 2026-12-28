@@ -1,0 +1,38 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"type": "url",
+			"url": "https://example.com/docs?q=1"
+		}
+	},
+	"steps": [
+		{
+			"query": ""
+		},
+		{
+			"activate": "Add Clipboard Text",
+			"expect": {
+				"storage": ["https://example.com/docs?q=1"],
+				"toasts": ["Added to queue"],
+				"clipboard": null
+			}
+		},
+		{
+			"query": ""
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"clipboard": ["https://example.com/docs?q=1"],
+				"panel": "paste",
+				"storage": [
+					{
+						"text": "https://example.com/docs?q=1",
+						"last": true
+					}
+				]
+			}
+		}
+	]
+}

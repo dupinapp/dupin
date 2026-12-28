@@ -1,0 +1,59 @@
+{
+	"fixture": 1,
+	"replies": {
+		"storage": ["first"],
+		"clipboard": {
+			"text": "second",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": ""
+		},
+		{
+			"select": 1
+		},
+		{
+			"activate": "Add Clipboard Text",
+			"expect": {
+				"storage": ["first", "second"],
+				"toasts": ["Added to queue"],
+				"clipboard": null
+			}
+		},
+		{
+			"query": ""
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"clipboard": ["first"],
+				"panel": "paste",
+				"storage": [
+					"second",
+					{
+						"text": "first",
+						"last": true
+					}
+				]
+			}
+		},
+		{
+			"query": ""
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"clipboard": ["second"],
+				"panel": "paste",
+				"storage": [
+					{
+						"text": "second",
+						"last": true
+					}
+				]
+			}
+		}
+	]
+}

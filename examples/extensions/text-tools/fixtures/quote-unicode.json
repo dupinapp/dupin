@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "é 😀\r\nline 2",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Markdown Quote"
+		},
+		{
+			"activate": "Markdown Quote",
+			"expect": {
+				"clipboard": ["> é 😀\n> line 2"],
+				"panel": "hide"
+			}
+		}
+	]
+}

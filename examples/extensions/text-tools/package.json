@@ -1,0 +1,21 @@
+{
+	"name": "text-tools",
+	"version": "0.1.0",
+	"private": true,
+	"keywords": [
+		"dupin-extension"
+	],
+	"dupin": {
+		"title": "Text Tools",
+		"keyword": "transform",
+		"icon": "sf:textformat",
+		"main": "main.ts",
+		"emptyQuery": true,
+		"capabilities": {
+			"clipboard": [
+				"read",
+				"write"
+			]
+		}
+	}
+}
