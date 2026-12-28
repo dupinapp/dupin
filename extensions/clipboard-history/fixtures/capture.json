@@ -215,7 +215,8 @@
 								"run": {
 									"action": "copy",
 									"data": {
-										"id": "4273b27f4293df2996ae489a5f69309a"
+										"id": "4273b27f4293df2996ae489a5f69309a",
+										"kind": "text"
 									}
 								},
 								"title": "Copy"
@@ -303,7 +304,8 @@
 								"run": {
 									"action": "copy",
 									"data": {
-										"id": "06c39664da55e7a9b981b89670320a01"
+										"id": "06c39664da55e7a9b981b89670320a01",
+										"kind": "text"
 									}
 								},
 								"title": "Copy"
@@ -386,7 +388,8 @@
 								"run": {
 									"action": "copy",
 									"data": {
-										"id": "4273b27f4293df2996ae489a5f69309a"
+										"id": "4273b27f4293df2996ae489a5f69309a",
+										"kind": "text"
 									}
 								},
 								"title": "Copy"
@@ -428,7 +431,8 @@
 								"run": {
 									"action": "copy",
 									"data": {
-										"id": "06c39664da55e7a9b981b89670320a01"
+										"id": "06c39664da55e7a9b981b89670320a01",
+										"kind": "text"
 									}
 								},
 								"title": "Copy"
@@ -515,7 +519,8 @@
 								"run": {
 									"action": "copy",
 									"data": {
-										"id": "2bc2b5bd008964a21b9e05a9bbf7fb02"
+										"id": "2bc2b5bd008964a21b9e05a9bbf7fb02",
+										"kind": "text"
 									}
 								},
 								"title": "Copy"
