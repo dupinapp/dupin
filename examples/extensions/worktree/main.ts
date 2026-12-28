@@ -1,5 +1,7 @@
 import { exec } from 'dupin';
-import type { Item, Actions } from 'dupin';
+import type { Action, Actions, Item } from 'dupin';
+
+type Payloads = { github: { url: string }; editor: { path: string }; terminal: { path: string } };
 
 function directory(path: string): boolean {
 	return (
@@ -36,16 +38,13 @@ async function trees(root: string, words: string[]): Promise<Item[]> {
 			continue;
 		const title = root.split('/').at(-1) + ' · ' + label;
 		if (encodeURIComponent(title).replace(/%../g, 'x').length > 512) continue;
-		rows.push({
-			title,
-			subtitle: path,
-			actions: [
-				{ title: 'Open in VS Code', run: 'editor', data: { path } },
-				{ title: 'Open in Terminal', run: 'terminal', data: { path }, alternate: true },
-				{ title: 'Copy Path', copy: path },
-				...(branch ? [{ title: 'Copy Branch', copy: branch }] : []),
-			],
-		});
+		const actions = [
+			{ title: 'Open in VS Code', run: 'editor', data: { path } },
+			{ title: 'Open in Terminal', run: 'terminal', data: { path }, alternate: true },
+			{ title: 'Copy Path', copy: path },
+			...(branch ? [{ title: 'Copy Branch', copy: branch }] : []),
+		] satisfies Action<Payloads>[];
+		rows.push({ title, subtitle: path, actions });
 		if (rows.length === 50) break;
 	}
 	return rows;
@@ -71,22 +70,16 @@ function matches(path: string, project: string): boolean {
 export async function search(query: string): Promise<Item[]> {
 	if (query.includes('://')) {
 		const repo = repository(query);
-		return repo
-			? [
-					{
-						title: 'Find GitHub Worktrees',
-						subtitle: repo,
-						actions: [
-							{
-								title: 'Find GitHub Worktrees',
-								run: 'github',
-								data: { url: query },
-								confirm: 'Search local worktrees for ' + repo + '?',
-							},
-						],
-					},
-				]
-			: [];
+		if (!repo) return [];
+		const actions = [
+			{
+				title: 'Find GitHub Worktrees',
+				run: 'github',
+				data: { url: 'https://' + repo },
+				confirm: 'Search local worktrees for ' + repo + '?',
+			},
+		] satisfies Action<Payloads>[];
+		return [{ title: 'Find GitHub Worktrees', subtitle: repo, actions }];
 	}
 	const [project, ...words] = query.toLowerCase().trim().split(/\s+/);
 	if (!project) return [];
@@ -107,8 +100,7 @@ export async function search(query: string): Promise<Item[]> {
 	return (await Promise.all(roots.map((root) => trees(root, words)))).flat().slice(0, 50);
 }
 
-async function open(profile: string, data: unknown) {
-	const path = (data as { path?: unknown } | null)?.path;
+async function open(profile: string, path: unknown) {
 	if (
 		typeof path === 'string' &&
 		directory(path) &&
@@ -118,14 +110,14 @@ async function open(profile: string, data: unknown) {
 	return { type: 'toast', text: 'Could not open the worktree folder' } as const;
 }
 
-export const actions: Actions = {
+export const actions = {
 	github(data) {
-		const url = (data as { url?: unknown } | null)?.url;
+		const url: unknown = data?.url;
 		const query = typeof url === 'string' ? repository(url) : undefined;
 		return query
 			? { type: 'enter', command: 'worktree', query }
 			: { type: 'toast', text: 'Choose a GitHub repository URL' };
 	},
-	editor: (data) => open('editor', data),
-	terminal: (data) => open('terminal', data),
-};
+	editor: (data) => open('editor', data?.path),
+	terminal: (data) => open('terminal', data?.path),
+} satisfies Actions<Payloads>;
