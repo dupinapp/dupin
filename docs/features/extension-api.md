@@ -398,6 +398,30 @@ export const actions = {
 };
 ```
 
+In TypeScript, give each `run` name a JSON payload type. Use the same map on the actions you offer and the handlers you export. Declare the map, and any object type inside it, with `type`, not `interface`: an interface isn't accepted as a JSON object.
+
+```ts
+import type { Action, Actions } from 'dupin';
+
+type Payloads = { show: { text: string } };
+
+export function search(query: string) {
+	const actions = [
+		{ title: 'Show', run: 'show', data: { text: query } },
+	] satisfies Action<Payloads>[];
+	return [{ title: 'Show query', actions }];
+}
+
+export const actions = {
+	show(data) {
+		if (typeof data?.text !== 'string' || !data.text) throw new Error('Expected text');
+		return { type: 'toast', text: data.text };
+	},
+} satisfies Actions<Payloads>;
+```
+
+With strict null checks, you can omit `data` only when the payload accepts `null`, which Dupin passes for missing data. Plain `Action` and `Actions` still accept arbitrary names and JSON. Dupin erases the types, so validate incoming data before using it. The same size and nesting limits apply.
+
 <details>
 <summary>Every action and option</summary>
 
