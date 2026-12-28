@@ -6,7 +6,7 @@ Makes UUIDs and ULIDs on your Mac.
 | --------- | ------------------------------------------------- |
 | Installed | No: an example; copy it to your extensions folder |
 
-Type the keyword and <kbd>↩</kbd> copies a new version 4 UUID. Type `ulid` for a ULID, and add a number for up to 20, as in `ulid 5`.
+Type the keyword and <kbd>↩</kbd> copies a new version 4 UUID. Type `ulid` for a ULID, and add a number for up to 20 of each kind the query matches, as in `ulid 5`; `u 20` matches both, so it makes up to 20 of each.
 <kbd>⌘↩</kbd> copies a UUID in uppercase or a ULID in lowercase.
 
 ## Limits

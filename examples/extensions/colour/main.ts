@@ -4,10 +4,10 @@ type Triple = [number, number, number];
 
 const MAX_INPUT_LENGTH = 64;
 const MAX_CHROMA = 1;
-const GREY_CHROMA = 0.00005;
 const NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-const RGB = /^rgb\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})\s*\)$/i;
+const RGB_COMMAS = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i;
+const RGB_SPACES = /^rgb\(\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})\s*\)$/i;
 const OKLCH = new RegExp(
 	String.raw`^oklch\(\s*${NUMBER}(%?)\s+${NUMBER}\s+${NUMBER}(?:deg)?\s*\)$`,
 	'i',
@@ -28,7 +28,7 @@ function toOklch([red, green, blue]: Triple): Triple {
 	const bee = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
 	const chroma = Math.hypot(a, bee);
 	const hue = ((Math.atan2(bee, a) * 180) / Math.PI + 360) % 360;
-	return chroma < GREY_CHROMA ? [lightness, 0, 0] : [lightness, chroma, hue];
+	return [lightness, chroma, hue];
 }
 
 function toRgb([lightness, chroma, hue]: Triple): { rgb: Triple; clipped: boolean } {
@@ -45,7 +45,7 @@ function toRgb([lightness, chroma, hue]: Triple): { rgb: Triple; clipped: boolea
 	const encoded = linear.map((value) => fromLinear(value) * 255);
 	return {
 		rgb: encoded.map((value) => Math.min(255, Math.max(0, Math.round(value)))) as Triple,
-		clipped: encoded.some((value) => value < -0.5 || value > 255.5),
+		clipped: encoded.some((value) => value < -0.5 || value >= 255.5),
 	};
 }
 
@@ -57,7 +57,8 @@ function parse(input: string): { rgb: Triple; oklch: Triple; clipped: boolean } 
 		const rgb = [0, 2, 4].map((at) => Number.parseInt(full.slice(at, at + 2), 16)) as Triple;
 		return { rgb, oklch: toOklch(rgb), clipped: false };
 	}
-	const channels = RGB.exec(input)?.slice(1).map(Number) as Triple | undefined;
+	const match = RGB_COMMAS.exec(input) ?? RGB_SPACES.exec(input);
+	const channels = match?.slice(1).map(Number) as Triple | undefined;
 	if (channels !== undefined) {
 		if (channels.some((value) => value > 255)) return null;
 		return { rgb: channels, oklch: toOklch(channels), clipped: false };
@@ -85,14 +86,12 @@ export const search: Search = (query) => {
 	const { rgb, oklch, clipped } = colour;
 	const note = clipped ? ' · outside sRGB, channels clipped' : '';
 	const [lightness, chroma, hue] = oklch;
+	const shownChroma = rounded(chroma, 4);
+	const shownHue = shownChroma === 0 ? 0 : rounded(hue, 2) % 360;
 	const formats: [string, string, string][] = [
 		['HEX', `#${rgb.map((value) => value.toString(16).padStart(2, '0')).join('')}`, note],
 		['RGB', `rgb(${rgb.join(' ')})`, note],
-		[
-			'OKLCH',
-			`oklch(${rounded(lightness * 100, 2)}% ${rounded(chroma, 4)} ${rounded(hue, 2)})`,
-			'',
-		],
+		['OKLCH', `oklch(${rounded(lightness * 100, 2)}% ${shownChroma} ${shownHue})`, ''],
 	];
 	return formats.map(([format, value, suffix]): Item => ({
 		title: value,

@@ -301,6 +301,143 @@
 				],
 				"selected": 0
 			}
+		},
+		{
+			"query": "oklch(0.5 0.00004 120)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#636363",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#636363"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(99 99 99)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(99 99 99)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(50% 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(50% 0 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.5 0 120)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#636363",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#636363"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(99 99 99)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(99 99 99)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(50% 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(50% 0 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.5 0.1 359.999)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#904961",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#904961"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(144 73 97)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(144 73 97)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(50% 0.1 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(50% 0.1 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "rgb(59, 130 246)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
 		}
 	]
 }

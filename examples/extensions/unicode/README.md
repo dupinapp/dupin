@@ -37,7 +37,8 @@ Rows from other extensions never offer it. Text made only of `U+…` code points
 - Only common invisible characters have names; there is no Unicode name database.
 - **Invisible** means a control, format, separator or default-ignorable code point other than the plain space. Other blank glyphs, such as U+2800, aren't flagged, and neither are look-alike letters. It is not a check that text is safe.
 - Categories follow the Unicode version in Dupin's JavaScript engine.
-- At most 49 code points are listed; the counts cover all of the text.
+- At most 49 code points are listed, and the copy action is then named for the ones it copies; the counts cover all of the text.
+- A lookup of a surrogate or of a value beyond U+10FFFF is answered with a row saying so, which takes a place from the listed code points.
 - The text is only what reaches the extension from the query field, which may not keep line breaks or other control characters as pasted.
 
 ## Test it

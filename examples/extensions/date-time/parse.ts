@@ -20,6 +20,10 @@ function fail(problem: string, hint = EXAMPLES): Parsed {
 	return { problem, hint };
 }
 
+function zoneNamed(name: string): Zone | undefined {
+	return Object.prototype.hasOwnProperty.call(ZONES, name) ? ZONES[name] : undefined;
+}
+
 function calendarDay(year: number, month: number, day: number): number | undefined {
 	const millis = utcMillis(year, month, day);
 	const date = new Date(millis);
@@ -91,16 +95,14 @@ export function parse(query: string, now: number): Parsed {
 	let target: Zone | undefined;
 	const to = /(?:^| )to (\S+)$/.exec(text);
 	if (to) {
-		target = ZONES[to[1]!];
+		target = zoneNamed(to[1]!);
 		if (!target) return fail(`Unknown time zone: ${to[1]}`, 'Use utc, local, london or tokyo');
 		text = text.slice(0, to.index);
 	}
 
-	let source: Zone | undefined;
 	const words = text.split(' ');
-	const last = words[words.length - 1]!;
-	if (Object.prototype.hasOwnProperty.call(ZONES, last)) {
-		source = ZONES[last];
+	const source = zoneNamed(words[words.length - 1]!);
+	if (source) {
 		text = words.slice(0, -1).join(' ');
 	}
 	const zone = source ?? LOCAL;
@@ -108,6 +110,8 @@ export function parse(query: string, now: number): Parsed {
 		fail('That is already an exact instant', 'Write “to london” to convert it into a zone');
 
 	if (text === '' || text === 'now') {
+		if (source && target && source !== target)
+			return fail('The current time takes one zone', 'Write “tokyo” or “to tokyo”');
 		return { instants: [now], target: target ?? source };
 	}
 
@@ -137,7 +141,8 @@ export function parse(query: string, now: number): Parsed {
 
 	const natural = NATURAL.exec(text);
 	if (!natural) return fail('Not a date or time this example reads');
-	if (!supports(zone, now)) return fail(`${zone.name} does not support the current year`);
+	if (!supports(zone, wallClock(zone, now)))
+		return fail(`${zone.name} does not support the current year`);
 	const today = Math.floor(wallClock(zone, now) / DAY) * DAY;
 	const date = natural[1] === undefined ? today : relativeDay(natural[1], today);
 	const time = natural[2] === undefined ? 0 : timeOfDay(natural[2]);

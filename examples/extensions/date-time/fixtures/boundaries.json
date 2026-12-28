@@ -188,6 +188,186 @@
 				],
 				"selected": 0
 			}
+		},
+		{
+			"query": "2026-01-01 to constructor",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Use utc, local, london or tokyo",
+						"title": "Unknown time zone: constructor"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "2026-01-01 to __proto__",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Use utc, local, london or tokyo",
+						"title": "Unknown time zone: __proto__"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "1996-01-01 00:00 tokyo",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "820422000",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "820422000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "820422000000",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "820422000000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1995-12-31T15:00:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Sunday · UTC",
+						"title": "1995-12-31T15:00:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1995-12-31T15:00:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Sunday · Local, UTC+00:00",
+						"title": "1995-12-31T15:00:00+00:00"
+					},
+					{
+						"actions": [],
+						"id": "#4",
+						"subtitle": "1996 to 2099",
+						"title": "London is not supported for this year"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1996-01-01T00:00:00+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"subtitle": "Monday · Tokyo, UTC+09:00",
+						"title": "1996-01-01T00:00:00+09:00"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "2099-12-31T20:00Z",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "4102430400",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "4102430400"
+					},
+					{
+						"actions": [
+							{
+								"copy": "4102430400000",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "4102430400000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2099-12-31T20:00:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Thursday · UTC",
+						"title": "2099-12-31T20:00:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2099-12-31T20:00:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Thursday · Local, UTC+00:00",
+						"title": "2099-12-31T20:00:00+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2099-12-31T20:00:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"subtitle": "Thursday · London, UTC+00:00",
+						"title": "2099-12-31T20:00:00+00:00"
+					},
+					{
+						"actions": [],
+						"id": "#5",
+						"subtitle": "1996 to 2099",
+						"title": "Tokyo is not supported for this year"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "london to tokyo",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Write “tokyo” or “to tokyo”",
+						"title": "The current time takes one zone"
+					}
+				],
+				"selected": 0
+			}
 		}
 	]
 }

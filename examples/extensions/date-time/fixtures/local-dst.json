@@ -252,6 +252,70 @@
 				],
 				"selected": 0
 			}
+		},
+		{
+			"query": "2099-12-31 23:00",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "4102459200",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "4102459200"
+					},
+					{
+						"actions": [
+							{
+								"copy": "4102459200000",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "4102459200000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2100-01-01T04:00:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Friday · UTC",
+						"title": "2100-01-01T04:00:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2099-12-31T23:00:00-05:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Thursday · Local, UTC-05:00",
+						"title": "2099-12-31T23:00:00-05:00"
+					},
+					{
+						"actions": [],
+						"id": "#4",
+						"subtitle": "1996 to 2099",
+						"title": "London is not supported for this year"
+					},
+					{
+						"actions": [],
+						"id": "#5",
+						"subtitle": "1996 to 2099",
+						"title": "Tokyo is not supported for this year"
+					}
+				],
+				"selected": 0
+			}
 		}
 	]
 }

@@ -20,14 +20,14 @@ function row(value: string, subtitle: string): Item {
 }
 
 function zoneRow(zone: Zone, instant: number): Item {
-	if (!supports(zone, instant)) {
+	const wall = wallClock(zone, instant);
+	if (!supports(zone, wall)) {
 		return {
 			title: `${zone.name} is not supported for this year`,
 			subtitle: `${zone.firstYear} to ${zone.lastYear}`,
 		};
 	}
 	const offset = zone.offsetAt(instant);
-	const wall = wallClock(zone, instant);
 	const suffix = zone === UTC ? 'Z' : formatOffset(offset);
 	const weekday = WEEKDAYS[new Date(wall).getUTCDay()];
 	const label = zone === UTC ? 'UTC' : `${zone.name}, UTC${formatOffset(offset)}`;

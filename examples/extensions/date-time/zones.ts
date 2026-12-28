@@ -49,8 +49,8 @@ export const ZONES: Record<string, Zone> = {
 	'asia/tokyo': TOKYO,
 };
 
-export function supports(zone: Zone, instant: number): boolean {
-	const year = new Date(instant).getUTCFullYear();
+export function supports(zone: Zone, wall: number): boolean {
+	const year = new Date(wall).getUTCFullYear();
 	return year >= zone.firstYear && year <= zone.lastYear;
 }
 
