@@ -30,7 +30,7 @@ impl Advanced {
 pub struct SourceStages {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", or a package's \"<package>/<filter>\"."
+        description = "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", \"builtin.kana\", or a package's \"<package>/<filter>\"."
     )]
     pub matcher: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

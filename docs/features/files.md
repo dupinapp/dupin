@@ -93,6 +93,10 @@ In `file_demotions`, absolute paths and `~/` paths match directory prefixes; rel
 
 [Folder browsing](./folder-browsing.md) · [File actions](./file-actions.md)
 
+## Recent folders
+
+With **Show recent items** enabled, type `folders` and press <kbd>Space</kbd> to filter folders you have opened in Dupin. The list uses the same ranking and history as Recent Items and skips missing folders and app bundles.
+
 ## Finder tag actions
 
 Set `"advanced": { "kinds": { "finder_tags": ["To read", "Work"] } }` to choose up to eight tag names offered on native file and folder rows. Press <kbd>⌘K</kbd> and choose **Add Finder tag** or **Remove Finder tag** for one name. These actions keep the other tags and their colours, and require a volume that supports Finder tags. Symbolic links are excluded.
