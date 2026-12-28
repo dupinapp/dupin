@@ -41,6 +41,13 @@
 				"status": 0,
 				"stdout": "",
 				"stderr": ""
+			},
+			{
+				"profile": "directories",
+				"args": ["-nP", "-a", "-p", "1127,4242,600", "-d", "cwd", "-Fn0"],
+				"status": 0,
+				"stdout": "p4242\u0000\nfcwd\u0000n/Users/dev/orchard\u0000\np600\u0000\nfcwd\u0000n/\u0000\n",
+				"stderr": ""
 			}
 		]
 	},
@@ -83,8 +90,8 @@
 							}
 						],
 						"id": "TCP-5173-4242",
-						"keywords": ["node", "4242"],
-						"subtitle": "node · 4242 · 127.0.0.1, [::1]",
+						"keywords": ["node", "4242", "orchard", "localhost"],
+						"subtitle": "orchard · node · 4242 · 127.0.0.1, [::1]",
 						"title": "5173"
 					}
 				],
@@ -145,7 +152,7 @@
 							}
 						],
 						"id": "TCP-5432-600",
-						"keywords": ["postgres", "600"],
+						"keywords": ["postgres", "600", "localhost"],
 						"subtitle": "postgres · 600 · 127.0.0.1",
 						"title": "5432"
 					}
@@ -206,7 +213,7 @@
 							}
 						],
 						"id": "TCP-5432-600",
-						"keywords": ["postgres", "600"],
+						"keywords": ["postgres", "600", "localhost"],
 						"subtitle": "postgres · 600 · 127.0.0.1",
 						"title": "5432"
 					}
