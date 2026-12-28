@@ -188,7 +188,8 @@ export def row-shortcut-stage [out: path] {
     press $out row-shortcut-fire ctrl+alt+h | ignore
     wait-frontmost Clock
     evidence $out row-shortcut-opened
-    ^osascript -e 'tell application "Clock" to quit'
+    ^osascript -e 'tell application "Clock" to quit' | complete | ignore
+    wait-condition 'Clock to quit' { (^pgrep -x Clock | complete).exit_code == 1 }
 
     do $search_clock row-shortcut-clear
     do $open_actions row-shortcut-clear
