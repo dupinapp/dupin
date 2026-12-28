@@ -2,22 +2,18 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use dupin_broker::{Permit, Request, Scope, StorageOp};
 use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::authority::revoked;
-use super::{Nothing, Op};
+use super::{Nothing, blob_handle, decode};
 use crate::services::Failure;
-use crate::{Asker, Session, failure_for};
 
 const MAX_KEY_BYTES: usize = 256;
 const MAX_BLOBS: usize = 16;
 const DEFAULT_PAGE: usize = 50;
 const MAX_PAGE: usize = 200;
 pub(super) const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
-const FILE_HANDLE_PURPOSE: &str = "clipboard file";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,13 +78,13 @@ impl Effect for Write {
     type Output = Result<dupin_storage::Record, Failure>;
 }
 
-pub(super) fn put(host: &impl Handler<Write>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn put(host: &impl Handler<Write>, args: &[u8]) -> Result<Value, Failure> {
     let Put {
         data,
         blobs,
         key,
         evict,
-    } = op.decode()?;
+    } = decode(args)?;
     if let Some(key) = &key
         && (key.is_empty() || key.len() > MAX_KEY_BYTES)
     {
@@ -125,19 +121,19 @@ impl Effect for Clear {
     type Output = Result<(), Failure>;
 }
 
-pub(super) fn delete(host: &impl Handler<DeleteRecord>, op: &Op<'_>) -> Result<Value, Failure> {
+pub(super) fn delete(host: &impl Handler<DeleteRecord>, args: &[u8]) -> Result<Value, Failure> {
     let Delete {
         id,
         version: expected,
-    } = op.decode()?;
+    } = decode(args)?;
     let version = expected.as_deref().map(version).transpose()?;
     let id = record_id(&id)?;
     let deleted = host.handle(DeleteRecord { id, version })?;
     Ok(json!({ "deleted": deleted }))
 }
 
-pub(super) fn clear(host: &impl Handler<Clear>, op: &Op<'_>) -> Result<Value, Failure> {
-    let Nothing {} = op.decode()?;
+pub(super) fn clear(host: &impl Handler<Clear>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
     host.handle(Clear)?;
     Ok(Value::Null)
 }
@@ -174,160 +170,56 @@ impl Effect for Usage {
     type Output = Result<(String, dupin_storage::Usage, dupin_storage::Limits), Failure>;
 }
 
-pub(super) fn read(
-    host: &(impl Handler<Get> + Handler<List> + Handler<Since> + Handler<ReadBlob> + Handler<Usage>),
-    op: &Op<'_>,
-) -> Result<Value, Failure> {
-    match op.method {
-        "get" => {
-            let Id { id } = op.decode()?;
-            let record = host.handle(Get(record_id(&id)?))?;
-            Ok(record.map_or(Value::Null, record_json))
-        }
-        "list" => {
-            let ListArgs {
-                before,
-                limit,
-                oldest_first,
-            } = op.decode()?;
-            let before = before.as_deref().map(cursor).transpose()?;
-            let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
-            let page = host.handle(List {
-                before,
-                limit,
-                oldest_first,
-            })?;
-            Ok(page_json(page))
-        }
-        "changes" => {
-            let changes = host.handle(op.decode::<Since>()?)?;
-            Ok(changes.map_or(Value::Null, |changes| {
-                json!({
-                    "checkpoint": changes.checkpoint,
-                    "entries": changes.entries,
-                    "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
-                    "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                })
-            }))
-        }
-        "readBlob" => {
-            let Handle { handle } = op.decode()?;
-            let handle = blob_handle(&handle, "not a blob handle")?;
-            Ok(json!({ "data": host.handle(ReadBlob(handle))? }))
-        }
-        "usage" => {
-            let Nothing {} = op.decode()?;
-            let (checkpoint, usage, limits) = host.handle(Usage)?;
-            Ok(json!({
-                "checkpoint": checkpoint,
-                "entries": usage.entries,
-                "bytes": usage.bytes,
-                "quotaBytes": limits.max_total_bytes,
-                "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
-            }))
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn get(host: &impl Handler<Get>, args: &[u8]) -> Result<Value, Failure> {
+    let Id { id } = decode(args)?;
+    let record = host.handle(Get(record_id(&id)?))?;
+    Ok(record.map_or(Value::Null, record_json))
 }
 
-impl Session {
-    pub(super) fn open_storage(
-        &self,
-        op: StorageOp,
-        asker: Asker<'_>,
-    ) -> Result<(Permit, Arc<crate::storage::Namespace>), Failure> {
-        let permit = self.permit(&Request::Storage { op }, asker)?;
-        let store = self.open_namespace(&permit)?;
-        Ok((permit, store))
-    }
-
-    fn open_namespace(&self, permit: &Permit) -> Result<Arc<crate::storage::Namespace>, Failure> {
-        let storage = &self.bridge.services.storage;
-        let synced = storage.synced_name(&self.package).filter(|_| {
-            let state = self.bridge.lock();
-            matches!(
-                state
-                    .broker
-                    .check(&self.package, &self.revision, &Request::StorageSync, self.trigger),
-                dupin_broker::Decision::Allow(_)
-            )
-        });
-        storage.open(&self.namespace, storage_limits(permit)?, synced.as_deref())
-    }
-
-    pub(crate) fn file_handle(&self, path: &str) -> Option<String> {
-        let permit = {
-            let state = self.bridge.lock();
-            match state.broker.check(
-                &self.package,
-                &self.revision,
-                &Request::Storage { op: StorageOp::Read },
-                self.trigger,
-            ) {
-                dupin_broker::Decision::Allow(permit) => permit,
-                _ => return None,
-            }
-        };
-        let namespace = self.open_namespace(&permit).ok()?;
-        namespace.with(|store| Ok(handle_for(store, path))).ok()
-    }
-
-    pub(crate) fn read_image<R>(
-        &self,
-        image: &crate::ImageRef<'_>,
-        read: impl FnOnce(crate::ImageData<'_>) -> R,
-    ) -> Result<R, Failure> {
-        let permit = {
-            let state = self.bridge.lock();
-            if state.broker.generation(&self.package) != Some(self.generation) {
-                return Err(revoked());
-            }
-            match state.broker.check(
-                &self.package,
-                &self.revision,
-                &Request::Storage { op: StorageOp::Read },
-                self.trigger,
-            ) {
-                dupin_broker::Decision::Allow(permit) => permit,
-                dupin_broker::Decision::Deny(denial) => return Err(failure_for(&denial)),
-                dupin_broker::Decision::NeedsConsent(_) => {
-                    return Err(
-                        Failure::new("needs-consent", "the package may not read its storage yet")
-                            .scope("storage"),
-                    );
-                }
-            }
-        };
-        let namespace = self.open_namespace(&permit)?;
-        let result = match image {
-            crate::ImageRef::Blob(handle) => {
-                let handle = blob_handle(handle, "not a blob handle")?;
-                let bytes = namespace.with(|store| store.read_blob(&handle))?;
-                self.release(&permit, Asker::dupin())?;
-                read(crate::ImageData::Bytes(&bytes))
-            }
-            crate::ImageRef::File { path, handle } => {
-                let expected = namespace.with(|store| Ok(handle_for(store, path)))?;
-                if expected != *handle {
-                    return Err(Failure::new(
-                        "out-of-scope",
-                        "only files a clipboard watch delivered, with their handles, can be drawn",
-                    ));
-                }
-                self.release(&permit, Asker::dupin())?;
-                read(crate::ImageData::File(std::path::Path::new(path)))
-            }
-        };
-        Ok(result)
-    }
+pub(super) fn list(host: &impl Handler<List>, args: &[u8]) -> Result<Value, Failure> {
+    let ListArgs {
+        before,
+        limit,
+        oldest_first,
+    } = decode(args)?;
+    let before = before.as_deref().map(cursor).transpose()?;
+    let limit = limit.map_or(DEFAULT_PAGE, |limit| (limit as usize).clamp(1, MAX_PAGE));
+    let page = host.handle(List {
+        before,
+        limit,
+        oldest_first,
+    })?;
+    Ok(page_json(page))
 }
 
-pub(super) fn handle_for(store: &dupin_storage::Store, path: &str) -> String {
-    store.host_tag(FILE_HANDLE_PURPOSE, path)
+pub(super) fn changes(host: &impl Handler<Since>, args: &[u8]) -> Result<Value, Failure> {
+    let changes = host.handle(decode::<Since>(args)?)?;
+    Ok(changes.map_or(Value::Null, |changes| {
+        json!({
+            "checkpoint": changes.checkpoint,
+            "entries": changes.entries,
+            "records": changes.records.into_iter().map(record_json).collect::<Vec<_>>(),
+            "removed": changes.removed.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        })
+    }))
 }
 
-pub(super) fn blob_handle(text: &str, invalid: &'static str) -> Result<dupin_storage::BlobHandle, Failure> {
-    text.parse().map_err(|_| Failure::invalid(invalid))
+pub(super) fn read_blob(host: &impl Handler<ReadBlob>, args: &[u8]) -> Result<Value, Failure> {
+    let Handle { handle } = decode(args)?;
+    let handle = blob_handle(&handle, "not a blob handle")?;
+    Ok(json!({ "data": host.handle(ReadBlob(handle))? }))
+}
+
+pub(super) fn usage(host: &impl Handler<Usage>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
+    let (checkpoint, usage, limits) = host.handle(Usage)?;
+    Ok(json!({
+        "checkpoint": checkpoint,
+        "entries": usage.entries,
+        "bytes": usage.bytes,
+        "quotaBytes": limits.max_total_bytes,
+        "retentionDays": limits.max_age.map(|age| age.as_secs() / (24 * 60 * 60)),
+    }))
 }
 
 pub(super) fn new_record(
@@ -368,16 +260,6 @@ pub(super) fn new_record(
         return Err(too_large());
     }
     Ok(dupin_storage::NewRecord { data, blobs })
-}
-
-pub(super) fn storage_limits(permit: &Permit) -> Result<dupin_storage::Limits, Failure> {
-    match permit.scope() {
-        Scope::Storage {
-            quota_bytes,
-            retention_days,
-        } => Ok(crate::storage::limits(*quota_bytes, *retention_days)),
-        _ => Err(Failure::new("failed", "the permit isn't for storage")),
-    }
 }
 
 fn record_id(id: &str) -> Result<dupin_storage::RecordId, Failure> {

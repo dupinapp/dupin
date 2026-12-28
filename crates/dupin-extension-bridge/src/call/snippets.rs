@@ -2,7 +2,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded};
+use super::{bounded, decode};
 use crate::services::{Failure, SnippetDraft};
 
 const MAX_FIELD_BYTES: usize = 1024;
@@ -38,33 +38,29 @@ impl Effect for Delete {
     type Output = Result<bool, Failure>;
 }
 
-pub(super) fn call(host: &(impl Handler<Save> + Handler<Delete>), op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "save" => {
-            let SnippetArgs {
-                keyword,
-                name,
-                text,
-                replaces,
-            } = op.decode()?;
-            bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
-            bounded(name.as_deref().unwrap_or_default(), "name", MAX_FIELD_BYTES)?;
-            bounded(&text, "text", MAX_TEXT_BYTES)?;
-            bounded(
-                replaces.as_deref().unwrap_or_default(),
-                "replaces",
-                MAX_FIELD_BYTES,
-            )?;
-            host.handle(Save {
-                draft: SnippetDraft { keyword, name, text },
-                replaces,
-            })
-        }
-        "delete" => {
-            let Keyword { keyword } = op.decode()?;
-            bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
-            Ok(json!({ "deleted": host.handle(Delete(keyword))? }))
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn save(host: &impl Handler<Save>, args: &[u8]) -> Result<Value, Failure> {
+    let SnippetArgs {
+        keyword,
+        name,
+        text,
+        replaces,
+    } = decode(args)?;
+    bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
+    bounded(name.as_deref().unwrap_or_default(), "name", MAX_FIELD_BYTES)?;
+    bounded(&text, "text", MAX_TEXT_BYTES)?;
+    bounded(
+        replaces.as_deref().unwrap_or_default(),
+        "replaces",
+        MAX_FIELD_BYTES,
+    )?;
+    host.handle(Save {
+        draft: SnippetDraft { keyword, name, text },
+        replaces,
+    })
+}
+
+pub(super) fn delete(host: &impl Handler<Delete>, args: &[u8]) -> Result<Value, Failure> {
+    let Keyword { keyword } = decode(args)?;
+    bounded(&keyword, "keyword", MAX_FIELD_BYTES)?;
+    Ok(json!({ "deleted": host.handle(Delete(keyword))? }))
 }

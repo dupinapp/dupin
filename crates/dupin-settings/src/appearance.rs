@@ -13,10 +13,14 @@ pub const PREVIEW_W: f32 = 414.0;
 const SYS: &str = "system";
 const MONO: &str = "monospace";
 const FAMILY: &str = "family:";
+const OPACITY: &str = "theme-background-opacity";
 
 pub trait Host: Sized + 'static {
     fn theme(&self) -> &Theme;
     fn set_theme(&mut self, change: impl FnOnce(&mut Theme));
+    fn slide_theme(&mut self, _slider: &'static str, _done: bool, change: impl FnOnce(&mut Theme)) {
+        self.set_theme(change);
+    }
     fn locked(&self, key: &str) -> bool;
     fn lock_note(&self, locked: bool) -> Option<&'static str>;
     fn active_radius(&self) -> u16;
@@ -320,7 +324,7 @@ fn theme_card<S: Host>(s: &S, k: &Kit, dark: bool) -> El {
                 .clip_rounded(k.radius.sm),
         );
     let opacity = t.background_opacity;
-    let opacity_slider = Slider::new("theme-background-opacity", f32::from(opacity))
+    let opacity_slider = Slider::new(OPACITY, f32::from(opacity))
         .range(0.0..=100.0)
         .step(1.0)
         .label("Background opacity")
@@ -328,9 +332,9 @@ fn theme_card<S: Host>(s: &S, k: &Kit, dark: bool) -> El {
         .value_text(format!("{opacity}%"))
         .width(148.0)
         .disabled(locked)
-        .on_change(|s: &mut S, value, _| {
+        .on_change(|s: &mut S, value, done| {
             let value = value.round().clamp(0.0, 100.0) as u8;
-            s.set_theme(move |theme| theme.background_opacity = value);
+            s.slide_theme(OPACITY, done, move |theme| theme.background_opacity = value);
         })
         .build(k);
     let opacity_control = row()

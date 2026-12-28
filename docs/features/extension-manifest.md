@@ -58,7 +58,7 @@ A folder whose `package.json` has no `dupin` key is not an extension, and Settin
 | `select`   | `options`, `default`    |
 | `number`   | `min`, `max`, `default` |
 
-Every `items`, action and event call receives them as `ctx.preferences`, frozen throughout. Changing preferences drops the catalogue, so the next use rebuilds it with the new values.
+Every `search`, `items`, action and event call receives them as `ctx.preferences`, frozen throughout. Changing preferences drops the catalogue, so the next use rebuilds it with the new values.
 
 <details>
 <summary>Where the values come from</summary>
