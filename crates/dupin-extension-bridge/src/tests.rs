@@ -797,6 +797,9 @@ fn hostile_requests_are_refused_before_any_service_runs() {
         );
     }
     assert_eq!(ask("process.spawn", b"{}")["error"]["code"], "unknown-operation");
+    for op in ["apps", "audio.setVolume.extra", "http.get"] {
+        assert_eq!(ask(op, b"not json")["error"]["code"], "unknown-operation", "{op}");
+    }
 }
 
 #[test]

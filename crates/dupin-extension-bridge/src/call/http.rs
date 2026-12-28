@@ -36,10 +36,7 @@ impl Effect for FetchRequest {
 }
 
 pub(super) fn call(host: &impl Handler<FetchRequest>, op: &Op<'_>) -> Result<Value, Failure> {
-    let args: Fetch = match op.method {
-        "fetch" => op.decode()?,
-        _ => return Err(op.unknown()),
-    };
+    let args: Fetch = op.decode()?;
     bounded(&args.url, "url", MAX_URL_BYTES)?;
     let method = match args.method.to_ascii_uppercase().as_str() {
         "GET" => http::Method::Get,

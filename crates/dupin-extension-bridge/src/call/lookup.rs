@@ -33,9 +33,6 @@ impl Effect for Evaluate<'_> {
 }
 
 pub(super) fn dictionary(host: &impl for<'a> Handler<Lookup<'a>>, op: &Op<'_>) -> Result<Value, Failure> {
-    if op.method != "lookup" {
-        return Err(op.unknown());
-    }
     let Word { word } = op.decode()?;
     let word = word.trim();
     if word.is_empty() || word.chars().count() > MAX_WORD_CHARS || word.chars().any(char::is_control) {
@@ -47,9 +44,6 @@ pub(super) fn dictionary(host: &impl for<'a> Handler<Lookup<'a>>, op: &Op<'_>) -
 }
 
 pub(super) fn calculator(host: &impl for<'a> Handler<Evaluate<'a>>, op: &Op<'_>) -> Result<Value, Failure> {
-    if op.method != "evaluate" {
-        return Err(op.unknown());
-    }
     let Expression { expression } = op.decode()?;
     if expression.trim().is_empty()
         || expression.len() > MAX_EXPRESSION_BYTES

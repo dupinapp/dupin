@@ -30,18 +30,13 @@ impl Effect for SetFrame {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>) -> Result<Value, Failure> {
-    match op.method {
-        "displays" => {
-            let Nothing {} = op.decode()?;
-            Ok(json!({ "displays": host.handle(Read::Displays)? }))
-        }
-        "focused" => {
-            let Nothing {} = op.decode()?;
-            Ok(json!({ "window": host.handle(Read::Focused)? }))
-        }
-        _ => Err(op.unknown()),
-    }
+pub(super) fn read(host: &impl Handler<Read>, op: &Op<'_>, read: Read) -> Result<Value, Failure> {
+    let Nothing {} = op.decode()?;
+    let field = match read {
+        Read::Displays => "displays",
+        Read::Focused => "window",
+    };
+    Ok(json!({ (field): host.handle(read)? }))
 }
 
 pub(super) fn set_frame(host: &impl Handler<SetFrame>, op: &Op<'_>) -> Result<Value, Failure> {

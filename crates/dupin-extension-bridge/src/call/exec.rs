@@ -36,9 +36,6 @@ impl Effect for Run {
 }
 
 pub(super) fn call(host: &impl Handler<Run>, op: &Op<'_>) -> Result<Value, Failure> {
-    if op.method != "run" {
-        return Err(op.unknown());
-    }
     let args: ExecArgs = op.decode()?;
     let inputs = inputs(args.inputs)?;
     let target = match args.profile.strip_prefix(SCRIPT_PREFIX) {

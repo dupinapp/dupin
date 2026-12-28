@@ -53,15 +53,12 @@ pub(super) fn running(host: &impl Handler<Running>, op: &Op<'_>) -> Result<Value
     Ok(json!({ "apps": host.handle(Running)? }))
 }
 
-pub(super) fn control(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
-    let target = || op.decode::<AppArgs>()?.target();
-    let action = match op.method {
-        "hide" => Control::Hide(target()?),
-        "quit" | "forceQuit" => Control::Quit {
-            target: target()?,
-            force: op.method == "forceQuit",
-        },
-        _ => return Err(op.unknown()),
-    };
-    Ok(json!({ "outcome": host.handle(action)? }))
+pub(super) fn hide(host: &impl Handler<Control>, op: &Op<'_>) -> Result<Value, Failure> {
+    let target = op.decode::<AppArgs>()?.target()?;
+    Ok(json!({ "outcome": host.handle(Control::Hide(target))? }))
+}
+
+pub(super) fn quit(host: &impl Handler<Control>, op: &Op<'_>, force: bool) -> Result<Value, Failure> {
+    let target = op.decode::<AppArgs>()?.target()?;
+    Ok(json!({ "outcome": host.handle(Control::Quit { target, force })? }))
 }
