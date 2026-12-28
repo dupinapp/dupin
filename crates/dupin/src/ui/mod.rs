@@ -1,6 +1,7 @@
 mod action_screen;
 mod calendar;
 mod clipboard;
+mod collection;
 mod control;
 mod effects;
 mod extensions;
@@ -100,6 +101,7 @@ pub struct Ui {
     runner: crate::scripts::runner::Runner,
     _scripts_watcher: Option<crate::catalog_watch::Watch>,
     pub action_screen: Option<ActionScreen>,
+    collection: collection::Collection,
     forms: Vec<form::Draft>,
     form_scratch: TextEdit,
     showing_form: bool,
@@ -299,6 +301,7 @@ impl Ui {
             theme: config.theme.clone(),
             active_radius: config.theme.corner_radius as f32,
             action_screen: None,
+            collection: Default::default(),
             forms: Vec::new(),
             form_scratch: TextEdit::new(""),
             showing_form: false,

@@ -11,16 +11,26 @@ const PASTE_ACCESS_NOTICE: &str = "Copied. To paste into the front app as well, 
 
 impl Ui {
     pub(super) fn copy_files(&mut self, paths: &[PathBuf]) {
-        if rune::tooling::is_headless() {
-            return;
-        }
-        let copied = match paths.iter().find(|path| path.symlink_metadata().is_err()) {
-            Some(gone) => Err(format!("“{}” no longer exists.", gone.display())),
-            None => dupin_mac::clipboard::copy_files(paths),
-        };
-        if let Err(error) = copied {
+        if let Err(error) = Self::try_copy_files(paths) {
             self.notice_after_close = Some(error);
         }
+    }
+
+    pub(super) fn try_copy_files(paths: &[PathBuf]) -> Result<(), String> {
+        if rune::tooling::is_headless() {
+            return Ok(());
+        }
+        for path in paths {
+            Self::check_file(path)?;
+        }
+        dupin_mac::clipboard::copy_files(paths)
+    }
+
+    pub(super) fn check_file(path: &std::path::Path) -> Result<(), String> {
+        if !rune::tooling::is_headless() && path.symlink_metadata().is_err() {
+            return Err(format!("“{}” is no longer available.", path.display()));
+        }
+        Ok(())
     }
 
     pub(crate) fn apply_clipboard(&mut self, config: &dupin_core::config::Clipboard) -> bool {

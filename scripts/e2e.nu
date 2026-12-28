@@ -19,7 +19,7 @@ use e2e/extension-consent.nu [extension-consent-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
-use e2e/clipboard.nu clipboard-stage
+use e2e/clipboard.nu [clipboard-merge-stage clipboard-stage]
 use e2e/recent-folders.nu recent-folders-stage
 use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
@@ -39,6 +39,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         row-shortcut-stage $out
         system-pane $out
         file-actions-stage $out
+        clipboard-merge-stage $out $cli
         scripts-stage $out
         extension-images-stage $out
         extension-hide-stage $out
@@ -71,7 +72,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         kana-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, row shortcuts, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, recent folders, joining a calendar meeting, kana folder search and fullscreen Settings passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, row shortcuts, Bluetooth, selecting several files, merging clipboard history on the pasteboard, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, selecting clipboard history to merge, recent folders, joining a calendar meeting, kana folder search and fullscreen Settings passed'
 }
 
 def main [] {

@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use dupin_core::{Intent, ItemAction, Session};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
-use super::{ICON_SIZE, Ui};
+use super::{ICON_SIZE, Ui, collection::Operation};
 
 pub const SEND_TO: &str = "Send to…";
 
@@ -28,6 +28,7 @@ pub struct ActionScreen {
     recording: Option<recording::Choice>,
     filter: Filter,
     pub stage: ActionStage,
+    operations: Vec<(Operation, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +113,7 @@ enum ActionKey {
     Run(String, String),
     Confirm,
     Choice(usize),
+    Collect(Operation),
     SendTo,
     Record(usize),
     Receive(usize),
@@ -138,6 +140,7 @@ impl ActionScreen {
             recording: None,
             filter: Filter::default(),
             stage,
+            operations: Vec::new(),
         })
     }
 
@@ -184,6 +187,19 @@ impl ActionScreen {
         }
     }
 
+    pub fn collection_title(&self, index: usize) -> Option<&str> {
+        self.operation(index).map(|(_, title)| title.as_str())
+    }
+
+    fn send_to_index(&self) -> usize {
+        self.item.actions.len() + usize::from(self.recording.is_some())
+    }
+
+    fn operation(&self, index: usize) -> Option<&(Operation, String)> {
+        self.operations
+            .get(index.checked_sub(self.send_to_index() + usize::from(!self.item.payload.is_empty()))?)
+    }
+
     fn titles(&self) -> Vec<&str> {
         match &self.stage {
             ActionStage::List => self
@@ -193,6 +209,7 @@ impl ActionScreen {
                 .map(|action| action.title.as_str())
                 .chain(self.recording.iter().map(|choice| choice.title.as_str()))
                 .chain((!self.item.payload.is_empty()).then_some(SEND_TO))
+                .chain(self.operations.iter().map(|(_, title)| title.as_str()))
                 .collect(),
             ActionStage::Applications {
                 state: ApplicationState::Ready(apps),
@@ -320,7 +337,9 @@ impl ActionScreen {
                     _ => match self.item.actions.get(index) {
                         Some(action) => ActionKey::Run(self.key.clone(), action.id.clone()),
                         None if self.recording_title(index).is_some() => ActionKey::Record(index),
-                        None => ActionKey::SendTo,
+                        None => self
+                            .operation(index)
+                            .map_or(ActionKey::SendTo, |(op, _)| ActionKey::Collect(*op)),
                     },
                 }
             }
@@ -369,6 +388,7 @@ impl Ui {
         }
         if let Some(mut screen) = ActionScreen::new(id, item, confirmation) {
             screen.recording = recording;
+            screen.operations = self.collection_operations(index);
             self.action_screen = Some(screen);
             tx.focus("query", false);
         }
@@ -598,7 +618,7 @@ impl Ui {
         if actions.is_empty() {
             return;
         }
-        screen.select(screen.item.actions.len() + usize::from(screen.recording.is_some()));
+        screen.select(screen.send_to_index());
         screen.stage = ActionStage::Receivers {
             actions,
             filter: Filter::default(),
@@ -654,6 +674,35 @@ impl Ui {
         self.apply(effects, tx);
     }
 
+    pub fn pick_operation(&mut self, index: usize, tx: &mut Tx) {
+        let op = self
+            .action_screen
+            .as_ref()
+            .filter(|screen| matches!(screen.stage, ActionStage::List))
+            .and_then(|screen| screen.operation(index))
+            .map(|(op, _)| *op);
+        if let Some(op) = op {
+            self.collect_from_actions(op, tx);
+        }
+    }
+
+    fn collect_from_actions(&mut self, op: Operation, tx: &mut Tx) {
+        let Some(screen) = self.action_screen.take() else {
+            return;
+        };
+        tx.focus("query", false);
+        let selected = self.session.selected();
+        if self.session.selected_item().is_some()
+            && self.session.result_key(selected) == screen.key
+            && self
+                .collection_operations(selected)
+                .iter()
+                .any(|(candidate, _)| *candidate == op)
+        {
+            self.collect(op, tx);
+        }
+    }
+
     pub(super) fn action_screen_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
         let screen = self.action_screen.as_mut()?;
         match screen.key(ev, tx.key_repeat()) {
@@ -662,6 +711,7 @@ impl Ui {
                 self.action_screen = None;
                 tx.focus("query", false);
             }
+            ActionKey::Collect(op) => self.collect_from_actions(op, tx),
             ActionKey::Run(key, action) => self.pick_action(&key, &action, tx),
             ActionKey::Confirm => self.confirm_action(tx),
             ActionKey::Choice(index) => self.pick_application(index, tx),
@@ -889,6 +939,7 @@ mod action_screen_tests {
             recording: None,
             filter: Filter::default(),
             stage: ActionStage::List,
+            operations: Vec::new(),
         };
         (session, screen)
     }

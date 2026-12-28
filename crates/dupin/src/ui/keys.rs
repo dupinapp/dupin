@@ -108,6 +108,20 @@ impl Ui {
         if self.query.is_composing() {
             return false;
         }
+        if ev.mods.cmd
+            && !ev.mods.alt
+            && !ev.mods.ctrl
+            && !ev.mods.shift
+            && matches!(ev.key, Key::Command('b'))
+            && self.session.destination().is_none()
+            && self.session.renaming().is_none()
+            && self.script_card.is_none()
+        {
+            if !tx.key_repeat() {
+                self.toggle_collection(tx);
+            }
+            return true;
+        }
         if ev.key == Key::Enter && tx.key_repeat() {
             return true;
         }
