@@ -10,6 +10,7 @@ mod request;
 mod scope;
 mod storage;
 mod store;
+mod trace;
 
 #[cfg(test)]
 mod tests;
@@ -31,3 +32,4 @@ pub use scope::{
 };
 pub use storage::StorageBounds;
 pub use store::{Base, Local, LocalStore, MemoryLocal, StoreError};
+pub use trace::TraceAction;
