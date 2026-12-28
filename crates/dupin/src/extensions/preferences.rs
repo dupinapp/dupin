@@ -1,21 +1,21 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
+use dupin_core::config::extensions::{MAX_PREFERENCES, MAX_TEXT_BYTES, valid_name, valid_text};
 use dupin_extension_bridge::PackageId;
 use dupin_js_runtime::Diagnostic;
 use serde_json::{Map, Value};
 
 use super::manifest::PACKAGE_JSON;
 
-const MAX_PREFERENCES: usize = 16;
-const MAX_NAME_BYTES: usize = 64;
 const MAX_TITLE_BYTES: usize = 128;
 const MAX_OPTIONS: usize = 32;
 const MAX_OPTION_BYTES: usize = 64;
-const HINT: &str = "Declare `{ \"name\": { \"type\": \"checkbox\", \"title\": \"…\", \"default\": true } }`, a `select` with `options` and a `default` among them, or a `number` with whole `min`, `max` and `default`.";
+const HINT: &str = "Declare `{ \"name\": { \"type\": \"checkbox\", \"title\": \"…\", \"default\": true } }`, a `select` with `options` and a `default` among them, a `text` with a single-line string `default`, or a `number` with whole `min`, `max` and `default`.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Kind {
+    Text,
     Checkbox,
     Select(Vec<String>),
     Number(i64, i64),
@@ -23,6 +23,7 @@ enum Kind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Preference {
+    title: String,
     kind: Kind,
     default: Value,
 }
@@ -50,12 +51,7 @@ impl Preferences {
         let mut preferences = Vec::with_capacity(declared.len());
         for (name, declaration) in declared {
             let field = |key: &str| format!("dupin.preferences.{name}{key}");
-            let named = !name.is_empty()
-                && name.len() <= MAX_NAME_BYTES
-                && name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-            if !named {
+            if !valid_name(name) {
                 return Err(invalid(field(""), "must be named with letters, digits or `_`"));
             }
             let Value::Object(declaration) = declaration else {
@@ -69,17 +65,16 @@ impl Preferences {
             }) {
                 return Err(invalid(field(&format!(".{key}")), "is not a preference field"));
             }
-            let title = declaration.get("title").and_then(Value::as_str);
-            if !title.is_some_and(|title| {
+            let Some(title) = declaration.get("title").and_then(Value::as_str).filter(|title| {
                 !title.trim().is_empty()
                     && title.len() <= MAX_TITLE_BYTES
                     && !title.chars().any(char::is_control)
-            }) {
+            }) else {
                 return Err(invalid(
                     field(".title"),
                     &format!("must be one line of 1–{MAX_TITLE_BYTES} bytes"),
                 ));
-            }
+            };
             let default = declaration.get("default").cloned().unwrap_or(Value::Null);
             let kind = declaration.get("type").and_then(Value::as_str);
             if kind != Some("select") && declaration.contains_key("options") {
@@ -92,6 +87,15 @@ impl Preferences {
                 return Err(invalid(field(&format!(".{key}")), "only goes with `number`"));
             }
             let kind = match kind {
+                Some("text") => {
+                    if !default.as_str().is_some_and(valid_text) {
+                        return Err(invalid(
+                            field(".default"),
+                            &format!("must be a single-line string of at most {MAX_TEXT_BYTES} bytes"),
+                        ));
+                    }
+                    Kind::Text
+                }
                 Some("checkbox") => {
                     if !default.is_boolean() {
                         return Err(invalid(field(".default"), "must be true or false"));
@@ -152,28 +156,58 @@ impl Preferences {
                 _ => {
                     return Err(invalid(
                         field(".type"),
-                        "must be \"checkbox\", \"select\" or \"number\"",
+                        "must be \"checkbox\", \"select\", \"text\" or \"number\"",
                     ));
                 }
             };
-            preferences.push((name.clone(), Preference { kind, default }));
+            preferences.push((
+                name.clone(),
+                Preference {
+                    title: title.to_owned(),
+                    kind,
+                    default,
+                },
+            ));
         }
         Ok(Self(preferences))
     }
 
-    pub(super) fn values(&self, package: &str) -> Value {
-        let chosen = lock_read().get(package).cloned().unwrap_or_default();
-        let values: Map<String, Value> = self
-            .0
-            .iter()
-            .map(|(name, preference)| {
-                let value = chosen
-                    .get(name)
-                    .filter(|value| preference.accepts(value))
-                    .unwrap_or(&preference.default);
-                (name.clone(), value.clone())
+    pub(crate) fn text_fields(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.0.iter().filter_map(|(name, preference)| {
+            if preference.kind != Kind::Text {
+                return None;
+            }
+            Some((
+                name.as_str(),
+                preference.title.as_str(),
+                preference.default.as_str()?,
+            ))
+        })
+    }
+
+    pub(crate) fn configured(&self, config: &dupin_core::Config, package: &str) -> Settings {
+        let Some(fields) = config.extension_preferences.get(package) else {
+            return Settings::new();
+        };
+        self.text_fields()
+            .filter_map(|(name, _, _)| {
+                let value = fields.get(name)?;
+                valid_text(value).then(|| (name.to_owned(), Value::String(value.clone())))
             })
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn values(&self, package: &str, settings: &Settings) -> Value {
+        let chosen = lock_read().get(package).cloned().unwrap_or_default();
+        let mut values = settings.clone();
+        for (name, preference) in &self.0 {
+            let value = settings
+                .get(name)
+                .filter(|value| preference.kind != Kind::Text || preference.accepts(value))
+                .or_else(|| chosen.get(name).filter(|value| preference.accepts(value)))
+                .unwrap_or(&preference.default);
+            values.insert(name.clone(), value.clone());
+        }
         Value::Object(values)
     }
 }
@@ -181,6 +215,7 @@ impl Preferences {
 impl Preference {
     fn accepts(&self, value: &Value) -> bool {
         match &self.kind {
+            Kind::Text => value.as_str().is_some_and(valid_text),
             Kind::Checkbox => value.is_boolean(),
             Kind::Select(options) => value
                 .as_str()
@@ -270,7 +305,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            preferences.values("preferences-test-a"),
+            preferences.values("preferences-test-a", &Settings::new()),
             json!({ "retention": "7d", "images": true, "entries": 5 })
         );
         let mut values = Map::new();
@@ -281,9 +316,62 @@ mod tests {
         assert!(choose("preferences-test-a", values.clone()));
         assert!(!choose("preferences-test-a", values));
         assert_eq!(
-            preferences.values("preferences-test-a"),
+            preferences.values("preferences-test-a", &Settings::new()),
             json!({ "retention": "1d", "images": true, "entries": 5 })
         );
+    }
+
+    #[test]
+    fn text_preferences_are_exact_and_can_be_cleared() {
+        let declare = |value: Value| {
+            Preferences::parse(&json!({
+                "project": {"type": "text", "title": "Project", "default": value},
+                "other": {"type": "select", "title": "Other", "options": ["x"], "default": "x"}
+            }))
+        };
+        let config = |value: Value| {
+            dupin_core::Config::parse(
+                &json!({
+                    "extension_preferences": {"t3": {"project": value, "Project": "wrong", "other": "x"}}
+                })
+                .to_string(),
+            )
+        };
+        let preferences = declare(json!("default")).unwrap();
+        for text in [
+            String::new(),
+            "  a b  ".to_owned(),
+            "é".repeat(MAX_TEXT_BYTES / 2),
+        ] {
+            let config = config(json!(text)).unwrap();
+            assert!(preferences.configured(&config, "t30").is_empty());
+            let settings = preferences.configured(&config, "t3");
+            assert_eq!(
+                preferences.values("t3", &settings),
+                json!({"project": text, "other": "x"})
+            );
+            assert_eq!(Value::Object(settings), json!({"project": text}));
+            assert!(declare(json!(text)).is_ok());
+        }
+        for invalid in [
+            json!(false),
+            json!(null),
+            json!("a\nb"),
+            json!("\u{0}"),
+            json!("\u{85}"),
+            json!("\u{2028}"),
+            json!("\u{2029}"),
+            json!("é".repeat(MAX_TEXT_BYTES / 2 + 1)),
+        ] {
+            assert!(config(invalid.clone()).is_err());
+            let mut settings = Settings::new();
+            settings.insert("project".into(), invalid.clone());
+            assert_eq!(preferences.values("t3", &settings)["project"], "default");
+            assert_eq!(
+                declare(invalid).unwrap_err().field.as_deref(),
+                Some("dupin.preferences.project.default")
+            );
+        }
     }
 
     #[test]
@@ -304,7 +392,7 @@ mod tests {
                 "dupin.preferences.a.default",
             ),
             (
-                json!({ "a": { "type": "text", "title": "A", "default": "" } }),
+                json!({ "a": { "type": "secret", "title": "A", "default": "" } }),
                 "dupin.preferences.a.type",
             ),
             (
