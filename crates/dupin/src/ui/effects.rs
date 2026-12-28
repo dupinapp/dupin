@@ -113,7 +113,7 @@ impl Ui {
                     }
                     Action::SetPinned { app, pinned } => self.set_app_pinned(app, pinned),
                     Action::SetFinderTag { path, tag, add } => {
-                        self.run_native_action(move || dupin_mac::workspace::set_finder_tag(&path, &tag, add))
+                        self.run_native_action(move || dupin_mac::finder_tags::set(&path, &tag, add))
                     }
                     Action::Duplicate(path) => self.duplicate_file(path),
                     Action::Compress(path) => self.compress_file(path),

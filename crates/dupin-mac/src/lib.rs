@@ -11,6 +11,7 @@ pub mod clock;
 mod contacts;
 pub mod dictionary;
 pub mod file_ops;
+pub mod finder_tags;
 mod folder;
 pub mod font;
 pub mod input_source;

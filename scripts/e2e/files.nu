@@ -19,30 +19,104 @@ export def finder-tags-stage [out: path] {
     let config = $out | path join config dupin config.jsonc
     let original = open --raw $config
     let file = documents $out | path join open-me.dupine2e
-    let kept = "Dupine2eKept\n6"
-    let added = "Dupine2eAdded\n0"
+    let folder = documents $out | path join tag-folder
+    let link = documents $out | path join tag-link
+    let kept = "Dupine2eKept\n4"
+    let lowercase = "dupine2eadded\n2"
+    let decomposed = "Accente\u{301}\n2"
+    let composed = "Accent\u{e9}"
     try {
+        mkdir $folder
+        ^ln -s $file $link
         let applied = log-count $log 'dupin-trace: config applied '
         $original
-        | str replace '{' '{"advanced":{"kinds":{"finder_tags":["Dupine2eAdded"]}},'
+        | str replace '{' '{"advanced":{"kinds":{"finder_tags":["Dupine2eAdded","Purple","Accent\u00e9"]}},'
         | save --force $config
         wait-for-log --after $applied $log 'dupin-trace: config applied '
 
-        run-tag-action $out finder-tags-first 'Add'
-        wait-for-tags 'the first tag on an untagged file' $file [$added]
-
-        write-tags $file [$kept $added]
-        run-tag-action $out finder-tags-remove 'Remove'
-        wait-for-tags 'removal keeping the tag colour' $file [$kept]
-        run-tag-action $out finder-tags-add 'Add'
+        run-tag-action $out finder-tags-first Add Dupine2eAdded Added
         (wait-for-tags
-            'addition keeping the tag colour'
+            'the first tag on an untagged file'
             $file
-            [$kept $added]
+            ["Dupine2eAdded\n0"]
         )
 
+        write-tags $file [$kept $lowercase]
+        run-tag-action $out finder-tags-spelling Add Dupine2eAdded Added
+        run-tag-action $out finder-tags-standard Add Purple Purple
+        (wait-for-tags
+            'Purple in its colour beside an unchanged spelling'
+            $file
+            [$kept $lowercase "Purple\n3"]
+        )
+        wait-for-label 'the old label following the last colour' $file 3
+        (run-tag-action
+            $out
+            finder-tags-other-spelling
+            Remove
+            Dupine2eAdded
+            Added
+        )
+        (wait-for-tags
+            'removal of another spelling'
+            $file
+            [$kept "Purple\n3"]
+        )
+        run-tag-action $out finder-tags-remove Remove Purple Purple
+        wait-for-tags 'removal keeping the tag colour' $file [$kept]
+        wait-for-label 'the old label after removal' $file 4
+
+        ^xattr -d com.apple.metadata:_kMDItemUserTags $file
+        ^xattr -wx com.apple.FinderInfo '0000000000000000000400000000000000000000000000000000000000000000' $file
+        run-tag-action $out finder-tags-label-only Add Purple Purple
+        (wait-for-tags
+            'a tag kept from the old label alone'
+            $file
+            ["Green\n2" "Purple\n3"]
+        )
+
+        write-tags $file [$decomposed]
+        run-tag-action $out finder-tags-accent Remove $composed Accent
+        wait-for-tags 'removal of a decomposed name' $file []
+        wait-for-label 'the old label cleared' $file 0
+
+        browse-actions $out finder-tags-folder $folder
+        (choose-tag-action
+            $out
+            finder-tags-folder
+            Add
+            Dupine2eAdded
+            Added
+        )
+        wait-for-tags 'a tag on a folder' $folder ["Dupine2eAdded\n0"]
+
+        browse-actions $out finder-tags-link $link
+        type-text $out finder-tags-link-filter 'Add Added' | ignore
+        (poll
+            $out
+            finder-tags-link-query
+            {|r| is-focused-query $r 'Add Added' }
+            find
+            --app
+            $DUPIN
+            --role
+            textfield
+            --first
+        ) | ignore
+        evidence $out finder-tags-link
+        let listed = ad $out finder-tags-link-actions snapshot --app $DUPIN
+        if not $listed.ok or ($listed.data | to json --raw | str contains 'Finder tag “') {
+            error make {msg: 'A symbolic link was offered a Finder tag action'}
+        }
+        let closed = log-count $log 'dupin-trace: panel closed '
+        press $out finder-tags-link-leave escape | ignore
+        press $out finder-tags-link-clear cmd+a backspace | ignore
+        press $out finder-tags-link-close escape | ignore
+        wait-for-log --after $closed $log 'dupin-trace: panel closed '
+
+        write-tags $file [$kept]
         ^chmod 400 $file
-        run-tag-action $out finder-tags-refused 'Remove'
+        run-tag-action $out finder-tags-refused Add Purple Purple
         (poll
             $out
             finder-tags-notice
@@ -52,31 +126,53 @@ export def finder-tags-stage [out: path] {
             $DUPIN
         ) | ignore
         evidence $out finder-tags-notice
-        if (read-tags $file) != [$kept $added] { error make {msg: 'A refused edit changed the tags'} }
+        if (read-tags $file) != [$kept] { error make {msg: 'A refused edit changed the tags'} }
         let closed = log-count $log 'dupin-trace: panel closed '
         press $out finder-tags-close escape | ignore
         wait-for-log --after $closed $log 'dupin-trace: panel closed '
 
-        ^chmod 644 $file
-        ^xattr -d com.apple.metadata:_kMDItemUserTags $file
         let restored = log-count $log 'dupin-trace: config applied '
         $original | save --force $config
         wait-for-log --after $restored $log 'dupin-trace: config applied '
+        restore-tag-fixtures $file $folder $link
     } catch {|failure|
         try { evidence $out finder-tags-failure }
         try { cp $log ($out | path join finder-tags-failure.log) }
-        try { ^chmod 644 $file }
         try {
             $original | save --force $config
         }
+        try { restore-tag-fixtures $file $folder $link }
         error make $failure
     }
 }
 
-def run-tag-action [out: path, name: string, verb: string] {
-    let title = $'($verb) Finder tag “Dupine2eAdded”'
+def restore-tag-fixtures [file: path, folder: path, link: path] {
+    ^chmod 644 $file
+    ^xattr -c $file
+    rm $link
+    rm --recursive $folder
+}
+
+def run-tag-action [
+    out: path
+    name: string
+    verb: string
+    tag: string
+    hint: string
+] {
     file-search $out open-me {|r| has-match $r }
-    type-text $out $'($name)-filter' $'($verb) Finder tag' | ignore
+    choose-tag-action $out $name $verb $tag $hint
+}
+
+def choose-tag-action [
+    out: path
+    name: string
+    verb: string
+    tag: string
+    hint: string
+] {
+    let title = $'($verb) Finder tag “($tag)”'
+    type-text $out $'($name)-filter' $'($verb) ($hint)' | ignore
     (poll
         $out
         $'($name)-selected'
@@ -96,23 +192,79 @@ def run-tag-action [out: path, name: string, verb: string] {
     wait-for-log --after $closed ($out | path join dupin.log) 'dupin-trace: panel closed '
 }
 
+def browse-actions [out: path, name: string, target: path] {
+    let log = $out | path join dupin.log
+    let entry = $target | path basename
+    summon $out $'($name)-summon' | ignore
+    (poll
+        $out
+        $'($name)-panel'
+        {|r| is-focused-query $r '' }
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --first
+    ) | ignore
+    type-text $out $'($name)-path' $target | ignore
+    (poll
+        $out
+        $'($name)-row'
+        {|r| has-match $r }
+        find
+        --app
+        $DUPIN
+        --name
+        $entry
+        --first
+    ) | ignore
+    let right = log-count $log 'dupin-trace: key Right '
+    press $out $'($name)-actions' right | ignore
+    wait-for-log --after $right $log 'dupin-trace: key Right '
+    (poll
+        $out
+        $'($name)-screen'
+        {|r| has-match $r }
+        find
+        --app
+        $DUPIN
+        --name
+        'Filter actions'
+        --exact
+        --first
+    ) | ignore
+}
+
 def write-tags [file: path, entries: list<string>] {
     let plist = $entries | to json | ^plutil -convert binary1 -o - - | encode hex
     ^xattr -wx com.apple.metadata:_kMDItemUserTags $plist $file
 }
 
+def read-attribute [file: path, attribute: string]: nothing -> any {
+    let stored = ^xattr -px $attribute $file | complete
+    if $stored.exit_code != 0 { return null }
+    $stored.stdout | str replace --all --regex '\s' '' | decode hex
+}
+
 def read-tags [file: path]: nothing -> list<string> {
-    let stored = ^xattr -px com.apple.metadata:_kMDItemUserTags $file | complete
-    if $stored.exit_code != 0 { return [] }
-    $stored.stdout
-    | str replace --all --regex '\s' ''
-    | decode hex
-    | ^plutil -convert json -o - -
-    | from json
+    let stored = read-attribute $file com.apple.metadata:_kMDItemUserTags
+    if $stored == null { return [] }
+    $stored | ^plutil -convert json -o - - | from json
+}
+
+def read-label [file: path]: nothing -> int {
+    let info = read-attribute $file com.apple.FinderInfo
+    if $info == null { return 0 }
+    (($info | bytes at 9..9 | into int) // 2) mod 8
 }
 
 def wait-for-tags [name: string, file: path, expected: list<string>] {
     wait-condition $name { (read-tags $file) == $expected }
+}
+
+def wait-for-label [name: string, file: path, expected: int] {
+    wait-condition $name { (read-label $file) == $expected }
 }
 
 export def file-actions-stage [out: path] {

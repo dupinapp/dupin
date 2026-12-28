@@ -77,7 +77,7 @@ pub struct KindActions {
     #[schemars(
         description = "Finder tag names to offer as add and remove actions on native files and folders."
     )]
-    pub finder_tags: Vec<String>,
+    pub(crate) finder_tags: Vec<String>,
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
     #[schemars(description = "Text rows.")]
     pub text: KindConfig,
@@ -256,10 +256,12 @@ impl TryFrom<AdvancedValues> for Advanced {
                 || tag.trim() != tag
                 || tag.len() > MAX_TITLE_BYTES
                 || tag.chars().any(char::is_control)
-                || tags[..index].contains(tag)
+                || tags[..index]
+                    .iter()
+                    .any(|listed| crate::same_finder_tag(listed, tag))
             {
                 return Err(format!(
-                    "advanced.kinds.finder_tags[{index}] must be a unique single-line name of 1 to {MAX_TITLE_BYTES} bytes without outer whitespace"
+                    "advanced.kinds.finder_tags[{index}] must be a single-line name of 1 to {MAX_TITLE_BYTES} bytes without outer whitespace, listed once; Finder ignores case"
                 ));
             }
         }

@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use unicode_normalization::UnicodeNormalization;
+
 pub use dupin_plugin_protocol::View;
 
 mod system_command;
@@ -407,6 +409,16 @@ pub fn tilde(path: &str) -> String {
         }
         _ => path.to_owned(),
     }
+}
+
+pub fn same_finder_tag(one: &str, other: &str) -> bool {
+    fn folded(name: &str) -> impl Iterator<Item = char> + '_ {
+        name.nfd()
+            .flat_map(char::to_uppercase)
+            .flat_map(char::to_lowercase)
+            .nfd()
+    }
+    folded(one).eq(folded(other))
 }
 
 #[cfg(test)]
