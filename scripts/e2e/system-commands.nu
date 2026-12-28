@@ -145,6 +145,7 @@ export def row-shortcut-stage [out: path] {
         wait-for-log --after $before $log $closed
     }
 
+    do $hide row-shortcut-launched [escape]
     do $search_clock row-shortcut
     do $open_actions row-shortcut-send
     type-text $out row-shortcut-send-filter 'send to' | ignore

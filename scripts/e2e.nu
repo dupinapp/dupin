@@ -37,7 +37,6 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         calculator-stage $out
         settings-stage $out $cli
         system-commands-stage $out
-        row-shortcut-stage $out
         system-pane $out
         file-actions-stage $out
         clipboard-merge-stage $out $cli
@@ -67,6 +66,16 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     for file in (glob ($calendar | path join '*.{png,mp4}')) {
         let name = $file | path basename
         let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
+        cp $file ($out | path join $name)
+    }
+    let row_shortcut = $out | path join row-shortcut
+    run-suite $app $row_shortcut --record=$record {|out, _cli|
+        launcher-stage $out
+        row-shortcut-stage $out
+    }
+    for file in (glob ($row_shortcut | path join '*.{png,mp4}')) {
+        let name = $file | path basename
+        let name = if ($name | str starts-with row-shortcut-) { $name } else { $'row-shortcut-($name)' }
         cp $file ($out | path join $name)
     }
     let fullscreen = $out | path join fullscreen
