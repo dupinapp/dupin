@@ -181,10 +181,7 @@ impl Kinds {
             .into_iter()
             .map(|action| (Some(action.id.clone()), action))
             .collect();
-        if let Subject::File { path, .. } = subject
-            && !configured.finder_tags.is_empty()
-            && !path.is_symlink()
-        {
+        if let Subject::File { path, .. } = subject {
             for (index, tag) in configured.finder_tags.iter().enumerate() {
                 for (verb, add) in [("Add", true), ("Remove", false)] {
                     let id = format!("finder-tag-{index}-{}", verb.to_ascii_lowercase());
@@ -964,9 +961,22 @@ mod tests {
             r#"{"advanced":{"kinds":{"finder_tags":["To read"]}}}"#,
         ));
         let path = PathBuf::from("/fixture.txt");
-        for twice in [r#"["Work","work"]"#, "[\"\u{e9}\",\"e\u{301}\"]"] {
-            let source = format!(r#"{{"advanced":{{"kinds":{{"finder_tags":{twice}}}}}}}"#);
-            assert!(crate::Config::parse(&source).is_err(), "{source}");
+        let listing = |names: &str| {
+            crate::Config::parse(&format!(
+                r#"{{"advanced":{{"kinds":{{"finder_tags":{names}}}}}}}"#
+            ))
+        };
+        for one_tag in [
+            r#"["Work","work"]"#,
+            "[\"\u{e9}\",\"e\u{301}\"]",
+            "[\"Stra\u{df}e\",\"STRASSE\"]",
+            "[\"\u{17f}un\",\"sun\"]",
+            "[\"\u{fb01}le\",\"file\"]",
+        ] {
+            assert!(listing(one_tag).is_err(), "{one_tag}");
+        }
+        for two_tags in ["[\"kap\u{131}\",\"kapi\"]", "[\"resume\",\"resum\u{e9}\"]"] {
+            assert!(listing(two_tags).is_ok(), "{two_tags}");
         }
         let file = kinds.file(path.clone(), "fixture".into(), vec![], false);
         assert_eq!(

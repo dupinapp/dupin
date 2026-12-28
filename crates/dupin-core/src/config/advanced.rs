@@ -261,7 +261,7 @@ impl TryFrom<AdvancedValues> for Advanced {
                     .any(|listed| crate::same_finder_tag(listed, tag))
             {
                 return Err(format!(
-                    "advanced.kinds.finder_tags[{index}] must be a single-line name of 1 to {MAX_TITLE_BYTES} bytes without outer whitespace, listed once; Finder ignores case"
+                    "advanced.kinds.finder_tags[{index}] must be a single-line name of 1 to {MAX_TITLE_BYTES} bytes without outer whitespace, listed once; names differing only in case are one tag"
                 ));
             }
         }

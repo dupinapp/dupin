@@ -24,6 +24,7 @@ struct Entry {
     path: PathBuf,
     name: String,
     folder: bool,
+    link: bool,
     score: Option<i32>,
     matched: Vec<usize>,
 }
@@ -47,6 +48,7 @@ impl Provider for FolderProvider {
             }
             entries.push(Entry {
                 folder: is_folder(&entry),
+                link: entry.file_type().is_ok_and(|kind| kind.is_symlink()),
                 path: entry.path(),
                 name,
                 score: None,
@@ -113,6 +115,9 @@ fn item(kinds: &dupin_core::kind::Kinds, entry: Entry) -> Item {
         subtitle.clear();
     }
     item.score = entry.score;
+    if entry.link {
+        item = item.without_finder_tags();
+    }
     item
 }
 

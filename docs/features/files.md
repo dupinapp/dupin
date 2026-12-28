@@ -99,4 +99,4 @@ With **Show recent items** enabled, type `folders` and press <kbd>Space</kbd> to
 
 ## Finder tag actions
 
-Set `"advanced": { "kinds": { "finder_tags": ["To read", "Work"] } }` to choose up to eight tag names offered on native file and folder rows. Press <kbd>⌘K</kbd> and choose **Add Finder tag** or **Remove Finder tag** for one name. As in Finder, names that differ only in case or in how accents are encoded are one tag. These actions keep the other tags and their colours, give a new tag the colour macOS has for its name, and require a volume that supports Finder tags. Symbolic links have no tag actions.
+<kbd>⌘K</kbd> on a file or folder adds or removes the tags you list in your configuration; see [Finder tags](./file-actions.md#finder-tags).

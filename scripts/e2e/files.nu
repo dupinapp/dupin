@@ -67,12 +67,29 @@ export def finder-tags-stage [out: path] {
         wait-for-label 'the old label after removal' $file 4
 
         ^xattr -d com.apple.metadata:_kMDItemUserTags $file
-        ^xattr -wx com.apple.FinderInfo '0000000000000000000400000000000000000000000000000000000000000000' $file
+        ^xattr -wx com.apple.FinderInfo (finder-info '0005') $file
         run-tag-action $out finder-tags-label-only Add Purple Purple
         (wait-for-tags
             'a tag kept from the old label alone'
             $file
             ["Green\n2" "Purple\n3"]
+        )
+        wait-condition 'only the label bits of the Finder information changing' {
+            (read-attribute $file com.apple.FinderInfo) == (finder-info '0007' | decode hex)
+        }
+
+        write-tags $file ["Dup\u{131}ne2eAdded\n2" "DUPINE2EADDED\n0"]
+        (run-tag-action
+            $out
+            finder-tags-dotless
+            Remove
+            Dupine2eAdded
+            Added
+        )
+        (wait-for-tags
+            'removal leaving the dotless spelling'
+            $file
+            ["Dup\u{131}ne2eAdded\n2"]
         )
 
         write-tags $file [$decomposed]
@@ -234,6 +251,11 @@ def browse-actions [out: path, name: string, target: path] {
         --exact
         --first
     ) | ignore
+}
+
+def finder-info [flags: string]: nothing -> string {
+    let type_and_creator = '4470327444703263'
+    $type_and_creator + $flags + ('' | fill --width 44 --character '0')
 }
 
 def write-tags [file: path, entries: list<string>] {
