@@ -3,10 +3,12 @@ use driver.nu [
     ad
     evidence
     extension-query
+    log-count
     poll
     press
     summon
     type-text
+    wait-for-log
 ]
 use ../e2e-state.nu [has-match is-focused-match is-focused-query]
 
@@ -140,6 +142,9 @@ export def extension-consent-stage [out: path] {
     poll $out ports-review $found find --app $DUPIN --name 'Review background execution for Ports' --first | ignore
     sleep 500ms
     evidence $out ports-review
+    type-text $out ports-query '80' | ignore
+    poll $out ports-queried {|r| is-focused-query $r '80' } find --app $DUPIN --role textfield --first | ignore
+    poll $out ports-still-asking $found find --app $DUPIN --name 'Review background execution for Ports' --first | ignore
     press $out ports-open-settings return | ignore
     poll $out ports-warning $found find --app $DUPIN --name 'your full user access' --first | ignore
     poll $out ports-program $found find --app $DUPIN --name '/usr/sbin/lsof' --first | ignore
@@ -149,4 +154,12 @@ export def extension-consent-stage [out: path] {
     evidence $out ports-settings
     press $out ports-close-settings cmd+w | ignore
     poll $out ports-closed {|r| $r.ok and not ($r.data | any {|w| $w.title == 'Dupin Settings' }) } list-windows --app $DUPIN | ignore
+    summon $out ports-reopen | ignore
+    let main_search = {|r| (is-focused-query $r '') and 'Ports' not-in $r.data.match.name }
+    poll $out ports-reopened $main_search find --app $DUPIN --role textfield --first | ignore
+    evidence $out ports-reopened
+    let log = $out | path join dupin.log
+    let closed = log-count $log 'dupin-trace: panel closed '
+    press $out ports-close-panel escape | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
 }
