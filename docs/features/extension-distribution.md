@@ -99,6 +99,15 @@ The package is written into a hidden folder beside the others and then renamed i
 
 </details>
 
+## Installing an exact package
+
+```sh
+dupin ext install github:someone/dupin-word-count@0123456789abcdef0123456789abcdef01234567 \
+  --expect-name word-count --expect-content-hash blake3:…
+```
+
+Both options go together, in either order. Dupin checks the fetched package's `name` and [content hash](#the-installed-extensions-list) before it places the folder or changes the installed extensions list, and fails without doing either if one differs.
+
 ## Finding packages
 
 `dupin ext search [QUERY]` lists the public GitHub repositories with the [`dupin-extension` topic](https://github.com/topics/dupin-extension), most stars first, through GitHub's search API. Words after `search` narrow it, as GitHub's repository search reads them:

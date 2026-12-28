@@ -77,14 +77,41 @@ pub struct Listed {
     pub state: State,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Expected {
+    pub name: String,
+    pub content_hash: String,
+}
+
 struct Target<'a> {
     source: Source,
     name: Option<&'a str>,
     locked: Option<&'a Entry>,
+    expected: Option<&'a Expected>,
 }
 
 impl Installer {
     pub fn install(&self, spec: &str, cwd: &Path, taken: Taken<'_>) -> Result<Change, Error> {
+        self.install_checked(spec, cwd, None, taken)
+    }
+
+    pub fn install_expected(
+        &self,
+        spec: &str,
+        cwd: &Path,
+        expected: &Expected,
+        taken: Taken<'_>,
+    ) -> Result<Change, Error> {
+        self.install_checked(spec, cwd, Some(expected), taken)
+    }
+
+    fn install_checked(
+        &self,
+        spec: &str,
+        cwd: &Path,
+        expected: Option<&Expected>,
+        taken: Taken<'_>,
+    ) -> Result<Change, Error> {
         let _guard = Guard::acquire(&self.guard)?;
         let source = Source::parse(spec, cwd)?;
         self.place(
@@ -92,6 +119,7 @@ impl Installer {
                 source,
                 name: None,
                 locked: None,
+                expected,
             },
             taken,
         )
@@ -115,6 +143,7 @@ impl Installer {
                             source: source.with_rev(None),
                             name: Some(&name),
                             locked: None,
+                            expected: None,
                         },
                         taken,
                     )
@@ -141,6 +170,7 @@ impl Installer {
                             source,
                             name: Some(&name),
                             locked: Some(&entry),
+                            expected: None,
                         },
                         taken,
                     )
@@ -289,6 +319,9 @@ impl Installer {
             )
             .hint("The source no longer has the locked contents; run `dupin ext update` to move to what it has now."));
         }
+        if let Some(expected) = target.expected {
+            check_expected(expected, &package.name, &hash)?;
+        }
 
         let mut lock = self.lock.read()?;
         let destination = self.extensions.join(&package.name);
@@ -396,6 +429,29 @@ impl Installer {
         }
         Ok(())
     }
+}
+
+fn check_expected(expected: &Expected, name: &str, content_hash: &str) -> Result<(), Error> {
+    if expected.name != name {
+        return Err(Error::new(
+            "unexpected-package",
+            format!("is `{name}`, not the expected `{}`", expected.name),
+        )
+        .file(manifest::PACKAGE_JSON)
+        .field("name")
+        .hint("Nothing was installed. Check the source and the name you expect."));
+    }
+    if expected.content_hash != content_hash {
+        return Err(Error::new(
+            "hash-mismatch",
+            format!(
+                "fetched {content_hash}, not the expected {}",
+                expected.content_hash
+            ),
+        )
+        .hint("Nothing was installed. Check the source and the content hash you expect."));
+    }
+    Ok(())
 }
 
 fn not_installed(name: &str) -> Error {

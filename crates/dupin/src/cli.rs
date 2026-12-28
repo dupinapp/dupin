@@ -3,7 +3,7 @@ mod doctor;
 use crate::control::{self, Command, Request, exchange};
 use serde_json::Value;
 use std::io::{self, Read};
-const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]    # while writing: exports and full errors\ndupin ext doctor DIR [--json]   # before sharing: permissions and dupin.d.ts\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext bench DIR [--iterations N] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
+const HELP: &str = "dupin open [--query QUERY] [--json]\ndupin pick [--input-json] [--json]\ndupin snapshots list|close [--json]\ndupin snapshots open [--id ID] [--json]\ndupin config get [--json]\ndupin config set BASE.json DESIRED.json [--json]\ndupin render VIEW.json OUTPUT.png [--json]\ndupin ext check DIR [--json]    # while writing: exports and full errors\ndupin ext doctor DIR [--json]   # before sharing: permissions and dupin.d.ts\ndupin ext run DIR --query QUERY [--json]\ndupin ext test DIR [--update] [--json]\ndupin ext bench DIR [--iterations N] [--json]\ndupin ext render DIR FIXTURE.json OUTPUT.png [--step N] [--record DIR] [--json]\ndupin ext revision DIR [--json]\ndupin ext new DIR [--ts | --bundle | --template keyword|catalogue|action] [--json]\ndupin ext build DIR [--sourcemap] [--json]\ndupin ext dev DIR [--sourcemap] [--json]\ndupin ext types DIR [--check] [--json]\ndupin ext search [QUERY] [--json]\ndupin ext install github:OWNER/REPO[@REF]|URL[@REF]|DIR [--expect-name NAME --expect-content-hash HASH] [--json]\ndupin ext list|sync [--json]\ndupin ext update [NAME] [--json]\ndupin ext remove NAME [--json]\ndupin ext eject NAME [--json]\ndupin sync status|now|off [--json]\ndupin sync on|join [--folder DIR] [--passphrase-stdin] [--json]\ndupin sync remove-device ID [--json]\ndupin telemetry [status|enable|disable] [--json]\ndupin mcp [--workspace DIR]\ndupin --licenses [--json]\n\nNo subcommand starts the resident launcher. Existing Rune tooling flags remain available.";
 fn ext_help() -> String {
     HELP.lines()
         .filter(|line| line.starts_with("dupin ext "))
@@ -218,10 +218,36 @@ fn parse(args: &[String]) -> Result<Action, String> {
             Ok(Action::Render(view.to_string(), out.to_string()))
         }
         ["ext", "install", source] if !source.starts_with('-') => {
-            Ok(Action::ExtPackages(Packages::Install(source.to_string())))
+            Ok(Action::ExtPackages(Packages::Install(source.to_string(), None)))
         }
         ["ext", "search", words @ ..] if words.iter().all(|word| !word.starts_with('-')) => {
             Ok(Action::ExtSearch((!words.is_empty()).then(|| words.join(" "))))
+        }
+        [
+            "ext",
+            "install",
+            source,
+            "--expect-name",
+            name,
+            "--expect-content-hash",
+            hash,
+        ]
+        | [
+            "ext",
+            "install",
+            source,
+            "--expect-content-hash",
+            hash,
+            "--expect-name",
+            name,
+        ] if !source.starts_with('-') && !name.starts_with('-') && !hash.starts_with('-') => {
+            Ok(Action::ExtPackages(Packages::Install(
+                source.to_string(),
+                Some(dupin_extension_install::Expected {
+                    name: name.to_string(),
+                    content_hash: hash.to_string(),
+                }),
+            )))
         }
         ["ext", "list"] => Ok(Action::ExtPackages(Packages::List)),
         ["ext", "sync"] => Ok(Action::ExtPackages(Packages::Sync)),
@@ -1696,7 +1722,7 @@ mod tests {
             use crate::extension_install::Command as Packages;
             assert_eq!(
                 parse(&args(&["ext", "install", "github:ryo/wc@v1", "--json"])).unwrap(),
-                Action::ExtPackages(Packages::Install("github:ryo/wc@v1".into()))
+                Action::ExtPackages(Packages::Install("github:ryo/wc@v1".into(), None))
             );
             assert_eq!(
                 parse(&args(&["ext", "update"])).unwrap(),
@@ -1707,6 +1733,53 @@ mod tests {
                 Action::ExtPackages(Packages::Remove("wc".into()))
             );
             assert!(parse(&args(&["ext", "install", "--upload-pack=x"])).is_err());
+            assert_eq!(
+                parse(&args(&[
+                    "ext",
+                    "install",
+                    "github:ryo/wc",
+                    "--expect-name",
+                    "wc",
+                    "--expect-content-hash",
+                    "blake3:aa",
+                ]))
+                .unwrap(),
+                Action::ExtPackages(Packages::Install(
+                    "github:ryo/wc".into(),
+                    Some(dupin_extension_install::Expected {
+                        name: "wc".into(),
+                        content_hash: "blake3:aa".into(),
+                    })
+                ))
+            );
+            assert_eq!(
+                parse(&args(&[
+                    "ext",
+                    "install",
+                    "github:ryo/wc",
+                    "--expect-content-hash",
+                    "blake3:aa",
+                    "--expect-name",
+                    "wc",
+                ]))
+                .unwrap(),
+                Action::ExtPackages(Packages::Install(
+                    "github:ryo/wc".into(),
+                    Some(dupin_extension_install::Expected {
+                        name: "wc".into(),
+                        content_hash: "blake3:aa".into(),
+                    })
+                ))
+            );
+            for incomplete in [
+                &["--expect-name", "wc"][..],
+                &["--expect-content-hash", "blake3:aa"],
+                &["--expect-name", "wc", "--expect-name", "wc"],
+                &["--expect-content-hash", "--expect-name", "wc"],
+            ] {
+                let command = [&["ext", "install", "github:ryo/wc"], incomplete].concat();
+                assert!(parse(&args(&command)).is_err(), "{incomplete:?}");
+            }
         }
         assert_eq!(
             parse(&args(&["ext", "eject", "dupin", "--json"])).unwrap(),
