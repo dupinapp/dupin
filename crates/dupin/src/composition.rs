@@ -491,6 +491,40 @@ mod tests {
     }
 
     #[test]
+    fn kana_matches_installed_app_titles_only_when_configured() {
+        use dupin_core::{Provider, Request};
+
+        let composition = Composition::native(dupin_mac::kinds::native());
+        let apps = dupin_mac::AppsProvider::fixed(
+            ["カメラ", "Kamera", "Kamrea"]
+                .map(|name| (format!("/Applications/{name}.app").into(), name.into(), vec![])),
+            composition.rows("apps"),
+        );
+        let search = |query: &str| {
+            let mut found = Vec::new();
+            apps.search(&Request::detached(query, 10), &mut |items| found.extend(items))
+                .unwrap();
+            found
+        };
+        assert!(search("かmeラ").is_empty());
+        let kana = advanced(r#"{ "advanced": { "sources": { "apps": { "matcher": "builtin.kana" } } } }"#);
+        check(&kana).unwrap();
+        assert!(composition.apply(&kana).sources);
+        let results = search("kamera");
+        assert_eq!(
+            results
+                .iter()
+                .map(dupin_core::Item::display_title)
+                .collect::<Vec<_>>(),
+            ["Kamera", "カメラ", "Kamrea"]
+        );
+        assert_eq!(results[1].matched, [0, 1, 2]);
+        assert_eq!(search("かmeラ").len(), 3);
+        assert!(composition.apply(&Advanced::default()).sources);
+        assert!(search("かmeラ").is_empty());
+    }
+
+    #[test]
     fn configured_kind_actions_reach_rows_built_from_the_composition() {
         let composition = Composition::native(dupin_mac::kinds::native());
         let rows = composition.rows("folder");
@@ -812,7 +846,7 @@ export const filters = {
             ),
             (
                 r#"{ "advanced": { "sources": { "apps": { "matcher": "builtin.prefx" } } } }"#,
-                "`builtin.prefx` isn't a matcher Dupin has (builtin.fuzzy, builtin.prefix)",
+                "`builtin.prefx` isn't a matcher Dupin has (builtin.fuzzy, builtin.kana, builtin.prefix)",
             ),
             (
                 r#"{ "advanced": { "sources": { "apps": { "sorter": "builtin.random" } } } }"#,
