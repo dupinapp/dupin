@@ -6,6 +6,7 @@ pub struct FileQuery {
     pub terms: Vec<String>,
     pub qualifier_ranges: Vec<Range<usize>>,
     pub kind: Option<FileKind>,
+    pub tag: Option<String>,
     pub extension: Option<String>,
     pub folder: Option<String>,
     pub modified_within: Option<Duration>,
@@ -65,6 +66,7 @@ pub enum FileQueryError {
     TrailingQuotedValue,
     DuplicateQualifier,
     InvalidKind,
+    InvalidTag,
     InvalidExtension,
     InvalidFolder,
     InvalidModified,
@@ -78,6 +80,7 @@ impl FileQueryError {
             Self::TrailingQuotedValue => "Put whitespace after a closing quote in a qualifier value.",
             Self::DuplicateQualifier => "Use each file-search qualifier only once.",
             Self::InvalidKind => "Use kind:pdf, image, text, audio, video, folder, archive, or app.",
+            Self::InvalidTag => "Use a Finder tag name on one line; quote names with spaces.",
             Self::InvalidExtension => {
                 "Use an extension made of letters, numbers, underscores, or hyphens, separated by dots."
             }
@@ -102,6 +105,7 @@ impl Error for FileQueryError {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Qualifier {
     Kind,
+    Tag,
     Extension,
     Folder,
     Modified,
@@ -118,6 +122,8 @@ fn qualifier_prefix(token: &str) -> Option<(Qualifier, usize)> {
     let key = &token[..colon];
     let qualifier = if key.eq_ignore_ascii_case("kind") {
         Qualifier::Kind
+    } else if key.eq_ignore_ascii_case("tag") {
+        Qualifier::Tag
     } else if key.eq_ignore_ascii_case("ext") {
         Qualifier::Extension
     } else if key.eq_ignore_ascii_case("in") {
@@ -213,6 +219,12 @@ fn assign_qualifier(query: &mut FileQuery, qualifier: Qualifier, value: &str) ->
             }
             query.kind = Some(parse_kind(value)?);
         }
+        Qualifier::Tag => {
+            if query.tag.is_some() {
+                return Err(FileQueryError::DuplicateQualifier);
+            }
+            query.tag = Some(parse_tag(value)?);
+        }
         Qualifier::Extension => {
             if query.extension.is_some() {
                 return Err(FileQueryError::DuplicateQualifier);
@@ -250,6 +262,16 @@ fn parse_kind(value: &str) -> Result<FileKind, FileQueryError> {
         "app" | "application" => Ok(FileKind::Application),
         _ => Err(FileQueryError::InvalidKind),
     }
+}
+
+fn parse_tag(value: &str) -> Result<String, FileQueryError> {
+    if value.trim().is_empty() {
+        return Err(FileQueryError::EmptyValue);
+    }
+    if value.chars().any(char::is_control) {
+        return Err(FileQueryError::InvalidTag);
+    }
+    Ok(value.to_owned())
 }
 
 fn parse_extension(value: &str) -> Result<String, FileQueryError> {
@@ -498,7 +520,7 @@ mod tests {
 
     #[test]
     fn rejects_empty_invalid_and_duplicate_qualifiers() {
-        for raw in ["kind:", "ext:", "in:", "modified:"] {
+        for raw in ["kind:", "tag:", r#"tag:"  ""#, "ext:", "in:", "modified:"] {
             assert_eq!(
                 FileQuery::parse(raw).unwrap_err(),
                 FileQueryError::EmptyValue,
@@ -508,6 +530,7 @@ mod tests {
         for raw in [
             "kind:document",
             "kind:pdf kind:image",
+            "tag:a TAG:b",
             "ext:rs EXT:md",
             "in:~/a in:~/b",
             "modified:1d modified:2d",
@@ -546,6 +569,7 @@ mod tests {
                 terms: Vec::new(),
                 qualifier_ranges: vec![0..8, 9..20],
                 kind: Some(FileKind::Pdf),
+                tag: None,
                 extension: None,
                 folder: None,
                 modified_within: Some(Duration::from_hours(7 * 24)),

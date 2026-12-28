@@ -529,7 +529,7 @@
       "additionalProperties": false,
       "properties": {
         "matcher": {
-          "description": "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", or a package's \"<package>/<filter>\".",
+          "description": "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", \"builtin.kana\", or a package's \"<package>/<filter>\".",
           "type": [
             "string",
             "null"

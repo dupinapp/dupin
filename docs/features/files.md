@@ -47,6 +47,7 @@ Narrow either mode with qualifiers: `report kind:pdf modified:7d`.
 | Qualifier        | Meaning                                                                      |
 | ---------------- | ---------------------------------------------------------------------------- |
 | `kind:pdf`       | A category: pdf, image, text, audio, video, folder, archive, or app          |
+| `tag:"To read"`  | A Finder tag indexed by Spotlight                                            |
 | `ext:rs`         | An extension, including compound extensions such as `ext:tar.gz`             |
 | `in:~/Documents` | Search within an absolute or home-relative folder                            |
 | `modified:7d`    | Modified within a positive number of hours (`h`), days (`d`), or weeks (`w`) |
@@ -56,7 +57,7 @@ Narrow either mode with qualifiers: `report kind:pdf modified:7d`.
 
 - Combine different qualifiers, using each at most once.
 - Valid qualifiers appear as inline chips without changing the query text.
-- Quote folder paths containing spaces, such as `in:"~/My Documents"`. Backslashes can escape spaces, quotes, and backslashes in qualifier values.
+- Quote values containing spaces, such as `in:"~/My Documents"` or `tag:"To read"`. Backslashes can escape spaces, quotes, and backslashes in qualifier values.
 - Unknown colon prefixes remain ordinary search text.
 - Folder scopes resolve symlinks and require an existing directory. A missing path or a path to a file returns no results.
 - Incomplete or invalid qualifiers show a syntax hint and return no results.
@@ -91,3 +92,7 @@ In `file_demotions`, absolute paths and `~/` paths match directory prefixes; rel
 </details>
 
 [Folder browsing](./folder-browsing.md) · [File actions](./file-actions.md)
+
+## Recent folders
+
+With **Show recent items** enabled, type `folders` and press <kbd>Space</kbd> to filter folders you have opened in Dupin. The list uses the same ranking and history as Recent Items and skips missing folders and app bundles.
