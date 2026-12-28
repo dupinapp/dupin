@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Instant, SystemTime};
 
+pub use call::SelectedChoice;
 pub use consent::Review;
 pub use dupin_broker::{
     AppsAccess, AudioAccess, Base, BluetoothAccess, Broker, BrokerError, Capabilities, ClipboardAccess,
@@ -100,12 +101,17 @@ impl PackageAccess {
     }
 
     fn into_call(self) -> Call {
+        self.into_call_for(None)
+    }
+
+    fn into_call_for(self, chosen: Option<call::Selected>) -> Call {
         let refused = Arc::default();
         Call {
             generation: Some(self.generation),
             services: Arc::new(Session {
                 access: self,
                 links: call::IssuedLinks::default(),
+                chosen,
                 refused: Arc::clone(&refused),
             }),
             refused,
@@ -116,6 +122,7 @@ impl PackageAccess {
 pub struct Session {
     access: PackageAccess,
     links: call::IssuedLinks,
+    chosen: Option<call::Selected>,
     refused: Arc<AtomicBool>,
 }
 
@@ -239,6 +246,7 @@ struct Inner {
     home: Mutex<Option<PathBuf>>,
     watches: watch::Watches,
     held: Mutex<call::Held>,
+    choices: Mutex<call::Choices>,
     listener: Mutex<Option<Listener>>,
 }
 
@@ -315,6 +323,7 @@ impl Bridge {
                 home: Mutex::new(std::env::home_dir()),
                 watches: watch::Watches::default(),
                 held: Mutex::default(),
+                choices: Mutex::default(),
                 listener: Mutex::default(),
             }),
         }
@@ -412,7 +421,7 @@ impl Bridge {
         drop(state);
         drop(grants);
         if changed {
-            self.inner.forget_files(id);
+            self.inner.forget_handles(id);
             self.inner.notify(Notice::Changed(id.clone()));
         }
         self.inner.announce(synced);
@@ -431,13 +440,31 @@ impl Bridge {
         state.origins.remove(id);
         drop(state);
         self.unwatch_clipboard(id);
-        self.inner.forget_files(id);
+        self.inner.forget_handles(id);
         self.inner.notify(Notice::Changed(id.clone()));
     }
 
     pub fn begin(&self, id: &PackageId, revision: &Revision, trigger: Trigger) -> Option<Call> {
         let access = self.inner.access(id, trigger)?;
         (access.revision == *revision && access.active()).then(|| access.into_call())
+    }
+
+    pub fn begin_choice(
+        &self,
+        id: &PackageId,
+        revision: &Revision,
+        row: &SelectedChoice<'_>,
+    ) -> Option<Call> {
+        let access = self.inner.access(id, Trigger::Activation)?;
+        if access.revision != *revision || !access.active() {
+            return None;
+        }
+        let chosen = self.inner.choices().selected(id, access.generation, row);
+        Some(access.into_call_for(chosen))
+    }
+
+    pub fn clear_window_choices(&self) {
+        *self.inner.choices() = call::Choices::default();
     }
 
     pub fn call(&self, id: &PackageId, trigger: Trigger) -> Call {
@@ -685,7 +712,7 @@ impl Bridge {
             changed
         };
         for id in changed {
-            self.inner.forget_files(&id);
+            self.inner.forget_handles(&id);
             self.inner.notify(Notice::Changed(id));
         }
         self.inner.refresh_watches();
@@ -798,7 +825,7 @@ impl Bridge {
         }
         drop(state);
         if bumped {
-            self.inner.forget_files(id);
+            self.inner.forget_handles(id);
         }
         self.inner.notify(Notice::Changed(id.clone()));
         self.inner.announce(synced);
@@ -910,7 +937,7 @@ impl Inner {
             return;
         }
         for id in changed {
-            self.forget_files(&id);
+            self.forget_handles(&id);
             self.notify(Notice::Changed(id));
         }
         self.refresh_watches();
@@ -925,7 +952,14 @@ impl Inner {
             .clone()
     }
 
-    fn forget_files(&self, id: &PackageId) {
+    fn choices(&self) -> MutexGuard<'_, call::Choices> {
+        self.choices
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn forget_handles(&self, id: &PackageId) {
+        self.choices().forget(id);
         self.files
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

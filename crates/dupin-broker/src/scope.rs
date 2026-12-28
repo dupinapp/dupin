@@ -301,6 +301,10 @@ impl ClipboardAccess {
 pub enum WindowsAccess {
     Read,
     Arrange,
+    List,
+    Focus,
+    Menu,
+    Press,
 }
 
 impl WindowsAccess {
@@ -308,6 +312,10 @@ impl WindowsAccess {
         match self {
             Self::Read => "read",
             Self::Arrange => "arrange",
+            Self::List => "list",
+            Self::Focus => "focus",
+            Self::Menu => "menu",
+            Self::Press => "press",
         }
     }
 }
@@ -789,9 +797,12 @@ impl Scope {
             Self::Contacts { .. } => "contacts",
             Self::Reminders { .. } => "reminders",
             Self::Context { .. } => "the app or document in use",
-            Self::Windows {
-                access: WindowsAccess::Read,
-            } => "windows and displays",
+            Self::Windows { access } => match access {
+                WindowsAccess::Read => "windows and displays",
+                WindowsAccess::List => "open window titles and app names",
+                WindowsAccess::Menu => "menu commands and app names",
+                WindowsAccess::Arrange | WindowsAccess::Focus | WindowsAccess::Press => return None,
+            },
             Self::Apps {
                 access: AppsAccess::Read,
             } => "running apps",
@@ -921,6 +932,10 @@ impl fmt::Display for Scope {
             Self::Windows { access } => match access {
                 WindowsAccess::Read => f.write_str("see your displays and the focused window"),
                 WindowsAccess::Arrange => f.write_str("move and resize the focused window"),
+                WindowsAccess::List => f.write_str("see open window titles and app names"),
+                WindowsAccess::Focus => f.write_str("bring a listed window to the front"),
+                WindowsAccess::Menu => f.write_str("see menu commands in the frontmost app"),
+                WindowsAccess::Press => f.write_str("run a listed menu command in the frontmost app"),
             },
             Self::Context { access } => match access {
                 ContextAccess::Frontmost => f.write_str("see which app you were using when Dupin opened"),
@@ -1046,6 +1061,10 @@ impl FromStr for ScopeKey {
             Some(("clipboard", "paste")) => Self::Clipboard(ClipboardAccess::Paste),
             Some(("windows", "read")) => Self::Windows(WindowsAccess::Read),
             Some(("windows", "arrange")) => Self::Windows(WindowsAccess::Arrange),
+            Some(("windows", "list")) => Self::Windows(WindowsAccess::List),
+            Some(("windows", "focus")) => Self::Windows(WindowsAccess::Focus),
+            Some(("windows", "menu")) => Self::Windows(WindowsAccess::Menu),
+            Some(("windows", "press")) => Self::Windows(WindowsAccess::Press),
             Some(("context", "frontmost")) => Self::Context(ContextAccess::Frontmost),
             Some(("context", "document")) => Self::Context(ContextAccess::Document),
             Some(("apps", "read")) => Self::Apps(AppsAccess::Read),

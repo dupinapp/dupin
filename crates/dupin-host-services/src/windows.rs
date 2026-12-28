@@ -67,6 +67,22 @@ pub struct Window {
     pub app: App,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Catalogue {
+    Windows,
+    Menu,
+}
+
+pub trait Target: Send {
+    fn activate(self: Box<Self>, authority: Authority<'_>) -> Result<(), ServiceError>;
+}
+
+pub struct Choice {
+    pub title: String,
+    pub subtitle: String,
+    pub target: Box<dyn Target>,
+}
+
 pub trait Windows: Send + Sync {
     fn access(&self) -> OsAccess;
     fn displays(&self) -> Result<Vec<Display>, ServiceError>;

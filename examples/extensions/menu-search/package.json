@@ -1,0 +1,18 @@
+{
+	"name": "menu-search",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Menu Search",
+		"keyword": "menu",
+		"icon": "sf:menubar.rectangle",
+		"main": "main.ts",
+		"emptyQuery": true,
+		"capabilities": {
+			"windows": [
+				"menu",
+				"press"
+			]
+		}
+	}
+}

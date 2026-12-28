@@ -56,7 +56,7 @@ export def run-suite [
     let binary = $app | path join Contents MacOS dupin
     mkdir ($config | path join dupin)
     prepare-image-extension $out
-    for name in [audio reminders port] {
+    for name in [audio reminders port window-switcher menu-search] {
         let target = $config | path join dupin extensions $name
         mkdir $target
         let example = $env.PWD | path join examples extensions $name

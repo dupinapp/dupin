@@ -26,6 +26,7 @@ use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/window-choices.nu window-choices-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -67,6 +68,14 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         let name = $file | path basename
         let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
         cp $file ($out | path join $name)
+    }
+    let choices = $out | path join window-choices
+    run-suite $app $choices --record=$record {|out, _cli|
+        launcher-stage $out
+        window-choices-stage $out
+    }
+    for file in (glob ($choices | path join '*.{png,mp4}')) {
+        cp $file ($out | path join $'choices-($file | path basename)')
     }
     let fullscreen = $out | path join fullscreen
     run-suite $app $fullscreen --record=$record {|out, _cli|

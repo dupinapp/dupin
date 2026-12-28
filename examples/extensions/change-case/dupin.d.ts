@@ -663,8 +663,12 @@ declare module 'dupin' {
 		snippets?: ['write'];
 		/** Each 0–366 days from today. */
 		calendar?: { access: ['read']; pastDays: number; futureDays: number };
-		/** `read` lists displays and reads the focused window; `arrange` moves and resizes it. Both need Accessibility. */
-		windows?: ('read' | 'arrange')[];
+		/**
+		 * `read` lists displays and reads the focused window; `arrange` moves and resizes it.
+		 * `list` finds open windows and `focus` brings a chosen one forward; `menu` finds the front
+		 * app's menu commands and `press` runs a chosen one. All need Accessibility.
+		 */
+		windows?: ('read' | 'arrange' | 'list' | 'focus' | 'menu' | 'press')[];
 		/**
 		 * `frontmost` reads which app was in front when the panel opened; `document` reads the
 		 * file its focused window showed. Neither needs an action the user chose.
@@ -1099,8 +1103,34 @@ declare module 'dupin' {
 		readonly app: { readonly name: string; readonly bundleId: string | null };
 	}
 
-	/** `windows` capability: the focused window of the app that was in front when the panel opened. */
+	/** A window or menu command the current search may offer. Show both labels unchanged on its row. */
+	export interface WindowChoice {
+		/** Names the choice until the panel closes, the next search starts or access changes. */
+		readonly id: string;
+		readonly title: string;
+		/** The app's name, followed for a menu command by the menus that hold it. */
+		readonly subtitle: string;
+	}
+
+	/**
+	 * `windows` capability: the focused window of the app that was in front when the panel opened,
+	 * and choices of open windows and of that app's menu commands.
+	 */
 	export const windows: {
+		/** Open standard windows with a title. Works only in a search and needs `list`. */
+		list(): Promise<readonly WindowChoice[]>;
+		/** Enabled menu commands of the app that was in front. Works only in a search and needs `menu`. */
+		menu(): Promise<readonly WindowChoice[]>;
+		/**
+		 * Brings the window forward, once, from the row the user chose: its only action must be
+		 * `{ title: 'Focus Window', run: 'focus', data: id }`. Needs `list` and `focus`.
+		 */
+		focus(id: string): Promise<void>;
+		/**
+		 * Runs the menu command, once, from the row the user chose: its only action must be
+		 * `{ title: 'Run Command', run: 'press', data: id }`. Needs `menu` and `press`.
+		 */
+		press(id: string): Promise<void>;
 		/** Every display, the primary one first. Needs `read`. */
 		displays(): Promise<WindowDisplay[]>;
 		/** That window, or `null` when the app has none. Needs `read`. */

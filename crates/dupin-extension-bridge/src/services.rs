@@ -170,6 +170,12 @@ pub struct EventsRead<'a> {
 }
 
 pub trait Windows: Send + Sync {
+    fn choices(&self, _: windows::Catalogue, _: &dyn Fn() -> bool) -> Result<Vec<windows::Choice>, Failure> {
+        Err(Failure::new(
+            "unsupported",
+            "Window and menu search are unavailable.",
+        ))
+    }
     fn displays(&self) -> Result<Value, Failure>;
     fn focused(&self) -> Result<Value, Failure>;
     fn set_frame(&self, frame: windows::Frame, authority: Authority<'_>) -> Result<Value, Failure>;
@@ -718,10 +724,40 @@ pub(crate) mod fixture {
 
     #[derive(Default)]
     pub(crate) struct Windows {
+        pub(crate) selected: Mutex<Vec<super::windows::Catalogue>>,
         pub(crate) moves: Mutex<Vec<super::windows::Frame>>,
     }
 
+    struct Selected(Arc<Windows>, super::windows::Catalogue);
+
+    impl super::windows::Target for Selected {
+        fn activate(
+            self: Box<Self>,
+            authority: Authority<'_>,
+        ) -> Result<(), dupin_host_services::ServiceError> {
+            authority.check()?;
+            self.0.selected.lock().unwrap().push(self.1);
+            Ok(())
+        }
+    }
+
     impl super::Windows for Arc<Windows> {
+        fn choices(
+            &self,
+            kind: super::windows::Catalogue,
+            _: &dyn Fn() -> bool,
+        ) -> Result<Vec<super::windows::Choice>, Failure> {
+            Ok(vec![super::windows::Choice {
+                title: match kind {
+                    super::windows::Catalogue::Windows => "Draft",
+                    super::windows::Catalogue::Menu => "Save",
+                }
+                .into(),
+                subtitle: "Editor".into(),
+                target: Box::new(Selected(self.clone(), kind)),
+            }])
+        }
+
         fn displays(&self) -> Result<Value, Failure> {
             Ok(serde_json::json!([{
                 "frame": { "x": 0, "y": 0, "width": 1440, "height": 900 },

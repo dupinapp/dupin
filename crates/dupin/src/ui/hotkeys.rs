@@ -106,8 +106,7 @@ impl Ui {
             None => self.session.search_main(query),
         };
         self.action_screen = None;
-        self.apply(effects, tx);
-        self.show(tx);
+        self.show_with(tx, |ui, tx| ui.apply(effects, tx));
     }
 
     fn run_bound_system_row(&mut self, keys: &str, row: &str, tx: &mut Tx) {

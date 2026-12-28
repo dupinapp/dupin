@@ -630,7 +630,9 @@ fn activation_and_grants_follow_the_approval_context_but_revocations_survive_it(
 
 #[test]
 fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharing() {
-    let scopes = everything();
+    let mut manifest = example_manifest();
+    manifest["windows"] = json!(["list", "menu"]);
+    let scopes = caps(manifest);
     let (mut broker, package) = enabled(scopes.clone());
     for scope in scopes.scopes() {
         let path = scope.needs_binding().then(|| PathBuf::from("/example"));
@@ -651,6 +653,8 @@ fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharin
             key("clipboard:read"),
             key("clipboard:watch"),
             key("calendar"),
+            key("windows:list"),
+            key("windows:menu"),
         ]
     );
     let pending = broker.check(&package, &rev(R2), &get(API), Trigger::Query);

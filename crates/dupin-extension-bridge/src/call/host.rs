@@ -1,4 +1,5 @@
 mod change;
+pub(super) mod choices;
 mod clipboard;
 mod exec;
 mod files;
@@ -23,6 +24,7 @@ use crate::{Asker, Failure, PackageAccess, Session};
 pub(super) struct Host<'a> {
     access: &'a PackageAccess,
     links: &'a links::IssuedLinks,
+    chosen: Option<&'a choices::Selected>,
     asker: Asker<'a>,
     deadline: Instant,
 }
@@ -32,6 +34,7 @@ impl<'a> Host<'a> {
         Self {
             access: &session.access,
             links: &session.links,
+            chosen: session.chosen.as_ref(),
             asker,
             deadline,
         }
