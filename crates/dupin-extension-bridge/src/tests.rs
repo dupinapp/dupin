@@ -1122,6 +1122,15 @@ fn a_call_opens_only_the_contact_links_its_own_reads_returned() {
             String::from_utf8_lossy(args)
         );
     }
+
+    world
+        .bridge
+        .set_os_access(OsPermission::Contacts, OsAccess::Denied);
+    let denied = world.bridge.call(&world.id, Trigger::Query);
+    assert_eq!(ask(&denied, "contacts.list", b"{}")["error"]["code"], "os-denied");
+    assert!(denied.met_refusal());
+    assert!(!denied.services.opens(issued[0]));
+    assert!(!listed.met_refusal());
 }
 
 #[test]
