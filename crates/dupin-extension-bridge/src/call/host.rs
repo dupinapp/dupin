@@ -3,15 +3,14 @@ mod clipboard;
 mod exec;
 mod files;
 mod http;
+mod read;
 mod storage;
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use dupin_broker::{
-    AppsAccess, AudioAccess, BluetoothAccess, ContactsAccess, ContextAccess, Request, WindowsAccess,
-};
+use dupin_broker::{BluetoothAccess, Request};
 use dupin_host_services::effects::Handler;
 use dupin_host_services::reminders::MAX_REMINDERS;
 use dupin_host_services::{Authority, ServiceError};
@@ -21,7 +20,7 @@ use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
 use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, windows};
 use crate::services::EventsRead;
-use crate::{Asker, Failure, Services, Session};
+use crate::{Asker, Failure, Session};
 
 pub(super) struct Host<'a> {
     session: &'a Session,
@@ -41,40 +40,23 @@ impl<'a> Host<'a> {
     fn stopped(&self) -> bool {
         self.asker.ended.load(Ordering::Relaxed) || Instant::now() >= self.deadline
     }
-
-    fn read<T>(
-        &self,
-        request: Request,
-        read: impl FnOnce(&Services) -> Result<T, Failure>,
-    ) -> Result<T, Failure> {
-        let permit = self.session.permit(&request, self.asker)?;
-        let value = read(&self.session.bridge.services)?;
-        self.session.release(&permit, self.asker)?;
-        Ok(value)
-    }
 }
 
 impl Handler<apps::Running> for Host<'_> {
     fn handle(&self, _: apps::Running) -> Result<Value, Failure> {
-        self.read(Request::Apps(AppsAccess::Read), |services| {
-            services.apps.running()
-        })
+        self.read(read::APPS, |apps| apps.running())
     }
 }
 
 impl Handler<audio::Devices> for Host<'_> {
     fn handle(&self, _: audio::Devices) -> Result<Value, Failure> {
-        self.read(Request::Audio(AudioAccess::Read), |services| {
-            services.audio.devices()
-        })
+        self.read(read::AUDIO, |audio| audio.devices())
     }
 }
 
 impl Handler<bluetooth::Devices> for Host<'_> {
     fn handle(&self, _: bluetooth::Devices) -> Result<Value, Failure> {
-        self.read(Request::Bluetooth(BluetoothAccess::Read), |services| {
-            services.bluetooth.devices()
-        })
+        self.read(read::BLUETOOTH, |bluetooth| bluetooth.devices())
     }
 }
 
@@ -111,41 +93,35 @@ impl Handler<bluetooth::SetConnected> for Host<'_> {
 
 impl Handler<Lookup<'_>> for Host<'_> {
     fn handle(&self, Lookup(word): Lookup<'_>) -> Result<Value, Failure> {
-        self.read(Request::DictionaryLookup, |services| {
-            services.dictionary.lookup(word)
-        })
+        self.read(read::DICTIONARY, |dictionary| dictionary.lookup(word))
     }
 }
 
 impl Handler<Evaluate<'_>> for Host<'_> {
     fn handle(&self, Evaluate(expression): Evaluate<'_>) -> Result<Value, Failure> {
-        self.read(Request::CalculatorEvaluate, |services| {
-            services.calculator.evaluate(expression, self.asker.ended)
+        self.read(read::CALCULATOR, |calculator| {
+            calculator.evaluate(expression, self.asker.ended)
         })
     }
 }
 
 impl Handler<context::Frontmost> for Host<'_> {
     fn handle(&self, _: context::Frontmost) -> Result<Value, Failure> {
-        self.read(Request::Context(ContextAccess::Frontmost), |services| {
-            services.context.frontmost()
-        })
+        self.read(read::FRONTMOST, |context| context.frontmost())
     }
 }
 
 impl Handler<context::Document> for Host<'_> {
     fn handle(&self, _: context::Document) -> Result<Value, Failure> {
-        self.read(Request::Context(ContextAccess::Document), |services| {
-            services.context.document()
-        })
+        self.read(read::DOCUMENT, |context| context.document())
     }
 }
 
 impl Handler<windows::Read> for Host<'_> {
     fn handle(&self, read: windows::Read) -> Result<Value, Failure> {
-        self.read(Request::Windows(WindowsAccess::Read), |services| match read {
-            windows::Read::Displays => services.windows.displays(),
-            windows::Read::Focused => services.windows.focused(),
+        self.read(read::WINDOWS, |windows| match read {
+            windows::Read::Displays => windows.displays(),
+            windows::Read::Focused => windows.focused(),
         })
     }
 }
@@ -153,13 +129,11 @@ impl Handler<windows::Read> for Host<'_> {
 impl Handler<reminders::Read> for Host<'_> {
     fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
         let completed_days = read.completed_days.unwrap_or(0);
-        let listed = self.read(Request::RemindersRead { completed_days }, |services| {
+        let listed = self.read(read::reminders(completed_days), |reminders| {
             let limit = read
                 .limit
                 .map_or(MAX_REMINDERS, |limit| (limit as usize).min(MAX_REMINDERS));
-            services
-                .reminders
-                .list(read.query.as_deref(), completed_days, limit, &|| self.stopped())
+            reminders.list(read.query.as_deref(), completed_days, limit, &|| self.stopped())
         })?;
         self.session.issue_links(item_links(&listed));
         Ok(listed)
@@ -169,8 +143,8 @@ impl Handler<reminders::Read> for Host<'_> {
 impl Handler<contacts::List> for Host<'_> {
     fn handle(&self, list: contacts::List) -> Result<Value, Failure> {
         let stop = || self.stopped();
-        let page = self.read(Request::Contacts(ContactsAccess::Read), |services| {
-            services.contacts.list(&list.start, list.limit, &stop)
+        let page = self.read(read::CONTACTS, |contacts| {
+            contacts.list(&list.start, list.limit, &stop)
         })?;
         if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
             self.session
@@ -182,9 +156,7 @@ impl Handler<contacts::List> for Host<'_> {
 
 impl Handler<contacts::Get> for Host<'_> {
     fn handle(&self, contacts::Get(id): contacts::Get) -> Result<Value, Failure> {
-        let contact = self.read(Request::Contacts(ContactsAccess::Read), |services| {
-            services.contacts.get(&id)
-        })?;
+        let contact = self.read(read::CONTACTS, |contacts| contacts.get(&id))?;
         self.session.issue_links(contacts::contact_links(&contact));
         Ok(contact)
     }

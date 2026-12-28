@@ -3,16 +3,14 @@ use dupin_host_services::clipboard::Write;
 use dupin_host_services::effects::Handler;
 use serde_json::Value;
 
-use super::Host;
+use super::{Host, read};
 use crate::Failure;
 use crate::call::clipboard::{self, BlobKind, Copy, Read};
 use crate::call::storage::blob_handle;
 
 impl Handler<Read> for Host<'_> {
     fn handle(&self, _: Read) -> Result<Option<Value>, Failure> {
-        self.read(Request::Clipboard(ClipboardAccess::Read), |services| {
-            services.clipboard.read()
-        })
+        self.read(read::CLIPBOARD, |clipboard| clipboard.read())
     }
 }
 
