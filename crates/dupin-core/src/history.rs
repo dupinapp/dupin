@@ -69,7 +69,7 @@ impl History {
         serde_json::to_string(self).expect("history serializes")
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
