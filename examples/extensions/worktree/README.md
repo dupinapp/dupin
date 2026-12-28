@@ -30,6 +30,6 @@ The rows of [GitHub Work](../github-work/) can offer **Find GitHub Worktrees**. 
 }
 ```
 
-Allow Worktrees to receive URL rows (`rows:url`) in Settings → Extensions. Then, on a pull request or issue under `ghw`, press <kbd>⌘K</kbd> and choose **Find GitHub Worktrees**. Dupin asks before each send and shows the URL. Only that URL reaches Worktrees, which opens `wt` on its repository.
+Allow Worktrees to receive URL rows (`rows:url`) in Settings → Extensions. Then, on a pull request, an issue or another linked row under `ghw`, press <kbd>⌘K</kbd> and choose **Find GitHub Worktrees**. Dupin asks before each send and shows the URL. Only that URL reaches Worktrees, which opens `wt` on its repository.
 
 You can also paste a URL after `wt`. Any HTTPS github.com link to a repository or something in it works, such as `/pull/12/files` or an issue comment's `#issuecomment-1`. No network request is made. The resulting query matches a ghq path ending in the exact host, owner and repository. Append a branch name to filter the linked checkouts, including those outside ghq.
