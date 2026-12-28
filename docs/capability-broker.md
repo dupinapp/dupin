@@ -159,7 +159,7 @@ A [guest session](../crates/dupin-extension-bridge/src/lib.rs) records which lin
 
 The [bridge](./development.md#host-effects) handles a guest request in four steps.
 
-1. It selects the exact method and decodes its arguments. Unknown methods return `unknown-operation`, even with malformed arguments.
+1. It selects the exact method and decodes its arguments. Unknown methods return `unknown-operation`, even with malformed arguments. Unknown fields, wrong types and oversized values are `invalid` before the broker sees the request.
 2. It builds the broker `Request` and calls `Broker::check`. A call whose generation has moved on is `revoked`.
 3. It runs the service within the permit. For example, a file read stays within the selected root and a storage write checks quota and retention against the stored data as part of the write.
 4. It checks authority at the point of a change and rechecks protected reads before returning them. A service that receives an `Authority` checks it immediately before the OS call. `Broker::validate_for` rejects permits from an earlier generation. The bridge also checks whether the call has ended.
