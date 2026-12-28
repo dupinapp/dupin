@@ -1,0 +1,90 @@
+{
+	"fixture": 1,
+	"description": "Only start the selected container by full ID.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "list",
+				"args": [
+					"--host=unix:///var/run/docker.sock",
+					"container",
+					"ls",
+					"--all",
+					"--no-trunc",
+					"--format={{.ID}}|{{.Names}}|{{.State}}"
+				],
+				"status": 0,
+				"stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|api|running\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|cache|exited\n--bad|bad|running\n",
+				"stderr": ""
+			},
+			{
+				"profile": "start",
+				"args": [
+					"--host=unix:///var/run/docker.sock",
+					"container",
+					"start",
+					"--",
+					"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+				],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "cache",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"title": "Copy Container ID"
+							},
+							{
+								"run": {
+									"action": "start",
+									"data": {
+										"id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+									}
+								},
+								"title": "Start Container"
+							}
+						],
+						"id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"keywords": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+						"subtitle": "exited · bbbbbbbbbbbb",
+						"title": "cache"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Start Container",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "start",
+						"data": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Container started"]
+			}
+		}
+	]
+}

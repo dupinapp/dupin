@@ -1,0 +1,99 @@
+{
+	"fixture": 1,
+	"description": "Copy only the selected daily totals, newest first.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "daily",
+				"args": ["claude", "daily", "--offline", "--json"],
+				"status": 0,
+				"stdout": "{\"daily\":[{\"date\":\"2026-11-24\",\"totalTokens\":152,\"totalCost\":0.02},{\"date\":\"2026-11-25\",\"totalTokens\":12000,\"totalCost\":1.254},{\"date\":\"2026-11-26\",\"totalTokens\":-1,\"totalCost\":1},{\"date\":\"2026-02-30\",\"totalTokens\":9,\"totalCost\":12},{\"date\":\"2026-11-23\",\"totalTokens\":500,\"totalCost\":0.001},{\"date\":\"2026-11-22\",\"totalTokens\":600,\"totalCost\":0,\"modelBreakdowns\":[{\"missingPricing\":true}]},{\"date\":\"2026-11-21\",\"totalTokens\":200}]}",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "2026-11-25 · 12000 tokens · $1.25",
+								"title": "Copy Daily Summary"
+							}
+						],
+						"id": "2026-11-25",
+						"subtitle": "12000 tokens · $1.25",
+						"title": "2026-11-25"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-24 · 152 tokens · $0.02",
+								"title": "Copy Daily Summary"
+							}
+						],
+						"id": "2026-11-24",
+						"subtitle": "152 tokens · $0.02",
+						"title": "2026-11-24"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-23 · 500 tokens · <$0.01",
+								"title": "Copy Daily Summary"
+							}
+						],
+						"id": "2026-11-23",
+						"subtitle": "500 tokens · <$0.01",
+						"title": "2026-11-23"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-22 · 600 tokens · Incomplete pricing",
+								"title": "Copy Daily Summary"
+							}
+						],
+						"id": "2026-11-22",
+						"subtitle": "600 tokens · Incomplete pricing",
+						"title": "2026-11-22"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-11-21 · 200 tokens · Cost unavailable",
+								"title": "Copy Daily Summary"
+							}
+						],
+						"id": "2026-11-21",
+						"subtitle": "200 tokens · Cost unavailable",
+						"title": "2026-11-21"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy Daily Summary",
+			"expect": {
+				"effect": {
+					"copy": "2026-11-25 · 12000 tokens · $1.25"
+				}
+			}
+		}
+	]
+}

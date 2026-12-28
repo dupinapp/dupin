@@ -391,6 +391,10 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 | [Worktrees](../../examples/extensions/worktree/)              | `wt`        | Finds checked-out branches and linked worktrees of ghq repositories.              |
 | [Bookmarks](../../examples/extensions/bookmarks/)             | `bm`        | Searches a Chromium bookmarks file you choose.                                    |
 | [URL Router](../../examples/extensions/url-router/)           | `route`     | Opens an HTTP(S) link in Safari or a Chrome profile.                              |
+| [Browser Tabs](../../examples/extensions/browser-tabs/)       | `tabs`      | Searches normal Chrome and Brave tabs, and switches to one.                       |
+| [ccusage Daily](../../examples/extensions/ccusage/)           | `ccusage`   | Shows daily Claude Code token totals and estimated costs from ccusage.            |
+| [Docker Containers](../../examples/extensions/docker/)        | `docker`    | Lists local Docker containers, and starts or stops one after confirmation.        |
+| [T3 Code Threads](../../examples/extensions/t3/)              | `t3`        | Searches one project's T3 Code threads and copies or opens a thread link.         |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 
