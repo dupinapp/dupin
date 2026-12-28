@@ -40,6 +40,7 @@ use crate::scripts::catalog::Catalog;
 
 pub use action_screen::{ActionStage, ApplicationState, Found, SEND_TO};
 pub use control::pick_indices;
+pub use handoff::legible;
 pub use restart::Busy;
 pub use search::ICON_SIZE;
 pub use thumbnails::{PREVIEW_HEIGHT, Preview};

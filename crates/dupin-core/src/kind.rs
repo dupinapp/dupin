@@ -69,6 +69,7 @@ pub enum Availability {
 pub struct Provided {
     pub kind: KindName,
     pub package: String,
+    pub recipient: String,
     pub name: String,
     pub title: Option<String>,
     pub confirm: bool,
@@ -266,7 +267,7 @@ fn composed(
             let mut item = configured_action(action, &configured_id(kind.as_str(), index), subject)?;
             let declaration = declared(action.extension.as_deref());
             if let Some(source) = &action.from_extension {
-                let target = &declaration?.package;
+                let target = &declaration?.recipient;
                 let field = match subject {
                     Subject::Text(_) => "text",
                     Subject::Url(_) => "URL",
@@ -276,7 +277,6 @@ fn composed(
             } else if let Some(declaration) = declaration {
                 item = declaration.shape(item, subject, title);
             }
-            item.frontmost.clone_from(&action.frontmost);
             Some((action.extension.clone(), item))
         })
         .collect();
@@ -835,6 +835,7 @@ mod tests {
         Provided {
             kind: KindName::App,
             package: "running-apps".into(),
+            recipient: "bundled:running-apps".into(),
             name: name.into(),
             title: Some(title.into()),
             confirm,
@@ -977,7 +978,7 @@ mod tests {
         kinds.configure(&configured(
             r#"{"advanced":{"kinds":{"url":{"actions":[{
             "title":"Choose browser", "from_extension":"bookmarks",
-            "extension":"url-router/choose", "frontmost":"com.apple.Safari"
+            "extension":"url-router/choose"
         }]}}}}"#,
         ));
         let url = Subject::Url("https://example.org/".into());
@@ -986,6 +987,7 @@ mod tests {
         kinds.provide(vec![Provided {
             kind: KindName::Url,
             package: "url-router".into(),
+            recipient: "bundled:url-router".into(),
             name: "choose".into(),
             title: None,
             confirm: false,
@@ -999,13 +1001,24 @@ mod tests {
         let [action] = offered.as_slice() else {
             panic!("{offered:?}")
         };
-        assert!(action.offered_in(Some("com.apple.Safari")));
-        assert!(!action.offered_in(None));
-        assert!(!action.offered_in(Some("com.example.editor")));
         assert_eq!(
             action.confirmation().unwrap().prompt,
-            "Send this URL from bookmarks to url-router?"
+            "Send this URL from bookmarks to bundled:url-router?"
         );
+        kinds.configure(&configured(
+            r#"{"advanced":{"kinds":{"url":{"actions":[{
+            "title":"Choose browser", "from_extension":"bundled:bookmarks",
+            "extension":"url-router/choose"
+        }]}}}}"#,
+        ));
+        assert!(actions(Producer::Extension("bookmarks")).is_empty());
+        assert_eq!(actions(Producer::Extension("bundled:bookmarks")).len(), 1);
+        kinds.configure(&configured(
+            r#"{"advanced":{"kinds":{"url":{"actions":[{
+            "title":"Choose browser", "from_extension":"bookmarks",
+            "extension":"url-router/choose"
+        }]}}}}"#,
+        ));
         assert_eq!(
             action.action,
             Action::Extension {

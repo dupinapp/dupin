@@ -210,15 +210,13 @@ Suppose an extension called `bookmarks` lists your links, and another called `ur
 }
 ```
 
-On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose browser…** and confirm sending the URL to `url-router`. The recipient needs its own permission for the `url` field of `rows:url`, which you can allow in Settings → Extensions.
+On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose browser…** and confirm sending the URL to `url-router`. The confirmation names both packages and shows the value that will be sent. Control characters, invisible characters and leading or trailing spaces appear as `⟨U+…⟩`. A value too long to show is cut after 500 characters, with a note saying how many more are sent. The recipient needs its own permission for the `url` field of `rows:url`, which you can allow in Settings → Extensions.
 
 `from_extension` names one package. Use `bundled:` before the name for a bundled source. Only the first ordinary copy value of a text row or the first open URL of a URL row can cross this boundary. Dupin checks the receiving action's declaration and permission. It sends that one field and leaves behind the original query, page state, file handles and permissions. A recipient with network or command permissions may pass the value on, so review those permissions before confirming.
 
 If either extension changes, is turned off or blocked, or loses access before you confirm, nothing is sent. If that happens while the action runs, Dupin drops its result and says so. It cannot recall anything the action has already done.
 
 The recipient can report a result, close the panel, paste with permission or enter its own command. Dupin rejects attempts to update the source page, change its navigation or enter a third command.
-
-To show a configured action only when a particular app was in front, add `"frontmost": "com.apple.Safari"` to the action. This filters the action list without giving the extension access to the app's identity.
 
 ## Hide and order
 
@@ -406,6 +404,6 @@ Any mistake in `advanced` makes `config.jsonc` invalid and reports the specific 
 <details>
 <summary>What counts as a problem</summary>
 
-Any of the following makes `config.jsonc` invalid: an unrecognized key; an unknown source, matcher, or sorter; a stage a source does not accept; a script name containing `/`; a URL template violating these rules; or a package filter or action not written as `<package>/<name>`. The same applies if `hide` or `order` names an ID the kind does not have, lists an ID twice, puts the same ID in both lists, or is set on `text` or `url`. During a reload, Dupin keeps the last valid configuration, including its composition. A missing script is reported when its action runs.
+Any of the following makes `config.jsonc` invalid: an unrecognized key; an unknown source, matcher, or sorter; a stage a source does not accept; a script name containing `/`; a URL template violating these rules; a package filter or action not written as `<package>/<name>`; or `from_extension` on an action that isn't a `text` or `url` action with an `extension` target, or that names the receiving package. The same applies if `hide` or `order` names an ID the kind does not have, lists an ID twice, puts the same ID in both lists, or is set on `text` or `url`. During a reload, Dupin keeps the last valid configuration, including its composition. A missing script is reported when its action runs.
 
 </details>

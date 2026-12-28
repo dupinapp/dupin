@@ -513,12 +513,7 @@ fn entry_bytes(entry: &Entry) -> usize {
     let actions: usize = item
         .actions
         .iter()
-        .map(|action| {
-            action.id.len()
-                + action.title.len()
-                + action.frontmost.as_ref().map_or(0, String::len)
-                + action_bytes(&action.action)
-        })
+        .map(|action| action.id.len() + action.title.len() + action_bytes(&action.action))
         .sum();
     item.id.len()
         + view

@@ -171,7 +171,6 @@ pub struct ItemAction {
     pub(crate) confirmation: Option<Confirmation>,
     pub(crate) hidden: bool,
     condition: Option<Condition>,
-    pub(crate) frontmost: Option<String>,
 }
 
 impl ItemAction {
@@ -184,18 +183,11 @@ impl ItemAction {
             confirmation: None,
             hidden: false,
             condition: None,
-            frontmost: None,
         }
     }
 
     pub fn is_listed(&self) -> bool {
         !self.hidden
-    }
-
-    pub fn offered_in(&self, bundle: Option<&str>) -> bool {
-        self.frontmost
-            .as_deref()
-            .is_none_or(|expected| Some(expected) == bundle)
     }
 
     pub fn handoff_recipient(&self) -> Option<&str> {

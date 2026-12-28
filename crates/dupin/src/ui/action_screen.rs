@@ -343,10 +343,6 @@ impl Ui {
             return;
         };
         let mut item = item.clone();
-        if item.actions.iter().any(|action| !action.offered_in(None)) {
-            let bundle = self.front.bundle_id();
-            item.actions.retain(|action| action.offered_in(bundle.as_deref()));
-        }
         if item.actions.iter().any(|action| action.condition().is_some()) {
             let running = std::cell::OnceCell::new();
             let pinned = self.apps_provider.pinned();
@@ -518,7 +514,7 @@ impl Ui {
             && !self.handoff_holds(&screen.handoffs, &screen.key, action)
         {
             self.action_screen = None;
-            return self.show_notice(handoff::REFUSED.into(), tx);
+            return self.show_handoff_notice(handoff::REFUSED.into(), tx);
         }
         let effects = self.session.run_confirmed_key_action(&screen.key, action_id);
         self.action_screen = None;

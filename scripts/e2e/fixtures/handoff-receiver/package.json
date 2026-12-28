@@ -11,6 +11,11 @@
 					"inspect": {
 						"field": "url"
 					}
+				},
+				"text": {
+					"quote": {
+						"field": "text"
+					}
 				}
 			}
 		},
@@ -18,6 +23,9 @@
 			"rows": {
 				"url": [
 					"url"
+				],
+				"text": [
+					"text"
 				]
 			}
 		}

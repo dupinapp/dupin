@@ -956,12 +956,28 @@ impl fmt::Display for Scope {
                 days(*completed_days)
             ),
             Self::RemindersComplete => f.write_str("mark your reminders as completed"),
-            Self::Rows { kind, fields } => write!(
-                f,
-                "see the {} of {} Dupin finds, where you compose its filters or actions",
-                list(fields, |field| field.described()),
-                kind.plural()
-            ),
+            Self::Rows { kind, fields } => {
+                write!(
+                    f,
+                    "see the {} of {} Dupin finds, where you compose its filters or actions",
+                    list(fields, |field| field.described()),
+                    kind.plural()
+                )?;
+                let handed = match kind {
+                    RowKind::Text => Some(RowField::Text),
+                    RowKind::Url => Some(RowField::Url),
+                    RowKind::File | RowKind::App => None,
+                };
+                match handed.filter(|field| fields.contains(field)) {
+                    Some(field) => write!(
+                        f,
+                        ", and the {} of {} from extensions you configure a handoff from",
+                        field.described(),
+                        kind.plural()
+                    ),
+                    None => Ok(()),
+                }
+            }
             Self::Query => f.write_str("see what you type beyond its own keyword"),
         }
     }

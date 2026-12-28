@@ -340,6 +340,7 @@ fn provided(extensions: &[Arc<Extension>]) -> Vec<Provided> {
                 .map(|((kind, name), provision)| Provided {
                     kind: kind_name(*kind),
                     package: extension.id.clone(),
+                    recipient: extension.package.as_str().to_owned(),
                     name: name.clone(),
                     title: provision.title.clone(),
                     confirm: provision.confirm,

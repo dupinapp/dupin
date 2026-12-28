@@ -1,12 +1,69 @@
-use dupin_core::{CommandId, Item, ItemAction};
+use dupin_broker::RowField;
+use dupin_core::kind::Subject;
+use dupin_core::{Action, CommandId, ExtensionRequest, Item, ItemAction};
 use dupin_extension_bridge::{Bridge, Generation, PackageId, Permit};
 use dupin_extension_host::ActionEffect;
+use icu_properties::props::{DefaultIgnorableCodePoint, GeneralCategory};
+use icu_properties::{CodePointMapData, CodePointSetData};
 use rune::Tx;
 
 use super::Ui;
-use super::action_screen::ActionStage;
+use super::action_screen::{ActionScreen, ActionStage};
+use crate::composition::{row_field, row_kind};
+use crate::extensions::Extension;
 
 pub(super) const REFUSED: &str = "The handoff didn't run: an extension in it changed. Search again.";
+
+const SHOWN_CHARS: usize = 500;
+
+pub struct Legible {
+    pub text: String,
+    pub unshown: usize,
+}
+
+pub fn legible(value: &str) -> Legible {
+    let first = value.len() - value.trim_start_matches(' ').len();
+    let last = value.trim_end_matches(' ').len();
+    let mut text = String::new();
+    let mut width = 0;
+    for (index, (at, char)) in value.char_indices().enumerate() {
+        let unseen = if char == ' ' {
+            at < first || at >= last
+        } else {
+            unseen(char)
+        };
+        let piece = if unseen {
+            format!("⟨U+{:04X}⟩", u32::from(char))
+        } else {
+            char.to_string()
+        };
+        width += piece.chars().count();
+        if width > SHOWN_CHARS {
+            text.push('…');
+            return Legible {
+                text,
+                unshown: value.chars().count() - index,
+            };
+        }
+        text.push_str(&piece);
+    }
+    Legible { text, unshown: 0 }
+}
+
+fn unseen(char: char) -> bool {
+    char == '\u{2800}'
+        || CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(char)
+        || matches!(
+            CodePointMapData::<GeneralCategory>::new().get(char),
+            GeneralCategory::Control
+                | GeneralCategory::Format
+                | GeneralCategory::Unassigned
+                | GeneralCategory::PrivateUse
+                | GeneralCategory::SpaceSeparator
+                | GeneralCategory::LineSeparator
+                | GeneralCategory::ParagraphSeparator
+        )
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Party {
@@ -28,6 +85,7 @@ pub(super) struct Offer {
     action: String,
     source: Party,
     recipient: Party,
+    value: String,
 }
 
 impl Offer {
@@ -44,6 +102,23 @@ pub(super) struct Transfer {
 impl Transfer {
     pub fn current(&self, bridge: &Bridge, call: Option<Generation>) -> bool {
         call == Some(self.permit.generation()) && bridge.validate(&self.permit) && self.source.current(bridge)
+    }
+}
+
+pub(super) fn declared_field(extension: &Extension, action: &str, subject: &Subject) -> Option<RowField> {
+    extension
+        .provides
+        .kinds
+        .get(&(row_kind(subject), action.to_owned()))
+        .map(|provision| provision.field)
+}
+
+impl ActionScreen {
+    pub fn handed(&self, action_id: &str) -> Option<&str> {
+        self.handoffs
+            .iter()
+            .find(|offer| offer.action == action_id)
+            .map(|offer| offer.value.as_str())
     }
 }
 
@@ -69,18 +144,36 @@ impl Ui {
         item.actions
             .iter()
             .filter_map(|action| {
-                let package = self.extension_package(action.handoff_recipient()?)?;
-                let generation = self.extensions.bridge.generation(&package)?;
+                let Some(Action::Extension {
+                    extension,
+                    request:
+                        ExtensionRequest::Kind {
+                            action: name,
+                            subject,
+                            source: Some(_),
+                        },
+                }) = item.action(&action.id)
+                else {
+                    return None;
+                };
+                let extension = self.registered_extension(extension)?;
+                let value = row_field(subject, declared_field(&extension, name, subject)?)?;
+                let generation = self.extensions.bridge.generation(&extension.package)?;
                 Some(Offer {
                     action: action.id.clone(),
                     source: source.clone(),
-                    recipient: Party { package, generation },
+                    recipient: Party {
+                        package: extension.package.clone(),
+                        generation,
+                    },
+                    value,
                 })
             })
             .collect()
     }
 
     pub(super) fn handoff_holds(&self, offers: &[Offer], key: &str, action: &ItemAction) -> bool {
+        self.extensions.bridge.reload();
         let shown = self
             .session
             .items()
@@ -91,6 +184,14 @@ impl Ui {
             && offers
                 .iter()
                 .any(|offer| offer.action == action.id && offer.current(&self.extensions.bridge))
+    }
+
+    pub(super) fn show_action_notice(&mut self, handoff: bool, message: String, tx: &mut Tx) {
+        if handoff {
+            self.show_handoff_notice(message, tx);
+        } else {
+            self.show_notice(message, tx);
+        }
     }
 
     pub(super) fn withdraw_stale_handoff(&mut self, tx: &mut Tx) {
@@ -105,7 +206,7 @@ impl Ui {
         if stale {
             self.action_screen = None;
             tx.focus("query", false);
-            self.show_notice(REFUSED.into(), tx);
+            self.show_handoff_notice(REFUSED.into(), tx);
         }
     }
 }
@@ -124,12 +225,13 @@ mod tests {
             state: serde_json::json!({"field": "receiver"}),
             toast: None,
         }));
-        assert!(!taken(ActionEffect::Push {
-            state: None,
-            view: "detail".into(),
-            title: None,
-            toast: None,
+        assert!(!taken(ActionEffect::Pop { toast: None }));
+        assert!(!taken(ActionEffect::Refresh { toast: None }));
+        assert!(!taken(ActionEffect::FieldErrors {
+            errors: Default::default()
         }));
+        assert!(taken(ActionEffect::Hide));
+        assert!(taken(ActionEffect::Paste));
         let enter = |id: &str| ActionEffect::Enter {
             command: id.into(),
             query: "https://example.org/".into(),

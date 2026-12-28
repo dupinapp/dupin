@@ -195,11 +195,6 @@ pub struct KindAction {
         description = "Offer this text or URL action only on rows from this package. Prefix a bundled source with bundled:. Each transfer requires confirmation."
     )]
     pub(crate) from_extension: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(
-        description = "Offer this action only when this bundle identifier was in front when the panel opened."
-    )]
-    pub(crate) frontmost: Option<String>,
 }
 
 pub fn contribution(reference: &str) -> Option<(&str, &str)> {
@@ -274,9 +269,6 @@ impl TryFrom<AdvancedValues> for Advanced {
 
 impl KindAction {
     fn check(&self, kind: &str, placeholders: &[&str]) -> Result<(), String> {
-        if let Some(bundle) = &self.frontmost {
-            super::AliasTarget::parse(&format!("app:{bundle}"))?;
-        }
         if let Some(source) = &self.from_extension {
             if !matches!(kind, "text" | "url") || self.extension.is_none() {
                 return Err(
@@ -455,10 +447,6 @@ mod tests {
             (
                 r#"{"advanced":{"kinds":{"text":{"actions":[{"title":"x","from_extension":"editor","extension":"editor/inspect"}]}}}}"#,
                 "`from_extension` must name a different package",
-            ),
-            (
-                r#"{"advanced":{"kinds":{"url":{"actions":[{"title":"x","frontmost":"com.apple.*","extension":"router/open"}]}}}}"#,
-                "`app:` takes a bundle identifier",
             ),
             (
                 r#"{ "advanced": { "source": { "apps": { "matcher": "x" } } } }"#,

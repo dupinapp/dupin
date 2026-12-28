@@ -88,10 +88,6 @@ impl Front {
         self.lock().target.clone()
     }
 
-    pub fn bundle_id(&self) -> Option<String> {
-        self.target()?.app.bundle_id
-    }
-
     fn document(&self, read: impl FnOnce(i32) -> Option<String>) -> Option<String> {
         let (target, slot) = {
             let captured = self.lock();
