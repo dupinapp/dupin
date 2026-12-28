@@ -3,7 +3,7 @@ use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, Op};
+use super::{Nothing, decode};
 use crate::services::Failure;
 
 #[derive(Deserialize)]
@@ -27,23 +27,20 @@ impl Effect for SetConnected {
     type Output = Result<Value, Failure>;
 }
 
-pub(super) fn call(
-    host: &(impl Handler<Devices> + Handler<SetConnected>),
-    op: &Op<'_>,
+pub(super) fn devices(host: &impl Handler<Devices>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
+    Ok(json!({ "devices": host.handle(Devices)? }))
+}
+
+pub(super) fn set_connected(
+    host: &impl Handler<SetConnected>,
+    args: &[u8],
+    connect: bool,
 ) -> Result<Value, Failure> {
-    match op.method {
-        "devices" => {
-            let Nothing {} = op.decode()?;
-            Ok(json!({ "devices": host.handle(Devices)? }))
-        }
-        method @ ("connect" | "disconnect") => {
-            let DeviceArgs { address } = op.decode()?;
-            let change = SetConnected {
-                address: Address::parse(&address)?,
-                connect: method == "connect",
-            };
-            Ok(json!({ "outcome": host.handle(change)? }))
-        }
-        _ => Err(op.unknown()),
-    }
+    let DeviceArgs { address } = decode(args)?;
+    let change = SetConnected {
+        address: Address::parse(&address)?,
+        connect,
+    };
+    Ok(json!({ "outcome": host.handle(change)? }))
 }

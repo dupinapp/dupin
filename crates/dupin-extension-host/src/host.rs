@@ -358,10 +358,33 @@ impl Host {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<Vec<Row>, RunError> {
+        self.search_with_preferences(
+            package,
+            query,
+            limit,
+            &serde_json::json!({}),
+            deadline,
+            is_cancelled,
+            services,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_with_preferences(
+        &self,
+        package: &Compiled,
+        query: &str,
+        limit: usize,
+        preferences: &serde_json::Value,
+        deadline: Instant,
+        is_cancelled: &dyn Fn() -> bool,
+        services: &Arc<dyn Services>,
+    ) -> Result<Vec<Row>, RunError> {
         let limit = limit.min(dupin_js_runtime::MAX_ROWS) as u32;
         let call = Call::Search {
             query: query.into(),
             limit,
+            preferences: Preferences::encode(preferences),
         };
         match self.call(
             package.domain,
