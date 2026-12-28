@@ -597,6 +597,7 @@ declare module 'dupin' {
 	} & ({ default?: false } | { default: true; title: string });
 
 	export type PreferenceDeclaration = { title: string } & (
+		| { type: 'text'; default: string }
 		| { type: 'checkbox'; default: boolean }
 		| { type: 'select'; options: string[]; default: string }
 		| { type: 'number'; min: number; max: number; default: number }

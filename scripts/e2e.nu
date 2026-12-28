@@ -23,6 +23,7 @@ use e2e/clipboard.nu clipboard-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/text-preference.nu text-preference-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -46,6 +47,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         reminders-stage $out
         extension-consent-stage $out
         source-review-stage $out $cli
+        text-preference-stage $out $cli
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
@@ -66,7 +68,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         launcher-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, extension text preferences, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
 }
 
 def main [] {

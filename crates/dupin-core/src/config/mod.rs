@@ -5,7 +5,7 @@ mod calculator;
 mod calendar;
 mod clipboard;
 mod dictionary;
-mod extensions;
+pub mod extensions;
 mod files;
 mod hotkeys;
 mod panel;
@@ -137,6 +137,12 @@ pub struct Config {
     pub backdrop: Backdrop,
     #[schemars(description = "Runs the extensions in the extensions folder beside config.jsonc.")]
     pub extensions: bool,
+    #[serde(
+        deserialize_with = "extensions::preferences",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    #[schemars(description = "Non-secret text preferences by extension package and preference name.")]
+    pub extension_preferences: BTreeMap<String, BTreeMap<String, String>>,
     #[schemars(description = "The panel's size, font, search icon and colours.")]
     pub theme: Theme,
     #[schemars(description = "Calendar search.")]
@@ -189,6 +195,7 @@ impl Default for Config {
             system_automation: false,
             backdrop: Backdrop::default(),
             extensions: extensions::DEFAULT_ENABLED,
+            extension_preferences: BTreeMap::new(),
             theme: Theme::default(),
             calendar: Calendar::default(),
             clipboard: Clipboard::default(),
@@ -288,6 +295,7 @@ mod tests {
             "system_automation",
             "snippet_paste",
             "extensions",
+            "extension_preferences",
             "clipboard",
             "auto_update",
             "telemetry",
