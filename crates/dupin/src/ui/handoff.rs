@@ -148,7 +148,7 @@ pub(super) fn is_offered(item: &Item) -> bool {
         .any(|action| action.handoff_recipient().is_some())
 }
 
-pub(super) fn accepts(effect: &ActionEffect, owns: impl FnOnce(&str) -> bool) -> bool {
+pub(crate) fn accepts(effect: &ActionEffect, owns: impl FnOnce(&str) -> bool) -> bool {
     match effect {
         ActionEffect::Enter { command, .. } => owns(command),
         ActionEffect::Toast { .. } | ActionEffect::Hide | ActionEffect::Paste => true,

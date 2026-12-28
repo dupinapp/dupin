@@ -1,0 +1,73 @@
+{
+	"name": "worktree",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Worktrees",
+		"keyword": "wt",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"repositories": {
+					"args": [
+						"list",
+						"-p"
+					],
+					"output": true,
+					"background": true,
+					"outputBytes": 1048576
+				},
+				"trees": {
+					"program": "/usr/bin/git",
+					"args": [
+						"--no-pager",
+						"--no-optional-locks",
+						"-c",
+						"core.fsmonitor=false",
+						"-c",
+						"core.hooksPath=/dev/null",
+						"-C",
+						"{root}",
+						"worktree",
+						"list",
+						"--porcelain",
+						"-z"
+					],
+					"output": true,
+					"background": true
+				},
+				"editor": {
+					"program": "/usr/bin/open",
+					"args": [
+						"-b",
+						"com.microsoft.VSCode",
+						"{directory}"
+					]
+				},
+				"terminal": {
+					"program": "/usr/bin/open",
+					"args": [
+						"-b",
+						"com.apple.Terminal",
+						"{directory}"
+					]
+				}
+			},
+			"rows": {
+				"url": [
+					"url"
+				]
+			}
+		},
+		"provides": {
+			"kinds": {
+				"url": {
+					"github": {
+						"field": "url",
+						"title": "Find GitHub Worktrees"
+					}
+				}
+			}
+		}
+	}
+}

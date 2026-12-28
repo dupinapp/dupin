@@ -226,7 +226,7 @@ A fixture is one JSON file in `fixtures/`, read in name order: a format version,
 | `environment` | Optional. The clock, time zone and render settings; see [Environment](#environment). |
 | `replies`     | Optional. What the host services answer; see [Replies](#replies).                    |
 | `preferences` | Optional. What every call sees in `ctx.preferences`.                                 |
-| `steps`       | Required. 1–64 [steps](#steps), the first a `query`.                                 |
+| `steps`       | Required. 1–64 [steps](#steps), the first a `query` or `kind`.                       |
 
 <details>
 <summary>Every key, and a fuller example</summary>
@@ -263,7 +263,7 @@ Symbolic links are refused, so a fixture can't make the runner read outside the 
 | `environment` | Optional. What the run would otherwise take from this Mac; see [Environment](#environment).                                                                                              |
 | `replies`     | Optional. What the host services answer; see [Replies](#replies). Left out, every host request fails as `unavailable`.                                                                   |
 | `preferences` | Optional. What every call sees in [`ctx.preferences`](./extension-manifest.md#preferences) over the declared defaults, such as a bundled port's config.jsonc settings. `{}` if left out. |
-| `steps`       | Required. 1–64 steps, the first a `query`. Each has exactly one of `query`, `select`, `activate`, `event`, `back`, `fill` or `submit`, plus an optional `expect`.                        |
+| `steps`       | Required. 1–64 steps, the first a `query` or `kind`. Each has exactly one of `query`, `select`, `activate`, `kind`, `event`, `back`, `fill` or `submit`, plus an optional `expect`.      |
 
 A fixture's `preferences.snippets` entries, each with a `source` of `config` or `stored`, are what the [`snippets`](./extension-permissions.md#snippets) service validates and updates; changes are passed back in subsequent calls' preferences, just as Dupin passes them to the shipped package.
 
@@ -282,6 +282,9 @@ Each step does one thing and may `expect` what it produced; only the keys `expec
 | `{ "back": true }`                    | Closes the page on top, as Esc does.              |
 | `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID.          |
 | `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does.       |
+| `{ "kind": { "action", "input" } }`   | Hands another package's value to your action.     |
+
+A `kind` step stands for a [handoff](./advanced.md#passing-a-result-to-another-extension): the `text` or `url` of another package's row, handed to your action because the user's configuration names both packages. It doesn't stand for a row from Dupin's own sources, which are all apps and files, and it can't test `app` or `file` actions. A fixture doesn't show the confirmation Dupin asks before every handoff, or check that the user's configuration offers your action.
 
 <details>
 <summary>What each step does and produces</summary>
@@ -295,10 +298,32 @@ Each step does one thing and may `expect` what it produced; only the keys `expec
 | `{ "back": true }`                    | Closes the page on top, as Esc does.                                                                                                                                                                         | `rows`, `selected` and, if still on a page, `view`.                                                                                      |
 | `{ "fill": { "title": "Tea" } }`      | Fills in the form on screen by field ID: a field's text, a checkbox's `true` or `false`, or the `value` of a select's option.                                                                                | `rows` and `view`.                                                                                                                       |
 | `{ "submit": true }`                  | Submits the form on screen, as ⌘Enter does: Dupin's own checks first, then the form's `submit` action.                                                                                                       | `view` with each field's `error`, or what the action did, as for `activate`.                                                             |
+| `{ "kind": { "action", "input" } }`   | Calls the `actions` handler that [`provides.kinds`](./advanced.md#extensions) declares, with the one field in `input`, as a handoff from another package would.                                              | `effect`, and `toasts`, `panel` or `error`.                                                                                              |
 
 Any step's outcome also includes `clipboard` (the texts the package wrote to the clipboard during it), `windows` (each frame it moved the focused window to) and `storage` (the whole store as each record's `data`, oldest first and without blobs, when the step modified it).
 
-`expect` names any of `rows`, `selected`, `effect`, `toasts`, `panel` (`"hide"` or `"paste"` when an action hides the panel, `{ "enter": { "command", "query" } }` when it enters another command), `clipboard`, `windows`, `storage`, `invalidated`, `error` and `view`. Only the keys it names are compared, each as canonical JSON, and a key the outcome lacks compares as `null`.
+```json
+{
+	"fixture": 1,
+	"replies": { "consent": { "rows:text": "allow" } },
+	"steps": [
+		{
+			"kind": { "action": "inspect", "input": { "text": "A" } },
+			"expect": { "toasts": ["Inspected A"] }
+		}
+	]
+}
+```
+
+- `input` is exactly one of `text` or `url`, and the action must be declared under that kind with that `field`.
+- The step needs `rows:text` or `rows:url`, which counts as allowed when `consent` leaves it out. Set to `"deny"` or `"pending"`, it stops the step with a problem, so there is no `error` to `expect`.
+- The input takes what another package's row could hold: `text` of 1 byte to 64 KiB, or a `url` of at most 2,048 bytes that a row can open, which is an `http`, `https` or `dict` URL, or a calendar event's, reminder's or contact's link such as `mailto:`.
+- The handler's `ctx` has an empty `query` and a `null` `state`, and the step leaves your rows and pages alone.
+- As after a handoff, the action can only show a message, close the panel, paste or `enter` your own command. Anything else, such as `push` or `refresh`, is an `error`, and its toast is dropped with it.
+- The step runs the handler without asking.
+- `render` presses no keys for the step, so the panel shows neither its toast nor what it stored.
+
+`expect` names any of `rows`, `selected`, `effect`, `toasts`, `panel` (`"hide"` or `"paste"` when an action hides the panel, `{ "enter": { "command", "query" } }` when it enters another command), `clipboard`, `windows`, `storage`, `invalidated`, `error` and `view`. Only the keys it names are compared, each as canonical JSON, and a key the outcome lacks compares as `null`. A returned `paste` that the package may not make gives a `panel` of `"hide"` and an `error`, since Dupin then only hides the panel and says why.
 
 </details>
 

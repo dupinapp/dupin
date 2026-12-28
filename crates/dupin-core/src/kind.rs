@@ -182,6 +182,23 @@ impl Kinds {
             .into_iter()
             .map(|action| (Some(action.id.clone()), action))
             .collect();
+        if let Subject::File { path, .. } = subject {
+            for (index, tag) in configured.finder_tags.iter().enumerate() {
+                for (verb, add) in [("Add", true), ("Remove", false)] {
+                    let id = format!("finder-tag-{index}-{}", verb.to_ascii_lowercase());
+                    let action = ItemAction::new(
+                        &id,
+                        &format!("{verb} Finder tag “{tag}”"),
+                        Action::SetFinderTag {
+                            path: path.clone(),
+                            tag: tag.clone(),
+                            add,
+                        },
+                    );
+                    named.push((Some(id), action));
+                }
+            }
+        }
         named.extend(composed(config, &provided, subject, title, Producer::Dupin));
         resolved.actions = arrange(named, config);
         resolved
@@ -1031,6 +1048,50 @@ mod tests {
                     source: Some("bookmarks".into()),
                 },
             }
+        );
+    }
+
+    #[test]
+    fn finder_tags_are_explicit_native_file_actions() {
+        let kinds = kinds();
+        kinds.configure(&configured(
+            r#"{"advanced":{"kinds":{"finder_tags":["To read"]}}}"#,
+        ));
+        let path = PathBuf::from("/fixture.txt");
+        let listing = |names: &str| {
+            crate::Config::parse(&format!(
+                r#"{{"advanced":{{"kinds":{{"finder_tags":{names}}}}}}}"#
+            ))
+        };
+        for one_tag in [
+            r#"["Work","work"]"#,
+            "[\"\u{e9}\",\"e\u{301}\"]",
+            "[\"Stra\u{df}e\",\"STRASSE\"]",
+            "[\"\u{17f}un\",\"sun\"]",
+            "[\"\u{fb01}le\",\"file\"]",
+        ] {
+            assert!(listing(one_tag).is_err(), "{one_tag}");
+        }
+        for two_tags in ["[\"kap\u{131}\",\"kapi\"]", "[\"resume\",\"resum\u{e9}\"]"] {
+            assert!(listing(two_tags).is_ok(), "{two_tags}");
+        }
+        let file = kinds.file(path.clone(), "fixture".into(), vec![], false);
+        assert_eq!(
+            file.action("finder-tag-0-add"),
+            Some(&Action::SetFinderTag {
+                path: path.clone(),
+                tag: "To read".into(),
+                add: true,
+            })
+        );
+        assert!(
+            kinds
+                .configured(
+                    &Subject::File { path, folder: false },
+                    "fixture",
+                    Producer::Extension("files")
+                )
+                .is_empty()
         );
     }
 

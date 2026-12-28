@@ -100,6 +100,7 @@ pub fn bench(folder: &Path, iterations: usize) -> Result<Report, Diagnostic> {
             let action = match step.action() {
                 Action::Query(_) => "query",
                 Action::Select(_) => "select",
+                Action::Kind(_) => "kind",
                 Action::Activate(_) => "activate",
                 Action::Event(..) => "event",
                 Action::Back => "back",

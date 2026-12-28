@@ -73,6 +73,11 @@ impl Route {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct KindActions {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Finder tag names to offer as add and remove actions on native files and folders."
+    )]
+    pub(crate) finder_tags: Vec<String>,
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
     #[schemars(description = "Text rows.")]
     pub text: KindConfig,
@@ -241,6 +246,27 @@ impl TryFrom<AdvancedValues> for Advanced {
             if route[..index].contains(name) {
                 return Err(format!(
                     "advanced.commands.default.append_sources names `{name}` more than once"
+                ));
+            }
+        }
+        let tags = &values.kinds.finder_tags;
+        if tags.len() > MAX_KIND_ACTIONS / 2 {
+            return Err(format!(
+                "advanced.kinds.finder_tags takes at most {} names",
+                MAX_KIND_ACTIONS / 2
+            ));
+        }
+        for (index, tag) in tags.iter().enumerate() {
+            if tag.is_empty()
+                || tag.trim() != tag
+                || tag.len() > MAX_TITLE_BYTES
+                || tag.chars().any(char::is_control)
+                || tags[..index]
+                    .iter()
+                    .any(|listed| crate::same_finder_tag(listed, tag))
+            {
+                return Err(format!(
+                    "advanced.kinds.finder_tags[{index}] must be a single-line name of 1 to {MAX_TITLE_BYTES} bytes without outer whitespace, listed once; names differing only in case are one tag"
                 ));
             }
         }

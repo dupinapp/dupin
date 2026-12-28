@@ -10,7 +10,7 @@ use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
 use e2e/system-commands.nu [system-commands-stage row-shortcut-stage]
 use e2e/system-settings.nu system-pane
-use e2e/files.nu [file-actions-stage preferred-apps-stage]
+use e2e/files.nu [file-actions-stage finder-tags-stage preferred-apps-stage]
 use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
@@ -45,6 +45,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         settings-stage $out $cli
         system-commands-stage $out
         system-pane $out
+        finder-tags-stage $out
         file-actions-stage $out
         preferred-apps-stage $out
         clipboard-merge-stage $out $cli

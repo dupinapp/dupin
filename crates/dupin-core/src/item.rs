@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use unicode_normalization::UnicodeNormalization;
+
 pub use dupin_plugin_protocol::View;
 
 mod system_command;
@@ -26,6 +28,11 @@ pub enum Action {
     ChooseDestination {
         path: PathBuf,
         transfer: Transfer,
+    },
+    SetFinderTag {
+        path: PathBuf,
+        tag: String,
+        add: bool,
     },
     Duplicate(PathBuf),
     Compress(PathBuf),
@@ -343,6 +350,12 @@ pub struct Item {
 }
 
 impl Item {
+    pub fn without_finder_tags(mut self) -> Self {
+        self.actions
+            .retain(|action| !matches!(action.action, Action::SetFinderTag { .. }));
+        self
+    }
+
     pub fn path(path: PathBuf, title: String, matched: Vec<usize>) -> Self {
         let opening = crate::kind::opening(&path);
         Self::path_with(path, title, matched, opening)
@@ -417,6 +430,22 @@ pub fn tilde(path: &str) -> String {
         }
         _ => path.to_owned(),
     }
+}
+
+pub fn same_finder_tag(one: &str, other: &str) -> bool {
+    fn folded(name: &str) -> impl Iterator<Item = char> + '_ {
+        name.nfd()
+            .flat_map(|letter| {
+                let dotless = letter == '\u{131}';
+                letter
+                    .to_lowercase()
+                    .flat_map(char::to_uppercase)
+                    .map(move |upper| if dotless { letter } else { upper })
+                    .flat_map(char::to_lowercase)
+            })
+            .nfd()
+    }
+    folded(one).eq(folded(other))
 }
 
 #[cfg(test)]
