@@ -223,7 +223,6 @@ impl GitHub {
         let package = manifest::parse_bytes(&bytes)
             .map_err(|error| plain(&format!("not a Dupin package: {error}"), MAX_DESCRIPTION_CHARS))?;
         Ok(Manifest {
-            name: package.name,
             version: plain(&package.version, MAX_TEXT_CHARS),
             title: plain(&package.title, MAX_TEXT_CHARS),
             keyword: package
@@ -236,15 +235,16 @@ impl GitHub {
                 .map(|shader| plain(&shader.name, MAX_TEXT_CHARS))
                 .collect(),
             capabilities: package
-                .capabilities
+                .requested()
                 .iter()
                 .map(|scope| plain(scope, MAX_DESCRIPTION_CHARS))
                 .collect(),
+            name: package.name,
         })
     }
 }
 
-fn plain(text: &str, max: usize) -> String {
+pub fn plain(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut count = 0;
     let mut space = false;

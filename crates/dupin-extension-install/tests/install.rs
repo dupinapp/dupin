@@ -3,7 +3,8 @@ use std::assert_matches;
 use std::path::{Path, PathBuf};
 
 use dupin_extension_install::{
-    Change, Error, Git, GitHub, Installer, Integrity, Lock, LockStore, MemoryLock, State, guard_path,
+    Change, Error, Expected, Git, GitHub, Installer, Integrity, Lock, LockStore, MemoryLock, State,
+    guard_path,
 };
 
 const ISOLATION: [(&str, &str); 7] = [
@@ -248,12 +249,16 @@ fn a_shader_the_manifest_names_must_be_in_the_package() {
 }
 
 #[test]
-fn updates_report_the_scopes_they_add_and_drop() {
+fn preview_compares_declarations_without_changing_the_installation() {
     let fixture = Fixture::new();
     fixture.package(
         "weather",
         "wx",
-        r#"{"http":[{"origin":"https://api.example.com","methods":["GET"]}],"clipboard":["write"]}"#,
+        r#"{"http":[
+            {"origin":"https://api.example.com","methods":["GET"]},
+            {"origin":"https://read.example.com","methods":["GET","POST"]},
+            {"origin":"https://change.example.com","methods":["GET"]}
+        ],"clipboard":["write"]}"#,
     );
     fixture.commit("one");
     fixture.tag("v1.0.0");
@@ -265,17 +270,52 @@ fn updates_report_the_scopes_they_add_and_drop() {
     fixture.package(
         "weather",
         "wx",
-        r#"{"http":[{"origin":"https://api.example.com","methods":["GET"]}],"files":{"notes":{"kind":"directory","access":["read"]}}}"#,
+        r#"{"http":[
+            {"origin":"https://api.example.com","methods":["GET","POST"]},
+            {"origin":"https://read.example.com","methods":["GET"]},
+            {"origin":"https://change.example.com","methods":["POST"]}
+        ],"files":{"notes":{"kind":"directory","access":["read"]}}}"#,
     );
     let second = fixture.commit("two");
     fixture.tag("v2.0.0");
+    let original = fixture.lock();
+    let preview = fixture.installer.preview_update("weather", &|_| None).unwrap();
+    assert_eq!(preview.widened, ["http:https://api.example.com"]);
+    assert_eq!(preview.narrowed, ["http:https://read.example.com"]);
+    assert_eq!(preview.replaced, ["http:https://change.example.com"]);
+    assert_ne!(
+        preview.change.entry.provenance(),
+        original.packages["weather"].provenance()
+    );
+    assert_eq!(preview.change.added, ["files:notes"]);
+    assert_eq!(preview.change.removed, ["clipboard:write"]);
+    assert_eq!(preview.change.entry.commit.as_deref(), Some(second.as_str()));
+    assert_eq!(fixture.lock(), original);
+    assert_eq!(fixture.installer.list().unwrap()[0].state, State::Installed);
+    std::fs::write(fixture.installed("weather").join("main.js"), "changed").unwrap();
+    assert_eq!(
+        fixture
+            .installer
+            .preview_update("weather", &|_| None)
+            .unwrap_err()
+            .code,
+        "invalid-installation"
+    );
     let updated = fixture.installer.update(None, &|_| None).unwrap();
     let change = updated[0].1.as_ref().unwrap();
     assert_eq!(change.entry.commit.as_deref(), Some(second.as_str()));
     assert_eq!(change.added, ["files:notes"]);
     assert_eq!(change.removed, ["clipboard:write"]);
     let entry = &fixture.lock().packages["weather"];
-    assert_eq!(entry.requested, ["files:notes", "http:https://api.example.com"]);
+    assert_eq!(
+        entry.requested,
+        [
+            "files:notes",
+            "http:https://api.example.com",
+            "http:https://change.example.com",
+            "http:https://read.example.com"
+        ]
+    );
 
     assert_eq!(
         fixture
@@ -701,4 +741,52 @@ fn folders_install_as_copies_and_remove_cleanly() {
         fixture.installer.remove("notes").unwrap_err().code,
         "not-installed"
     );
+}
+
+#[test]
+fn an_unexpected_name_or_content_publishes_nothing() {
+    let fixture = Fixture::new();
+    fixture.package("word-count", "wc", "{}");
+    let first = fixture.commit("one");
+    let pinned = fixture.install(&fixture.url()).unwrap();
+    fixture.installer.remove("word-count").unwrap();
+    let expected = |name: &str, content_hash: &str| Expected {
+        name: name.into(),
+        content_hash: content_hash.into(),
+    };
+    let install = |expected: &Expected| {
+        fixture.installer.install_expected(
+            &format!("{}@{first}", fixture.url()),
+            Path::new("/"),
+            expected,
+            &|_| None,
+        )
+    };
+    let entries = || std::fs::read_dir(&fixture.installer.extensions).unwrap().count();
+    let wrong = [
+        (
+            expected("other", &pinned.entry.content_hash),
+            "unexpected-package",
+        ),
+        (expected("word-count", "blake3:00"), "hash-mismatch"),
+    ];
+
+    let removed = fixture.lock();
+    for (expected, code) in &wrong {
+        assert_eq!(install(expected).unwrap_err().code, *code);
+        assert_eq!(fixture.lock(), removed);
+        assert_eq!(entries(), 0);
+    }
+
+    install(&expected("word-count", &pinned.entry.content_hash)).unwrap();
+    let before = fixture.lock();
+    for (expected, code) in &wrong {
+        assert_eq!(install(expected).unwrap_err().code, *code);
+        assert_eq!(fixture.lock(), before);
+        assert_eq!(
+            dupin_extension_install::content_hash(&fixture.installed("word-count")).unwrap(),
+            pinned.entry.content_hash
+        );
+        assert_eq!(entries(), 1);
+    }
 }

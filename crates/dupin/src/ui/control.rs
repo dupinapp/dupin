@@ -141,6 +141,10 @@ impl Ui {
                     call.finish(result);
                 });
             }
+            Command::ExtensionTrace { trace } => {
+                let snapshot = self.extensions.bridge.trace(trace.clone());
+                call.finish(snapshot.map_err(|error| error.to_string()));
+            }
             Command::TelemetryStatus {} => {
                 call.finish(Ok(crate::telemetry::status(
                     self.configuration.values.borrow().telemetry,

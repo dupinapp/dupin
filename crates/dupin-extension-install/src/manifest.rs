@@ -17,10 +17,26 @@ pub(crate) struct Package {
     pub(crate) keyword: Option<String>,
     pub(crate) main: Option<String>,
     pub(crate) shaders: Vec<crate::shaders::Shader>,
-    pub(crate) capabilities: Vec<String>,
+    pub(crate) capabilities: dupin_broker::Capabilities,
+}
+
+impl Package {
+    pub(crate) fn requested(&self) -> Vec<String> {
+        let mut keys: Vec<_> = self
+            .capabilities
+            .scopes()
+            .map(|scope| scope.key().to_string())
+            .collect();
+        keys.sort();
+        keys
+    }
 }
 
 pub(crate) fn read(folder: &Path) -> Result<Package, Error> {
+    parse_bytes(&read_bytes(folder)?)
+}
+
+pub(crate) fn read_bytes(folder: &Path) -> Result<Vec<u8>, Error> {
     let file = std::fs::File::open(folder.join(PACKAGE_JSON)).map_err(|error| {
         Error::new("missing-manifest", format!("couldn't be read: {error}"))
             .file(PACKAGE_JSON)
@@ -30,7 +46,7 @@ pub(crate) fn read(folder: &Path) -> Result<Package, Error> {
     file.take(MAX_PACKAGE_JSON_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| Error::new("invalid-manifest", error.to_string()).file(PACKAGE_JSON))?;
-    parse_bytes(&bytes)
+    Ok(bytes)
 }
 
 pub(crate) fn parse_bytes(bytes: &[u8]) -> Result<Package, Error> {
@@ -125,7 +141,7 @@ fn parse(package: &Map<String, Value>) -> Result<Package, Error> {
     });
     let main = main.transpose()?;
     let capabilities = match dupin.get("capabilities") {
-        None => Vec::new(),
+        None => dupin_broker::Capabilities::default(),
         Some(capabilities) => scopes(capabilities)?,
     };
     Ok(Package {
@@ -139,8 +155,8 @@ fn parse(package: &Map<String, Value>) -> Result<Package, Error> {
     })
 }
 
-fn scopes(capabilities: &Value) -> Result<Vec<String>, Error> {
-    let capabilities = dupin_broker::Capabilities::parse(capabilities).map_err(|diagnostics| {
+fn scopes(capabilities: &Value) -> Result<dupin_broker::Capabilities, Error> {
+    dupin_broker::Capabilities::parse(capabilities).map_err(|diagnostics| {
         let diagnostic = &diagnostics[0];
         let error = Error::new("invalid-manifest", diagnostic.message.clone())
             .file(PACKAGE_JSON)
@@ -149,13 +165,7 @@ fn scopes(capabilities: &Value) -> Result<Vec<String>, Error> {
             Some(hint) => error.hint(hint),
             None => error,
         }
-    })?;
-    let mut scopes: Vec<_> = capabilities
-        .scopes()
-        .map(|scope| scope.key().to_string())
-        .collect();
-    scopes.sort();
-    Ok(scopes)
+    })
 }
 
 pub(crate) fn valid_name(name: &str) -> bool {
@@ -212,7 +222,7 @@ mod tests {
         .unwrap();
         assert_eq!(package.main.as_deref(), Some("dist/main.js"));
         assert_eq!(
-            package.capabilities,
+            package.requested(),
             [
                 "clipboard:write",
                 "http:https://a.example",

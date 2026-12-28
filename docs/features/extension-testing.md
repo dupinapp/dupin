@@ -17,8 +17,10 @@ dupin ext render greeter greeter/fixtures/search.json search.png
 | [`dupin ext dev <dir> [--sourcemap]`](#developing-live)                                                      | Publishes a development copy to the extensions folder and keeps it current.       |
 | [`dupin ext types <dir> [--check] [--json]`](#updating-dupindts)                                             | Replaces the package's `dupin.d.ts` with this Dupin's.                            |
 | [`dupin ext check <dir>`](#checking-and-running)                                                             | Loads and compiles the package and says what it exports.                          |
+| [`dupin ext doctor <dir> [--json]`](#checking-and-running)                                                   | Checks compatibility and lists required permissions.                              |
 | [`dupin ext run <dir> --query Q [--json]`](#checking-and-running)                                            | Answers one query as the launcher would.                                          |
 | [`dupin ext test <dir> [--update] [--json]`](#testing-and-rendering)                                         | Replays every fixture and compares each step with its `expect`.                   |
+| [`dupin ext bench <dir> [--iterations N] [--json]`](#benchmarking)                                           | Times fixture replays and individual steps.                                       |
 | [`dupin ext render <dir> <fixture> <output.png> [--step N] [--record DIR] [--json]`](#testing-and-rendering) | Renders the panel after a fixture's step, and with `--record` records the replay. |
 | [`dupin ext build <dir> [--sourcemap]`](./extension-distribution.md#building-a-bundle)                       | Bundles a package with npm dependencies.                                          |
 
@@ -98,12 +100,22 @@ It polls the package, skipping dotfiles, `node_modules` and the bundle, and afte
 
 ## Checking and running
 
+`check` and `doctor` load and compile a package the same way, but answer different questions.
+
+| Use      | When                          | It tells you                                                                                                  |
+| -------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `check`  | While writing the package     | What it exports, and what is wrong, down to the file and field. An outdated `dupin.d.ts` is only a note.      |
+| `doctor` | Before you share or review it | Which permissions it asks for and the macOS access they need. A `dupin.d.ts` from another Dupin is a failure. |
+
 ```sh
 dupin ext check examples/extensions/word-count-js
 dupin ext run examples/extensions/word-count-js --query 'two words'
+dupin ext doctor examples/extensions/reminders --json
 ```
 
 `check` compiles the package and says whether it exports `search` or `items`. `run` answers one query as the launcher would; host requests fail as `unavailable`, so use [`dupin ext test`](#testing-and-rendering) to answer them from a fixture. Both exit non-zero on failure.
+
+`doctor` validates the package, manifest and exports, reports this Dupin's SDK API version, and compares any local `dupin.d.ts` with its own. A missing file is fine. One that differs exits non-zero: refresh outdated declarations with `dupin ext types <dir>`, or upgrade Dupin if they are newer. Shader-only packs skip the comparison. Each requested permission is named as `dupin ext revision` names it, such as `http:https://api.example.com` or `exec:git`, and lists the macOS access or resource selection it needs. It also shows what widens it: the HTTP methods, the file access, the row fields, the calendar and completed-reminder day ranges, and whether a command's output is read, it runs in the background or it uses your SSH agent. It does not show storage quota, retention or `outputBytes`. The report leaves out paths, programs, arguments and error detail, so follow a failure up with `check`. `doctor` does not read your settings or current grants, and asks for no access.
 
 <details>
 <summary>What they do</summary>
@@ -185,6 +197,16 @@ The fixture's theme, panel width, scale and, if specified, height are used; othe
 `--record DIR` also records the replay up to the same step as `DIR/frame_0000.png` and onwards, at 10 frames per second at the fixture's scale and at least 720 points tall (so the panel has room to grow), with the keys it pressed in `DIR/script.json` (Rune's script format). A recording presses keys at a pace a reader can follow, slower than a still needs; the still at `output.png` is the same either way. `scripts/docs-images.nu` turns such a recording into a clip for these docs.
 
 </details>
+
+## Benchmarking
+
+Run `dupin ext bench greeter --iterations 10 --json` to time the same sandboxed replays as `ext test`. Each fixture runs five times by default (1–20). Each run starts with fresh simulated services and a fresh helper. A failed step or expectation stops the benchmark without rewriting fixtures. The command checks a 60-second budget between runs, between steps and during cancellable calls.
+
+The report numbers fixtures in the same sorted order as `ext test`. It gives nearest-rank p50 and p95 wall times in nanoseconds for each replay and step. Replay totals include service setup, helper startup and comparisons. Timing stops before sampling the helper and shutting it down. Step times cover the action, including any helper startup it triggers, before comparing expectations. Package loading and fixture parsing are outside the timings. With fewer than 20 samples, p95 is the slowest run.
+
+Each entry in `runs` gives the wall time (`wallNs`). On macOS, `finalHelperCpuNs` and `finalHelperPeakBytes` give the final helper process’s CPU time and peak physical footprint since launch, sampled after the last step. These include startup and runtime overhead. They exclude Dupin itself and any earlier helper replaced during that replay. Unavailable measurements are `null` in JSON and omitted from text.
+
+Reports omit fixture contents and filenames. Use `ext test` locally to inspect queries, results or failures. These timings measure the fixture harness and extension together, and exclude live service latency and panel rendering.
 
 ## Fixtures
 

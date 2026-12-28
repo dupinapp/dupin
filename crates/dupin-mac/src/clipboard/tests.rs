@@ -304,3 +304,40 @@ fn copied_files_and_folders_read_back_as_the_same_items() {
     assert_eq!(copied, [file, folder]);
     assert_eq!(kept, copied, "an empty or withdrawn copy keeps the last copy");
 }
+
+fn app(id: &str) -> Option<App> {
+    Some(App {
+        id: id.into(),
+        name: None,
+    })
+}
+
+#[test]
+fn a_copy_is_finished_once_written_and_names_every_app_in_front_since_it_was_cleared() {
+    let mut changes = Changes {
+        seen: 1,
+        previous: app("secrets"),
+        unfinished: None,
+    };
+    assert_eq!(changes.finished(2, true, app("browser")), None);
+    assert_eq!(changes.finished(2, true, app("notes")), None);
+    assert_eq!(
+        changes.finished(2, false, app("browser")),
+        Some(vec![app("secrets"), app("notes"), app("browser")])
+    );
+    assert_eq!(changes.finished(2, false, app("notes")), Some(Vec::new()));
+}
+
+#[test]
+fn a_copy_that_replaces_an_unfinished_one_names_only_the_apps_around_it() {
+    let mut changes = Changes {
+        seen: 1,
+        previous: app("secrets"),
+        unfinished: None,
+    };
+    assert_eq!(changes.finished(2, true, app("browser")), None);
+    assert_eq!(
+        changes.finished(3, false, app("notes")),
+        Some(vec![app("browser"), app("notes")])
+    );
+}
