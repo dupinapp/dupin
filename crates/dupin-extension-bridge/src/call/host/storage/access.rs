@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use dupin_broker::{Permit, Request, Scope, StorageOp};
-
 use dupin_host_services::effects::{Effect, Handler};
 
 use crate::call::authority::revoked;
+use crate::call::blob_handle;
 use crate::call::host::Host;
-use crate::call::storage::{Clear, DeleteRecord, Usage, blob_handle};
+use crate::call::storage::{Clear, DeleteRecord, Usage};
 use crate::storage::{Namespace, Reader};
 use crate::{Asker, Failure, Session, failure_for};
 
@@ -17,7 +17,7 @@ impl Host<'_> {
         Ok((permit, store))
     }
 
-    pub(in crate::call::host) fn read_storage<T>(
+    pub(super) fn read_storage<T>(
         &self,
         read: impl FnOnce(Reader<'_>) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
@@ -129,12 +129,12 @@ impl Session {
         let result = match image {
             crate::ImageRef::Blob(handle) => {
                 let handle = blob_handle(handle, "not a blob handle")?;
-                let bytes = namespace.reader().blob(&handle)?;
+                let bytes = namespace.reader().attachments().blob(&handle)?;
                 self.release(&permit, Asker::dupin())?;
                 read(crate::ImageData::Bytes(bytes.as_ref()))
             }
             crate::ImageRef::File { path, handle } => {
-                if !namespace.reader().matches_file(path, handle)? {
+                if !namespace.reader().attachments().matches_file(path, handle)? {
                     return Err(Failure::new(
                         "out-of-scope",
                         "only files a clipboard watch delivered, with their handles, can be drawn",
