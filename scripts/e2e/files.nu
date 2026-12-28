@@ -14,6 +14,107 @@ use driver.nu [
 use ../e2e-file-fixtures.nu [documents trashed viewer-running]
 use ../e2e-state.nu [has-match is-focused-query]
 
+export def finder-tags-stage [out: path] {
+    let log = $out | path join dupin.log
+    let config = $out | path join config dupin config.jsonc
+    let original = open --raw $config
+    let file = documents $out | path join open-me.dupine2e
+    let kept = "Dupine2eKept\n6"
+    let added = "Dupine2eAdded\n0"
+    try {
+        let applied = log-count $log 'dupin-trace: config applied '
+        $original
+        | str replace '{' '{"advanced":{"kinds":{"finder_tags":["Dupine2eAdded"]}},'
+        | save --force $config
+        wait-for-log --after $applied $log 'dupin-trace: config applied '
+
+        run-tag-action $out finder-tags-first 'Add'
+        wait-for-tags 'the first tag on an untagged file' $file [$added]
+
+        write-tags $file [$kept $added]
+        run-tag-action $out finder-tags-remove 'Remove'
+        wait-for-tags 'removal keeping the tag colour' $file [$kept]
+        run-tag-action $out finder-tags-add 'Add'
+        (wait-for-tags
+            'addition keeping the tag colour'
+            $file
+            [$kept $added]
+        )
+
+        ^chmod 400 $file
+        run-tag-action $out finder-tags-refused 'Remove'
+        (poll
+            $out
+            finder-tags-notice
+            {|r| $r.ok and ($r.data | to json --raw | str contains 'change the Finder tags of') }
+            snapshot
+            --app
+            $DUPIN
+        ) | ignore
+        evidence $out finder-tags-notice
+        if (read-tags $file) != [$kept $added] { error make {msg: 'A refused edit changed the tags'} }
+        let closed = log-count $log 'dupin-trace: panel closed '
+        press $out finder-tags-close escape | ignore
+        wait-for-log --after $closed $log 'dupin-trace: panel closed '
+
+        ^chmod 644 $file
+        ^xattr -d com.apple.metadata:_kMDItemUserTags $file
+        let restored = log-count $log 'dupin-trace: config applied '
+        $original | save --force $config
+        wait-for-log --after $restored $log 'dupin-trace: config applied '
+    } catch {|failure|
+        try { evidence $out finder-tags-failure }
+        try { cp $log ($out | path join finder-tags-failure.log) }
+        try { ^chmod 644 $file }
+        try {
+            $original | save --force $config
+        }
+        error make $failure
+    }
+}
+
+def run-tag-action [out: path, name: string, verb: string] {
+    let title = $'($verb) Finder tag “Dupine2eAdded”'
+    file-search $out open-me {|r| has-match $r }
+    type-text $out $'($name)-filter' $'($verb) Finder tag' | ignore
+    (poll
+        $out
+        $'($name)-selected'
+        {|r| (has-match $r) and $r.data.match.name == $'($title) ↩' }
+        find
+        --app
+        $DUPIN
+        --role
+        button
+        --name
+        '↩'
+        --first
+    ) | ignore
+    evidence $out $name
+    let closed = log-count ($out | path join dupin.log) 'dupin-trace: panel closed '
+    press $out $'($name)-run' return | ignore
+    wait-for-log --after $closed ($out | path join dupin.log) 'dupin-trace: panel closed '
+}
+
+def write-tags [file: path, entries: list<string>] {
+    let plist = $entries | to json | ^plutil -convert binary1 -o - - | encode hex
+    ^xattr -wx com.apple.metadata:_kMDItemUserTags $plist $file
+}
+
+def read-tags [file: path]: nothing -> list<string> {
+    let stored = ^xattr -px com.apple.metadata:_kMDItemUserTags $file | complete
+    if $stored.exit_code != 0 { return [] }
+    $stored.stdout
+    | str replace --all --regex '\s' ''
+    | decode hex
+    | ^plutil -convert json -o - -
+    | from json
+}
+
+def wait-for-tags [name: string, file: path, expected: list<string>] {
+    wait-condition $name { (read-tags $file) == $expected }
+}
+
 export def file-actions-stage [out: path] {
     let found = {|r| has-match $r }
     let log = $out | path join dupin.log

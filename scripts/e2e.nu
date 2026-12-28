@@ -9,7 +9,7 @@ use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
 use e2e/system-commands.nu system-commands-stage
 use e2e/system-settings.nu system-pane
-use e2e/files.nu file-actions-stage
+use e2e/files.nu [file-actions-stage finder-tags-stage]
 use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
@@ -35,6 +35,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         settings-stage $out $cli
         system-commands-stage $out
         system-pane $out
+        finder-tags-stage $out
         file-actions-stage $out
         scripts-stage $out
         extension-images-stage $out
@@ -66,7 +67,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         launcher-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
+    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Finder tags, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, joining a calendar meeting and fullscreen Settings passed'
 }
 
 def main [] {

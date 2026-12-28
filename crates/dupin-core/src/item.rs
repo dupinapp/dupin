@@ -27,6 +27,11 @@ pub enum Action {
         path: PathBuf,
         transfer: Transfer,
     },
+    SetFinderTag {
+        path: PathBuf,
+        tag: String,
+        add: bool,
+    },
     Duplicate(PathBuf),
     Compress(PathBuf),
     System(SystemCommand),

@@ -43,6 +43,7 @@ objc2-foundation = { workspace = true, features = [
 	"NSObject",
 	"NSOperation",
 	"NSPredicate",
+	"NSPropertyList",
 	"NSRunLoop",
 	"NSString",
 	"NSTimeZone",
