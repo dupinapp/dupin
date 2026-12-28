@@ -1,20 +1,16 @@
-use dupin_broker::{FilesAccess, FilesKind, Request, Scope, ScopeKey};
-use dupin_host_services::files;
+use dupin_broker::ScopeName;
+use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{Op, bounded, scope_name};
 use crate::services::Failure;
-use crate::{Asker, Session};
-use dupin_host_services::effects::{Effect, Handler};
 
 const MAX_PATH_BYTES: usize = 4096;
-const DEFAULT_READ_BYTES: usize = 256 * 1024;
-const MAX_READ_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct FilesArgs {
+struct FilesArgs {
     scope: String,
     #[serde(default)]
     path: String,
@@ -23,14 +19,29 @@ pub(super) struct FilesArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct RootArgs {
+struct RootArgs {
     scope: String,
 }
 
+pub(super) struct Target {
+    pub(super) scope: ScopeName,
+    pub(super) path: String,
+    pub(super) limit: Option<u64>,
+}
+
+impl Target {
+    fn decode(op: &Op<'_>) -> Result<Self, Failure> {
+        let FilesArgs { scope, path, limit } = op.decode()?;
+        let scope = scope_name(&scope)?;
+        bounded(&path, "path", MAX_PATH_BYTES)?;
+        Ok(Self { scope, path, limit })
+    }
+}
+
 pub(super) enum Query {
-    Read(FilesArgs),
-    List(FilesArgs),
-    Root(RootArgs),
+    Read(Target),
+    List(Target),
+    Root(ScopeName),
 }
 
 impl Effect for Query {
@@ -39,164 +50,9 @@ impl Effect for Query {
 
 pub(super) fn call(host: &impl Handler<Query>, op: &Op<'_>) -> Result<Value, Failure> {
     host.handle(match op.method {
-        "read" => Query::Read(op.decode()?),
-        "list" => Query::List(op.decode()?),
-        "root" => Query::Root(op.decode()?),
+        "read" => Query::Read(Target::decode(op)?),
+        "list" => Query::List(Target::decode(op)?),
+        "root" => Query::Root(scope_name(&op.decode::<RootArgs>()?.scope)?),
         _ => return Err(op.unknown()),
     })
-}
-
-impl Session {
-    pub(super) fn files(&self, query: Query, asker: Asker<'_>) -> Result<Value, Failure> {
-        match query {
-            Query::Read(args) => self.access(args, FilesAccess::Read, asker),
-            Query::List(args) => self.access(args, FilesAccess::List, asker),
-            Query::Root(args) => self.root(args, asker),
-        }
-    }
-
-    fn access(&self, args: FilesArgs, access: FilesAccess, asker: Asker<'_>) -> Result<Value, Failure> {
-        let name = scope_name(&args.scope)?;
-        bounded(&args.path, "path", MAX_PATH_BYTES)?;
-        let permit = self.permit(
-            &Request::Files {
-                scope: name.clone(),
-                access,
-                path: args.path.clone(),
-            },
-            asker,
-        )?;
-        let (Scope::Files { kind, .. }, Some(binding)) = (permit.scope(), permit.binding()) else {
-            return Err(Failure::new(
-                "failed",
-                "the permit doesn't name a picked file or folder",
-            ));
-        };
-        let kind = match kind {
-            FilesKind::File => files::ScopeKind::File,
-            FilesKind::Directory => files::ScopeKind::Directory,
-        };
-        let generation = permit.generation();
-        let table = self.bridge.files(&self.package);
-        let mut table = table.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let table = &mut *table;
-        let private = &self.bridge.services.private_files;
-        let fresh = || (generation, files::Files::excluding(private.clone()));
-        let table = table.get_or_insert_with(fresh);
-        if table.0 != generation {
-            *table = fresh();
-        }
-        let table = &mut table.1;
-        let picked = table
-            .scopes()
-            .find(|scope| scope.name() == name.as_str())
-            .is_some_and(|scope| scope.kind() == kind);
-        if !picked {
-            private.check(binding).map_err(file_failure)?;
-            let scope = files::Scope::pick(name.as_str(), kind, binding).map_err(file_failure)?;
-            table.grant(scope);
-        }
-        let target = files::Target::Path {
-            scope: name.as_str(),
-            path: &args.path,
-        };
-        let value = match access {
-            FilesAccess::Read => {
-                let limit = args
-                    .limit
-                    .map_or(DEFAULT_READ_BYTES, |limit| (limit as usize).min(MAX_READ_BYTES));
-                let contents = table.read(target, limit).map_err(file_failure)?;
-                json!({
-                    "text": String::from_utf8_lossy(&contents.bytes),
-                    "size": contents.size,
-                    "truncated": contents.truncated,
-                    "handle": contents.handle.to_string(),
-                })
-            }
-            FilesAccess::List => {
-                let limit = args
-                    .limit
-                    .map_or(files::DEFAULT_LIST_ENTRIES, |limit| limit as usize);
-                let listing = table.list(target, limit).map_err(file_failure)?;
-                let entries: Vec<_> = listing
-                    .entries
-                    .iter()
-                    .map(|entry| {
-                        json!({
-                            "name": entry.name,
-                            "kind": match entry.kind {
-                                files::EntryKind::File => "file",
-                                files::EntryKind::Directory => "directory",
-                                files::EntryKind::Symlink => "symlink",
-                                files::EntryKind::Other => "other",
-                            },
-                            "size": entry.size,
-                            "handle": entry.handle.map(|handle| handle.to_string()),
-                        })
-                    })
-                    .collect();
-                json!({ "entries": entries, "truncated": listing.truncated })
-            }
-        };
-        self.release(&permit, asker)?;
-        Ok(value)
-    }
-
-    fn root(&self, args: RootArgs, asker: Asker<'_>) -> Result<Value, Failure> {
-        let name = scope_name(&args.scope)?;
-        let key = ScopeKey::Files(name.clone());
-        let access = self
-            .bridge
-            .lock()
-            .broker
-            .consents(&self.package)
-            .into_iter()
-            .find_map(|(scope, _)| match scope {
-                Scope::Files { access, .. } if scope.key() == key => access.first().copied(),
-                _ => None,
-            })
-            .unwrap_or(FilesAccess::Read);
-        let permit = self.permit(
-            &Request::Files {
-                scope: name,
-                access,
-                path: String::new(),
-            },
-            asker,
-        )?;
-        let binding = permit
-            .binding()
-            .ok_or_else(|| Failure::new("failed", "the permit doesn't name a file or folder"))?;
-        self.bridge
-            .services
-            .private_files
-            .check(binding)
-            .map_err(file_failure)?;
-        let shown = self
-            .bridge
-            .shown_roots
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(binding)
-            .cloned();
-        let path = match shown {
-            Some(shown) => shown,
-            None => binding
-                .to_str()
-                .ok_or_else(|| Failure::new("failed", "the bound path isn't UTF-8"))?
-                .to_owned(),
-        };
-        self.release(&permit, asker)?;
-        Ok(json!({ "path": path }))
-    }
-}
-
-fn file_failure(error: files::FileError) -> Failure {
-    let code = match error {
-        files::FileError::InvalidPath(_) | files::FileError::InvalidScopeName => "invalid",
-        files::FileError::NotFound => "not-found",
-        files::FileError::ScopeChanged => "scope-changed",
-        _ => "failed",
-    };
-    Failure::new(code, error.to_string())
 }
