@@ -188,6 +188,7 @@ Each configuration key is classified in the feature manifest as **shared** or **
 - hotkeys: `hotkey`, `selection_hotkey`, `bindings`;
 - display choices: `display`, `position`, `input_source`, `backdrop` (it can name a local WGSL file);
 - every key whose enabling requests macOS access or authority on that Mac: `calendar`, `system_automation`, `snippet_paste`, `extensions`, `clipboard`; Settings → Permissions already treats these as per-Mac decisions;
+- `extension_preferences` (a value can name a local path or project);
 - `preferred_apps`, which names apps installed on that Mac;
 - `auto_update` (Nix-installed Macs must not inherit it), `telemetry` (a choice about this Mac), `sync`, and paths such as script folders.
 

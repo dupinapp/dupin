@@ -116,9 +116,10 @@ Switch on **Extensions folder** in Settings → Extensions, or set this in `conf
 }
 ```
 
-| Key          | Default | Meaning                                                  |
-| ------------ | ------- | -------------------------------------------------------- |
-| `extensions` | `false` | Runs the folders in `extensions/` beside `config.jsonc`. |
+| Key                     | Default | Meaning                                                                                                                                       |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions`            | `false` | Runs the folders in `extensions/` beside `config.jsonc`.                                                                                      |
+| `extension_preferences` | `{}`    | The text you set for each package's [text preferences](./extension-manifest.md#preferences), by package and name. It is no place for secrets. |
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/settings/extensions-dark.png" />

@@ -112,6 +112,20 @@ impl Ui {
                     Action::Extension { extension, request } => {
                         self.run_extension_request(extension, request, tx)
                     }
+                    Action::PauseHistory => {
+                        let effects = self.session.start_private_search();
+                        self.apply(effects, tx);
+                    }
+                    Action::ForgetUsage => {
+                        let effects = self.session.forget_usage();
+                        let message = if effects.contains(&Effect::SaveHistory) {
+                            "Cleared local usage for this app"
+                        } else {
+                            "No local usage to forget"
+                        };
+                        self.apply(effects, tx);
+                        self.timed_notice(message.into(), tx);
+                    }
                     Action::SetPinned { app, pinned } => self.set_app_pinned(app, pinned),
                     Action::Duplicate(path) => self.duplicate_file(path),
                     Action::Compress(path) => self.compress_file(path),

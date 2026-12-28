@@ -23,7 +23,7 @@ pub(crate) const FILE_ACTIONS: [&str; 13] = [
     "trash",
 ];
 
-pub(crate) const APP_ACTIONS: [&str; 5] = ["open", "reveal", QUICK_LOOK, "pin", "unpin"];
+pub(crate) const APP_ACTIONS: [&str; 6] = ["open", "reveal", QUICK_LOOK, "pin", "unpin", "forget-usage"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KindName {
@@ -471,6 +471,7 @@ impl Kind for AppKind {
             )
             .when(Condition::Pinned(path.to_owned()))
             .keep_open(),
+            ItemAction::new("forget-usage", "Forget Usage on This Mac", Action::ForgetUsage).keep_open(),
         ]);
         resolved
     }
@@ -890,6 +891,7 @@ mod tests {
                 QUICK_LOOK,
                 "pin",
                 "unpin",
+                "forget-usage",
                 "provided-app-running-apps-quit_forcibly"
             ],
             "`hide` and `order` arrange a default action as they do a native one"
@@ -1109,7 +1111,7 @@ mod tests {
         let app = kinds.app("/Applications/Safari.app".into(), "Safari".into(), vec![]);
         assert_eq!(
             listed(&app.actions),
-            [QUICK_LOOK, "open", "reveal", "pin", "unpin"]
+            [QUICK_LOOK, "open", "reveal", "pin", "unpin", "forget-usage",]
         );
         assert_eq!(
             listed(&kinds.resolve(&Subject::Text("x".into()), "x").actions),
@@ -1154,6 +1156,7 @@ mod tests {
                 QUICK_LOOK,
                 "pin",
                 "unpin",
+                "forget-usage",
                 &configured_id("app", 0),
                 &configured_id("app", 3),
             ]

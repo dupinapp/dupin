@@ -1,0 +1,16 @@
+{
+	"name": "e2e-text-preference",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Text Preference",
+		"keyword": "e2etext",
+		"main": "main.js",
+		"preferences": {
+			"project": {
+				"title": "Project",
+				"type": "text",
+				"default": ""
+			}
+		}
+	}
+}

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::enablement;
 use crate::manifest::Capabilities;
@@ -68,6 +69,24 @@ pub enum Denial {
     OsRestricted(OsPermission),
 }
 
+impl Denial {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotInstalled => "not-installed",
+            Self::StaleRevision => "stale",
+            Self::GrantsUnreadable => "unavailable",
+            Self::Disabled => "disabled",
+            Self::Invalid(_) => "invalid",
+            Self::Undeclared(_) => "undeclared",
+            Self::OutOfScope { .. } => "out-of-scope",
+            Self::NeedsActivation => "needs-activation",
+            Self::Revoked(_) => "revoked",
+            Self::DeniedByBase(_) => "denied",
+            Self::OsDenied(_) | Self::OsRestricted(_) => "os-denied",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsentNeeded {
     pub revision: Revision,
@@ -130,6 +149,10 @@ pub enum BrokerError {
     UnexpectedBinding(ScopeKey),
     RelativeBinding(ScopeKey),
     GrantsUnreadable,
+    UnknownPackage {
+        package: PackageId,
+        bundled: Option<PackageId>,
+    },
 }
 
 impl fmt::Display for BrokerError {
@@ -149,6 +172,13 @@ impl fmt::Display for BrokerError {
             Self::UnexpectedBinding(key) => write!(f, "`{key}` isn't bound to a path"),
             Self::RelativeBinding(key) => write!(f, "the path picked for `{key}` must be absolute"),
             Self::GrantsUnreadable => StoreError::Unreadable.fmt(f),
+            Self::UnknownPackage { package, bundled } => {
+                write!(f, "no extension called `{package}` is loaded")?;
+                match bundled {
+                    Some(bundled) => write!(f, "; did you mean `{bundled}`?"),
+                    None => Ok(()),
+                }
+            }
         }
     }
 }
@@ -227,6 +257,7 @@ enum Effective {
 
 #[derive(Clone)]
 pub struct Broker {
+    trace: Option<Arc<crate::trace::Trace>>,
     base: Base,
     launch_ceiling: Base,
     local: Local,
@@ -238,6 +269,7 @@ pub struct Broker {
 impl Broker {
     pub fn new(base: Base, local: Local) -> Self {
         Self {
+            trace: None,
             launch_ceiling: base.clone(),
             base,
             local,
@@ -621,7 +653,41 @@ impl Broker {
         self.installed.get(id).map(|installed| installed.generation)
     }
 
+    pub fn trace(&mut self, action: crate::TraceAction) -> Result<serde_json::Value, BrokerError> {
+        match action {
+            crate::TraceAction::Start { package } => {
+                if !self.installed.contains_key(&package) {
+                    let bundled = PackageId::new(format!("bundled:{package}"))
+                        .ok()
+                        .filter(|bundled| self.installed.contains_key(bundled));
+                    return Err(BrokerError::UnknownPackage { package, bundled });
+                }
+                self.trace = Some(Arc::new(crate::trace::Trace::new(package)));
+            }
+            crate::TraceAction::Stop => self.trace = None,
+            crate::TraceAction::Show => {}
+        }
+        Ok(match &self.trace {
+            Some(trace) => trace.snapshot(),
+            None => serde_json::json!({"active": false, "events": []}),
+        })
+    }
+
     pub fn check(
+        &self,
+        id: &PackageId,
+        revision: &Revision,
+        request: &Request,
+        trigger: Trigger,
+    ) -> Decision {
+        let decision = self.check_unrecorded(id, revision, request, trigger);
+        if let Some(trace) = &self.trace {
+            trace.record(id, request, &decision);
+        }
+        decision
+    }
+
+    pub fn check_unrecorded(
         &self,
         id: &PackageId,
         revision: &Revision,

@@ -5,7 +5,7 @@ mod calculator;
 mod calendar;
 mod clipboard;
 mod dictionary;
-mod extensions;
+pub mod extensions;
 mod files;
 mod hotkeys;
 mod panel;
@@ -57,6 +57,9 @@ pub struct Config {
     pub show_recent: bool,
     #[schemars(description = "Paths of the apps pinned to lead the recent items shown before you type.")]
     pub pinned_apps: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(description = "Absolute app paths excluded from usage learning and ranking on this Mac.")]
+    pub history_excluded_apps: Vec<String>,
     #[schemars(description = "The most file search results shown, capped at 10,000; 0 shows none.")]
     pub file_limit: usize,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -146,6 +149,12 @@ pub struct Config {
     pub backdrop: Backdrop,
     #[schemars(description = "Runs the extensions in the extensions folder beside config.jsonc.")]
     pub extensions: bool,
+    #[serde(
+        deserialize_with = "extensions::preferences",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    #[schemars(description = "Non-secret text preferences by extension package and preference name.")]
+    pub extension_preferences: BTreeMap<String, BTreeMap<String, String>>,
     #[schemars(description = "The panel's size, font, search icon and colours.")]
     pub theme: Theme,
     #[schemars(description = "Calendar search.")]
@@ -175,6 +184,7 @@ impl Default for Config {
             bindings: BTreeMap::new(),
             show_recent: false,
             pinned_apps: Vec::new(),
+            history_excluded_apps: Vec::new(),
             file_limit: files::DEFAULT_LIMIT,
             preferred_apps: BTreeMap::new(),
             file_demotions: files::default_demotions(),
@@ -199,6 +209,7 @@ impl Default for Config {
             system_automation: false,
             backdrop: Backdrop::default(),
             extensions: extensions::DEFAULT_ENABLED,
+            extension_preferences: BTreeMap::new(),
             theme: Theme::default(),
             calendar: Calendar::default(),
             clipboard: Clipboard::default(),
@@ -235,6 +246,23 @@ impl Config {
     ) -> Result<Config, source::SourceError> {
         source::deserialize(&serde_json::Value::Object(object))
     }
+
+    pub fn check_history_excluded_apps(&self) -> Result<(), String> {
+        match self.history_excluded_apps.iter().find(|path| !is_app_path(path)) {
+            Some(path) => Err(format!(
+                "an excluded app is an absolute path with no trailing slash, such as `/System/Applications/Notes.app`, not {path:?}"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    pub fn drop_unmatchable_excluded_apps(&mut self) {
+        self.history_excluded_apps.retain(|path| is_app_path(path));
+    }
+}
+
+fn is_app_path(path: &str) -> bool {
+    path.starts_with('/') && !path.ends_with('/')
 }
 
 fn check_preferred_app(extension: &str, bundle: &str) -> Result<(), String> {
@@ -360,6 +388,7 @@ mod tests {
             "system_automation",
             "snippet_paste",
             "extensions",
+            "extension_preferences",
             "clipboard",
             "auto_update",
             "telemetry",

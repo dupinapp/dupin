@@ -212,6 +212,26 @@ mod tests {
     }
 
     #[test]
+    fn an_excluded_app_that_cant_match_leaves_the_others_excluded() {
+        let dir = scratch("excluded-apps");
+        let path = dir.join("config.jsonc");
+        let source = r#"{ "history_excluded_apps": [
+  "~/Applications/Mail.app", "/Applications/Notes.app", "Maps.app", "/Applications/Chess.app/"
+] }"#;
+        std::fs::write(&path, source).unwrap();
+
+        let (config, _, problem) = load(&Paths {
+            base: Some(path),
+            overlay: None,
+        });
+        assert_eq!(config.history_excluded_apps, ["/Applications/Notes.app"]);
+        let problem = problem.unwrap();
+        assert!(problem.contains("\"~/Applications/Mail.app\""), "{problem}");
+        assert!(check(source).unwrap_err().contains("Mail.app"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn migrates_toml_to_jsonc_and_removes_the_original() {
         let dir = scratch("toml-migration");
         let toml_path = dir.join("config.toml");

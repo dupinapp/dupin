@@ -1372,6 +1372,29 @@ mod tests {
     }
 
     #[test]
+    fn a_save_that_adds_an_excluded_app_that_cant_match_writes_nothing() {
+        let unmatchable = |config: &mut Config| config.history_excluded_apps = vec!["Notes.app".into()];
+        let source = "{ \"file_limit\": 20 }\n";
+        let (result, saved) = save_over(source, unmatchable);
+        assert!(result.unwrap_err().contains("\"Notes.app\""));
+        assert_eq!(saved, source);
+
+        let temp = TempDir::new();
+        let (paths, _, overlay) = linked_base(&temp, r#"{ "position": "top" }"#);
+        let (base, _, _) = super::super::layers::load(&paths);
+        let mut desired = base.clone();
+        unmatchable(&mut desired);
+        let save = Save {
+            revision: 1,
+            base,
+            desired,
+        };
+        let result = save_to_disk(&paths, &[save], None, |path, source| fs::write(path, source));
+        assert!(result.unwrap_err().contains("\"Notes.app\""));
+        assert_eq!(stored(&overlay), None);
+    }
+
+    #[test]
     fn settings_saves_keep_unknown_fields_at_any_depth() {
         let source = "{\n  \"future_key\": 1,\n  \"file_limit\": 20,\n  \"theme\": {\n    \"panel_width\": 700,\n    \"future_background\": true\n  }\n}\n";
         let (result, saved) = save_over(source, |config| config.file_limit = 50);
