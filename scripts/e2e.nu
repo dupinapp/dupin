@@ -50,7 +50,6 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         sectioned-list-stage $out
         digit-word-start-stage $out
         action-helpers-stage $out
-        handoff-stage $out
         audio-stage $out
         extension-paste-stage $out
         reminders-stage $out
@@ -68,11 +67,13 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         recent-folders-stage $out
         calendar-stage $out
     }
-    for file in (glob ($calendar | path join '*.{png,mp4}')) {
-        let name = $file | path basename
-        let name = if ($name | str starts-with calendar-) { $name } else { $'calendar-($name)' }
-        cp $file ($out | path join $name)
+    publish $calendar $out calendar-
+    let handoff = $out | path join handoff
+    run-suite $app $handoff --record=$record {|out, _cli|
+        launcher-stage $out
+        handoff-stage $out
     }
+    publish $handoff $out handoff-
     let fullscreen = $out | path join fullscreen
     run-suite $app $fullscreen --record=$record {|out, _cli|
         launcher-stage $out
@@ -80,6 +81,14 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         settings-fullscreen-stage $out
     }
     print 'e2e: every stage passed'
+}
+
+def publish [suite: path, out: path, prefix: string] {
+    for file in (glob ($suite | path join '*.{png,mp4}')) {
+        let name = $file | path basename
+        let name = if ($name | str starts-with $prefix) { $name } else { $'($prefix)($name)' }
+        cp $file ($out | path join $name)
+    }
 }
 
 def main [] {

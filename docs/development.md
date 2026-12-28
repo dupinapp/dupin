@@ -370,7 +370,7 @@ The `Docs glass` workflow (`.github/workflows/docs-glass.yml`) runs the same on 
 
 ## Native E2E evidence
 
-The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show, by host alone, that macOS took the held link to `meet.google.com`. A recording alone traces that host, since elsewhere even a host such as a company's own `acme.zoom.us` is the user's. Which app then opens the link is the Mac's choice, so the stage only screenshots what came to the front. Its screenshots and video sit beside the first launch's under `calendar-` names.
+The suite runs in two launches of the app. The second is a recording (`run-suite --recording`, with a home of its own), which is the only way a runner has calendar events: it opens Calendar search on the fixture events and joins Design review's Google Meet call from ⌘K: Dupin's trace must show, by host alone, that macOS took the held link to `meet.google.com`. A recording alone traces that host, since elsewhere even a host such as a company's own `acme.zoom.us` is the user's. Which app then opens the link is the Mac's choice, so the stage only screenshots what came to the front. Its screenshots and video sit beside the first launch's under `calendar-` names. Extension handoffs have a launch of their own, so that neither recording outlasts the recorder's five minutes; its screenshots and video sit there under `handoff-` names.
 
 CI collects screenshots and any MP4, MOV, or WebM recordings in `e2e-media`, with
 logs and detailed replies in `e2e`. The reporting workflow uses the same body
