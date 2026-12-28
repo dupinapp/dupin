@@ -217,11 +217,19 @@ impl Installer<'_> {
     }
 
     pub fn sync(&self, taken: Taken<'_>) -> Result<Outcomes, Error> {
+        self.restore(&|_| true, taken)
+    }
+
+    pub fn sync_except(&self, kept: &str, taken: Taken<'_>) -> Result<Outcomes, Error> {
+        self.restore(&|name| name != kept, taken)
+    }
+
+    fn restore(&self, wanted: &dyn Fn(&str) -> bool, taken: Taken<'_>) -> Result<Outcomes, Error> {
         let listed = self.list()?;
         let _guard = Guard::acquire(&self.guard, self.deadline)?;
         Ok(listed
             .into_iter()
-            .filter(|listed| listed.state != State::Installed)
+            .filter(|listed| listed.state != State::Installed && wanted(&listed.name))
             .map(|Listed { name, entry, .. }| {
                 let result = Source::parse(&entry.source, Path::new("/")).and_then(|source| {
                     let source = match &entry.commit {

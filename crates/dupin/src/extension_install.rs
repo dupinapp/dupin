@@ -8,7 +8,10 @@ use dupin_extension_install::{
     Change, Check, Entry, Error, Expected, Found, Git, GitHub, Installer, Listed, Lock, LockStore, Outcomes,
     State, TOPIC, guard_path, plain,
 };
-use dupin_host_services::extensions::{Change as ExtensionChange, Package, State as ExtensionState};
+use dupin_host_services::extensions::{
+    Change as ExtensionChange, Found as FoundExtensions, Manifest as FoundManifest, Package,
+    Repository as FoundRepository, State as ExtensionState, Synced, Unsynced,
+};
 use dupin_host_services::{Authority, ServiceError};
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::Storage;
@@ -184,6 +187,42 @@ impl dupin_host_services::extensions::Packages for Packages {
         Ok(listed.into_iter().map(package_of_listed).collect())
     }
 
+    fn search(&self, query: &str, deadline: Instant) -> Result<FoundExtensions, ServiceError> {
+        let github = GitHub {
+            deadline: Some(deadline),
+            ..GitHub::default()
+        };
+        let found = github.search(Some(query)).map_err(service_error)?;
+        Ok(found_extensions(found))
+    }
+
+    fn sync(
+        &self,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Synced, ServiceError> {
+        let check = || authority.check().map_err(refused);
+        let (installer, taken) = Self::installer(caller, Some(deadline), Some(&check))?;
+        authority.check()?;
+        let outcomes = installer.sync_except(caller, &taken).map_err(service_error)?;
+        let mut synced = Synced {
+            restored: Vec::new(),
+            failed: Vec::new(),
+        };
+        for (name, outcome) in outcomes {
+            match outcome {
+                Ok(change) => synced.restored.push(extension_change(change)),
+                Err(error) if error.code == "refused" => return Err(ServiceError::Withdrawn),
+                Err(error) => synced.failed.push(Unsynced {
+                    name,
+                    message: service_error(error).to_string(),
+                }),
+            }
+        }
+        Ok(synced)
+    }
+
     fn install(
         &self,
         source: &str,
@@ -244,6 +283,9 @@ fn service_error(error: Error) -> ServiceError {
         "not-installed" => ServiceError::NotFound(message),
         "out-of-scope" => ServiceError::OutOfScope(message),
         "refused" => ServiceError::Withdrawn,
+        "timeout" => ServiceError::Timeout(message),
+        "rate-limited" => ServiceError::RateLimited(message),
+        "invalid-query" => ServiceError::Invalid(message),
         _ => ServiceError::Failed(message),
     }
 }
@@ -267,6 +309,46 @@ fn package_of_listed(listed: Listed) -> Package {
         State::Modified(_) => ExtensionState::Modified,
     };
     package_of(listed.name, listed.entry, state)
+}
+
+fn found_extensions(found: Found) -> FoundExtensions {
+    let repositories = found
+        .repositories
+        .into_iter()
+        .map(|repository| {
+            let source = repository.source();
+            let (package, problem) = match repository.package {
+                Ok(manifest) => (
+                    Some(FoundManifest {
+                        name: manifest.name,
+                        version: manifest.version,
+                        title: manifest.title,
+                        keyword: manifest.keyword,
+                        shaders: manifest.shaders,
+                        requested: manifest.capabilities,
+                    }),
+                    None,
+                ),
+                Err(problem) => (None, Some(problem)),
+            };
+            FoundRepository {
+                owner: repository.owner,
+                repo: repository.repo,
+                source,
+                description: repository.description,
+                stars: repository.stars,
+                pushed: repository.pushed,
+                default_branch: repository.default_branch,
+                package,
+                problem,
+            }
+        })
+        .collect();
+    FoundExtensions {
+        total: found.total,
+        incomplete: found.incomplete,
+        repositories,
+    }
 }
 
 fn extension_change(change: Change) -> ExtensionChange {

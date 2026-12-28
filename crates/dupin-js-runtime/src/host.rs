@@ -372,6 +372,12 @@ export const extensions = Object.freeze({
 	async list() {
 		return (await call('extensions.list', {})).packages;
 	},
+	async search(query) {
+		return (await call('extensions.search', { query })).found;
+	},
+	async sync() {
+		return (await call('extensions.sync', {})).synced;
+	},
 	async install(source) {
 		return (await call('extensions.install', { source })).change;
 	},

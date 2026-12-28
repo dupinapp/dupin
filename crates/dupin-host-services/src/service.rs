@@ -14,6 +14,8 @@ pub enum ServiceError {
     NotFound(String),
     Withdrawn,
     Unsupported(String),
+    Timeout(String),
+    RateLimited(String),
     Failed(String),
 }
 
@@ -38,6 +40,8 @@ impl ServiceError {
             Self::NotFound(_) => "not-found",
             Self::Withdrawn => "revoked",
             Self::Unsupported(_) => "unsupported",
+            Self::Timeout(_) => "timeout",
+            Self::RateLimited(_) => "rate-limited",
             Self::Failed(_) => "failed",
         }
     }
@@ -107,6 +111,8 @@ impl fmt::Display for ServiceError {
             Self::NotFound(reason) => write!(f, "Not found: {reason}."),
             Self::Withdrawn => f.write_str("Dupin no longer allows this."),
             Self::Unsupported(reason) => write!(f, "Not supported: {reason}."),
+            Self::Timeout(reason) => write!(f, "Timed out: {reason}."),
+            Self::RateLimited(reason) => write!(f, "Too many requests: {reason}."),
             Self::Failed(reason) => f.write_str(reason),
         }
     }

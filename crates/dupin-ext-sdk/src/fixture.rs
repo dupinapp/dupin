@@ -318,6 +318,8 @@ pub struct ExtensionsReply {
     pub installed: Value,
     #[serde(skip_serializing_if = "Value::is_null")]
     pub available: Value,
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub found: Value,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

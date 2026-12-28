@@ -540,10 +540,20 @@ fn extensions_fixture(
             Diagnostic::new("invalid-fixture", error.to_string()).field(format!("replies.extensions.{field}"))
         })
     };
-    Ok(extensions::Service::new(extensions::Fixture::new(
-        packages(&reply.installed, "installed")?,
-        packages(&reply.available, "available")?,
-    )))
+    let found: Vec<extensions::Repository> = if reply.found.is_null() {
+        Vec::new()
+    } else {
+        serde_json::from_value(reply.found.clone()).map_err(|error| {
+            Diagnostic::new("invalid-fixture", error.to_string()).field("replies.extensions.found")
+        })?
+    };
+    Ok(extensions::Service::new(
+        extensions::Fixture::new(
+            packages(&reply.installed, "installed")?,
+            packages(&reply.available, "available")?,
+        )
+        .with_found(found),
+    ))
 }
 
 #[derive(serde::Deserialize)]
@@ -903,7 +913,7 @@ impl Shared {
         self.0
             .extensions
             .as_ref()
-            .ok_or_else(|| missing("listing or changing installed extensions".into()))
+            .ok_or_else(|| missing("listing, finding or changing extensions".into()))
     }
 
     fn audio(&self) -> Result<&audio::Service<audio::Fixture>, Failure> {
@@ -977,6 +987,19 @@ impl services::Apps for Shared {
 impl services::Extensions for Shared {
     fn list(&self) -> Result<Vec<extensions::Package>, Failure> {
         Ok(self.extensions()?.list()?)
+    }
+
+    fn search(&self, query: &str, deadline: std::time::Instant) -> Result<extensions::Found, Failure> {
+        Ok(self.extensions()?.search(query, deadline)?)
+    }
+
+    fn sync(
+        &self,
+        caller: &str,
+        deadline: std::time::Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure> {
+        Ok(self.extensions()?.sync(caller, deadline, authority)?)
     }
 
     fn install(

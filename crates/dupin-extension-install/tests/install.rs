@@ -689,6 +689,14 @@ fn tampering_disables_the_package_until_sync_restores_it() {
 
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(fixture.installer.list().unwrap()[0].state, State::Missing);
+    assert!(
+        fixture
+            .installer
+            .sync_except("word-count", &|_| None)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fixture.installer.list().unwrap()[0].state, State::Missing);
     fixture.installer.sync(&|_| None).unwrap();
     assert_eq!(fixture.installer.list().unwrap()[0].state, State::Installed);
 

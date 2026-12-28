@@ -246,6 +246,13 @@ fn json(value: impl Serialize) -> Result<Value, Failure> {
 
 pub trait Extensions: Send + Sync {
     fn list(&self) -> Result<Vec<extensions::Package>, Failure>;
+    fn search(&self, query: &str, deadline: Instant) -> Result<extensions::Found, Failure>;
+    fn sync(
+        &self,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure>;
     fn install(
         &self,
         source: &str,
@@ -272,6 +279,17 @@ pub trait Extensions: Send + Sync {
 impl<P: extensions::Packages> Extensions for extensions::Service<P> {
     fn list(&self) -> Result<Vec<extensions::Package>, Failure> {
         Ok(extensions::Service::list(self)?)
+    }
+    fn search(&self, query: &str, deadline: Instant) -> Result<extensions::Found, Failure> {
+        Ok(extensions::Service::search(self, query, deadline)?)
+    }
+    fn sync(
+        &self,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure> {
+        Ok(extensions::Service::sync(self, caller, deadline, authority)?)
     }
     fn install(
         &self,
@@ -514,6 +532,17 @@ impl Reminders for Unavailable {
 
 impl Extensions for Unavailable {
     fn list(&self) -> Result<Vec<extensions::Package>, Failure> {
+        Err(self.failure())
+    }
+    fn search(&self, _query: &str, _deadline: Instant) -> Result<extensions::Found, Failure> {
+        Err(self.failure())
+    }
+    fn sync(
+        &self,
+        _caller: &str,
+        _deadline: Instant,
+        _authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure> {
         Err(self.failure())
     }
     fn install(
@@ -949,10 +978,28 @@ pub(crate) mod fixture {
             state: super::extensions::State::Installed,
             requested: Vec::new(),
         };
-        super::extensions::Service::new(super::extensions::Fixture::new(
-            vec![package("notes", "1.0.0"), package("weather", "1.0.0")],
-            vec![package("notes", "1.1.0"), package("word-count", "0.1.0")],
-        ))
+        let missing = |name: &str, version: &str| super::extensions::Package {
+            state: super::extensions::State::Missing,
+            ..package(name, version)
+        };
+        let found = super::extensions::Repository {
+            owner: "someone".into(),
+            repo: "word-count".into(),
+            source: "github:someone/word-count".into(),
+            description: Some("Counts words".into()),
+            stars: 3,
+            pushed: None,
+            default_branch: "main".into(),
+            package: None,
+            problem: Some("no package.json".into()),
+        };
+        super::extensions::Service::new(
+            super::extensions::Fixture::new(
+                vec![missing("notes", "1.0.0"), missing("weather", "1.0.0")],
+                vec![package("notes", "1.1.0"), package("word-count", "0.1.0")],
+            )
+            .with_found(vec![found]),
+        )
     }
 
     pub(crate) struct Apps(super::apps::Service<super::apps::Fixture>);

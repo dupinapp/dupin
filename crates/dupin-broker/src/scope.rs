@@ -992,11 +992,11 @@ impl fmt::Display for Scope {
                 }
             },
             Self::Extensions { access } => match access {
-                ExtensionsAccess::Read => {
-                    f.write_str("see which extensions you installed and where each came from")
-                }
+                ExtensionsAccess::Read => f.write_str(
+                    "see which extensions you installed and where each came from, and search GitHub for more",
+                ),
                 ExtensionsAccess::Install => f.write_str(
-                    "install extensions from GitHub or an https:// Git URL and update the ones you installed",
+                    "install extensions from GitHub or an https:// Git URL, and update or restore the ones you installed",
                 ),
                 ExtensionsAccess::Remove => f.write_str(
                     "remove extensions you installed, with what they were allowed and what they stored",

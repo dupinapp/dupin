@@ -389,7 +389,7 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 | [SSH Aliases](../../examples/extensions/ssh/)                     | `ssh`       | Copies host aliases, or opens a connection after confirmation.                    |
 | [Tailscale Devices](../../examples/extensions/tailscale/)         | `tailscale` | Copies peer names and addresses, or starts SSH after confirmation.                |
 | [Worktrees](../../examples/extensions/worktree/)                  | `wt`        | Finds checked-out branches and linked worktrees of ghq repositories.              |
-| [Extension Manager](../../examples/extensions/extension-manager/) | `ext`       | Lists, installs, updates and removes extensions.                                  |
+| [Extension Manager](../../examples/extensions/extension-manager/) | `ext`       | Lists, finds, installs, updates, restores and removes extensions.                 |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 
