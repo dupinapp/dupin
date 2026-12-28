@@ -32,6 +32,7 @@ impl Ui {
     pub(super) fn show_with(&mut self, tx: &mut Tx, prepare: impl FnOnce(&mut Self, &mut Tx)) {
         if !self.shown && !self.show_after_close && !rune::tooling::is_headless() {
             self.front.capture();
+            self.front.begin_search();
             crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
         }
         prepare(self, tx);

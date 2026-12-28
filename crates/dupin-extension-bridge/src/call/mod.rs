@@ -28,7 +28,7 @@ use crate::{Asker, Session};
 
 pub(crate) use exec::placeholder;
 pub use host::choices::SelectedChoice;
-pub(crate) use host::choices::{Choices, Selected};
+pub(crate) use host::choices::{Choices, Chosen};
 pub(crate) use host::links::{Held, IssuedLinks};
 
 impl Session {

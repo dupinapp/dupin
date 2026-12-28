@@ -506,11 +506,10 @@ impl Ui {
     }
 
     fn chosen_row(&self, extension: &str, action: &str, data: &serde_json::Value) -> Option<ChosenRow> {
-        let (kind, label) = match action {
-            "focus" => (Catalogue::Windows, "Focus Window"),
-            "press" => (Catalogue::Menu, "Run Command"),
-            _ => return None,
-        };
+        let (kind, (label, _)) = [Catalogue::Windows, Catalogue::Menu]
+            .map(|kind| (kind, kind.action()))
+            .into_iter()
+            .find(|(_, (_, run))| *run == action)?;
         let id = data.as_str()?;
         let item = self.session.selected_item()?;
         let origin = self.session.origins().get(self.session.selected())?;

@@ -704,21 +704,21 @@ A frame that lies completely off every display fails with `out-of-scope`, and on
 <details>
 <summary>Switching windows and running menu commands</summary>
 
-| Access  | Function            | Does                                                                                                                      |
-| ------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `list`  | `windows.list()`    | Open standard windows that have a title, leaving out those reduced to the Dock.                                           |
-| `focus` | `windows.focus(id)` | Brings the chosen window forward. Also needs `list`.                                                                      |
-| `menu`  | `windows.menu()`    | Enabled menu commands of the app that was in front when the panel opened. Some apps fill in a menu only once you open it. |
-| `press` | `windows.press(id)` | Runs the chosen command, which can change or delete data in that app. Also needs `menu`.                                  |
+| Access  | Function            | Does                                                                                                                                               |
+| ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`  | `windows.list()`    | Open standard windows that have a title, leaving out those reduced to the Dock.                                                                    |
+| `focus` | `windows.focus(id)` | Brings the chosen window forward. Also needs `list`.                                                                                               |
+| `menu`  | `windows.menu()`    | Enabled menu commands of the app that was in front when the panel opened, except the Apple menu's. Some apps fill in a menu only once you open it. |
+| `press` | `windows.press(id)` | Runs the chosen command, which can change or delete data in that app. Also needs `menu`.                                                           |
 
-Both searches return choices with a `title`, a `subtitle` and an opaque `id`. Show both labels unchanged on a text row and give it a single action, so that you can see what Dupin will do:
+Both searches return `{ choices, truncated }`. Each choice has a `title`, a `subtitle` and an opaque `id`; `truncated` is `true` when Dupin reached its limits before it had read everything, so tell the user when it is. Show both labels unchanged on a text row and give it a single action, so that you can see what Dupin will do:
 
 - For a window, `{ title: 'Focus Window', run: 'focus', data: id }`.
 - For a menu command, `{ title: 'Run Command', run: 'press', data: id }`.
 
 In that handler, pass the same `id` to `windows.focus` or `windows.press`. It works once, and only for the row you chose.
 
-Only a search can list choices. A new search, closing the panel or changing the extension's access discards them. An old choice fails with `not-found`, as does a window or command that has changed since; search again.
+Only a search can list choices. A new search, leaving the command, closing the panel or changing the extension's access discards them. A row that changes either label, or has another action, fails with `invalid`. An old choice fails with `not-found`, as does a window or command that has changed since; search again.
 
 </details>
 

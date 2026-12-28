@@ -30,6 +30,12 @@ def viewer-focused [out: path, name: string, title: string] {
     poll $out $name $focused list-windows --app $VIEWER | ignore
 }
 
+def viewer-asking []: nothing -> bool {
+    let script = 'tell application "System Events" to tell process "viewer" to get value of every static text of (windows whose subrole is "AXDialog")'
+    let reply = ^osascript -e $script | complete
+    $reply.exit_code == 0 and ($reply.stdout | str contains 'E2E Question')
+}
+
 def choose [out: path, name: string, choice: record<keyword: string, title: string, query: string, row: string, list: string, act: string>] {
     let log = $out | path join dupin.log
     let list = $'Allow ($choice.title) to ($choice.list)'
@@ -59,7 +65,33 @@ def choose [out: path, name: string, choice: record<keyword: string, title: stri
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
 }
 
-export def window-choices-stage [out: path] {
+def open-menu [
+    out: path
+    cli: record
+    name: string
+    query: string
+    row?: string
+] {
+    let log = $out | path join dupin.log
+    let items = if $row == null { 0 } else { 1 }
+    let done = $'dupin-trace: results done query="($query)" items=($items)'
+    let before = log-count $log $done
+    with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { ^$cli.binary open --query $'menu ($query)' --json | from json | ignore }
+    wait-for-log --after $before $log $done
+    if $row != null { shows $out $'($name)-row' $row }
+    sleep 1sec
+}
+
+def run-command [out: path, name: string, count: path] {
+    let log = $out | path join dupin.log
+    let closed = log-count $log 'dupin-trace: panel closed '
+    press $out $'($name)-run' return | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    wait-condition $'($name) to run' { $count | path exists }
+    if (open $count) != 1 { error make {msg: $'($name) ran (open $count) times, not once'} }
+}
+
+export def window-choices-stage [out: path, cli: record] {
     let fixtures = $out | path join fixtures
     let marked = $fixtures | path join marked.json
     let log = $out | path join dupin.log
@@ -76,7 +108,7 @@ export def window-choices-stage [out: path] {
         query: 'e2e alpha'
         row: 'E2E Alpha'
         list: 'see open window titles and app names'
-        act: 'bring a listed window to the front'
+        act: 'bring the window you choose to the front'
     }
     viewer-focused $out windows-switched 'E2E Alpha'
     evidence $out windows-switched --app $VIEWER
@@ -86,13 +118,32 @@ export def window-choices-stage [out: path] {
         title: 'Menu Search'
         query: 'mark done'
         row: 'Mark Done'
-        list: 'see menu commands in the frontmost app'
-        act: 'run a listed menu command in the frontmost app'
+        list: 'see menu commands in the app you were using when Dupin opened'
+        act: 'run the menu command you choose, even to quit or delete data, in the app you were using when Dupin opened'
     }
     wait-condition 'the fixture menu command' { $marked | path exists }
     viewer-focused $out menu-ran-title 'E2E Marked'
     evidence $out menu-ran --app $VIEWER
     if (open $marked) != 1 { error make {msg: $'The menu command ran (open $marked) times, not once'} }
+
+    open-menu $out $cli menu-alternate 'mark alternate' 'Mark Alternate'
+    evidence $out menu-opened
+    run-command $out menu-alternate ($fixtures | path join alternate.json)
+
+    open-menu $out $cli menu-system 'about this mac'
+    evidence $out menu-without-system-commands
+    let closed = log-count $log 'dupin-trace: panel closed '
+    press $out menu-system-close escape | ignore
+    wait-for-log --after $closed $log 'dupin-trace: panel closed '
+
+    open-menu $out $cli menu-ask 'ask' 'Ask'
+    run-command $out menu-ask ($fixtures | path join asked.json)
+    wait-condition 'the fixture dialog' { viewer-asking }
+    evidence $out menu-asked --app $VIEWER
+    press $out menu-ask-dismiss return | ignore
+    wait-condition 'the fixture dialog closing' { not (viewer-asking) }
+    if (open ($fixtures | path join asked.json)) != 1 { error make {msg: 'The dialog command ran again'} }
+    if (open $marked) != 1 { error make {msg: 'Another menu command also ran Mark Done'} }
 
     ^osascript -e 'tell application id "org.dupin.e2e.viewer" to quit'
     wait-condition 'fixture viewer quitting' { not (viewer-running) }

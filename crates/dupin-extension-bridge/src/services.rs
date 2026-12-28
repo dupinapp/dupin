@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 use dupin_extension_http as http;
 use dupin_host_services::clipboard::Write;
@@ -170,7 +171,12 @@ pub struct EventsRead<'a> {
 }
 
 pub trait Windows: Send + Sync {
-    fn choices(&self, _: windows::Catalogue, _: &dyn Fn() -> bool) -> Result<Vec<windows::Choice>, Failure> {
+    fn choices(
+        &self,
+        _: windows::Catalogue,
+        _: Instant,
+        _: &dyn Fn() -> bool,
+    ) -> Result<windows::Listing, Failure> {
         Err(Failure::new(
             "unsupported",
             "Window and menu search are unavailable.",
@@ -725,6 +731,7 @@ pub(crate) mod fixture {
     #[derive(Default)]
     pub(crate) struct Windows {
         pub(crate) selected: Mutex<Vec<super::windows::Catalogue>>,
+        pub(crate) truncated: AtomicBool,
         pub(crate) moves: Mutex<Vec<super::windows::Frame>>,
     }
 
@@ -745,9 +752,10 @@ pub(crate) mod fixture {
         fn choices(
             &self,
             kind: super::windows::Catalogue,
+            _: std::time::Instant,
             _: &dyn Fn() -> bool,
-        ) -> Result<Vec<super::windows::Choice>, Failure> {
-            Ok(vec![super::windows::Choice {
+        ) -> Result<super::windows::Listing, Failure> {
+            let choice = super::windows::Choice {
                 title: match kind {
                     super::windows::Catalogue::Windows => "Draft",
                     super::windows::Catalogue::Menu => "Save",
@@ -755,7 +763,11 @@ pub(crate) mod fixture {
                 .into(),
                 subtitle: "Editor".into(),
                 target: Box::new(Selected(self.clone(), kind)),
-            }])
+            };
+            Ok(super::windows::Listing {
+                choices: vec![choice],
+                truncated: self.truncated.load(std::sync::atomic::Ordering::Relaxed),
+            })
         }
 
         fn displays(&self) -> Result<Value, Failure> {

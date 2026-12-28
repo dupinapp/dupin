@@ -153,12 +153,16 @@ Holding a link widens nothing the scope allows: the package learns less than it 
 
 ## Window and menu choices
 
-`windows.list` and `windows.menu` return each choice's labels and a random ID. The [native target](../crates/dupin-extension-bridge/src/call/host/choices/issued.rs) stays in the bridge, under the package, its generation and the kind of choice.
+`windows.list` and `windows.menu` return each choice's labels and a random ID, and say whether the listing was cut short. The [native target](../crates/dupin-extension-bridge/src/call/host/choices/issued.rs) stays in the bridge, under the package, its generation and the kind of choice.
 
 - Only a search may list. A new search replaces that kind's choices, and a search that has been replaced can't add its own.
 - `windows.focus` and `windows.press` work only from the row the user chose, once. Its ID, title and app must match the current choice, and both the listing scope and the acting scope must still be granted.
-- Closing the panel discards every choice. Blocking, turning off or changing the access of a package discards its choices.
-- `dupin-mac` finds the window or command again and checks its app and label. It checks authority immediately before each OS call that changes anything.
+- Leaving the command or closing the panel discards every choice. Blocking, turning off or changing the access of a package discards its choices.
+- A listing stops after one second, 1,024 rows or 8,192 elements, whichever comes first, and returns what it has with `truncated` set.
+- `dupin-mac` leaves the Apple menu out, by its place, its title and its commands' identifiers, and refuses its commands when acting too. Restart, Shut Down, Log Out and Force Quit stay behind [System Command Automation](./development.md#extension-permissions-and-system-commands).
+- An app that doesn't reply to a chosen command within 250 ms, as one that opens a dialog doesn't, counts as having received it, so the panel closes and the command can't run twice.
+- Before acting, `dupin-mac` finds the window or command again and checks its app and label. It checks authority immediately before each OS call that changes anything.
+- Without Accessibility access, listing and choosing fail with a permission error, as reading the focused window does.
 
 ## The broker bridge
 

@@ -70,9 +70,9 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         cp $file ($out | path join $name)
     }
     let choices = $out | path join window-choices
-    run-suite $app $choices --record=$record {|out, _cli|
+    run-suite $app $choices --record=$record {|out, cli|
         launcher-stage $out
-        window-choices-stage $out
+        window-choices-stage $out $cli
     }
     for file in (glob ($choices | path join '*.{png,mp4}')) {
         cp $file ($out | path join $'choices-($file | path basename)')

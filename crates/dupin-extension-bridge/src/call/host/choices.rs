@@ -1,16 +1,23 @@
 mod issued;
 
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
 use dupin_broker::{Request, Trigger, WindowsAccess};
 use dupin_host_services::effects::Handler;
 use dupin_host_services::windows::Catalogue;
 use dupin_host_services::{Authority, ServiceError};
 pub use issued::SelectedChoice;
-pub(crate) use issued::{Choices, Selected};
+use issued::gone;
+pub(crate) use issued::{Choices, Chosen};
 use serde_json::Value;
 
 use super::{Host, read};
 use crate::Failure;
 use crate::call::windows;
+
+const LISTING_BUDGET: Duration = Duration::from_secs(1);
+const REPLY_MARGIN: Duration = Duration::from_millis(250);
 
 impl Handler<windows::List> for Host<'_> {
     fn handle(&self, windows::List(kind): windows::List) -> Result<Value, Failure> {
@@ -25,16 +32,21 @@ impl Handler<windows::List> for Host<'_> {
             Catalogue::Windows => read::WINDOW_LIST,
             Catalogue::Menu => read::WINDOW_MENU,
         };
+        let now = Instant::now();
+        let until = self
+            .deadline
+            .checked_sub(REPLY_MARGIN)
+            .map_or(now, |latest| latest.min(now + LISTING_BUDGET));
         self.read(source, |windows| {
             let search = access
                 .bridge
                 .choices()
                 .begin(&access.package, access.generation, kind);
-            let choices = windows.choices(kind, &|| self.stopped())?;
+            let listing = windows.choices(kind, until, &|| self.asker.ended.load(Ordering::Relaxed))?;
             access
                 .bridge
                 .choices()
-                .issue(&access.package, &search, kind, choices)
+                .issue(&access.package, &search, kind, listing)
         })
     }
 }
@@ -48,11 +60,16 @@ impl Handler<windows::Select> for Host<'_> {
                 "Choose a window or menu command first.",
             ));
         }
-        if self.chosen.is_none_or(|row| row.kind != kind || row.id != id) {
-            return Err(Failure::new(
-                "not-found",
-                "The choice changed. Search again, then choose it.",
-            ));
+        match self.chosen {
+            Some(Chosen::Row(row)) if row.kind == kind && row.id == id => {}
+            Some(Chosen::Gone) => return Err(gone()),
+            _ => {
+                let (title, run) = kind.action();
+                return Err(Failure::invalid(format!(
+                    "pass the ID of the row the user chose, which must show the choice's title and \
+                     subtitle unchanged and have one action: {{ title: '{title}', run: '{run}', data: id }}"
+                )));
+            }
         }
         let (listed, chosen) = match kind {
             Catalogue::Windows => (WindowsAccess::List, WindowsAccess::Focus),

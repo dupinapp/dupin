@@ -63,6 +63,10 @@ impl Captured {
 pub struct Front(Mutex<Captured>);
 
 impl Front {
+    pub fn begin_search(&self) {
+        self.lock().session = Some(Arc::default());
+    }
+
     pub fn end_search(&self) {
         let mut captured = self.lock();
         captured.session = None;
@@ -86,7 +90,6 @@ impl Front {
         });
         *self.lock() = Captured {
             application,
-            session: Some(Arc::default()),
             ..Captured::new(displays(main), front)
         };
     }
@@ -211,6 +214,15 @@ impl windows::Windows for Windows {
         let initial = read_frame(&window).ok_or_else(unreadable)?;
         trusted(update_frame(&window, initial, frame, authority))?;
         Ok(read_frame(&window).unwrap_or(frame))
+    }
+
+    fn choices(
+        &self,
+        kind: windows::Catalogue,
+        until: std::time::Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<windows::Listing, ServiceError> {
+        trusted(self.list(kind, until, stop))
     }
 }
 

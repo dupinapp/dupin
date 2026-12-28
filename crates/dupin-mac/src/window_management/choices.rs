@@ -1,7 +1,8 @@
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
+use std::time::Instant;
 
-use dupin_host_services::windows::{Catalogue, Choice, Target};
+use dupin_host_services::windows::{Catalogue, Choice, Listing, Target};
 use dupin_host_services::{Authority, ServiceError};
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, autoreleasepool};
@@ -12,6 +13,9 @@ use super::{Front, Windows};
 use crate::accessibility::{self, attribute};
 
 const AX_CANNOT_COMPLETE: i32 = -25204;
+const MAX_ROWS: usize = 1024;
+const MAX_NODES: usize = 8192;
+const MAX_DEPTH: usize = 13;
 
 type Element = CFRetained<CFType>;
 
@@ -76,36 +80,29 @@ fn offers(names: &CFArray<CFType>, kind: Catalogue) -> bool {
     })
 }
 
-fn text(element: &CFType, name: &str) -> Option<String> {
-    let value = attribute(element, name)
-        .ok()?
-        .downcast::<CFString>()
-        .ok()?
-        .to_string();
+fn text(value: Result<Element, i32>) -> Option<String> {
+    let value = value.ok()?.downcast::<CFString>().ok()?.to_string();
     valid_label(&value, 512).then_some(value)
 }
 
-fn flag(element: &CFType, name: &str) -> Option<bool> {
-    Some(
-        attribute(element, name)
-            .ok()?
-            .downcast::<CFBoolean>()
-            .ok()?
-            .as_bool(),
-    )
+fn flag(value: Result<Element, i32>) -> Option<bool> {
+    Some(value.ok()?.downcast::<CFBoolean>().ok()?.as_bool())
 }
 
-fn children(element: &CFType, name: &str) -> Option<Vec<Element>> {
-    let value = match attribute(element, name) {
-        Ok(value) => value,
-        Err(accessibility::AX_NO_VALUE | super::AX_ATTRIBUTE_UNSUPPORTED) if name == "AXChildren" => {
-            return Some(Vec::new());
+fn elements(value: Result<Element, i32>) -> Option<Vec<Element>> {
+    match value {
+        Ok(value) => {
+            let array = value.downcast_ref::<CFArray>()?;
+            let array = unsafe { array.cast_unchecked::<CFType>() };
+            Some(
+                (0..array.len().min(MAX_NODES))
+                    .filter_map(|i| array.get(i))
+                    .collect(),
+            )
         }
-        Err(_) => return None,
-    };
-    let array = value.downcast_ref::<CFArray>()?;
-    let array = unsafe { array.cast_unchecked::<CFType>() };
-    Some((0..array.len().min(512)).filter_map(|i| array.get(i)).collect())
+        Err(accessibility::AX_NO_VALUE | super::AX_ATTRIBUTE_UNSUPPORTED) => Some(Vec::new()),
+        Err(_) => None,
+    }
 }
 
 #[derive(Clone)]
@@ -149,7 +146,7 @@ impl Opening {
             Catalogue::Windows => Some(app),
             Catalogue::Menu => {
                 let bar = attribute(&app, "AXMenuBar").ok()?;
-                (owned(&bar, self.pid) && text(&bar, "AXRole")? == "AXMenuBar").then_some(bar)
+                (owned(&bar, self.pid) && text(attribute(&bar, "AXRole"))? == "AXMenuBar").then_some(bar)
             }
         }
     }
@@ -166,51 +163,69 @@ struct Selection {
     labels: Vec<String>,
 }
 
-fn label(element: &CFType, kind: Catalogue, depth: usize) -> Option<String> {
-    let role = text(element, "AXRole")?;
+struct Node {
+    label: String,
+    children: Vec<Element>,
+}
+
+fn read(element: &CFType, kind: Catalogue, path: &[usize]) -> Option<Node> {
     match kind {
-        Catalogue::Windows
-            if role == "AXWindow"
-                && text(element, "AXSubrole")? == "AXStandardWindow"
-                && flag(element, "AXMinimized") == Some(false) =>
-        {
-            text(element, "AXTitle")
+        Catalogue::Windows => {
+            let [role, subrole, docked, title] =
+                accessibility::attributes(element, ["AXRole", "AXSubrole", "AXMinimized", "AXTitle"])?;
+            (text(role)? == "AXWindow" && text(subrole)? == "AXStandardWindow" && flag(docked) == Some(false))
+                .then_some(Node {
+                    label: text(title)?,
+                    children: Vec::new(),
+                })
         }
-        Catalogue::Menu
-            if !depth.is_multiple_of(2) && role == "AXMenu" && flag(element, "AXEnabled") != Some(false) =>
-        {
-            Some(String::new())
+        Catalogue::Menu => {
+            let [role, enabled, title, identifier, children] = accessibility::attributes(
+                element,
+                ["AXRole", "AXEnabled", "AXTitle", "AXIdentifier", "AXChildren"],
+            )?;
+            let (role, enabled) = (text(role)?, flag(enabled));
+            let label = match role.as_str() {
+                "AXMenu" if path.len().is_multiple_of(2) && enabled != Some(false) => String::new(),
+                "AXMenuBarItem" if path.len() == 1 && enabled == Some(true) => {
+                    text(title).filter(|title| !is_apple_menu(path[0], title))?
+                }
+                "AXMenuItem"
+                    if path.len() > 1
+                        && !path.len().is_multiple_of(2)
+                        && enabled == Some(true)
+                        && !text(identifier).is_some_and(|name| is_system_command(&name)) =>
+                {
+                    text(title)?
+                }
+                _ => return None,
+            };
+            Some(Node {
+                label,
+                children: elements(children)?,
+            })
         }
-        Catalogue::Menu
-            if depth.is_multiple_of(2)
-                && role == (if depth == 0 { "AXMenuBarItem" } else { "AXMenuItem" })
-                && flag(element, "AXEnabled") == Some(true) =>
-        {
-            text(element, "AXTitle")
-        }
-        _ => None,
     }
 }
 
-fn items(parent: &CFType, kind: Catalogue) -> Option<Vec<Element>> {
-    children(
-        parent,
-        match kind {
-            Catalogue::Windows => "AXWindows",
-            Catalogue::Menu => "AXChildren",
-        },
-    )
+fn is_apple_menu(index: usize, title: &str) -> bool {
+    index == 0 || title == "Apple"
+}
+
+fn is_system_command(identifier: &str) -> bool {
+    identifier.starts_with('_') && identifier.ends_with("Requested:")
+}
+
+fn top_level(root: &CFType, kind: Catalogue) -> Option<Vec<Element>> {
+    elements(match kind {
+        Catalogue::Windows => Ok(attribute(root, "AXWindows").ok()?),
+        Catalogue::Menu => attribute(root, "AXChildren"),
+    })
 }
 
 impl Selection {
     fn disclose(self) -> Option<Choice> {
         let (title, parents) = self.labels.split_last()?;
-        if !self.opening.current()
-            || label(&self.element.0, self.opening.kind, parents.len())? != *title
-            || !supports(&self.element, self.opening.kind)
-        {
-            return None;
-        }
         let subtitle = std::iter::once(&self.opening.name)
             .chain(parents.iter().filter(|s| !s.is_empty()))
             .cloned()
@@ -225,28 +240,37 @@ impl Selection {
     }
 
     fn resolve(&self) -> Option<&CFType> {
-        let mut node = self.opening.root()?;
+        let kind = self.opening.kind;
+        let mut siblings = top_level(&*self.opening.root()?, kind)?;
+        let mut found = None;
         for (depth, (&index, expected)) in self.path.iter().zip(&self.labels).enumerate() {
-            node = items(&node, self.opening.kind)?.get(index)?.clone();
-            if !owned(&node, self.opening.pid) || label(&node, self.opening.kind, depth)? != *expected {
+            let element = siblings.get(index)?.clone();
+            if !owned(&element, self.opening.pid) {
                 return None;
             }
+            let node = read(&element, kind, &self.path[..=depth])?;
+            if node.label != *expected {
+                return None;
+            }
+            siblings = node.children;
+            found = Some(element);
         }
-        if self.opening.kind == Catalogue::Menu && !items(&node, Catalogue::Menu)?.is_empty() {
-            return None;
-        }
-        (*node == *self.element.0 && supports(&self.element, self.opening.kind)).then_some(&self.element.0)
+        (siblings.is_empty() && *found? == *self.element.0 && supports(&self.element, kind))
+            .then_some(&self.element.0)
     }
 
     fn still_listed(&self) -> bool {
         let Some(root) = self.opening.root() else {
             return false;
         };
-        items(&root, Catalogue::Windows).is_some_and(|nodes| {
+        top_level(&root, Catalogue::Windows).is_some_and(|nodes| {
             nodes.into_iter().any(|node| {
                 *node == *self.element.0
                     && owned(&node, self.opening.pid)
-                    && label(&node, Catalogue::Windows, 0).as_ref() == self.labels.first()
+                    && read(&node, Catalogue::Windows, &self.path)
+                        .map(|node| node.label)
+                        .as_ref()
+                        == self.labels.first()
             })
         })
     }
@@ -254,6 +278,12 @@ impl Selection {
 
 impl Target for Selection {
     fn activate(self: Box<Self>, authority: Authority<'_>) -> Result<(), ServiceError> {
+        super::trusted(self.perform(authority))
+    }
+}
+
+impl Selection {
+    fn perform(&self, authority: Authority<'_>) -> Result<(), ServiceError> {
         require_worker()?;
         autoreleasepool(|_| {
             authority.check()?;
@@ -268,12 +298,7 @@ impl Target for Selection {
             }
             authority.check()?;
             match unsafe { AXUIElementPerformAction(node, &action) } {
-                0 => {}
-                AX_CANNOT_COMPLETE => {
-                    return Err(ServiceError::Failed(
-                        "The app didn't reply in time. Check it before trying again.".into(),
-                    ));
-                }
+                0 | AX_CANNOT_COMPLETE => {}
                 _ => return Err(ServiceError::Failed("The app declined the action.".into())),
             }
             if self.opening.kind == Catalogue::Windows {
@@ -309,52 +334,59 @@ fn live_rows<T>(
 
 struct Scan<'a> {
     stop: &'a dyn Fn() -> bool,
-    remaining: usize,
+    until: Instant,
+    visited: usize,
+    rows: usize,
+    truncated: bool,
     selections: Vec<Selection>,
 }
 
 impl Scan<'_> {
+    fn continues(&mut self) -> bool {
+        self.truncated |= self.visited >= MAX_NODES || self.rows >= MAX_ROWS || Instant::now() >= self.until;
+        !self.truncated && !(self.stop)()
+    }
+
     fn visit(
         &mut self,
         opening: &Opening,
-        nodes: Vec<Element>,
+        elements: Vec<Element>,
         path: &mut Vec<usize>,
         labels: &mut Vec<String>,
     ) {
-        for (index, node) in nodes.into_iter().enumerate() {
-            if self.remaining == 0 || (self.stop)() {
-                break;
+        for (index, element) in elements.into_iter().enumerate() {
+            if !self.continues() {
+                return;
             }
-            self.remaining -= 1;
-            if !owned(&node, opening.pid) {
+            self.visited += 1;
+            if !owned(&element, opening.pid) {
                 continue;
             }
-            let Some(title) = label(&node, opening.kind, path.len()) else {
-                continue;
-            };
-            let nested = match opening.kind {
-                Catalogue::Windows => Vec::new(),
-                Catalogue::Menu => {
-                    let Some(children) = items(&node, opening.kind) else {
-                        continue;
-                    };
-                    children
-                }
-            };
             path.push(index);
-            labels.push(title.clone());
-            if nested.is_empty()
-                && !title.is_empty()
+            let Some(node) = read(&element, opening.kind, path) else {
+                path.pop();
+                continue;
+            };
+            labels.push(node.label);
+            if !node.children.is_empty() {
+                if path.len() < MAX_DEPTH {
+                    self.visit(opening, node.children, path, labels);
+                } else {
+                    self.truncated = true;
+                }
+            } else if labels.last().is_some_and(|label| !label.is_empty())
                 && (opening.kind == Catalogue::Windows || path.len() >= 3)
             {
-                self.selections.push(Selection {
-                    opening: opening.clone(),
-                    element: HeldElement(node),
-                    path: path.clone(),
-                    labels: labels.clone(),
-                });
-            } else if path.len() < 13 {
-                self.visit(opening, nested, path, labels);
+                let element = HeldElement(element);
+                if supports(&element, opening.kind) {
+                    self.rows += 1;
+                    self.selections.push(Selection {
+                        opening: opening.clone(),
+                        element,
+                        path: path.clone(),
+                        labels: labels.clone(),
+                    });
+                }
             }
             path.pop();
             labels.pop();
@@ -363,18 +395,26 @@ impl Scan<'_> {
 }
 
 impl Windows {
-    pub fn choices(&self, kind: Catalogue, stop: &dyn Fn() -> bool) -> Result<Vec<Choice>, ServiceError> {
+    pub(super) fn list(
+        &self,
+        kind: Catalogue,
+        until: Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Listing, ServiceError> {
         require_worker()?;
         autoreleasepool(|_| {
             let captured = self.0.lock().clone();
             let session = captured.session.ok_or_else(stale)?;
-            if stop() || !accessibility::is_trusted() {
+            if stop() {
                 return Err(stale());
             }
             let stopped = || stop() || !self.0.is_session(&session);
             let mut scan = Scan {
                 stop: &stopped,
-                remaining: 768,
+                until,
+                visited: 0,
+                rows: 0,
+                truncated: false,
                 selections: Vec::new(),
             };
             let applications: Vec<_> = match kind {
@@ -386,7 +426,7 @@ impl Windows {
             };
             let mut batches = Vec::new();
             for app in applications {
-                if stopped() || scan.remaining == 0 {
+                if !scan.continues() {
                     break;
                 }
                 let pid = app.processIdentifier();
@@ -417,19 +457,18 @@ impl Windows {
                 let Some(root) = opening.root() else {
                     continue;
                 };
-                let Some(nodes) = items(&root, kind) else {
+                let Some(nodes) = top_level(&root, kind) else {
                     continue;
                 };
                 scan.visit(&opening, nodes, &mut Vec::new(), &mut Vec::new());
                 let choices = scan
                     .selections
                     .drain(..)
-                    .take_while(|_| !stopped())
                     .filter_map(Selection::disclose)
                     .collect();
                 batches.push((opening, choices));
             }
-            let rows = live_rows(
+            let choices = live_rows(
                 kind,
                 batches
                     .into_iter()
@@ -438,7 +477,10 @@ impl Windows {
             if stopped() || !accessibility::is_trusted() {
                 return Err(stale());
             }
-            Ok(rows)
+            Ok(Listing {
+                choices,
+                truncated: scan.truncated,
+            })
         })
     }
 }
@@ -456,6 +498,23 @@ mod tests {
         ];
         assert_eq!(live_rows(Catalogue::Windows, apps).unwrap(), ["Editor", "Mail"]);
         assert!(live_rows(Catalogue::Menu, [(false, vec!["Save"])]).is_err());
+    }
+
+    #[test]
+    fn the_apple_menu_and_its_commands_are_refused_wherever_they_appear() {
+        assert!(is_apple_menu(0, "Anything"));
+        assert!(is_apple_menu(3, "Apple"));
+        assert!(!is_apple_menu(1, "File"));
+        for name in [
+            "_restartNowRequested:",
+            "_forceQuitPanelRequested:",
+            "_logOutRequested:",
+        ] {
+            assert!(is_system_command(name));
+        }
+        for name in ["_NS:838", "closeAll:", "NewWindow"] {
+            assert!(!is_system_command(name));
+        }
     }
 
     #[test]

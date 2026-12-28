@@ -1842,6 +1842,26 @@ fn running_in_the_background_widens_a_profile_and_asks_again() {
 }
 
 #[test]
+fn windows_and_menus_are_listed_in_a_search_but_never_in_the_background() {
+    let access = [WindowsAccess::List, WindowsAccess::Menu, WindowsAccess::Read];
+    let (mut broker, package) = enabled(caps(json!({ "windows": ["list", "menu", "read"] })));
+    broker.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    for access in access {
+        let request = Request::Windows(access);
+        broker
+            .approve(&package, &ScopeKey::Windows(access), None)
+            .unwrap();
+        permit(check(&broker, &package, &request, Trigger::Query));
+        let background = check(&broker, &package, &request, Trigger::Background);
+        if access == WindowsAccess::Read {
+            permit(background);
+        } else {
+            assert_eq!(denial(background), Denial::NeedsActivation);
+        }
+    }
+}
+
+#[test]
 fn a_declared_path_is_bound_like_a_picked_one_and_not_granted_by_bundling() {
     let mut broker = Broker::new(Base::default(), Local::default());
     let package = id("bundled:folders");

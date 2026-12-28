@@ -2879,13 +2879,23 @@ fn window_and_menu_selections_require_live_grants_and_a_matching_user_action() {
             call(Trigger::Background, op, serde_json::json!({}))["error"]["code"],
             "needs-activation"
         );
-        let selection = || serde_json::json!({"id": list(op)["ok"][0]["id"]});
+        let selection = || serde_json::json!({"id": list(op)["ok"]["choices"][0]["id"]});
+        let choose = |chosen: &serde_json::Value, title, subtitle| {
+            world.bridge.begin_choice(
+                &world.id,
+                &revision(),
+                &SelectedChoice {
+                    kind,
+                    id: chosen["id"].as_str().unwrap(),
+                    title,
+                    subtitle,
+                },
+            )
+        };
         let closed = selection();
         world.bridge.clear_window_choices();
-        assert_eq!(
-            call(Trigger::Activation, action, closed)["error"]["code"],
-            "not-found"
-        );
+        let chosen = choose(&closed, title, "Editor").unwrap();
+        assert_eq!(invoke(&chosen, action, closed)["error"]["code"], "not-found");
         let old = selection();
         let live = selection();
         assert_ne!(old, live);
@@ -2895,41 +2905,38 @@ fn window_and_menu_selections_require_live_grants_and_a_matching_user_action() {
                 "needs-activation"
             );
         }
-        let select = |title, subtitle| {
-            world.bridge.begin_choice(
-                &world.id,
-                &revision(),
-                &SelectedChoice {
-                    kind,
-                    id: live["id"].as_str().unwrap(),
-                    title,
-                    subtitle,
-                },
-            )
-        };
+        let select = |title, subtitle| choose(&live, title, subtitle);
         for changed in [select("Another choice", "Editor"), select(title, "Another app")] {
             assert_eq!(
                 invoke(&changed.unwrap(), action, live.clone())["error"]["code"],
-                "not-found"
+                "invalid"
             );
         }
         assert_eq!(
             call(Trigger::Activation, action, live.clone())["error"]["code"],
-            "not-found"
+            "invalid"
         );
         let chosen = select(title, "Editor").unwrap();
         let act = |op, data| invoke(&chosen, op, data);
-        assert_eq!(act(other, live.clone())["error"]["code"], "not-found");
-        assert_eq!(act(action, old)["error"]["code"], "not-found");
+        assert_eq!(act(other, live.clone())["error"]["code"], "invalid");
+        assert_eq!(act(action, old)["error"]["code"], "invalid");
         assert_eq!(
             act(action, serde_json::json!({"id":"forged"}))["error"]["code"],
-            "not-found"
+            "invalid"
         );
         assert_eq!(act(action, live.clone()), serde_json::json!({"ok":null}));
         assert_eq!(act(action, live)["error"]["code"], "not-found");
     }
+    world
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    assert_eq!(list("windows.menu")["error"]["code"], "os-denied");
+    assert_eq!(world.bridge.os_refused(&world.id), [OsPermission::Accessibility]);
+    world
+        .bridge
+        .set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
     let menu = list("windows.menu");
-    let menu_id = menu["ok"][0]["id"].as_str().unwrap();
+    let menu_id = menu["ok"]["choices"][0]["id"].as_str().unwrap();
     let select_menu = || {
         world.bridge.begin_choice(
             &world.id,
@@ -2962,19 +2969,31 @@ fn window_and_menu_selections_require_live_grants_and_a_matching_user_action() {
     assert_eq!(list("windows.menu")["error"]["code"], "needs-consent");
     world.grant("windows:menu");
     world.grant("windows:press");
-    let old = list("windows.menu")["ok"][0]["id"].as_str().unwrap().to_owned();
+    let old = list("windows.menu")["ok"]["choices"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_ne!(menu_id, old);
     world
         .bridge
         .revoke(&world.id, &ScopeKey::Windows(WindowsAccess::Menu))
         .unwrap();
     world.grant("windows:menu");
+    let revoked = world
+        .bridge
+        .begin_choice(
+            &world.id,
+            &revision(),
+            &SelectedChoice {
+                kind: Catalogue::Menu,
+                id: &old,
+                title: "Save",
+                subtitle: "Editor",
+            },
+        )
+        .unwrap();
     assert_eq!(
-        call(
-            Trigger::Activation,
-            "windows.press",
-            serde_json::json!({"id":old})
-        )["error"]["code"],
+        invoke(&revoked, "windows.press", serde_json::json!({"id": old}))["error"]["code"],
         "not-found"
     );
     assert_eq!(
@@ -3007,6 +3026,9 @@ fn window_and_menu_examples_filter_and_hide_after_the_first_action() {
             .bridge
             .set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
         assert!(world.search("absent").unwrap().is_empty());
+        world.windows.truncated.store(true, Ordering::Relaxed);
+        assert_eq!(world.search(title).unwrap().len(), 2, "a cut listing says so");
+        world.windows.truncated.store(false, Ordering::Relaxed);
         let row = world.search(&format!("editor {title}")).unwrap().remove(0);
         assert_eq!(row.title, title);
         let dupin_js_runtime::row::RowEffect::Run {

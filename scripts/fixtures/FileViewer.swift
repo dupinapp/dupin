@@ -3,7 +3,7 @@ import AppKit
 final class Delegate: NSObject, NSApplicationDelegate {
     private let folder = Bundle.main.bundleURL.deletingLastPathComponent()
     private var windows: [NSWindow] = []
-    private var marks = 0
+    private var counts: [String: Int] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard CommandLine.arguments.contains("--windows") else { return }
@@ -24,7 +24,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let application = NSMenu(title: "DupinE2EViewer")
         application.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         let fixture = NSMenu(title: "Fixture")
-        fixture.addItem(withTitle: "Mark Done", action: #selector(markDone), keyEquivalent: "").target = self
+        fixture.addItem(withTitle: "Mark Done", action: #selector(markDone), keyEquivalent: "d").target = self
+        let alternate = fixture.addItem(withTitle: "Mark Alternate", action: #selector(markAlternate), keyEquivalent: "d")
+        alternate.target = self
+        alternate.keyEquivalentModifierMask = [.command, .option]
+        alternate.isAlternate = true
+        fixture.addItem(withTitle: "Ask", action: #selector(ask), keyEquivalent: "").target = self
         let bar = NSMenu()
         for submenu in [application, fixture] {
             bar.addItem(withTitle: submenu.title, action: nil, keyEquivalent: "").submenu = submenu
@@ -33,9 +38,25 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func markDone() {
-        marks += 1
-        try? JSONEncoder().encode(marks).write(to: folder.appendingPathComponent("marked.json"), options: .atomic)
+        count("marked")
         NSApp.keyWindow?.title = "E2E Marked"
+    }
+
+    @objc private func markAlternate() {
+        count("alternate")
+    }
+
+    @objc private func ask() {
+        count("asked")
+        let alert = NSAlert()
+        alert.messageText = "E2E Question"
+        alert.runModal()
+    }
+
+    private func count(_ name: String) {
+        counts[name, default: 0] += 1
+        let file = folder.appendingPathComponent("\(name).json")
+        try? JSONEncoder().encode(counts[name]).write(to: file, options: .atomic)
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {

@@ -933,9 +933,11 @@ impl fmt::Display for Scope {
                 WindowsAccess::Read => f.write_str("see your displays and the focused window"),
                 WindowsAccess::Arrange => f.write_str("move and resize the focused window"),
                 WindowsAccess::List => f.write_str("see open window titles and app names"),
-                WindowsAccess::Focus => f.write_str("bring a listed window to the front"),
-                WindowsAccess::Menu => f.write_str("see menu commands in the frontmost app"),
-                WindowsAccess::Press => f.write_str("run a listed menu command in the frontmost app"),
+                WindowsAccess::Focus => f.write_str("bring the window you choose to the front"),
+                WindowsAccess::Menu => f.write_str("see menu commands in the app you were using when Dupin opened"),
+                WindowsAccess::Press => f.write_str(
+                    "run the menu command you choose, even to quit or delete data, in the app you were using when Dupin opened",
+                ),
             },
             Self::Context { access } => match access {
                 ContextAccess::Frontmost => f.write_str("see which app you were using when Dupin opened"),

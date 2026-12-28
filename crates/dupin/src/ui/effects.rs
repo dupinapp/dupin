@@ -8,6 +8,7 @@ impl Ui {
     pub(super) fn apply(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
         self.collection.reconcile(&self.session);
         if entered(&mut self.entered, &self.session) {
+            self.extensions.bridge.clear_window_choices();
             self.entering = self.on_screen();
             if self.entering {
                 self.entered_at = tx.clock();

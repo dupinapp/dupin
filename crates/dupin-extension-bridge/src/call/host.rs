@@ -24,7 +24,7 @@ use crate::{Asker, Failure, PackageAccess, Session};
 pub(super) struct Host<'a> {
     access: &'a PackageAccess,
     links: &'a links::IssuedLinks,
-    chosen: Option<&'a choices::Selected>,
+    chosen: Option<&'a choices::Chosen>,
     asker: Asker<'a>,
     deadline: Instant,
 }

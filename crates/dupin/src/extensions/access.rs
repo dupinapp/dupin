@@ -389,15 +389,16 @@ impl services::Windows for Windows {
     fn choices(
         &self,
         kind: windows::Catalogue,
+        until: std::time::Instant,
         stop: &dyn Fn() -> bool,
-    ) -> Result<Vec<windows::Choice>, Failure> {
+    ) -> Result<windows::Listing, Failure> {
         if crate::recording::active() {
             return Err(Failure::new(
                 "unsupported",
                 "A recording cannot inspect windows or menus.",
             ));
         }
-        Ok(self.0.backend().choices(kind, stop)?)
+        Ok(self.0.choices(kind, until, stop)?)
     }
 
     fn displays(&self) -> Result<Value, Failure> {

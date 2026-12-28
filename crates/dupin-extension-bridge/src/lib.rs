@@ -104,7 +104,7 @@ impl PackageAccess {
         self.into_call_for(None)
     }
 
-    fn into_call_for(self, chosen: Option<call::Selected>) -> Call {
+    fn into_call_for(self, chosen: Option<call::Chosen>) -> Call {
         let refused = Arc::default();
         Call {
             generation: Some(self.generation),
@@ -122,7 +122,7 @@ impl PackageAccess {
 pub struct Session {
     access: PackageAccess,
     links: call::IssuedLinks,
-    chosen: Option<call::Selected>,
+    chosen: Option<call::Chosen>,
     refused: Arc<AtomicBool>,
 }
 

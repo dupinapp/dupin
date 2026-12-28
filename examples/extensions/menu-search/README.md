@@ -12,7 +12,7 @@ Finds a menu command in the app you came from and runs it.
 
 Open Dupin over an app, type `menu` and <kbd>Space</kbd>, then part of a command or of the menu that holds it. Check the path under the command before pressing <kbd>↩</kbd>: the app runs it at once, and it may change or close a document.
 
-Disabled commands, and menus the app doesn't publish through Accessibility, are missing. If a command changes or goes away, search again.
+Disabled commands, and menus the app doesn't publish through Accessibility, are missing. So is the Apple menu, with Restart, Shut Down and Force Quit. The alternates a menu shows while you hold <kbd>⌥</kbd> are listed as commands of their own. If the app has more commands than Dupin can read at once, the last row says that some are missing. If a command changes or goes away, search again.
 
 ## Permissions
 

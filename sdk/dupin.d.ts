@@ -1105,11 +1105,17 @@ declare module 'dupin' {
 
 	/** A window or menu command the current search may offer. Show both labels unchanged on its row. */
 	export interface WindowChoice {
-		/** Names the choice until the panel closes, the next search starts or access changes. */
+		/** Names the choice until the user leaves the command, the next search starts or access changes. */
 		readonly id: string;
 		readonly title: string;
 		/** The app's name, followed for a menu command by the menus that hold it. */
 		readonly subtitle: string;
+	}
+
+	export interface WindowChoices {
+		readonly choices: readonly WindowChoice[];
+		/** Whether Dupin reached its limits before it had read everything. Tell the user when it did. */
+		readonly truncated: boolean;
 	}
 
 	/**
@@ -1117,10 +1123,10 @@ declare module 'dupin' {
 	 * and choices of open windows and of that app's menu commands.
 	 */
 	export const windows: {
-		/** Open standard windows with a title. Works only in a search and needs `list`. */
-		list(): Promise<readonly WindowChoice[]>;
+		/** Open standard windows with a title; macOS may leave out those in other Spaces. Works only in a search and needs `list`. */
+		list(): Promise<WindowChoices>;
 		/** Enabled menu commands of the app that was in front. Works only in a search and needs `menu`. */
-		menu(): Promise<readonly WindowChoice[]>;
+		menu(): Promise<WindowChoices>;
 		/**
 		 * Brings the window forward, once, from the row the user chose: its only action must be
 		 * `{ title: 'Focus Window', run: 'focus', data: id }`. Needs `list` and `focus`.
