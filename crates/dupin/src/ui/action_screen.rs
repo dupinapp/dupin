@@ -373,6 +373,7 @@ impl Ui {
         };
         let recording = self.recording_choice(index, item);
         let mut item = item.clone();
+        self.session.prepare_history_actions(&mut item);
         if item.actions.iter().any(|action| action.condition().is_some()) {
             let running = std::cell::OnceCell::new();
             let pinned = self.apps_provider.pinned();

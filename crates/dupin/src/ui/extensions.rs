@@ -299,9 +299,37 @@ impl Ui {
     pub(crate) fn install_extensions(
         &mut self,
         registration: &mut crate::commands::ConfiguredCommands,
+        config: &dupin_core::Config,
     ) -> bool {
         let current = self.session.command_id().clone();
         let installed = self.extensions.install(registration, &current);
+        let mut fields = Vec::new();
+        let mut preferences_changed = false;
+        for (_, extension) in self.extensions.packages.present() {
+            let package = extension.package.as_str();
+            if package != extension.id {
+                continue;
+            }
+            let values = extension.preferences.configured(config, package);
+            if crate::extensions::preferences::set(package, values) {
+                extension.forget_catalogue();
+                preferences_changed = true;
+            }
+            for (name, title, default) in extension.preferences.text_fields() {
+                let saved = config
+                    .extension_preferences
+                    .get(package)
+                    .and_then(|fields| fields.get(name))
+                    .map_or(default, String::as_str);
+                fields.push(crate::prefs::TextPreference {
+                    package: package.to_owned(),
+                    name: name.to_owned(),
+                    title: title.to_owned(),
+                    default: default.to_owned(),
+                    saved: saved.to_owned(),
+                });
+            }
+        }
         let kinds_changed = self.composition.set_extensions(self.extensions.active.clone());
         if kinds_changed {
             self.extensions.forget_catalogues();
@@ -318,9 +346,10 @@ impl Ui {
         let bridge = self.extensions.bridge.clone();
         self.prefs.update(move |prefs, _| {
             prefs.reflect_extensions(listing, problems);
+            prefs.reflect_text_preferences(fields);
             prefs.reflect_extension_access(bridge);
         });
-        installed.current_changed || kinds_changed
+        installed.current_changed || kinds_changed || preferences_changed
     }
 
     pub(super) fn install_declarations(&mut self) {

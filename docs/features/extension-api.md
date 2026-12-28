@@ -195,6 +195,8 @@ A single response carries at most 500 items and 1 MiB of text, so larger catalog
 
 Dupin keeps each catalogue in memory, up to 10,000 items and 8 MiB of text per catalogue, and 24 MiB across all extensions; past that limit, the least recently used catalogue is dropped and requested again on next use. Reloading the package, including any edit to its files, clears the catalogue. Nothing is written to disk: a catalogue takes one call to rebuild after Dupin starts, and persisting it would leave listed data, such as clipboard history, on disk outside the package's control. A list that must survive a restart belongs in the package's [`storage`](./extension-permissions.md#storage), which `items` reads.
 
+A `text` preference arrives in `ctx.preferences` as a string, including `""` when cleared. Validate it for its intended use, such as a project ID, before passing it to a command. Never request secrets through preferences.
+
 Changing preferences drops the catalogue so the next use rebuilds it with the new values.
 
 </details>

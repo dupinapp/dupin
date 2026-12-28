@@ -18,6 +18,12 @@ pub(super) fn panel_notices(parts: &mut Vec<El>, s: &Ui, t: &ResolvedTheme, acce
         ("config-problem", s.config_problem.as_deref()),
         ("hotkey-problem", s.hotkey_problem.as_deref()),
         ("notice", s.notice()),
+        (
+            "private-search",
+            s.session
+                .private_search()
+                .then_some("History paused until hidden. Search providers still receive your queries."),
+        ),
         ("registration-notice", s.registration_notice.as_deref()),
         ("backdrop-notice", s.backdrop.problem()),
     ];

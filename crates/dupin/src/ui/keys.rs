@@ -43,7 +43,7 @@ impl Ui {
     }
 
     pub fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        if !self.session.command().private_results {
+        if !self.session.private_results() {
             crate::trace::key(ev);
         }
         if self.repeats_recorded_key(tx) {
