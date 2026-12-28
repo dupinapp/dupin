@@ -109,7 +109,9 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
-    prepare-settings-updates $out $binary $config $data $runtime
+    if not $recording {
+        prepare-settings-updates $out $binary $config $data $runtime
+    }
     let cache = $out | path join cache
     let rates = $cache | path join dupin calculator
     mkdir $rates
