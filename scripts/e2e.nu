@@ -62,6 +62,12 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
     }
+    let handoff = $out | path join handoff
+    run-suite $app $handoff --record=$record {|out, _cli|
+        launcher-stage $out
+        handoff-stage $out
+    }
+    publish $handoff $out handoff-
     let calendar = $out | path join calendar
     run-suite $app $calendar --record=$record --recording {|out, cli|
         launcher-stage $out
@@ -70,12 +76,6 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         calendar-stage $out
     }
     publish $calendar $out calendar-
-    let handoff = $out | path join handoff
-    run-suite $app $handoff --record=$record {|out, _cli|
-        launcher-stage $out
-        handoff-stage $out
-    }
-    publish $handoff $out handoff-
     let fullscreen = $out | path join fullscreen
     run-suite $app $fullscreen --record=$record {|out, _cli|
         launcher-stage $out
