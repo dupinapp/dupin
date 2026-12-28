@@ -55,13 +55,3 @@ pub(super) fn get(host: &impl Handler<Get>, op: &Op<'_>) -> Result<Value, Failur
     bounded(&id, "id", MAX_ID_BYTES)?;
     Ok(json!({ "contact": host.handle(Get(id))? }))
 }
-
-pub(super) fn contact_links(contact: &Value) -> impl Iterator<Item = &str> {
-    let entries = |field: &'static str| contact.get(field).and_then(Value::as_array).into_iter().flatten();
-    contact
-        .get("link")
-        .into_iter()
-        .chain(entries("emails").filter_map(|email| email.get("url")))
-        .chain(entries("phones").flat_map(|phone| phone.get("url").into_iter().chain(phone.get("facetime"))))
-        .filter_map(Value::as_str)
-}

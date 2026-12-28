@@ -1,4 +1,4 @@
-use dupin_host_services::calendar::{Meeting, Order};
+use dupin_host_services::calendar::Order;
 use dupin_host_services::effects::{Effect, Handler};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -56,52 +56,10 @@ pub(super) fn call(host: &impl for<'a> Handler<EventsRead<'a>>, op: &Op<'_>) -> 
     Ok(json!({ "events": host.handle(read)? }))
 }
 
-pub(super) fn hold_meetings(events: &mut Value, hold: impl Fn(String) -> String) {
-    for event in events.as_array_mut().into_iter().flatten() {
-        for field in ["title", "location"] {
-            if let Some(text) = event.get_mut(field)
-                && let Some(removed) = text.as_str().and_then(|text| match Meeting::removed_from(text) {
-                    std::borrow::Cow::Owned(removed) => Some(removed),
-                    std::borrow::Cow::Borrowed(_) => None,
-                })
-            {
-                *text = Value::String(removed);
-            }
-        }
-        if let Some(url) = event.get_mut("url")
-            && url.as_str().is_some_and(Meeting::named_in)
-        {
-            *url = Value::Null;
-        }
-        let Some(meeting) = event.get_mut("meeting") else {
-            continue;
-        };
-        let parsed = meeting
-            .get("url")
-            .and_then(Value::as_str)
-            .and_then(|url| Meeting::parse(url).filter(|parsed| parsed.url == url));
-        *meeting = match parsed {
-            Some(parsed) => json!({
-                "provider": parsed.provider,
-                "join": hold(parsed.url),
-            }),
-            None => Value::Null,
-        };
-    }
-}
-
 fn instant(value: f64, name: &str) -> Result<i64, Failure> {
     if value.is_finite() && value.fract() == 0.0 && value.abs() < MAX_DATE_MILLIS {
         Ok(value as i64)
     } else {
         Err(Failure::invalid(format!("`{name}` must be a valid date")))
     }
-}
-
-pub(super) fn item_links(items: &Value) -> impl Iterator<Item = &str> {
-    items
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("link")?.as_str())
 }

@@ -3,6 +3,7 @@ mod clipboard;
 mod exec;
 mod files;
 mod http;
+mod links;
 mod read;
 mod storage;
 
@@ -15,10 +16,8 @@ use dupin_host_services::effects::Handler;
 use dupin_host_services::{Authority, ServiceError};
 use serde_json::Value;
 
-use super::calendar::item_links;
 use super::lookup::{Evaluate, Lookup};
-use super::{apps, audio, bluetooth, calendar, contacts, context, reminders, windows};
-use crate::services::EventsRead;
+use super::{apps, audio, bluetooth, context, windows};
 use crate::{Asker, Failure, Session};
 
 pub(super) struct Host<'a> {
@@ -122,54 +121,5 @@ impl Handler<windows::Read> for Host<'_> {
             windows::Read::Displays => windows.displays(),
             windows::Read::Focused => windows.focused(),
         })
-    }
-}
-
-impl Handler<reminders::Read> for Host<'_> {
-    fn handle(&self, read: reminders::Read) -> Result<Value, Failure> {
-        let listed = self.read_reminders(read)?;
-        self.session.issue_links(item_links(&listed));
-        Ok(listed)
-    }
-}
-
-impl Handler<contacts::List> for Host<'_> {
-    fn handle(&self, list: contacts::List) -> Result<Value, Failure> {
-        let stop = || self.stopped();
-        let page = self.read(read::CONTACTS, |contacts| {
-            contacts.list(&list.start, list.limit, &stop)
-        })?;
-        if let Some(listed) = page.get("contacts").and_then(Value::as_array) {
-            self.session
-                .issue_links(listed.iter().flat_map(contacts::contact_links));
-        }
-        Ok(page)
-    }
-}
-
-impl Handler<contacts::Get> for Host<'_> {
-    fn handle(&self, contacts::Get(id): contacts::Get) -> Result<Value, Failure> {
-        let contact = self.read(read::CONTACTS, |contacts| contacts.get(&id))?;
-        self.session.issue_links(contacts::contact_links(&contact));
-        Ok(contact)
-    }
-}
-
-impl Handler<EventsRead<'_>> for Host<'_> {
-    fn handle(&self, read: EventsRead<'_>) -> Result<Value, Failure> {
-        let calendar = &self.session.bridge.services.calendar;
-        let (past_days, future_days) = calendar.window(read.from, read.to)?;
-        let permit = self.session.permit(
-            &Request::CalendarRead {
-                past_days,
-                future_days,
-            },
-            self.asker,
-        )?;
-        let mut events = calendar.events(&read, permit.scope())?;
-        self.session.release(&permit, self.asker)?;
-        calendar::hold_meetings(&mut events, |url| self.session.hold(url));
-        self.session.issue_links(item_links(&events));
-        Ok(events)
     }
 }
