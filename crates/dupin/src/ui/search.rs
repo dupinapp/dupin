@@ -28,7 +28,7 @@ impl Ui {
                 self.session.pending(&origin, generation)
             });
             if self.session.results() == (dupin_core::session::Results::Searching { replaced: true })
-                && !self.session.command().private_results
+                && !self.session.private_results()
             {
                 crate::trace::results_partial(&self.query.text, self.session.items().len());
             }
