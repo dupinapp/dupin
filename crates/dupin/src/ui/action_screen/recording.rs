@@ -554,7 +554,7 @@ mod tests {
         let targets = path_targets(&config);
         let now = Instant::now();
         let mut paths = Resolution::default();
-        assert_eq!(paths.begin(targets.clone(), now), [app.clone()]);
+        assert_eq!(paths.begin(targets.clone(), now), std::slice::from_ref(&app));
         let choice = Choice::new(&config, row, Some(Opens::new(path.clone())), &paths, None);
         assert!(choice.edited(&config, Some(&next), &paths).is_err());
         assert!(paths.begin(targets.clone(), now).is_empty());
