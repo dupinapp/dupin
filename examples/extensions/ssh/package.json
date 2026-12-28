@@ -1,0 +1,30 @@
+{
+	"name": "ssh",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "SSH Aliases",
+		"keyword": "ssh",
+		"icon": "sf:terminal",
+		"main": "main.ts",
+		"capabilities": {
+			"files": {
+				"config": {
+					"kind": "file",
+					"access": [
+						"read"
+					],
+					"path": "~/.ssh/config"
+				}
+			},
+			"exec": {
+				"connect": {
+					"program": "/usr/bin/open",
+					"args": [
+						"ssh://{target}"
+					]
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,63 @@
+{
+	"fixture": 1,
+	"description": "Copy an address without a DNS name.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "devices",
+				"args": ["status", "--json"],
+				"status": 0,
+				"stdout": "{\"Self\":{\"DNSName\":\"local.example.\"},\"Peer\":{\"a\":{\"DNSName\":\"build.example.\",\"Online\":true,\"TailscaleIPs\":[\"100.70.0.9\"]},\"b\":{\"DNSName\":\"lab.example.\",\"Online\":false,\"TailscaleIPs\":[\"100.128.0.1\",\"100.64.0.999\",\"-option\"]},\"c\":{\"DNSName\":\"-bad\"},\"d\":{\"DNSName\":\"user@host\"},\"e\":{\"TailscaleIPs\":[\"100.64.0.1\"]}}}",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "100.64.0.1",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "100.64.0.1",
+								"title": "Copy Tailscale IP"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "100.64.0.1"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "100.64.0.1",
+						"keywords": ["100.64.0.1"],
+						"subtitle": "Unknown status",
+						"title": "100.64.0.1"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy Tailscale IP",
+			"expect": {
+				"effect": {
+					"copy": "100.64.0.1"
+				}
+			}
+		}
+	]
+}
