@@ -396,6 +396,7 @@ fn save_to_disk(
             &effective.locked_keys,
         )?;
     }
+    super::layers::check_values(&current)?;
     if layers.base_read_only {
         let stored = paths
             .overlay

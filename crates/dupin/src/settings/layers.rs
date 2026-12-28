@@ -140,9 +140,7 @@ impl Layers {
                 config = Config::from_object(merged).map_err(|_| "could not merge the stored settings")?;
             }
         }
-        crate::composition::check(&config.advanced)
-            .and_then(|()| crate::list_keys::check(&config))
-            .map_err(|problem| format!("config.jsonc is invalid: {problem}"))?;
+        check_values(&config).map_err(|problem| format!("config.jsonc is invalid: {problem}"))?;
         Ok(Effective {
             config,
             locked_keys,
@@ -175,8 +173,15 @@ impl Layers {
             config.up_key.clear();
             config.down_key.clear();
         }
+        config.drop_invalid_preferred_apps();
         (config, locked_keys)
     }
+}
+
+pub(super) fn check_values(config: &Config) -> Result<(), String> {
+    crate::composition::check(&config.advanced)?;
+    crate::list_keys::check(config)?;
+    config.check_preferred_apps()
 }
 
 pub(super) struct Known {

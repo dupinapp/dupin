@@ -71,8 +71,7 @@ impl Ui {
             }
             Address::Alias(AliasTarget::File(path)) => {
                 self.dismiss(tx);
-                let path = crate::features::aliases::expand(&path);
-                self.run_workspace_action(dupin_mac::workspace::Action::Open(path));
+                self.open_file(crate::features::aliases::expand(&path));
             }
             Address::Row { command, row } if command == crate::features::system::BINDING_NAME => {
                 self.run_bound_system_row(&keys, &row, tx);

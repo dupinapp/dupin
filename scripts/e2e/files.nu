@@ -19,53 +19,139 @@ export def preferred-apps-stage [out: path] {
     let config = $out | path join config dupin config.jsonc
     let original = open --raw $config
     let file = documents $out | path join open-me.dupine2e
+    let package = documents $out | path join bundle-me.rtfd
     let preferred = alternate-viewer $out | path dirname | path join opened.json
     let default = $out | path join fixtures opened.json
+    let alternate = {dupine2e: org.dupin.e2e.alternate}
     try {
+        mkdir $package
+        '{\rtf1\ansi Dupin disposable fixture}' | save ($package | path join TXT.rtf)
         rm --force $default
-        (return-opens
+        file-find $out open-me {|r| has-match $r }
+        open-row $out preferred-apps-default
+        expect-delivery preferred-apps-default $file $default $preferred
+
+        configure $log $config $original {
+            preferred_apps: {dupine2e: org.dupin.e2e.missing}
+        }
+        file-find $out open-me {|r| has-match $r }
+        (wait-for-notice
             $out
-            preferred-apps-default
-            $file
-            $default
-            $preferred
+            preferred-apps-missing
+            'org.dupin.e2e.missing'
         )
-        prefer-app $log $config $original org.dupin.e2e.missing
-        (return-opens
-            $out
+        open-row $out preferred-apps-fallback
+        (expect-delivery
             preferred-apps-fallback
             $file
             $default
             $preferred
         )
-        prefer-app $log $config $original org.dupin.e2e.alternate
-        return-opens $out preferred-apps-open $file $preferred $default
+
+        configure $log $config $original {preferred_apps: $alternate}
+        file-find $out open-me {|r| has-match $r }
+        open-row $out preferred-apps-open
+        expect-delivery preferred-apps-open $file $preferred $default
+
+        write-configuration $config $original {
+            preferred_apps: ($alternate | insert MD org.dupin.e2e.viewer)
+        }
+        file-find $out open-me {|r| has-match $r }
+        (wait-for-notice
+            $out
+            preferred-apps-refused
+            'a lowercase file extension without a dot'
+        )
+        open-row $out preferred-apps-kept
+        expect-delivery preferred-apps-kept $file $preferred $default
+
+        configure $log $config $original {
+            preferred_apps: $alternate
+            bindings: {
+                'ctrl+alt+o': {
+                    target: dupin
+                    command: $'file:($file)'
+                }
+            }
+        }
+        press $out preferred-apps-shortcut ctrl+alt+o | ignore
+        (expect-delivery
+            preferred-apps-shortcut
+            $file
+            $preferred
+            $default
+        )
+
+        configure $log $config $original {
+            preferred_apps: {rtfd: org.dupin.e2e.alternate}
+        }
+        browse-row $out preferred-apps-package $package
+        open-row $out preferred-apps-package
+        (expect-delivery
+            preferred-apps-package
+            $package
+            $preferred
+            $default
+        )
 
         let restored = log-count $log 'dupin-trace: config applied '
         $original | save --force $config
         wait-for-log --after $restored $log 'dupin-trace: config applied '
+        rm --recursive $package
     } catch {|failure|
         try { evidence $out preferred-apps-failure }
         try { cp $log ($out | path join preferred-apps-failure.log) }
         try {
             $original | save --force $config
         }
+        try { rm --recursive $package }
         error make $failure
     }
 }
 
-def return-opens [
-    out: path
+def write-configuration [config: path, original: string, added: record] {
+    let entries = $added | to json --raw | str substring 1..-2
+    $original | str replace '{' $'{($entries),' | save --force $config
+}
+
+def configure [
+    log: path
+    config: path
+    original: string
+    added: record
+] {
+    let applied = log-count $log 'dupin-trace: config applied '
+    write-configuration $config $original $added
+    wait-for-log --after $applied $log 'dupin-trace: config applied '
+}
+
+def wait-for-notice [out: path, name: string, text: string] {
+    (poll
+        $out
+        $'($name)-notice'
+        {|r| $r.ok and ($r.data | to json --raw | str contains $text) }
+        snapshot
+        --app
+        $DUPIN
+    ) | ignore
+}
+
+def open-row [out: path, name: string] {
+    evidence $out $'($name)-row'
+    press $out $name return | ignore
+}
+
+def expect-delivery [
     name: string
-    file: path
+    target: path
     expected: path
     other: path
 ] {
-    file-find $out open-me {|r| has-match $r }
-    evidence $out $'($name)-row'
-    press $out $name return | ignore
     wait-condition $'($name) delivering the exact path' {
-        ($expected | path exists) and (open $expected) == [$file]
+        (
+            ($expected | path exists)
+            and (open $expected | each {|opened| $opened | str trim --right --char '/' }) == [$target]
+        )
     }
     if ($other | path exists) { error make {msg: $'($name) opened the file in both fixture apps'} }
     for app in [org.dupin.e2e.viewer org.dupin.e2e.alternate] {
@@ -77,17 +163,31 @@ def return-opens [
     rm $expected
 }
 
-def prefer-app [
-    log: path
-    config: path
-    original: string
-    bundle: string
-] {
-    let applied = log-count $log 'dupin-trace: config applied '
-    $original
-    | str replace '{' $'{"preferred_apps":{"dupine2e":"($bundle)"},'
-    | save --force $config
-    wait-for-log --after $applied $log 'dupin-trace: config applied '
+def browse-row [out: path, name: string, target: path] {
+    summon $out $'($name)-summon' | ignore
+    (poll
+        $out
+        $'($name)-panel'
+        {|r| is-focused-query $r '' }
+        find
+        --app
+        $DUPIN
+        --role
+        textfield
+        --first
+    ) | ignore
+    type-text $out $'($name)-path' $target | ignore
+    (poll
+        $out
+        $'($name)-listed'
+        {|r| has-match $r }
+        find
+        --app
+        $DUPIN
+        --name
+        ($target | path basename)
+        --first
+    ) | ignore
 }
 
 export def file-actions-stage [out: path] {

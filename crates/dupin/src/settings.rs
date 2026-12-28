@@ -116,8 +116,7 @@ pub fn check(source: &str) -> Result<Config, String> {
 }
 
 fn validate(config: &Config) -> Result<(), String> {
-    crate::composition::check(&config.advanced)?;
-    crate::list_keys::check(config)?;
+    layers::check_values(config)?;
     crate::hotkey::parse(&config.hotkey).map_err(|_| format!("the hotkey {:?} is invalid", config.hotkey))?;
     crate::hotkey::parse(&config.selection_hotkey)
         .map_err(|_| format!("the selection hotkey {:?} is invalid", config.selection_hotkey))?;
@@ -191,6 +190,24 @@ mod tests {
         });
         assert_eq!(config, Config::parse(source).unwrap());
         assert_eq!(problem, None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_invalid_preferred_app_leaves_the_others_applied() {
+        let dir = scratch("preferred-apps");
+        let path = dir.join("config.jsonc");
+        let source = r#"{ "preferred_apps": { "md": "org.example.Editor", "TXT": "org.example.Editor" } }"#;
+        std::fs::write(&path, source).unwrap();
+
+        let (config, _, problem) = load(&Paths {
+            base: Some(path),
+            overlay: None,
+        });
+        assert_eq!(config.preferred_apps.keys().collect::<Vec<_>>(), ["md"]);
+        let problem = problem.unwrap();
+        assert!(problem.contains("\"TXT\""), "{problem}");
+        assert!(check(source).unwrap_err().contains("TXT"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

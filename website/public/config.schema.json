@@ -843,9 +843,13 @@
     },
     "preferred_apps": {
       "additionalProperties": {
+        "pattern": "^[A-Za-z0-9._-]+$",
         "type": "string"
       },
       "description": "Lowercase file extensions without dots mapped to application bundle identifiers for Open.",
+      "propertyNames": {
+        "pattern": "^[^./\\sA-Z]+$"
+      },
       "type": "object"
     },
     "rows": {
