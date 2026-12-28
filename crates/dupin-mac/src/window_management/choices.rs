@@ -95,7 +95,7 @@ fn elements(value: Result<Element, i32>) -> Option<Vec<Element>> {
             let array = value.downcast_ref::<CFArray>()?;
             let array = unsafe { array.cast_unchecked::<CFType>() };
             Some(
-                (0..array.len().min(MAX_NODES))
+                (0..array.len().min(MAX_NODES + 1))
                     .filter_map(|i| array.get(i))
                     .collect(),
             )
@@ -297,15 +297,20 @@ impl Selection {
                 return Err(stale());
             }
             authority.check()?;
-            match unsafe { AXUIElementPerformAction(node, &action) } {
-                0 | AX_CANNOT_COMPLETE => {}
+            let answered = match unsafe { AXUIElementPerformAction(node, &action) } {
+                0 => true,
+                AX_CANNOT_COMPLETE => false,
                 _ => return Err(ServiceError::Failed("The app declined the action.".into())),
-            }
+            };
             if self.opening.kind == Catalogue::Windows {
                 let app = &self.opening.app;
                 authority.check()?;
                 if !self.still_listed() || !self.opening.current() {
-                    return Err(stale());
+                    return Err(if answered {
+                        stale()
+                    } else {
+                        ServiceError::Failed("The app didn't answer. Try again when it responds.".into())
+                    });
                 }
                 authority.check()?;
                 if !app.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty()) {

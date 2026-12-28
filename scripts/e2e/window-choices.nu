@@ -119,7 +119,7 @@ export def window-choices-stage [out: path, cli: record] {
         query: 'mark done'
         row: 'Mark Done'
         list: 'see menu commands in the app you were using when Dupin opened'
-        act: 'run the menu command you choose, even to quit or delete data, in the app you were using when Dupin opened'
+        act: 'use menus in the app you were using, even to quit it or delete data'
     }
     wait-condition 'the fixture menu command' { $marked | path exists }
     viewer-focused $out menu-ran-title 'E2E Marked'

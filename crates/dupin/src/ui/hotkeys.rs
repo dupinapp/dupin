@@ -136,7 +136,7 @@ impl Ui {
                 tx,
             );
         };
-        if !self.shown {
+        if !self.shown && !self.show_after_close {
             self.front.capture();
         }
         let bridge = self.extensions.bridge.clone();

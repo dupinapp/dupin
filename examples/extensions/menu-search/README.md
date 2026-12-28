@@ -17,7 +17,7 @@ Disabled commands, and menus the app doesn't publish through Accessibility, are 
 ## Permissions
 
 - `windows:menu` shows the package the menu commands of the app that was in front when the panel opened. They can include the names of recent files. The package neither saves nor sends them.
-- `windows:press` lets it run the command you choose.
+- `windows:press` lets it run the command you choose. That can be any enabled command in the app's own menus, such as Finder's Empty Trash, even with System Command Automation off.
 
 Both need macOS Accessibility access.
 
