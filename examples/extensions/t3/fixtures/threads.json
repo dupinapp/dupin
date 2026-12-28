@@ -1,0 +1,147 @@
+{
+	"fixture": 1,
+	"description": "Find a thread by title, open its hosted link and keep foreign or mismatched links inert.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "threads",
+				"args": ["thread", "list", "--project", "project-1", "--json"],
+				"status": 0,
+				"stdout": "[{\"threadId\": \"abc\", \"title\": \"Improve cache\", \"link\": \"[Improve cache](t3-thread://v2/env-1/abc)\", \"waitingForInput\": true}, {\"threadId\": \"def\", \"title\": \"Foreign\", \"link\": \"https://example.org/threads/env-1/def\"}, {\"threadId\": \"ghi\", \"title\": \"Mismatch\", \"link\": \"https://app.t3.codes/threads/env-1/abc\"}, {\"threadId\": \"abc\", \"title\": \"Duplicate\"}, {\"threadId\": \"xyz\", \"title\": \"Hosted\", \"link\": \"https://app.t3.codes/threads/env-1/xyz\"}]",
+				"stderr": ""
+			}
+		]
+	},
+	"preferences": {
+		"hosted": "on",
+		"project": "project-1"
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Needs input"
+							}
+						],
+						"actions": [
+							{
+								"title": "Open on app.t3.codes",
+								"url": "https://app.t3.codes/threads/env-1/abc"
+							},
+							{
+								"copy": "t3-thread://v2/env-1/abc",
+								"title": "Copy Thread Link"
+							},
+							{
+								"copy": "abc",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "abc",
+						"keywords": ["waiting", "needs input"],
+						"subtitle": "abc",
+						"title": "Improve cache"
+					},
+					{
+						"actions": [
+							{
+								"copy": "def",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "def",
+						"subtitle": "def",
+						"title": "Foreign"
+					},
+					{
+						"actions": [
+							{
+								"copy": "ghi",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "ghi",
+						"subtitle": "ghi",
+						"title": "Mismatch"
+					},
+					{
+						"actions": [
+							{
+								"title": "Open on app.t3.codes",
+								"url": "https://app.t3.codes/threads/env-1/xyz"
+							},
+							{
+								"copy": "https://app.t3.codes/threads/env-1/xyz",
+								"title": "Copy Thread Link"
+							},
+							{
+								"copy": "xyz",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "xyz",
+						"subtitle": "xyz",
+						"title": "Hosted"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "cache",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Needs input"
+							}
+						],
+						"actions": [
+							{
+								"title": "Open on app.t3.codes",
+								"url": "https://app.t3.codes/threads/env-1/abc"
+							},
+							{
+								"copy": "t3-thread://v2/env-1/abc",
+								"title": "Copy Thread Link"
+							},
+							{
+								"copy": "abc",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "abc",
+						"keywords": ["waiting", "needs input"],
+						"subtitle": "abc",
+						"title": "Improve cache"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Open on app.t3.codes",
+			"expect": {
+				"effect": {
+					"url": "https://app.t3.codes/threads/env-1/abc"
+				}
+			}
+		}
+	]
+}

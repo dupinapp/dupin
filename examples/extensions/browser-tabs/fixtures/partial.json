@@ -1,0 +1,68 @@
+{
+	"fixture": 1,
+	"description": "Chrome unavailable while Brave has a normal tab.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "chrome-tabs",
+				"status": 1,
+				"stdout": "[]",
+				"stderr": ""
+			},
+			{
+				"profile": "brave-tabs",
+				"status": 0,
+				"stdout": "[[\"normal\",\"42\",\"7\",\"Guide\",\"https://docs.example.org/guide?q=a&b=2\",\"e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=\"],[\"incognito\",\"44\",\"9\",\"Guide\",\"https://docs.example.org/guide?q=a&b=2\",\"e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=\"],[\"normal\",\"42\",\"10\",\"Guide\",\"javascript:alert(1)\",\"0O4EIczpUh2iSZOcxVYyoM7m7DbV9aGUDgxHgAAHoOo=\"],[\"normal\",\"42\",\"11\",\"Guide\",\"file:///tmp/x\",\"z+sNp+gBZBS6JBDdlvuLya0MKxg+VjLhocmGYnecfQY=\"],[\"normal\",\"42\",\"12\",\"Guide\",\"https://a@docs.example.org\",\"EjiDu52+AYMVXowWMPkzOZYR1lKiQaBlE8sUg+6gbOo=\"],[\"normal\",\"42\",\"13\",\"Guide\",\"https://bad..example\",\"8Yew9nEAsD6UnOPNbVlypeqv0CevjFbrYnbaWq3ysFA=\"],[\"normal\",\"42\",\"14\",\"Guide\",\"https://example.org:65536\",\"XbdntarrbvctVdkQDS0pLB117rPMJQIIO2OkvEowNDk=\"],[\"normal\",\"42\",\"15\",\"Guide\",\"https://example.org/%xx\",\"0AsUwyTlepvTlPq75/60M/em1b67wAllotDOJ2pxtFU=\"],[\"normal\",\"42\",\"16\",\"Guide\",\"https://example.org\\\\@evil.org\",\"RIvUy9cHZzZFgwmRN96cJ3NNWIp4JTgCwpffN2NZ7Tw=\"],[\"normal\",\"42\",\"17\",\"Guide\",\"https://example.org/\\n\",\"eYU+a4Mcnm6y52t0ruHWeLR3u1UeavDTRPF5E7HxH3E=\"]]",
+				"stderr": ""
+			}
+		]
+	},
+	"preferences": {
+		"browsers": "chrome,brave"
+	},
+	"steps": [
+		{
+			"query": "guide",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"text": "Brave"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "focus",
+									"data": {
+										"browser": "brave",
+										"digest": "e//+DUhbYyiHB21uEFY7AsYtW/ob9il9c+3HXlAmWcY=",
+										"tab": "7",
+										"window": "42"
+									}
+								},
+								"title": "Switch to Tab"
+							}
+						],
+						"id": "brave-42-7",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

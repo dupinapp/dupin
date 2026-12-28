@@ -1,0 +1,35 @@
+{
+	"fixture": 1,
+	"description": "Denied access does not imply zero use.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"consent": {
+			"exec:daily": "deny"
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "status",
+						"title": "Access to ccusage was denied"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

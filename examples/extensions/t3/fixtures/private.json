@@ -1,0 +1,68 @@
+{
+	"fixture": 1,
+	"description": "Waiting threads are searchable and their links can only be copied by default.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "threads",
+				"args": ["thread", "list", "--project", "/Users/example/My Project", "--json"],
+				"status": 0,
+				"stdout": "[{\"threadId\": \"abc\", \"title\": \"Improve cache\", \"link\": \"[Improve cache](t3-thread://v2/env-1/abc)\", \"waitingForInput\": true}, {\"threadId\": \"def\", \"title\": \"Foreign\", \"link\": \"https://example.org/threads/env-1/def\"}, {\"threadId\": \"ghi\", \"title\": \"Mismatch\", \"link\": \"https://app.t3.codes/threads/env-1/abc\"}, {\"threadId\": \"abc\", \"title\": \"Duplicate\"}, {\"threadId\": \"xyz\", \"title\": \"Hosted\", \"link\": \"https://app.t3.codes/threads/env-1/xyz\"}]",
+				"stderr": ""
+			}
+		]
+	},
+	"preferences": {
+		"project": "/Users/example/My Project"
+	},
+	"steps": [
+		{
+			"query": "waiting",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Needs input"
+							}
+						],
+						"actions": [
+							{
+								"copy": "t3-thread://v2/env-1/abc",
+								"title": "Copy Thread Link"
+							},
+							{
+								"copy": "abc",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "abc",
+						"keywords": ["waiting", "needs input"],
+						"subtitle": "abc",
+						"title": "Improve cache"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy Thread Link",
+			"expect": {
+				"effect": {
+					"copy": "t3-thread://v2/env-1/abc"
+				}
+			}
+		}
+	]
+}
