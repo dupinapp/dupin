@@ -19,7 +19,7 @@ struct Entry {
 }
 
 impl Held {
-    pub(crate) fn hold(&mut self, package: &PackageId, generation: Generation, url: String) -> String {
+    pub(super) fn hold(&mut self, package: &PackageId, generation: Generation, url: String) -> String {
         let key = (package.clone(), generation, url);
         if let Some(&number) = self.numbers.get(&key) {
             return held_link(number);

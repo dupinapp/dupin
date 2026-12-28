@@ -6,7 +6,7 @@ use dupin_host_services::exec;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Op, bounded, scope_name};
+use super::{bounded, decode, scope_name};
 use crate::services::Failure;
 
 const MAX_INPUTS: usize = 32;
@@ -35,11 +35,8 @@ impl Effect for Run {
     type Output = Result<exec::Outcome, Failure>;
 }
 
-pub(super) fn call(host: &impl Handler<Run>, op: &Op<'_>) -> Result<Value, Failure> {
-    if op.method != "run" {
-        return Err(op.unknown());
-    }
-    let args: ExecArgs = op.decode()?;
+pub(super) fn call(host: &impl Handler<Run>, args: &[u8]) -> Result<Value, Failure> {
+    let args: ExecArgs = decode(args)?;
     let inputs = inputs(args.inputs)?;
     let target = match args.profile.strip_prefix(SCRIPT_PREFIX) {
         Some(name) => Target::Script(scope_name(name)?),

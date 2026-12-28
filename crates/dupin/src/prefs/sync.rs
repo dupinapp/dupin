@@ -23,6 +23,9 @@ pub(super) struct SyncPane {
 
 impl Prefs {
     pub(super) fn sync_ask(&mut self, action: SyncAction) {
+        if !matches!(action, SyncAction::Status {}) {
+            self.forget_history();
+        }
         self.sync.busy = !matches!(action, SyncAction::Status {});
         self.sync.problem = None;
         self.panel.update(move |ui, _| ui.sync_request(action));

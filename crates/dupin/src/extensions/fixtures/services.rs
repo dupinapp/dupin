@@ -758,6 +758,10 @@ impl services::Storage for Shared {
     fn discard(&self, namespace: &str) -> Result<(), Failure> {
         self.0.storage.discard(namespace)
     }
+
+    fn has_records(&self, namespace: &str) -> bool {
+        self.0.storage.has_records(namespace)
+    }
 }
 
 impl services::Clipboard for Shared {

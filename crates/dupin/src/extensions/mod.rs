@@ -115,7 +115,15 @@ impl Extension {
         is_cancelled: impl Fn() -> bool + 'static,
         services: &Arc<dyn Services>,
     ) -> Result<Vec<Row>, RunError> {
-        host().search(&self.compiled, query, limit, deadline, &is_cancelled, services)
+        host().search_with_preferences(
+            &self.compiled,
+            query,
+            limit,
+            &self.preferences(),
+            deadline,
+            &is_cancelled,
+            services,
+        )
     }
 
     pub fn filter(
