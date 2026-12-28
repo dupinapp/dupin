@@ -2,8 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dupin_core::{Anchor, CommandId, ExtensionRequest, Navigated, Page, Provider};
-use dupin_extension_bridge::{Bridge, Generation, Notice, PackageId, ScopeKey, Trigger};
+use dupin_extension_bridge::{Bridge, Generation, Notice, PackageId, ScopeKey, SelectedChoice, Trigger};
 use dupin_extension_host::ActionEffect;
+use dupin_host_services::windows::Catalogue;
 use dupin_js_runtime::{Acted, PageContext, RunError};
 use rune::Tx;
 
@@ -230,6 +231,18 @@ pub(crate) struct Installed {
     pub listing: Vec<Listed>,
     pub problems: Vec<String>,
     pub current_changed: bool,
+}
+
+enum Selection {
+    Collected { expected: Generation, running: Arc<()> },
+    Row(ChosenRow),
+}
+
+struct ChosenRow {
+    kind: Catalogue,
+    id: String,
+    title: String,
+    subtitle: String,
 }
 
 impl Ui {
@@ -522,7 +535,48 @@ impl Ui {
                 return self.answer_extension_row(None, extension, request, tx);
             }
         };
-        self.run_extension_action(extension, action, data.unwrap_or_default());
+        let data = data.unwrap_or_default();
+        let chosen = self.chosen_row(&extension, &action, &data).map(Selection::Row);
+        self.start_extension_action(extension, action, data, None, chosen);
+    }
+
+    fn chosen_row(&self, extension: &str, action: &str, data: &serde_json::Value) -> Option<ChosenRow> {
+        let (kind, (label, _)) = [Catalogue::Windows, Catalogue::Menu]
+            .map(|kind| (kind, kind.action()))
+            .into_iter()
+            .find(|(_, (_, run))| *run == action)?;
+        let id = data.as_str()?;
+        let item = self.session.selected_item()?;
+        let origin = self.session.origins().get(self.session.selected())?;
+        let (provider, _) = self.extensions.registered.get(origin)?;
+        let [primary] = item.actions.as_slice() else {
+            return None;
+        };
+        let dupin_core::View::Text { title, subtitle } = &item.view else {
+            return None;
+        };
+        let dupin_core::Action::Extension {
+            extension: owner,
+            request:
+                ExtensionRequest::Run {
+                    action: handler,
+                    data: Some(value),
+                },
+        } = item.action(&primary.id)?
+        else {
+            return None;
+        };
+        (provider.id == extension
+            && owner == extension
+            && primary.title == label
+            && handler == action
+            && value == data)
+            .then(|| ChosenRow {
+                kind,
+                id: id.to_owned(),
+                title: title.clone(),
+                subtitle: subtitle.clone(),
+            })
     }
 
     fn open_held(&mut self, extension: &Extension, link: &str) {
@@ -623,7 +677,13 @@ impl Ui {
         expected: Generation,
         running: Arc<()>,
     ) -> bool {
-        self.start_extension_action(extension, action, data, None, Some((expected, running)))
+        self.start_extension_action(
+            extension,
+            action,
+            data,
+            None,
+            Some(Selection::Collected { expected, running }),
+        )
     }
 
     pub(super) fn run_bound_extension_action(
@@ -642,7 +702,7 @@ impl Ui {
         action: String,
         data: serde_json::Value,
         bound: Option<super::hotkeys::BoundRow>,
-        selection: Option<(Generation, Arc<()>)>,
+        selection: Option<Selection>,
     ) -> bool {
         let Some(extension) = self.registered_extension(&extension) else {
             let anchor = self.session.anchor();
@@ -652,11 +712,25 @@ impl Ui {
         let anchor = self.session.anchor();
         let page = self.page_context(&extension);
         let bridge = self.extensions.bridge.clone();
-        let (expected, running) = selection.unzip();
-        let Some(call) = bridge
-            .begin(&extension.package, &extension.revision, Trigger::Activation)
-            .filter(|call| expected.is_none() || call.generation == expected)
-        else {
+        let begin = || bridge.begin(&extension.package, &extension.revision, Trigger::Activation);
+        let (call, running) = match selection {
+            Some(Selection::Row(row)) => {
+                let chosen = SelectedChoice {
+                    kind: row.kind,
+                    id: &row.id,
+                    title: &row.title,
+                    subtitle: &row.subtitle,
+                };
+                let call = bridge.begin_choice(&extension.package, &extension.revision, &chosen);
+                (call, None)
+            }
+            Some(Selection::Collected { expected, running }) => (
+                begin().filter(|call| call.generation == Some(expected)),
+                Some(running),
+            ),
+            None => (begin(), None),
+        };
+        let Some(call) = call else {
             self.form_answered(&anchor);
             return false;
         };
@@ -792,9 +866,10 @@ impl Ui {
         };
         match navigated {
             Navigated::Done(effects) => {
-                self.apply(effects, tx);
                 if reveals {
-                    self.show(tx);
+                    self.show_with(tx, |ui, tx| ui.apply(effects, tx));
+                } else {
+                    self.apply(effects, tx);
                 }
             }
             Navigated::Stale | Navigated::NoPage => {}

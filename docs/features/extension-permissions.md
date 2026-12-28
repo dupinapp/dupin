@@ -9,25 +9,25 @@ An extension has no access to host services by default. It declares the services
 }
 ```
 
-| Capability                         | Scope names                                                 | While you type        | Needs an action you chose | macOS access  |
-| ---------------------------------- | ----------------------------------------------------------- | --------------------- | ------------------------- | ------------- |
-| [`http`](#http)                    | `http:<origin>`                                             | GET and HEAD          | Any other method          |               |
-| [`files`](#files)                  | `files:<name>`                                              | Reading, listing      |                           |               |
-| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                              | `background` profiles | Running any other program |               |
-| [`storage`](#storage)              | `storage`, `storage:sync`                                   | Everything            |                           |               |
-| [`dictionary`](#dictionary)        | `dictionary`                                                | Lookups               |                           |               |
-| [`calculator`](#calculator)        | `calculator`                                                | Evaluating            |                           |               |
-| [`snippets`](#snippets)            | `snippets`                                                  |                       | Changing snippets         |               |
-| [`calendar`](#calendar)            | `calendar`                                                  | Reading events        |                           | Calendars     |
-| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`                      | Reading               | Completing one            | Reminders     |
-| [`contacts`](#contacts)            | `contacts:read`                                             | Reading               |                           | Contacts      |
-| [`windows`](#windows)              | `windows:read`, `windows:arrange`                           | Reading               | Moving a window           | Accessibility |
-| [`context`](#context)              | `context:frontmost`, `context:document`                     | Reading               |                           |               |
-| [`apps`](#apps)                    | `apps:read`, `apps:control`                                 | Reading               | Hiding, quitting          |               |
-| [`audio`](#audio)                  | `audio:read`, `audio:control`                               | Reading               | Choosing, volume, mute    |               |
-| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`                       | Reading               | Connecting, disconnecting | Bluetooth     |
-| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:fulltext`, `:paste` | Watching              | Reading, writing, pasting | Yes           |
-| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                                      | Filters               | Kind actions              |               |
+| Capability                         | Scope names                                                      | While you type        | Needs an action you chose                           | macOS access  |
+| ---------------------------------- | ---------------------------------------------------------------- | --------------------- | --------------------------------------------------- | ------------- |
+| [`http`](#http)                    | `http:<origin>`                                                  | GET and HEAD          | Any other method                                    |               |
+| [`files`](#files)                  | `files:<name>`                                                   | Reading, listing      |                                                     |               |
+| [`exec`](#exec)                    | `exec:<name>`, `script:<name>`                                   | `background` profiles | Running any other program                           |               |
+| [`storage`](#storage)              | `storage`, `storage:sync`                                        | Everything            |                                                     |               |
+| [`dictionary`](#dictionary)        | `dictionary`                                                     | Lookups               |                                                     |               |
+| [`calculator`](#calculator)        | `calculator`                                                     | Evaluating            |                                                     |               |
+| [`snippets`](#snippets)            | `snippets`                                                       |                       | Changing snippets                                   |               |
+| [`calendar`](#calendar)            | `calendar`                                                       | Reading events        |                                                     | Calendars     |
+| [`reminders`](#reminders)          | `reminders:read`, `reminders:complete`                           | Reading               | Completing one                                      | Reminders     |
+| [`contacts`](#contacts)            | `contacts:read`                                                  | Reading               |                                                     | Contacts      |
+| [`windows`](#windows)              | `windows:read`, `:list`, `:menu`, `:arrange`, `:focus`, `:press` | Reading, listing      | Moving or focusing a window, running a menu command | Accessibility |
+| [`context`](#context)              | `context:frontmost`, `context:document`                          | Reading               |                                                     |               |
+| [`apps`](#apps)                    | `apps:read`, `apps:control`                                      | Reading               | Hiding, quitting                                    |               |
+| [`audio`](#audio)                  | `audio:read`, `audio:control`                                    | Reading               | Choosing, volume, mute                              |               |
+| [`bluetooth`](#bluetooth)          | `bluetooth:read`, `bluetooth:connect`                            | Reading               | Connecting, disconnecting                           | Bluetooth     |
+| [`clipboard`](#clipboard)          | `clipboard:read`, `:write`, `:watch`, `:fulltext`, `:paste`      | Watching              | Reading, writing, pasting                           | Yes           |
+| [`rows`, `query`](#rows-and-query) | `rows:<kind>`, `query`                                           | Filters               | Kind actions                                        |               |
 
 <details>
 <summary>Every capability declared</summary>
@@ -110,7 +110,7 @@ Settings → Extensions marks an extension with a pending request as **Waiting**
 
 Background commands and GET or HEAD requests can run without a separate action. This can happen as you type or, with clipboard watching allowed, when you copy something while the panel is closed.
 
-Local data includes saved and synced records, command or script output, files and folders, clipboard contents, calendars, contacts, reminders, the app or document in use, window and device information, running apps, search results and search text. Dupin checks each operation. The warning describes possible flows. Dupin does not track which values an extension sends.
+Local data includes saved and synced records, command or script output, files and folders, clipboard contents, calendars, contacts, reminders, the app or document in use, window titles, menu commands, window and device information, running apps, search results and search text. Dupin checks each operation. The warning describes possible flows. Dupin does not track which values an extension sends.
 
 Revoking a scope or turning an extension off takes effect immediately: any in-flight request finishes, but its result and the query's rows are dropped, and re-allowing the scope doesn't bring them back.
 
@@ -119,7 +119,7 @@ Revoking a scope or turning an extension off takes effect immediately: any in-fl
 <details>
 <summary>What needs an action you chose</summary>
 
-While you type, an extension may use allowed read capabilities: GET and HEAD, files, the dictionary, the calculator, calendars, reminders, contacts, the displays and focused window, the app and file you were using, its `storage` (including writes) and any program whose profile you allowed to run in the background. Any other HTTP method, any other program or script, reading, writing or pasting from the clipboard, moving a window, completing a reminder and changing your snippets all require an action you chose. Dupin, not the extension, determines whether a call comes from a query, an event or a user-chosen action.
+While you type, an extension may use allowed read capabilities: GET and HEAD, files, the dictionary, the calculator, calendars, reminders, contacts, the displays and focused window, window titles and menu commands you search for, the app and file you were using, its `storage` (including writes) and any program whose profile you allowed to run in the background. Any other HTTP method, any other program or script, reading, writing or pasting from the clipboard, moving or focusing a window, running a menu command, completing a reminder and changing your snippets all require an action you chose. Dupin, not the extension, determines whether a call comes from a query, an event or a user-chosen action.
 
 </details>
 
@@ -679,12 +679,12 @@ Contacts are the unified cards Contacts displays, in your sort order. A card wit
 
 ## Windows
 
-`"windows": ["read", "arrange"]` lets an extension read the displays and the focused window (`windows.displays()`, `windows.focused()`) and move it (`windows.setFrame(frame)`). Both need macOS Accessibility access. The [Window Management](./window-management.md) example is written this way.
+`"windows": ["read", "arrange"]` lets an extension read the displays and the focused window (`windows.displays()`, `windows.focused()`) and move it (`windows.setFrame(frame)`). `list` and `focus` let it find open windows and switch to one; `menu` and `press` let it find the front app's menu commands and run one. All need macOS Accessibility access. The [Window Management](./window-management.md), [Window Switcher](../../examples/extensions/window-switcher/) and [Menu Search](../../examples/extensions/menu-search/) examples are written this way.
 
 <details>
 <summary>Functions, frames and an example</summary>
 
-Each kind of access is declared separately. Both act on the focused window of the app that was in front when the panel opened, and Accessibility access is asked for only by **Request Access**, or by turning on a bundled extension that ships off.
+Each kind of access is declared separately. `read` and `arrange` act on the focused window of the app that was in front when the panel opened, and Accessibility access is asked for only by **Request Access**, or by turning on a bundled extension that ships off.
 
 ```ts
 import { windows } from 'dupin';
@@ -708,6 +708,27 @@ export const actions: Actions = {
 Frames are in points, in a single coordinate space across all displays: the origin is the primary display's top-left corner and `y` grows downwards. The extension computes where a window goes; Dupin only reads and moves it.
 
 A frame that lies completely off every display fails with `out-of-scope`, and one that isn't finite, starts more than 1,000,000 points from the origin, or isn't above 0 and up to 100,000 points wide and tall fails with `invalid`.
+
+</details>
+
+<details>
+<summary>Switching windows and running menu commands</summary>
+
+| Access  | Function            | Does                                                                                                                                               |
+| ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`  | `windows.list()`    | Open standard windows that have a title, leaving out those reduced to the Dock.                                                                    |
+| `focus` | `windows.focus(id)` | Brings the chosen window forward. Also needs `list`.                                                                                               |
+| `menu`  | `windows.menu()`    | Enabled menu commands of the app that was in front when the panel opened, except the Apple menu's. Some apps fill in a menu only once you open it. |
+| `press` | `windows.press(id)` | Runs the chosen command, which can change or delete data in that app. Also needs `menu`.                                                           |
+
+Both searches return `{ choices, truncated }`. Each choice has a `title`, a `subtitle` and an opaque `id`; `truncated` is `true` when Dupin reached its limits before it had read everything, so tell the user when it is. Show both labels unchanged on a text row and give it a single action, so that you can see what Dupin will do:
+
+- For a window, `{ title: 'Focus Window', run: 'focus', data: id }`.
+- For a menu command, `{ title: 'Run Command', run: 'press', data: id }`.
+
+In that handler, pass the same `id` to `windows.focus` or `windows.press`. It works once, and only for the row you chose.
+
+Only a search can list choices. A new search, leaving the command, closing the panel or changing the extension's access discards them. A row that changes either label, or has another action, fails with `invalid`. An old choice fails with `not-found`, as does a window or command that has changed since; search again.
 
 </details>
 

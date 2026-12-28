@@ -386,6 +386,21 @@ impl services::Reminders for Reminders {
 struct Windows(windows::Service<dupin_mac::window_management::Windows>);
 
 impl services::Windows for Windows {
+    fn choices(
+        &self,
+        kind: windows::Catalogue,
+        until: std::time::Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<windows::Listing, Failure> {
+        if crate::recording::active() {
+            return Err(Failure::new(
+                "unsupported",
+                "A recording cannot inspect windows or menus.",
+            ));
+        }
+        Ok(self.0.choices(kind, until, stop)?)
+    }
+
     fn displays(&self) -> Result<Value, Failure> {
         encoded(self.0.displays().map_err(Failure::from)?)
     }

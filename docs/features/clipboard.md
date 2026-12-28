@@ -118,7 +118,7 @@ Thumbnails are loaded from encrypted storage (or from the file itself, for copie
 <details>
 <summary>Security details</summary>
 
-Copies marked concealed, transient or auto-generated ([nspasteboard.org](http://nspasteboard.org) types) are never read. Dupin also skips copies that report an excluded app as their source or arrive while an excluded app is frontmost. Because Dupin checks which app is frontmost at the polls immediately before and after a copy, switching apps several times within half a second can slip past that check; for secrets, rely on the concealed marker set by password managers.
+Copies marked concealed, transient or auto-generated ([nspasteboard.org](http://nspasteboard.org) types) are never read. Dupin also skips copies that report an excluded app as their source or arrive while an excluded app is frontmost. Because Dupin checks which app is frontmost only at the polls from just before a copy starts until its content is written, switching apps several times within half a second can slip past that check; for secrets, rely on the concealed marker set by password managers.
 
 `retention`, `merge_separator`, `include_images`, `include_files` and `max_entries` are passed to the extension as preferences; `max_entry_bytes`, `max_image_bytes` and app exclusions are enforced by the clipboard service itself and apply to every extension that reads or watches the clipboard. An extension also needs [`clipboard:fulltext`](./extension-permissions.md#clipboard) to receive watched text beyond 64 KiB. With that scope denied, Clipboard History skips these larger copies.
 

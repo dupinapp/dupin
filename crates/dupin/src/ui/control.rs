@@ -74,16 +74,17 @@ impl Ui {
                     call.finish(Err("Busy: picker active".into()));
                     return;
                 }
-                if let Some(query) = query {
-                    if self.session.renaming().is_some() || self.session.destination().is_some() {
-                        let effects = self.session.intent(Intent::Dismiss).unwrap_or_default();
-                        self.apply(effects, tx);
+                self.show_with(tx, |ui, tx| {
+                    if let Some(query) = query {
+                        if ui.session.renaming().is_some() || ui.session.destination().is_some() {
+                            let effects = ui.session.intent(Intent::Dismiss).unwrap_or_default();
+                            ui.apply(effects, tx);
+                        }
+                        ui.action_screen = None;
+                        ui.query = TextEdit::new(query);
+                        ui.edited(tx);
                     }
-                    self.action_screen = None;
-                    self.query = TextEdit::new(query);
-                    self.edited(tx);
-                }
-                self.show(tx);
+                });
                 self.caller_hold.start(tx.clock());
                 call.finish(Ok(serde_json::Value::Null));
             }

@@ -301,6 +301,10 @@ export const reminders = Object.freeze({
 });
 
 export const windows = Object.freeze({
+	list() { return call('windows.list', {}); },
+	menu() { return call('windows.menu', {}); },
+	async focus(id) { await call('windows.focus', { id }); },
+	async press(id) { await call('windows.press', { id }); },
 	async displays() {
 		return (await call('windows.displays', {})).displays;
 	},

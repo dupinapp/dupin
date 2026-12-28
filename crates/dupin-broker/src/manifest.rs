@@ -813,12 +813,16 @@ impl Parser {
         self.set(value, field, |parser, text, field| match text {
             "read" => Some(WindowsAccess::Read),
             "arrange" => Some(WindowsAccess::Arrange),
+            "list" => Some(WindowsAccess::List),
+            "focus" => Some(WindowsAccess::Focus),
+            "menu" => Some(WindowsAccess::Menu),
+            "press" => Some(WindowsAccess::Press),
             _ => {
                 parser.report(
                     "invalid-value",
                     field,
                     format!("`{text}` isn't a windows access"),
-                    Some("Use read or arrange."),
+                    Some("Use read, arrange, list, focus, menu or press."),
                 );
                 None
             }

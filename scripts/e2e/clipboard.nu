@@ -78,7 +78,11 @@ export def clipboard-merge-stage [out: path, cli: record] {
         $DUPIN
     ) | ignore
     for copy in $copies {
-        $copy.text | ^pbcopy
+        if $copy.word == second {
+            copy-slowly $copy.text
+        } else {
+            $copy.text | ^pbcopy
+        }
         poll $out $'clipboard-merge-copied-($copy.word)' $found find --app $DUPIN --name $copy.row --first | ignore
     }
     toggle-copy $out first 'first copy' 'second copy' 1
@@ -109,6 +113,19 @@ export def clipboard-merge-stage [out: path, cli: record] {
         }
     }
     set-clipboard-history $out $cli false
+}
+
+def copy-slowly [text: string] {
+    let script = "
+        ObjC.import('AppKit')
+        function run([text]) {
+            const board = $.NSPasteboard.generalPasteboard
+            board.clearContents
+            delay(1.5)
+            if (!board.setStringForType($(text), $.NSPasteboardTypeString)) throw new Error('The copy failed')
+        }
+    "
+    ^osascript -l JavaScript -e $script $text
 }
 
 def set-clipboard-history [out: path, cli: record, enabled: bool] {

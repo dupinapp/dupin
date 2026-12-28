@@ -12,11 +12,11 @@ export def record [out: path, scenario: closure] {
     let capture = job spawn {
         let recorder = job id
         let watchdog = job spawn {
-            let finished = try { job recv --timeout 5min }
+            let finished = try { job recv --timeout 10min }
             if $finished == null { try { job kill $recorder } }
         }
         let status = try {
-            (generate {|_| {out: (job recv --timeout 5min)} } 0
+            (generate {|_| {out: (job recv --timeout 10min)} } 0
             | to text
             | ^ffmpeg -stdin -hide_banner -y
                 -f avfoundation -framerate 15 -capture_cursor 1 -capture_mouse_clicks 1

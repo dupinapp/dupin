@@ -26,6 +26,16 @@ impl Ui {
     }
 
     pub(super) fn show(&mut self, tx: &mut Tx) {
+        self.show_with(tx, |_, _| {});
+    }
+
+    pub(super) fn show_with(&mut self, tx: &mut Tx, prepare: impl FnOnce(&mut Self, &mut Tx)) {
+        if !self.shown && !self.show_after_close && !rune::tooling::is_headless() {
+            self.front.capture();
+            self.front.begin_search();
+            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
+        }
+        prepare(self, tx);
         if self.closing() {
             self.show_after_close = true;
             return;
@@ -43,10 +53,6 @@ impl Ui {
             self.selection_request = SelectionRequest::Superseded;
         }
         crate::trace::summoned();
-        if !self.shown && !rune::tooling::is_headless() {
-            self.front.capture();
-            crate::extensions::access::refresh_os_access(&self.extensions.bridge, &self.prompts);
-        }
         if let Some(problem) = self.backdrop.refresh() {
             crate::log::warn(problem);
         }
@@ -176,6 +182,8 @@ impl Ui {
         let effects = self.session.end_private_search();
         self.collection.clear();
         self.recorded_key = None;
+        self.front.end_search();
+        self.extensions.bridge.clear_window_choices();
         self.script_entry = None;
         self.script_card = None;
         crate::trace::panel("hide", self.me.is_visible(), self.shown);

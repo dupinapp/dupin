@@ -987,6 +987,7 @@ fn every_example_with_fixtures_passes_them() {
             "date-time",
             "github-work",
             "identifiers",
+            "menu-search",
             "notes-js",
             "port",
             "proc",
@@ -996,6 +997,7 @@ fn every_example_with_fixtures_passes_them() {
             "tailscale",
             "unicode",
             "window-management",
+            "window-switcher",
         ]
     );
 }
