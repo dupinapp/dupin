@@ -1,0 +1,229 @@
+{
+	"fixture": 1,
+	"description": "With working folders denied, only valid local sockets match localhost. A network-only listener copies its actual address and a reused PID with a similar name is left alone.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "sockets",
+				"args": ["-nP", "+c", "0", "-iTCP", "-sTCP:LISTEN", "-iUDP", "-F", "cnPpu"],
+				"status": 0,
+				"stdout": "p42\ncnode\nf1\nPTCP\nn[::1]:8080\nf2\nPTCP\nn*:65536\nf3\nPTCP\nn*:0\nf4\nPTCP\nn:3000\np43\nf1\nPTCP\nn*:1234\np44\ncserver\nf1\nPTCP\nn192.0.2.3:8081\np-1\ncghost\nf1\nPTCP\nn*:8000\n",
+				"stderr": ""
+			},
+			{
+				"profile": "identify",
+				"args": ["-o", "comm=", "-p", "42"],
+				"status": 0,
+				"stdout": "/bin/node-helper\n",
+				"stderr": ""
+			}
+		],
+		"consent": {
+			"exec:directories": "deny"
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "TCP"
+							},
+							{
+								"freshness": 1795694400000
+							}
+						],
+						"actions": [
+							{
+								"title": "Open in Browser",
+								"url": "http://localhost:8080"
+							},
+							{
+								"copy": "localhost:8080",
+								"title": "Copy Address"
+							},
+							{
+								"copy": "8080",
+								"title": "Copy Port"
+							},
+							{
+								"run": {
+									"action": "terminate",
+									"data": {
+										"name": "node",
+										"pid": 42
+									}
+								},
+								"title": "Terminate"
+							}
+						],
+						"id": "TCP-8080-42",
+						"keywords": ["node", "42", "localhost"],
+						"subtitle": "node · 42 · [::1]",
+						"title": "8080"
+					},
+					{
+						"accessories": [
+							{
+								"tag": "TCP"
+							},
+							{
+								"freshness": 1795694400000
+							}
+						],
+						"actions": [
+							{
+								"copy": "192.0.2.3:8081",
+								"title": "Copy Address"
+							},
+							{
+								"copy": "8081",
+								"title": "Copy Port"
+							},
+							{
+								"run": {
+									"action": "terminate",
+									"data": {
+										"name": "server",
+										"pid": 44
+									}
+								},
+								"title": "Terminate"
+							}
+						],
+						"id": "TCP-8081-44",
+						"keywords": ["server", "44"],
+						"subtitle": "server · 44 · 192.0.2.3",
+						"title": "8081"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "localhost",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "TCP"
+							},
+							{
+								"freshness": 1795694400000
+							}
+						],
+						"actions": [
+							{
+								"title": "Open in Browser",
+								"url": "http://localhost:8080"
+							},
+							{
+								"copy": "localhost:8080",
+								"title": "Copy Address"
+							},
+							{
+								"copy": "8080",
+								"title": "Copy Port"
+							},
+							{
+								"run": {
+									"action": "terminate",
+									"data": {
+										"name": "node",
+										"pid": 42
+									}
+								},
+								"title": "Terminate"
+							}
+						],
+						"id": "TCP-8080-42",
+						"keywords": ["node", "42", "localhost"],
+						"subtitle": "node · 42 · [::1]",
+						"title": "8080"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Terminate",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "terminate",
+						"data": {
+							"name": "node",
+							"pid": 42
+						}
+					}
+				},
+				"toasts": ["PID 42 now belongs to another program, so Dupin left it alone"]
+			}
+		},
+		{
+			"query": "8081",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "TCP"
+							},
+							{
+								"freshness": 1795694400000
+							}
+						],
+						"actions": [
+							{
+								"copy": "192.0.2.3:8081",
+								"title": "Copy Address"
+							},
+							{
+								"copy": "8081",
+								"title": "Copy Port"
+							},
+							{
+								"run": {
+									"action": "terminate",
+									"data": {
+										"name": "server",
+										"pid": 44
+									}
+								},
+								"title": "Terminate"
+							}
+						],
+						"id": "TCP-8081-44",
+						"keywords": ["server", "44"],
+						"subtitle": "server · 44 · 192.0.2.3",
+						"title": "8081"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy Address",
+			"expect": {
+				"effect": {
+					"copy": "192.0.2.3:8081"
+				}
+			}
+		}
+	]
+}

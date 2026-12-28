@@ -9,6 +9,16 @@
 		"main": "main.ts",
 		"match": "words",
 		"preferences": {
+			"mergeSeparator": {
+				"type": "select",
+				"title": "Separate merged copies with",
+				"options": [
+					"newline",
+					"comma",
+					"space"
+				],
+				"default": "newline"
+			},
 			"retention": {
 				"type": "select",
 				"title": "Keep copies for",
