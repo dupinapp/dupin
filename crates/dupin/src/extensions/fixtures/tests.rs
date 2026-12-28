@@ -869,11 +869,14 @@ fn every_example_with_fixtures_passes_them() {
         [
             "audio",
             "change-case",
+            "github-work",
             "notes-js",
             "port",
             "proc",
             "reminders",
             "repo",
+            "ssh",
+            "tailscale",
             "window-management"
         ]
     );

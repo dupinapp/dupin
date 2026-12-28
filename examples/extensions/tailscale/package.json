@@ -1,0 +1,30 @@
+{
+	"name": "tailscale",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Tailscale Devices",
+		"keyword": "tailscale",
+		"icon": "sf:network",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"devices": {
+					"args": [
+						"status",
+						"--json"
+					],
+					"background": true,
+					"output": true,
+					"outputBytes": 1048576
+				},
+				"connect": {
+					"program": "/usr/bin/open",
+					"args": [
+						"ssh://{target}"
+					]
+				}
+			}
+		}
+	}
+}

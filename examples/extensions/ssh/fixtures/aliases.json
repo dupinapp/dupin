@@ -1,0 +1,82 @@
+{
+	"fixture": 1,
+	"description": "Only literal Host aliases can be copied.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"files": {
+			"config": "Host build staging copy_only *.example !hidden -bad user@server # ignored\n  HostName internal\nHOST=BUILD\nInclude more\nMatch exec something\nHost \"quoted name\"\n"
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "build",
+								"title": "Copy SSH Target"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "build"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "build",
+						"title": "build"
+					},
+					{
+						"actions": [
+							{
+								"copy": "staging",
+								"title": "Copy SSH Target"
+							},
+							{
+								"run": {
+									"action": "connect",
+									"data": "staging"
+								},
+								"title": "Connect via SSH"
+							}
+						],
+						"id": "staging",
+						"title": "staging"
+					},
+					{
+						"actions": [
+							{
+								"copy": "copy_only",
+								"title": "Copy SSH Target"
+							}
+						],
+						"id": "copy_only",
+						"title": "copy_only"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy SSH Target",
+			"expect": {
+				"effect": {
+					"copy": "build"
+				}
+			}
+		}
+	]
+}
