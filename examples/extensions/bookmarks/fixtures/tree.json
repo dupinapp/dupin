@@ -1,0 +1,100 @@
+{
+	"fixture": 1,
+	"description": "Search a nested Chromium bookmark by name and host. Reject unsafe targets and refused hosts.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"files": {
+			"bookmarks": "{\"roots\":{\"bookmark_bar\":{\"type\":\"folder\",\"children\":[{\"type\":\"folder\",\"name\":\"Study\",\"children\":[{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://docs.example.org/guide?q=a&b=2\",\"id\":\"1\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"javascript:alert(1)\",\"id\":\"2\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"file:///tmp/x\",\"id\":\"3\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://a@docs.example.org\",\"id\":\"4\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://bad..example\",\"id\":\"5\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://example.org:65536\",\"id\":\"6\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://example.org/%xx\",\"id\":\"7\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://example.org\\\\@evil.org\",\"id\":\"8\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://example.org/\\n\",\"id\":\"9\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://xn--bcher-kva.example/guide\",\"id\":\"10\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"http://192.168.1.1/guide\",\"id\":\"11\"},{\"type\":\"url\",\"name\":\"Guide\",\"url\":\"https://example.org./guide\",\"id\":\"12\"}]}]}}}"
+		}
+	},
+	"steps": [
+		{
+			"query": "guide",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://docs.example.org/guide?q=a&b=2"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-1",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "DOCS.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://docs.example.org/guide?q=a&b=2"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-1",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "study",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://docs.example.org/guide?q=a&b=2"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-1",
+						"subtitle": "https://docs.example.org/guide?q=a&b=2",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "missing",
+			"expect": {
+				"rows": []
+			}
+		}
+	]
+}

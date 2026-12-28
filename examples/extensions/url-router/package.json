@@ -1,0 +1,66 @@
+{
+	"name": "url-router",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "URL Router",
+		"keyword": "route",
+		"icon": "sf:safari",
+		"main": "main.ts",
+		"preferences": {
+			"routes": {
+				"type": "text",
+				"title": "Preferred browsers, e.g. example.org=chrome-one, docs.example.org=safari",
+				"default": ""
+			}
+		},
+		"provides": {
+			"kinds": {
+				"url": {
+					"choose": {
+						"field": "url"
+					}
+				}
+			}
+		},
+		"capabilities": {
+			"rows": {
+				"url": [
+					"url"
+				]
+			},
+			"exec": {
+				"safari": {
+					"program": "/usr/bin/open",
+					"args": [
+						"-a",
+						"/Applications/Safari.app",
+						"{url}"
+					]
+				},
+				"chrome": {
+					"program": "/usr/bin/open",
+					"args": [
+						"-n",
+						"-a",
+						"/Applications/Google Chrome.app",
+						"--args",
+						"--profile-directory=Default",
+						"{url}"
+					]
+				},
+				"chrome-one": {
+					"program": "/usr/bin/open",
+					"args": [
+						"-n",
+						"-a",
+						"/Applications/Google Chrome.app",
+						"--args",
+						"--profile-directory=Profile 1",
+						"{url}"
+					]
+				}
+			}
+		}
+	}
+}

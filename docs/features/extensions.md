@@ -389,6 +389,8 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 | [SSH Aliases](../../examples/extensions/ssh/)                 | `ssh`       | Copies host aliases, or opens a connection after confirmation.                    |
 | [Tailscale Devices](../../examples/extensions/tailscale/)     | `tailscale` | Copies peer names and addresses, or starts SSH after confirmation.                |
 | [Worktrees](../../examples/extensions/worktree/)              | `wt`        | Finds checked-out branches and linked worktrees of ghq repositories.              |
+| [Bookmarks](../../examples/extensions/bookmarks/)             | `bm`        | Searches a Chromium bookmarks file you choose.                                    |
+| [URL Router](../../examples/extensions/url-router/)           | `route`     | Opens an HTTP(S) link in Safari or a Chrome profile.                              |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 

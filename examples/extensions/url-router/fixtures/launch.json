@@ -1,0 +1,106 @@
+{
+	"fixture": 1,
+	"description": "Safari and Chrome Default launches succeed, and a refused launch shows a message.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "safari",
+				"args": ["-a", "/Applications/Safari.app", "https://example.org/safari"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "chrome",
+				"args": [
+					"-n",
+					"-a",
+					"/Applications/Google Chrome.app",
+					"--args",
+					"--profile-directory=Default",
+					"https://example.org/default"
+				],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			},
+			{
+				"profile": "safari",
+				"args": ["-a", "/Applications/Safari.app", "https://example.org/failed"],
+				"status": 1,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "https://example.org/safari"
+		},
+		{
+			"activate": "Open in Safari",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "open",
+						"data": {
+							"profile": "safari",
+							"url": "https://example.org/safari"
+						}
+					}
+				},
+				"panel": "hide"
+			}
+		},
+		{
+			"query": "https://example.org/default"
+		},
+		{
+			"select": 1
+		},
+		{
+			"activate": "Open in Chrome · Default",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "open",
+						"data": {
+							"profile": "chrome",
+							"url": "https://example.org/default"
+						}
+					}
+				},
+				"panel": "hide"
+			}
+		},
+		{
+			"query": "https://example.org/failed"
+		},
+		{
+			"activate": "Open in Safari",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "open",
+						"data": {
+							"profile": "safari",
+							"url": "https://example.org/failed"
+						}
+					}
+				},
+				"toasts": ["Could not open this address"]
+			}
+		}
+	]
+}

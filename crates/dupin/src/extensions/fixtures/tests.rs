@@ -1162,6 +1162,7 @@ fn every_example_with_fixtures_passes_them() {
         [
             "audio",
             "bluetooth",
+            "bookmarks",
             "change-case",
             "colour",
             "date-time",
@@ -1177,6 +1178,7 @@ fn every_example_with_fixtures_passes_them() {
             "ssh",
             "tailscale",
             "unicode",
+            "url-router",
             "window-management",
             "window-switcher",
             "worktree",
