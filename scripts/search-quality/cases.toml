@@ -1033,6 +1033,12 @@ query = "touch"
 tags = ["word-start"]
 
 [[cases]]
+id = "word.1password"
+intent = "app:1Password"
+query = "pass"
+tags = ["word-start"]
+
+[[cases]]
 id = "word.camel-edit"
 intent = "app:TextEdit"
 query = "edit"
@@ -1580,6 +1586,13 @@ id = "history.1pa"
 intent = "app:1Password"
 query = "1pa"
 tags = ["history"]
+
+[[cases]]
+id = "history.1password-pass"
+intent = "app:1Password"
+query = "pass"
+history = ["base", "password-manager"]
+tags = ["history", "word-start"]
 
 [[cases]]
 id = "history.mu"

@@ -2,16 +2,15 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use dupin_broker::PackageId;
+use dupin_broker::{PackageId, StorageBounds};
 use dupin_storage::{Error, Limits, Store, Sweeper};
 use sha2::{Digest, Sha256};
 
 use crate::services::Failure;
+use crate::watch::WatchedFile;
 
 const NAMESPACE_PREFIX: &str = "ext-";
-const MAX_QUOTA_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_RETENTION_DAYS: u32 = 3650;
-const MAX_ENTRIES: usize = 10_000;
+pub(crate) const MAX_ENTRIES: usize = 10_000;
 pub(crate) const MAX_ITEM_BYTES: u64 = 1024 * 1024;
 const MAX_STORED_ITEM_BYTES: u64 =
     MAX_ITEM_BYTES + dupin_host_services::clipboard::MAX_WATCHED_IMAGE_BYTES as u64;
@@ -52,12 +51,16 @@ pub fn synced_namespace(source: &str, package: &PackageId) -> String {
 }
 
 pub(crate) fn limits(quota_bytes: u64, retention_days: Option<u32>) -> Limits {
-    let quota = quota_bytes.clamp(1, MAX_QUOTA_BYTES);
+    let bounds = StorageBounds {
+        quota_bytes,
+        retention_days,
+    }
+    .clamped();
     Limits {
-        max_age: retention_days.map(|days| DAY * days.clamp(1, MAX_RETENTION_DAYS)),
+        max_age: bounds.retention_days.map(|days| DAY * days),
         max_entries: MAX_ENTRIES,
-        max_total_bytes: quota,
-        max_item_bytes: quota.min(MAX_STORED_ITEM_BYTES),
+        max_total_bytes: bounds.quota_bytes,
+        max_item_bytes: bounds.quota_bytes.min(MAX_STORED_ITEM_BYTES),
     }
 }
 
@@ -67,7 +70,68 @@ pub struct Namespace {
     store: RwLock<Option<Arc<Store>>>,
 }
 
+pub(crate) struct Reader<'a>(&'a Namespace);
+
+impl<'a> Reader<'a> {
+    pub(crate) fn attachments(self) -> Attachments<'a> {
+        Attachments(self.0)
+    }
+
+    pub(crate) fn get(self, id: &dupin_storage::RecordId) -> Result<Option<dupin_storage::Record>, Failure> {
+        self.0.with(|store| store.get(id))
+    }
+
+    pub(crate) fn list(
+        self,
+        before: Option<&dupin_storage::Cursor>,
+        limit: usize,
+        oldest_first: bool,
+    ) -> Result<dupin_storage::Page, Failure> {
+        self.0
+            .with(|store| store.list_ordered(before, limit, oldest_first))
+    }
+
+    pub(crate) fn changes(
+        self,
+        since: &str,
+        max_bytes: u64,
+    ) -> Result<Option<dupin_storage::Changes>, Failure> {
+        self.0.with(|store| store.changes(since, max_bytes))
+    }
+
+    pub(crate) fn checkpoint(self) -> Result<(String, dupin_storage::Usage), Failure> {
+        self.0.with(Store::checkpoint)
+    }
+}
+
+pub(crate) struct Attachments<'a>(&'a Namespace);
+
+impl Attachments<'_> {
+    pub(crate) fn blob(
+        self,
+        handle: &dupin_storage::BlobHandle,
+    ) -> Result<impl AsRef<[u8]> + use<>, Failure> {
+        self.0.with(|store| store.read_blob(handle))
+    }
+
+    pub(crate) fn matches_file(&self, path: &str, handle: &str) -> Result<bool, Failure> {
+        Ok(self.0.file_handle(path)? == handle)
+    }
+}
+
 impl Namespace {
+    pub(crate) fn reader(&self) -> Reader<'_> {
+        Reader(self)
+    }
+
+    pub(crate) fn issue_file_handle(&self, file: WatchedFile<'_>) -> Result<String, Failure> {
+        self.file_handle(file.path())
+    }
+
+    fn file_handle(&self, path: &str) -> Result<String, Failure> {
+        self.with(|store| Ok(store.host_tag("clipboard file", path)))
+    }
+
     pub fn with<R>(&self, op: impl FnOnce(&Store) -> Result<R, Error>) -> Result<R, Failure> {
         let store = self.store.read().unwrap_or_else(PoisonError::into_inner);
         let store = store
@@ -260,6 +324,10 @@ impl crate::services::Storage for PackageStorage {
         drop(open);
         deleted
     }
+
+    fn has_records(&self, namespace: &str) -> bool {
+        self.storage.has_records(namespace)
+    }
 }
 
 fn failure(error: Error) -> Failure {
@@ -267,7 +335,9 @@ fn failure(error: Error) -> Failure {
         Error::QuotaExceeded { .. } | Error::TooLarge { .. } => "quota-exceeded",
         Error::TooManyBlobs { .. } => "too-large",
         Error::NotFound | Error::Corrupt(_) => "not-found",
-        Error::Key(_) | Error::WrongKey | Error::NewerFormat | Error::Busy => "unavailable",
+        Error::Key(_) | Error::WrongKey | Error::NewerFormat | Error::Busy | Error::Unreadable(_) => {
+            "unavailable"
+        }
         Error::Io(_) | Error::InvalidNamespace(_) | Error::InvalidLimits(_) | Error::Json(_) => "failed",
     };
     Failure::new(code, error.to_string())
@@ -312,9 +382,9 @@ mod tests {
             }
         );
         let widest = limits(u64::MAX, Some(u32::MAX));
-        assert_eq!(widest.max_total_bytes, MAX_QUOTA_BYTES);
+        assert_eq!(widest.max_total_bytes, 64 * 1024 * 1024);
         assert_eq!(widest.max_item_bytes, MAX_STORED_ITEM_BYTES);
-        assert_eq!(widest.max_age, Some(DAY * MAX_RETENTION_DAYS));
+        assert_eq!(widest.max_age, Some(DAY * 3650));
         assert_eq!(limits(0, None).max_total_bytes, 1);
         assert_eq!(limits(0, None).max_age, None);
     }

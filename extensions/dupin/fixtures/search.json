@@ -45,7 +45,7 @@
 						],
 						"id": "#0",
 						"subtitle": "Every setting and its default",
-						"title": "Settings and config.toml"
+						"title": "Settings and config.jsonc"
 					}
 				],
 				"selected": 0

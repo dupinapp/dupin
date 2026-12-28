@@ -1,6 +1,7 @@
 use std::sync::Mutex;
+use std::time::Instant;
 
-use dupin_broker::{OsAccess, OsPermission};
+use dupin_broker::{OsAccess, OsPermission, displayable};
 use serde::{Deserialize, Serialize};
 
 use crate::service::{Authority, ServiceError, bounded};
@@ -67,11 +68,48 @@ pub struct Window {
     pub app: App,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Catalogue {
+    Windows,
+    Menu,
+}
+
+impl Catalogue {
+    pub fn action(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Windows => ("Focus Window", "focus"),
+            Self::Menu => ("Run Command", "press"),
+        }
+    }
+}
+
+pub trait Target: Send {
+    fn activate(self: Box<Self>, authority: Authority<'_>) -> Result<(), ServiceError>;
+}
+
+pub struct Choice {
+    pub title: String,
+    pub subtitle: String,
+    pub target: Box<dyn Target>,
+}
+
+#[derive(Default)]
+pub struct Listing {
+    pub choices: Vec<Choice>,
+    pub truncated: bool,
+}
+
 pub trait Windows: Send + Sync {
     fn access(&self) -> OsAccess;
     fn displays(&self) -> Result<Vec<Display>, ServiceError>;
     fn focused(&self) -> Result<Option<Window>, ServiceError>;
     fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError>;
+    fn choices(
+        &self,
+        kind: Catalogue,
+        until: Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Listing, ServiceError>;
 }
 
 pub struct Service<W> {
@@ -135,12 +173,32 @@ impl<W: Windows> Service<W> {
         self.backend.set_frame(frame, authority)
     }
 
+    pub fn choices(
+        &self,
+        kind: Catalogue,
+        until: Instant,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Listing, ServiceError> {
+        self.allowed()?;
+        let mut listing = self.backend.choices(kind, until, stop)?;
+        listing.choices.retain_mut(|choice| {
+            drop_invisible(&mut choice.title);
+            drop_invisible(&mut choice.subtitle);
+            !choice.title.trim().is_empty()
+        });
+        Ok(listing)
+    }
+
     fn allowed(&self) -> Result<(), ServiceError> {
         match ServiceError::from_access(PERMISSION, self.backend.access()) {
             Some(error) => Err(error),
             None => Ok(()),
         }
     }
+}
+
+fn drop_invisible(text: &mut String) {
+    text.retain(|ch| displayable(ch.encode_utf8(&mut [0; 4])));
 }
 
 #[derive(Debug)]
@@ -177,6 +235,10 @@ impl Windows for Fixture {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone())
+    }
+
+    fn choices(&self, _: Catalogue, _: Instant, _: &dyn Fn() -> bool) -> Result<Listing, ServiceError> {
+        Ok(Listing::default())
     }
 
     fn set_frame(&self, frame: Frame, authority: Authority<'_>) -> Result<Frame, ServiceError> {

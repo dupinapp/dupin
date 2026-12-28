@@ -40,19 +40,18 @@ impl Ui {
         if std::mem::take(&mut self.selection_request) != SelectionRequest::Reading {
             return;
         }
-        match result {
+        self.show_with(tx, |ui, tx| match result {
             Selection::Text(text) => {
-                self.query = selection_query(&text);
-                self.typed_at = tx.clock();
-                let effects = self.session.set_literal_query(&self.query.text);
-                self.apply(effects, tx);
+                ui.query = selection_query(&text);
+                ui.typed_at = tx.clock();
+                let effects = ui.session.set_literal_query(&ui.query.text);
+                ui.apply(effects, tx);
             }
             Selection::Empty => {}
             Selection::PermissionRequired => {
-                self.selection_permission_required = !accessibility::is_trusted();
+                ui.selection_permission_required = !accessibility::is_trusted();
             }
-        }
-        self.show(tx);
+        });
         tx.focus_when_shown("query", false);
     }
 }

@@ -1,0 +1,331 @@
+{
+	"fixture": 1,
+	"description": "Paired devices list by connection; connecting and disconnecting update them.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "settings",
+				"args": ["x-apple.systempreferences:com.apple.BluetoothSettings"],
+				"status": 0,
+				"stdout": "",
+				"stderr": ""
+			}
+		],
+		"bluetooth": {
+			"devices": [
+				{
+					"address": "AA:BB:CC:DD:EE:01",
+					"connected": false,
+					"kind": "headphones",
+					"name": "Studio Headphones"
+				},
+				{
+					"address": "AA:BB:CC:DD:EE:02",
+					"connected": true,
+					"kind": "keyboard",
+					"name": "Desk Keyboard"
+				},
+				{
+					"address": "AA:BB:CC:DD:EE:03",
+					"connected": false,
+					"kind": "speaker",
+					"name": "Kitchen Speaker"
+				}
+			]
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Connected"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "disconnect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:02"
+									}
+								},
+								"title": "Disconnect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:02",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:keyboard",
+						"id": "AA:BB:CC:DD:EE:02",
+						"keywords": ["Keyboard", "connected"],
+						"section": "Connected",
+						"subtitle": "Keyboard",
+						"title": "Desk Keyboard"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:01"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:01",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:headphones",
+						"id": "AA:BB:CC:DD:EE:01",
+						"keywords": ["Headphones", "disconnected"],
+						"section": "Not Connected",
+						"subtitle": "Headphones",
+						"title": "Studio Headphones"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:03"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:03",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:hifispeaker",
+						"id": "AA:BB:CC:DD:EE:03",
+						"keywords": ["Speaker", "disconnected"],
+						"section": "Not Connected",
+						"subtitle": "Speaker",
+						"title": "Kitchen Speaker"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "headphones",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:01"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:01",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:headphones",
+						"id": "AA:BB:CC:DD:EE:01",
+						"keywords": ["Headphones", "disconnected"],
+						"subtitle": "Headphones",
+						"title": "Studio Headphones"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Connect",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "connect",
+						"data": {
+							"address": "AA:BB:CC:DD:EE:01"
+						}
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Connected Studio Headphones"]
+			}
+		},
+		{
+			"query": "headphones",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Connected"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "disconnect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:01"
+									}
+								},
+								"title": "Disconnect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:01",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:headphones",
+						"id": "AA:BB:CC:DD:EE:01",
+						"keywords": ["Headphones", "connected"],
+						"subtitle": "Headphones",
+						"title": "Studio Headphones"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Disconnect",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "disconnect",
+						"data": {
+							"address": "AA:BB:CC:DD:EE:01"
+						}
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Disconnected Studio Headphones"]
+			}
+		},
+		{
+			"query": "keyboard",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "Connected"
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "disconnect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:02"
+									}
+								},
+								"title": "Disconnect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:02",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:keyboard",
+						"id": "AA:BB:CC:DD:EE:02",
+						"keywords": ["Keyboard", "connected"],
+						"subtitle": "Keyboard",
+						"title": "Desk Keyboard"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Disconnect",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "disconnect",
+						"data": {
+							"address": "AA:BB:CC:DD:EE:02"
+						}
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Disconnected Desk Keyboard"]
+			}
+		},
+		{
+			"activate": "Open Bluetooth Settings",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "settings",
+						"data": null
+					}
+				},
+				"panel": "hide"
+			}
+		}
+	]
+}

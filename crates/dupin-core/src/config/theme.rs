@@ -1,8 +1,12 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::item::{SYMBOL_PREFIX, is_symbol_name};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[schemars(
+    description = "\"off\", \"flow\", a package's shader as \"ext:<package>/<shader>\", or the path to a WGSL file."
+)]
 #[serde(from = "String", into = "String")]
 pub enum Backdrop {
     Flow,
@@ -48,7 +52,7 @@ impl From<Backdrop> for String {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields, try_from = "ThemeValues")]
 pub struct Theme {
     pub panel_width: u16,
@@ -62,7 +66,10 @@ pub struct Theme {
     pub dark: Colors,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[schemars(
+    description = "\"system\" (San Francisco), \"monospace\" (SF Mono), or an installed family's name."
+)]
 #[serde(from = "String", into = "String")]
 pub enum FontFamily {
     #[default]
@@ -91,7 +98,8 @@ impl From<FontFamily> for String {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[schemars(description = "\"sf:\" and an SF Symbol's name, or up to 8 characters of text.")]
 #[serde(from = "String", into = "String")]
 pub enum SearchIcon {
     Symbol(String),
@@ -126,29 +134,53 @@ impl From<SearchIcon> for String {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Colors {
+    #[schemars(description = "The panel's background tint, as #RRGGBB.")]
     pub background: Option<String>,
+    #[schemars(description = "The primary text colour, as #RRGGBB.")]
     pub text: Option<String>,
+    #[schemars(description = "The secondary text colour, as #RRGGBB.")]
     pub secondary: Option<String>,
+    #[schemars(description = "The accent colour, as #RRGGBB.")]
     pub accent: Option<String>,
+    #[schemars(description = "The text colour on the selected row, as #RRGGBB.")]
     pub selected_text: Option<String>,
+    #[schemars(description = "The hover colour, as #RRGGBB.")]
     pub hover: Option<String>,
+    #[schemars(description = "The colour of separator lines, as #RRGGBB.")]
     pub separator: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 struct ThemeValues {
+    #[schemars(description = "The panel's width, from 400 to 1200 points.")]
     panel_width: u16,
+    #[schemars(
+        description = "Each result row's height, from 52 to 100 points and at least 3 × font_size + 7."
+    )]
     row_height: u16,
+    #[schemars(description = "The panel's corner radius, from 0 to 32 points; applies after a relaunch.")]
     corner_radius: u16,
+    #[schemars(
+        description = "How opaque the theme background is over Liquid Glass, from 0 to 100 per cent."
+    )]
     background_opacity: u8,
+    #[schemars(description = "The font size, from 12 to 20 points.")]
     font_size: u16,
+    #[schemars(
+        description = "The font: \"system\" (San Francisco), \"monospace\" (SF Mono), or an installed family's name; a comma-separated list tries each in order."
+    )]
     font_family: FontFamily,
+    #[schemars(
+        description = "What stands before the query field: \"sf:\" and an SF Symbol's name, or up to 8 characters of text."
+    )]
     search_icon: SearchIcon,
+    #[schemars(description = "Colours used in light appearance; an omitted colour uses the system palette.")]
     light: Colors,
+    #[schemars(description = "Colours used in dark appearance; an omitted colour uses the system palette.")]
     dark: Colors,
 }
 impl Default for Theme {
@@ -255,7 +287,11 @@ mod tests {
     #[test]
     fn reads_the_backdrop() {
         assert_eq!(Config::default().backdrop, Backdrop::Off);
-        let read = |v: &str| Config::parse(&format!("backdrop = \"{v}\"")).unwrap().backdrop;
+        let read = |v: &str| {
+            Config::parse(&format!(r#"{{ "backdrop": "{v}" }}"#))
+                .unwrap()
+                .backdrop
+        };
         assert_eq!(read("off"), Backdrop::Off);
         assert_eq!(read("flow"), Backdrop::Flow);
         assert_eq!(
@@ -275,26 +311,43 @@ mod tests {
 
     #[test]
     fn themes_round_trip_and_reject_invalid_geometry_and_colors() {
-        let config = Config::parse("[theme]\npanel_width = 400\nrow_height = 100\nfont_size = 20\nfont_family = \"monospace\"\n[theme.dark]\naccent = \"#123456\"").unwrap();
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        let config = Config::parse(
+            r##"{
+  "theme": {
+    "panel_width": 400,
+    "row_height": 100,
+    "font_size": 20,
+    "font_family": "monospace",
+    "dark": { "accent": "#123456" }
+  }
+}"##,
+        )
+        .unwrap();
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
         for field in [
-            "panel_width = 399",
-            "panel_width = 1201",
-            "row_height = 51",
-            "row_height = 101",
-            "font_size = 11",
-            "font_size = 21",
-            "corner_radius = 33",
-            "font_size = 20",
-            "panel_width = nan",
-            "row_height = inf",
-            "corner_radius = -1",
-            "font_family = \"\"",
-            "font_family = \"   \"",
-            "light.accent = \"#GG0000\"",
-            "dark.text = \"red\"",
+            r#""panel_width": 399"#,
+            r#""panel_width": 1201"#,
+            r#""row_height": 51"#,
+            r#""row_height": 101"#,
+            r#""font_size": 11"#,
+            r#""font_size": 21"#,
+            r#""corner_radius": 33"#,
+            r#""font_size": 20"#,
+            r#""panel_width": NaN"#,
+            r#""row_height": Infinity"#,
+            r#""corner_radius": -1"#,
+            r#""font_family": """#,
+            r#""font_family": "   ""#,
+            r##""light": { "accent": "#GG0000" }"##,
+            r#""dark": { "text": "red" }"#,
         ] {
-            assert!(Config::parse(&format!("[theme]\n{field}")).is_err(), "{field}");
+            assert!(
+                Config::parse(&format!(r#"{{ "theme": {{ {field} }} }}"#)).is_err(),
+                "{field}"
+            );
         }
         assert_eq!(Config::parse("").unwrap().theme, Theme::default());
     }
@@ -302,7 +355,7 @@ mod tests {
     #[test]
     fn search_icon_is_a_symbol_or_short_text() {
         use super::SearchIcon;
-        let read = |v: &str| Config::parse(&format!("[theme]\nsearch_icon = \"{v}\""));
+        let read = |v: &str| Config::parse(&format!(r#"{{ "theme": {{ "search_icon": "{v}" }} }}"#));
         assert_eq!(
             Theme::default().search_icon,
             SearchIcon::Symbol("magnifyingglass".into())
@@ -320,14 +373,17 @@ mod tests {
             assert!(read(value).is_err(), "{value}");
         }
         let config = read("sf:moon.fill").unwrap();
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
     }
 
     #[test]
     fn font_family_names_installed_fonts() {
         use super::FontFamily;
         let family = |v: &str| {
-            Config::parse(&format!("[theme]\nfont_family = \"{v}\""))
+            Config::parse(&format!(r#"{{ "theme": {{ "font_family": "{v}" }} }}"#))
                 .unwrap()
                 .theme
                 .font_family
@@ -342,7 +398,10 @@ mod tests {
             family("Iosevka, JetBrains Mono"),
             FontFamily::Named("Iosevka, JetBrains Mono".into())
         );
-        let config = Config::parse("[theme]\nfont_family = \"JetBrains Mono\"").unwrap();
-        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+        let config = Config::parse(r#"{ "theme": { "font_family": "JetBrains Mono" } }"#).unwrap();
+        assert_eq!(
+            Config::parse(&serde_json::to_string(&config).unwrap()).unwrap(),
+            config
+        );
     }
 }

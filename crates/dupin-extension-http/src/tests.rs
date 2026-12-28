@@ -307,6 +307,39 @@ fn in_scope_redirects_are_followed_with_fetch_semantics() {
 }
 
 #[test]
+fn withdrawing_access_during_resolution_stops_a_post_including_on_redirect() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for withdraw_at in [1, 2] {
+        let target = Server::respond(OK_JSON);
+        let landing = format!("http://localhost:{}", target.port);
+        let start = Server::start(redirect_to(format!("{landing}/"), 307));
+        let url = format!("http://localhost:{}", start.port);
+        let scope = scope(&[(&url, &[Method::Post]), (&landing, &[Method::Post])]);
+        let lookups = Arc::new(AtomicUsize::new(0));
+        let resolver = lookups.clone();
+        let http = HttpService::for_tests(
+            HttpConfig::default(),
+            Arc::new(move |host, port| {
+                resolver.fetch_add(1, Ordering::SeqCst);
+                loopback_resolver()(host, port)
+            }),
+        );
+        let request = Request {
+            method: Method::Post,
+            ..Request::get(url)
+        };
+        let result = http.fetch_authorized(request, &scope, &CancelToken::new(), || {
+            lookups.load(Ordering::SeqCst) < withdraw_at
+        });
+        assert_matches!(result, Err(HttpError::Revoked));
+        assert_eq!(lookups.load(Ordering::SeqCst), withdraw_at);
+        assert_eq!(start.requests().len(), withdraw_at - 1);
+        assert!(target.requests().is_empty());
+    }
+}
+
+#[test]
 fn a_redirect_that_keeps_the_method_needs_that_method_in_scope() {
     let target = Server::respond(OK_JSON);
     let start = Server::start(redirect_to(format!("{}/", target.origin()), 307));

@@ -1,0 +1,291 @@
+{
+	"fixture": 1,
+	"description": "Only links to a github.com pull request are kept, and titles stay on one line.",
+	"environment": {
+		"now": "2026-12-01T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "reviews",
+				"args": [
+					"search",
+					"prs",
+					"--review-requested=@me",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=title,url,isDraft"
+				],
+				"status": 0,
+				"stdout": "[{\"title\": \"Another host\", \"url\": \"https://github.com.evil.example/example/widgets/pull/1\"}, {\"title\": \"Credentials\", \"url\": \"https://github.com@evil.example/example/widgets/pull/2\"}, {\"title\": \"Adds a query\", \"url\": \"https://github.com/example/widgets/pull/3?next=evil\"}, {\"title\": \"Leaves the repository\", \"url\": \"https://github.com/example/../pull/4\"}, {\"title\": \"An issue\", \"url\": \"https://github.com/example/widgets/issues/5\"}, {}, null, {\"title\": \"Two\\nlines\\u202e reversed\", \"url\": \"https://github.com/example/widgets/pull/6\", \"isDraft\": false}]",
+				"stderr": ""
+			},
+			{
+				"profile": "authored",
+				"args": [
+					"search",
+					"prs",
+					"--author=@me",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=title,url,isDraft"
+				],
+				"status": 0,
+				"stdout": "[]",
+				"stderr": ""
+			},
+			{
+				"profile": "failing",
+				"args": [
+					"search",
+					"prs",
+					"--author=@me",
+					"--checks=failure",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=url"
+				],
+				"status": 0,
+				"stdout": "[]",
+				"stderr": ""
+			},
+			{
+				"profile": "assigned",
+				"args": [
+					"search",
+					"issues",
+					"--assignee=@me",
+					"--state=open",
+					"--archived=false",
+					"--sort=updated",
+					"--limit=30",
+					"--json=title,url"
+				],
+				"status": 0,
+				"stdout": "[]",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Nothing saved yet. Reads your open work with gh",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Refresh from GitHub",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "refresh",
+						"data": null
+					}
+				},
+				"invalidated": true,
+				"rows": [
+					{
+						"accessories": [
+							{
+								"freshness": 1796126400000
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Saved items: 1",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					},
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/6"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/6",
+								"title": "Copy link"
+							},
+							{
+								"run": {
+									"action": "checks",
+									"data": "https://github.com/example/widgets/pull/6"
+								},
+								"title": "Show checks"
+							},
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"id": "reviews:example/widgets#6",
+						"keywords": ["example/widgets", "6"],
+						"subtitle": "Review requests · example/widgets#6",
+						"title": "Two lines reversed"
+					}
+				],
+				"selected": 0,
+				"storage": [
+					{
+						"at": 1796126400000,
+						"entries": [
+							{
+								"group": "reviews",
+								"status": [],
+								"title": "Two lines reversed",
+								"url": "https://github.com/example/widgets/pull/6"
+							}
+						]
+					}
+				],
+				"toasts": ["Saved items from GitHub: 1"]
+			}
+		},
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"accessories": [
+							{
+								"freshness": 1796126400000
+							}
+						],
+						"actions": [
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"icon": "sf:arrow.clockwise",
+						"id": "refresh",
+						"subtitle": "Saved items: 1",
+						"title": "Refresh from GitHub"
+					},
+					{
+						"actions": [
+							{
+								"push": {
+									"state": null,
+									"view": "search"
+								},
+								"title": "Search a repository"
+							}
+						],
+						"icon": "sf:magnifyingglass",
+						"id": "search",
+						"subtitle": "Open issues and pull requests, by anyone",
+						"title": "Search a repository"
+					},
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://github.com/example/widgets/pull/6"
+							},
+							{
+								"copy": "https://github.com/example/widgets/pull/6",
+								"title": "Copy link"
+							},
+							{
+								"run": {
+									"action": "checks",
+									"data": "https://github.com/example/widgets/pull/6"
+								},
+								"title": "Show checks"
+							},
+							{
+								"run": {
+									"action": "refresh",
+									"data": null
+								},
+								"title": "Refresh from GitHub"
+							}
+						],
+						"id": "reviews:example/widgets#6",
+						"keywords": ["example/widgets", "6"],
+						"subtitle": "Review requests · example/widgets#6",
+						"title": "Two lines reversed"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

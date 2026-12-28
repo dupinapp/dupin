@@ -28,6 +28,9 @@ in
     {
       checks = {
         inherit dupin changelogithub;
+        verify-rust = pkgs.callPackage ./verify-rust.nix {
+          rust-bin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
+        };
         e2e-assets =
           repoCheck "dupin-e2e-assets" [ pkgs.coreutils pkgs.jq pkgs.bash pkgs.zip pkgs.unzip ]
             ''
@@ -38,7 +41,9 @@ in
               nu scripts/tests/e2e-state.nu
               nu scripts/tests/e2e-file-fixtures.nu
               nu scripts/tests/e2e-script-fixtures.nu
+              nu scripts/tests/extension-lock.nu
               nu scripts/tests/latency.nu
+              nu scripts/tests/launcher-import.nu
               nu scripts/tests/nightly.nu
               nu scripts/tests/search-quality.nu
               nu scripts/tests/size.nu

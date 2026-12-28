@@ -164,7 +164,7 @@ const GENERAL_ADVANCED: &[(Page, &str, &str)] = &[
     (
         Page::General,
         "Configuration",
-        "config.toml open file folder 設定ファイル",
+        "config.jsonc open file folder 設定ファイル",
     ),
     (
         Page::General,
@@ -833,6 +833,7 @@ mod tests {
                 ["Calendar", "Dictionary"]
                     .into_iter()
                     .map(|name| Listed {
+                        revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
                         package: PackageId::new(format!("bundled:{}", name.to_lowercase())).unwrap(),
                         title: name.into(),
                         keyword: None,

@@ -423,23 +423,28 @@ mod tests {
     }
 
     #[test]
-    fn a_job_runs_promptly_while_another_caller_polls() {
+    fn another_callers_job_runs_between_a_polls_checks() {
         let (polling, started) = mpsc::channel();
+        let ran = Arc::new(AtomicBool::new(false));
+        let seen = ran.clone();
         let poller = std::thread::spawn(move || {
-            poll(Duration::from_secs(1), move || {
+            poll(Duration::from_secs(30), move || {
                 let _ = polling.send(());
-                None::<()>
+                seen.load(Ordering::SeqCst).then_some(())
             })
         });
         started.recv().unwrap();
-        let asked = Instant::now();
-        on_bluetooth_thread(|| ());
-        assert!(
-            asked.elapsed() < Duration::from_millis(250),
-            "{:?}",
-            asked.elapsed()
+        on_bluetooth_thread(move || ran.store(true, Ordering::SeqCst));
+        assert_eq!(
+            poller.join().unwrap(),
+            Some(()),
+            "the job ran before the poll gave up"
         );
-        assert_eq!(poller.join().unwrap(), None, "a poll ends at its bound");
+        assert_eq!(
+            poll(POLL_INTERVAL * 2, || None::<()>),
+            None,
+            "a poll ends at its bound"
+        );
     }
 
     #[test]

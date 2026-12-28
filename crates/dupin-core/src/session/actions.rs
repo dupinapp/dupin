@@ -84,7 +84,7 @@ impl Session {
             );
         let mut effects = vec![Effect::Run(action.action)];
         if picked {
-            if item.record_usage {
+            if self.can_learn(item) {
                 let now = (self.clock)();
                 self.own.record(&item.id, &self.search.query, now);
                 self.history
@@ -92,6 +92,9 @@ impl Session {
                     .unwrap()
                     .record(&item.id, &self.search.query, now);
                 effects.push(Effect::SaveHistory);
+            }
+            if self.excluded.contains(&item.id) {
+                self.search.opened_excluded = Some(self.search.query.clone());
             }
             self.remember_query(true);
         }

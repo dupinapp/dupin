@@ -1,15 +1,36 @@
+use std::collections::BTreeMap;
 use std::io;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
-use std::time::SystemTime;
 
 const PREFIX: &str = "blake3:";
 
+#[derive(PartialEq, Eq)]
+pub struct FileIdentity {
+    device: u64,
+    inode: u64,
+    len: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<&std::fs::Metadata> for FileIdentity {
+    fn from(metadata: &std::fs::Metadata) -> Self {
+        Self {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            len: metadata.len(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq)]
 pub(crate) struct File {
     pub path: String,
     pub executable: bool,
-    pub len: u64,
-    pub modified: SystemTime,
+    identity: FileIdentity,
 }
 
 pub(crate) fn files(folder: &Path) -> io::Result<Vec<File>> {
@@ -38,8 +59,7 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
             files.push(File {
                 path,
                 executable: metadata.permissions().mode() & 0o111 != 0,
-                len: metadata.len(),
-                modified: metadata.modified()?,
+                identity: FileIdentity::from(&metadata),
             });
         } else {
             return Err(io::Error::new(
@@ -51,7 +71,37 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<File>) -> io::Result<()> {
     Ok(())
 }
 
+#[derive(PartialEq, Eq)]
+pub struct PackageHash {
+    pub content: String,
+    files: BTreeMap<String, blake3::Hash>,
+}
+
+impl PackageHash {
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
+    }
+
+    pub fn matches(&self, name: &str, bytes: &[u8]) -> bool {
+        self.files
+            .get(name)
+            .is_some_and(|digest| *digest == blake3::hash(bytes))
+    }
+}
+
 pub fn content_hash(folder: &Path) -> io::Result<String> {
+    hash_package(folder, |_, _| {})
+}
+
+pub fn package_hash(folder: &Path) -> io::Result<PackageHash> {
+    let mut files = BTreeMap::new();
+    let content = hash_package(folder, |name, bytes| {
+        files.insert(name, blake3::hash(bytes));
+    })?;
+    Ok(PackageHash { content, files })
+}
+
+fn hash_package(folder: &Path, mut record: impl FnMut(String, &[u8])) -> io::Result<String> {
     let mut hasher = blake3::Hasher::new();
     for file in files(folder)? {
         let bytes = std::fs::read(folder.join(&file.path))?;
@@ -60,6 +110,7 @@ pub fn content_hash(folder: &Path) -> io::Result<String> {
         hasher.update(&[u8::from(file.executable)]);
         hasher.update(&(bytes.len() as u64).to_le_bytes());
         hasher.update(&bytes);
+        record(file.path, &bytes);
     }
     Ok(format!("{PREFIX}{}", hasher.finalize().to_hex()))
 }

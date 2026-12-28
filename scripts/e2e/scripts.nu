@@ -3,6 +3,7 @@ use driver.nu [
     DUPIN
     ad
     log-count
+    mentions
     poll
     press
     evidence
@@ -160,6 +161,18 @@ export def scripts-stage [out: path] {
             --first
         ) | ignore
         evidence $out scripts-inline
+        press $out scripts-inline-select cmd+b | ignore
+        evidence $out scripts-inline-select
+        (poll
+            $out
+            scripts-inline-unselected
+            {|r|
+                $r.ok and not (mentions $r '1 selected') and not (mentions $r 'This result cannot be collected.')
+            }
+            snapshot
+            --app
+            $DUPIN
+        ) | ignore
         let closed = log-count $log 'dupin-trace: panel closed '
         'Dupin E2E clipboard baseline' | ^pbcopy
         press $out scripts-inline-copy return | ignore

@@ -107,6 +107,7 @@ impl Prefs {
             Ok(problems) if problems.is_empty() => {
                 self.snippets.editor = None;
                 self.snippets.outcome = Some("Saved the snippet.".into());
+                self.forget_history();
             }
             Ok(problems) => {
                 if let Some(editor) = &mut self.snippets.editor {
@@ -132,6 +133,9 @@ impl Prefs {
             let deleted = crate::snippets::library().delete(&keyword);
             me.update(move |s, _| {
                 s.snippets.busy = false;
+                if deleted.is_ok() {
+                    s.forget_history();
+                }
                 s.snippets.outcome = Some(match deleted {
                     Ok(_) => "Deleted the snippet.".into(),
                     Err(problem) => problem,
@@ -194,7 +198,7 @@ pub(super) fn page(s: &Prefs, k: &Kit) -> Vec<El> {
     }
     body.push(note(
         k,
-        "Snippets you add are stored in Dupin, encrypted. config.toml's are listed as they are, and only that file changes them; one takes the place of a stored snippet with the same keyword. Type a snippet's keyword or name after snip, then Space, to find it; {date}, {time}, {datetime} and {clipboard} are filled in when it's used.",
+        "Snippets you add are stored in Dupin, encrypted. config.jsonc's are listed as they are, and only that file changes them; one takes the place of a stored snippet with the same keyword. Type a snippet's keyword or name after snip, then Space, to find it; {date}, {time}, {datetime} and {clipboard} are filled in when it's used.",
     ));
     body
 }
@@ -214,7 +218,7 @@ fn snippet_rows(s: &Prefs, k: &Kit) -> Vec<El> {
                     &title,
                     Some(&detail),
                     el(),
-                    Some("From config.toml"),
+                    Some("From config.jsonc"),
                 ),
                 Source::Stored => {
                     let confirming = s.snippets.confirming.as_deref() == Some(key.as_str());

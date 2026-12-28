@@ -1,38 +1,21 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
+use crate::enablement;
 use crate::manifest::Capabilities;
+use crate::renewal::{GrantMatch, Renewal};
 use crate::request::{Request, Resolved};
 use crate::scope::{OsPermission, PackageId, Revision, Scope, ScopeKey};
-use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError};
+use crate::store::{Base, BasePackage, Local, LocalPackage, LocalStore, Record, StoreError, Switch};
+use crate::{Generation, OsAccess};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
     Background,
     Query,
     Activation,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OsAccess {
-    Allowed,
-    NotDetermined,
-    Denied,
-    Restricted,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Generation(u64);
-
-impl Generation {
-    fn next() -> Self {
-        static LAST: AtomicU64 = AtomicU64::new(0);
-        LAST.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| last.checked_add(1))
-            .map(|last| Self(last + 1))
-            .expect("generations exhausted")
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +69,24 @@ pub enum Denial {
     OsRestricted(OsPermission),
 }
 
+impl Denial {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotInstalled => "not-installed",
+            Self::StaleRevision => "stale",
+            Self::GrantsUnreadable => "unavailable",
+            Self::Disabled => "disabled",
+            Self::Invalid(_) => "invalid",
+            Self::Undeclared(_) => "undeclared",
+            Self::OutOfScope { .. } => "out-of-scope",
+            Self::NeedsActivation => "needs-activation",
+            Self::Revoked(_) => "revoked",
+            Self::DeniedByBase(_) => "denied",
+            Self::OsDenied(_) | Self::OsRestricted(_) => "os-denied",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsentNeeded {
     pub revision: Revision,
@@ -128,6 +129,7 @@ pub struct OsConsumer {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reconciliation {
+    pub activation_reset: bool,
     pub kept: Vec<ScopeKey>,
     pub changed: Vec<ScopeKey>,
     pub dropped: Vec<ScopeKey>,
@@ -141,10 +143,16 @@ pub enum BrokerError {
     Undeclared(ScopeKey),
     DeniedByBase(ScopeKey),
     DisabledByBase,
+    Disabled,
+    Blocked,
     BindingRequired(ScopeKey),
     UnexpectedBinding(ScopeKey),
     RelativeBinding(ScopeKey),
     GrantsUnreadable,
+    UnknownPackage {
+        package: PackageId,
+        bundled: Option<PackageId>,
+    },
 }
 
 impl fmt::Display for BrokerError {
@@ -157,11 +165,20 @@ impl fmt::Display for BrokerError {
             }
             Self::Undeclared(key) => write!(f, "the extension doesn't declare `{key}`"),
             Self::DeniedByBase(key) => write!(f, "`{key}` is denied by your declared configuration"),
+            Self::Disabled => f.write_str("turn the extension on before allowing access"),
+            Self::Blocked => f.write_str("this build is blocked on this Mac. Unblock it in Settings"),
             Self::DisabledByBase => f.write_str("the extension is turned off by your declared configuration"),
             Self::BindingRequired(key) => write!(f, "`{key}` needs a file, folder or program you pick"),
             Self::UnexpectedBinding(key) => write!(f, "`{key}` isn't bound to a path"),
             Self::RelativeBinding(key) => write!(f, "the path picked for `{key}` must be absolute"),
             Self::GrantsUnreadable => StoreError::Unreadable.fmt(f),
+            Self::UnknownPackage { package, bundled } => {
+                write!(f, "no extension called `{package}` is loaded")?;
+                match bundled {
+                    Some(bundled) => write!(f, "; did you mean `{bundled}`?"),
+                    None => Ok(()),
+                }
+            }
         }
     }
 }
@@ -213,11 +230,13 @@ impl fmt::Display for Denial {
     }
 }
 
+#[derive(Clone)]
 struct Bundled {
     revision: Revision,
     on: bool,
 }
 
+#[derive(Clone)]
 struct Installed {
     revision: Revision,
     capabilities: Capabilities,
@@ -236,7 +255,9 @@ enum Effective {
     Unreadable,
 }
 
+#[derive(Clone)]
 pub struct Broker {
+    trace: Option<Arc<crate::trace::Trace>>,
     base: Base,
     launch_ceiling: Base,
     local: Local,
@@ -248,6 +269,7 @@ pub struct Broker {
 impl Broker {
     pub fn new(base: Base, local: Local) -> Self {
         Self {
+            trace: None,
             launch_ceiling: base.clone(),
             base,
             local,
@@ -308,6 +330,13 @@ impl Broker {
             .as_mut()
             .and_then(|packages| packages.get_mut(id))
         {
+            if let Some(switch) = &package.enabled
+                && switch.choice() == Some(true)
+                && *switch != Switch::for_revision(true, revision)
+            {
+                package.enabled = Some(Switch::Review);
+                report.activation_reset = true;
+            }
             package.scopes.retain(|key, record| {
                 let Some(declared) = capabilities.get(key) else {
                     let outlives_declaration = matches!(record, Record::Revoked);
@@ -323,12 +352,23 @@ impl Broker {
                     ..
                 } = record
                 {
-                    if approved.covers(declared) {
-                        *approved_at = revision.clone();
-                        *approved = declared.clone();
-                        report.kept.push(key.clone());
-                    } else {
-                        report.changed.push(key.clone());
+                    let same_context = approved_at.context() == revision.context();
+                    let grant = GrantMatch {
+                        same_revision: approved_at == revision,
+                        covered: approved.covers(declared),
+                    };
+                    let requires_review = !grant.same_revision && capabilities.requires_review(declared);
+                    match grant.renewal(same_context, requires_review) {
+                        Renewal::Drop => {
+                            report.dropped.push(key.clone());
+                            return false;
+                        }
+                        Renewal::Review => report.changed.push(key.clone()),
+                        Renewal::Keep => {
+                            *approved_at = revision.clone();
+                            *approved = declared.clone();
+                            report.kept.push(key.clone());
+                        }
                     }
                 }
                 true
@@ -337,12 +377,62 @@ impl Broker {
         report
     }
 
+    pub fn unload(&mut self, id: &PackageId) -> bool {
+        self.installed.remove(id).is_some()
+    }
+
     pub fn uninstall(&mut self, id: &PackageId) -> bool {
-        let removed = self.installed.remove(id).is_some();
-        if let Some(packages) = self.local.packages.as_mut() {
-            packages.remove(id);
-        }
+        let removed = self.unload(id);
+        self.local.forget_grants(id);
         removed
+    }
+
+    pub fn is_blocked(&self, id: &PackageId) -> bool {
+        self.revision(id).is_some_and(|revision| {
+            self.local
+                .packages
+                .as_ref()
+                .and_then(|packages| packages.get(id))
+                .is_some_and(|package| package.blocked.contains(revision.content()))
+        })
+    }
+
+    pub fn set_blocked(
+        &mut self,
+        id: &PackageId,
+        revision: &Revision,
+        blocked: bool,
+    ) -> Result<(), BrokerError> {
+        if self.revision(id) != Some(revision) {
+            return Err(BrokerError::StaleRevision);
+        }
+        let packages = self
+            .local
+            .packages
+            .as_mut()
+            .ok_or(BrokerError::GrantsUnreadable)?;
+        let package = if blocked {
+            let package = packages.entry(id.clone()).or_default();
+            if !package.blocked.insert(revision.content().to_owned()) {
+                return Ok(());
+            }
+            package
+        } else {
+            let Some(package) = packages.get_mut(id) else {
+                return Ok(());
+            };
+            if !package.blocked.remove(revision.content()) {
+                return Ok(());
+            }
+            package
+        };
+        let local = package.enabled.as_ref().and_then(Switch::choice);
+        package.enabled = enablement::after_block_change(local, blocked).map(Switch::Choice);
+        package
+            .scopes
+            .retain(|_, record| matches!(record, Record::Revoked));
+        self.bump(id);
+        Ok(())
     }
 
     pub fn set_enabled(&mut self, id: &PackageId, enabled: bool) -> Result<(), BrokerError> {
@@ -350,6 +440,9 @@ impl Broker {
         let Some(installed) = self.installed.get(id) else {
             return Err(BrokerError::NotInstalled);
         };
+        if enabled && self.is_blocked(id) {
+            return Err(BrokerError::Blocked);
+        }
         if enabled && self.base_enabled(id, &installed.revision) == Some(false) {
             return Err(BrokerError::DisabledByBase);
         }
@@ -358,7 +451,8 @@ impl Broker {
             .packages
             .as_mut()
             .ok_or(BrokerError::GrantsUnreadable)?;
-        packages.entry(id.clone()).or_default().enabled = Some(enabled);
+        let package = packages.entry(id.clone()).or_default();
+        package.enabled = Some(Switch::for_revision(enabled, &installed.revision));
         if was && !enabled {
             self.bump(id);
         }
@@ -366,45 +460,57 @@ impl Broker {
     }
 
     pub fn is_enabled(&self, id: &PackageId) -> bool {
-        let Some(installed) = self.installed.get(id) else {
-            return false;
-        };
-        let Some(packages) = &self.local.packages else {
-            return false;
-        };
-        let local = packages.get(id).and_then(|package| package.enabled);
-        let base = self.base_enabled(id, &installed.revision);
-        match (local, base) {
-            (Some(false), _) | (_, Some(false)) => false,
-            (Some(true), _) | (_, Some(true)) => true,
-            (None, None) => self.pristine(id, &installed.revision) && !self.off_until_chosen(id),
-        }
+        self.enablement(id) == Some(true)
+    }
+
+    pub fn needs_reactivation(&self, id: &PackageId) -> bool {
+        self.local
+            .packages
+            .as_ref()
+            .and_then(|packages| packages.get(id))
+            .is_some_and(|package| package.enabled == Some(Switch::Review))
+            && !self.is_enabled(id)
+    }
+
+    pub fn awaits_activation(&self, id: &PackageId, revision: &str) -> bool {
+        self.revision(id).map(Revision::as_str) == Some(revision) && self.enablement(id).is_none()
     }
 
     pub fn ships_off(&self, id: &PackageId) -> bool {
         self.installed
             .get(id)
-            .is_some_and(|installed| self.pristine(id, &installed.revision) && self.off_until_chosen(id))
+            .is_some_and(|installed| self.bundled_default(id, &installed.revision) == Some(false))
     }
 
     pub fn is_turned_off(&self, id: &PackageId) -> bool {
+        self.enablement(id) == Some(false)
+    }
+
+    fn enablement(&self, id: &PackageId) -> Option<bool> {
         let Some(installed) = self.installed.get(id) else {
-            return true;
+            return Some(false);
         };
         let Some(packages) = &self.local.packages else {
-            return true;
+            return Some(false);
         };
-        let local = packages.get(id).and_then(|package| package.enabled);
+        let package = packages.get(id);
+        let blocked = package.is_some_and(|package| package.blocked.contains(installed.revision.content()));
+        let local = package.and_then(|package| package.enabled.as_ref()?.choice());
         let base = self.base_enabled(id, &installed.revision);
-        match (local, base) {
-            (Some(false), _) | (_, Some(false)) => true,
-            (Some(true), _) | (_, Some(true)) => false,
-            (None, None) => self.pristine(id, &installed.revision) && self.off_until_chosen(id),
-        }
+        enablement::resolve(
+            local,
+            base,
+            self.bundled_default(id, &installed.revision),
+            blocked,
+        )
     }
 
     pub fn revision(&self, id: &PackageId) -> Option<&Revision> {
         self.installed.get(id).map(|installed| &installed.revision)
+    }
+
+    pub fn capabilities(&self, id: &PackageId) -> Option<&Capabilities> {
+        self.installed.get(id).map(|installed| &installed.capabilities)
     }
 
     pub fn consent(
@@ -418,6 +524,9 @@ impl Broker {
         let installed = self.installed.get(id).ok_or(BrokerError::NotInstalled)?;
         if installed.revision != *revision {
             return Err(BrokerError::StaleRevision);
+        }
+        if self.is_blocked(id) {
+            return Err(BrokerError::Blocked);
         }
         let declared = installed
             .capabilities
@@ -520,11 +629,8 @@ impl Broker {
     }
 
     pub fn set_os_access(&mut self, permission: OsPermission, access: OsAccess) {
-        let previous = self
-            .os
-            .insert(permission, access)
-            .unwrap_or(OsAccess::NotDetermined);
-        if previous != OsAccess::Allowed || access == OsAccess::Allowed {
+        let current = self.os.entry(permission).or_insert(OsAccess::NotDetermined);
+        if !current.update(access) {
             return;
         }
         let affected: Vec<_> = self
@@ -547,7 +653,41 @@ impl Broker {
         self.installed.get(id).map(|installed| installed.generation)
     }
 
+    pub fn trace(&mut self, action: crate::TraceAction) -> Result<serde_json::Value, BrokerError> {
+        match action {
+            crate::TraceAction::Start { package } => {
+                if !self.installed.contains_key(&package) {
+                    let bundled = PackageId::new(format!("bundled:{package}"))
+                        .ok()
+                        .filter(|bundled| self.installed.contains_key(bundled));
+                    return Err(BrokerError::UnknownPackage { package, bundled });
+                }
+                self.trace = Some(Arc::new(crate::trace::Trace::new(package)));
+            }
+            crate::TraceAction::Stop => self.trace = None,
+            crate::TraceAction::Show => {}
+        }
+        Ok(match &self.trace {
+            Some(trace) => trace.snapshot(),
+            None => serde_json::json!({"active": false, "events": []}),
+        })
+    }
+
     pub fn check(
+        &self,
+        id: &PackageId,
+        revision: &Revision,
+        request: &Request,
+        trigger: Trigger,
+    ) -> Decision {
+        let decision = self.check_unrecorded(id, revision, request, trigger);
+        if let Some(trace) = &self.trace {
+            trace.record(id, request, &decision);
+        }
+        decision
+    }
+
+    pub fn check_unrecorded(
         &self,
         id: &PackageId,
         revision: &Revision,
@@ -576,7 +716,7 @@ impl Broker {
         if let Some(reason) = request.exceeds(declared) {
             return Decision::Deny(Denial::OutOfScope { key, reason });
         }
-        if request.needs_activation(declared) && trigger != Trigger::Activation {
+        if !request.may_run(declared, trigger) {
             return Decision::Deny(Denial::NeedsActivation);
         }
         let needs = |reason| {
@@ -614,11 +754,16 @@ impl Broker {
 
     #[must_use]
     pub fn validate(&self, permit: &Permit) -> bool {
+        self.validate_for(permit, permit.generation)
+    }
+
+    #[must_use]
+    pub fn validate_for(&self, permit: &Permit, session: Generation) -> bool {
         let Some(installed) = self.installed.get(&permit.package) else {
             return false;
         };
         if installed.revision != permit.revision
-            || installed.generation != permit.generation
+            || !installed.generation.accepts(&permit.generation, &session)
             || !self.is_enabled(&permit.package)
         {
             return false;
@@ -634,7 +779,7 @@ impl Broker {
         granted
             && declared
                 .os_permission()
-                .is_none_or(|permission| self.os_access(permission) == OsAccess::Allowed)
+                .is_none_or(|permission| self.os_access(permission).allows())
     }
 
     pub fn consents(&self, id: &PackageId) -> Vec<(Scope, ConsentState)> {
@@ -696,25 +841,18 @@ impl Broker {
         store: &mut dyn LocalStore,
         change: impl FnOnce(&mut Self) -> Result<T, BrokerError>,
     ) -> Result<T, SaveError> {
-        let before = self.local.clone();
-        let changed = change(self).map_err(SaveError::Refused).and_then(|value| {
-            self.save(store, &before)
-                .map(|()| value)
-                .map_err(SaveError::Store)
-        });
-        if changed.is_err() {
-            self.local = before;
-        }
-        changed
+        let mut next = self.clone();
+        let value = change(&mut next).map_err(SaveError::Refused)?;
+        next.save(store, &self.local).map_err(SaveError::Store)?;
+        *self = next;
+        Ok(value)
     }
 
     pub fn forget(&mut self, id: &PackageId) -> Result<(), BrokerError> {
-        let packages = self
-            .local
-            .packages
-            .as_mut()
-            .ok_or(BrokerError::GrantsUnreadable)?;
-        if packages.remove(id).is_some() {
+        if self.local.packages.is_none() {
+            return Err(BrokerError::GrantsUnreadable);
+        }
+        if self.local.forget_grants(id) {
             self.bump(id);
         }
         Ok(())
@@ -727,14 +865,11 @@ impl Broker {
             .unwrap_or(OsAccess::NotDetermined)
     }
 
-    fn pristine(&self, id: &PackageId, revision: &Revision) -> bool {
+    fn bundled_default(&self, id: &PackageId, revision: &Revision) -> Option<bool> {
         self.bundled
             .get(id)
-            .is_some_and(|bundled| bundled.revision == *revision)
-    }
-
-    fn off_until_chosen(&self, id: &PackageId) -> bool {
-        self.bundled.get(id).is_some_and(|bundled| !bundled.on)
+            .filter(|bundled| bundled.revision == *revision)
+            .map(|bundled| bundled.on)
     }
 
     fn base_packages<'a>(&'a self, id: &'a PackageId) -> impl Iterator<Item = &'a BasePackage> + 'a {
@@ -752,19 +887,18 @@ impl Broker {
     }
 
     fn base_enabled(&self, id: &PackageId, revision: &Revision) -> Option<bool> {
-        if self.base_rejects(id)
-            || self
-                .base_packages(id)
-                .any(|package| package.enabled == Some(false))
-        {
+        if self.base_rejects(id) {
             return Some(false);
         }
-        let enables = |base: &Base| {
-            base.package(id).is_some_and(|package| {
-                package.enabled == Some(true) && package.revision.as_ref().is_none_or(|r| r == revision)
-            })
+        let choice = |base: &Base| {
+            let package = base.package(id)?;
+            let matches = package.revision.as_ref().map_or_else(
+                || self.bundled_default(id, revision).is_some(),
+                |pin| pin == revision,
+            );
+            enablement::for_revision(package.enabled, matches)
         };
-        (enables(&self.base) && enables(&self.launch_ceiling)).then_some(true)
+        enablement::base_choice(choice(&self.launch_ceiling), choice(&self.base))
     }
 
     fn base_grant(&self, id: &PackageId, revision: &Revision, key: &ScopeKey) -> Option<Option<PathBuf>> {
@@ -803,7 +937,11 @@ impl Broker {
             binding,
         }) = record
         {
-            if *revision == installed.revision && approved.covers(declared) {
+            let grant = GrantMatch {
+                same_revision: *revision == installed.revision,
+                covered: approved.covers(declared),
+            };
+            if grant.applies() {
                 return Effective::Granted {
                     source: GrantSource::Local,
                     binding: binding.clone(),
@@ -817,7 +955,10 @@ impl Broker {
                 binding,
             };
         }
-        if self.pristine(id, &installed.revision) && !declared.needs_binding() && !self.base.is_unusable() {
+        if self.bundled_default(id, &installed.revision).is_some()
+            && !declared.needs_binding()
+            && !self.base.is_unusable()
+        {
             return Effective::Granted {
                 source: GrantSource::Bundled,
                 binding: None,

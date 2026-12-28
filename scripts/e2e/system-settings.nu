@@ -2,11 +2,13 @@ use driver.nu [
     summon
     DUPIN
     ad
+    log-count
     mentions
     poll
     press
     evidence
     type-text
+    wait-for-log
     wait-frontmost
 ]
 use ../e2e-state.nu [has-match is-focused-match]
@@ -20,7 +22,6 @@ export def system-pane [out: path] {
             msg: 'System Settings was already running; a stale pane could falsely pass'
         }
     }
-    press $out bluetooth-evidence-close-preferences cmd+w | ignore
     summon $out bluetooth-evidence-hotkey | ignore
     (poll
         $out
@@ -33,6 +34,29 @@ export def system-pane [out: path] {
         textfield
         --first
     )
+    let log = $out | path join dupin.log
+    let searched = 'dupin-trace: results done query="HeadphoneSettingsExtension"'
+    let before_search = log-count $log $searched
+    type-text $out unavailable-setting-query 'HeadphoneSettingsExtension' | ignore
+    wait-for-log --after $before_search $log $searched
+    (poll
+        $out
+        unavailable-setting-query-value
+        {|r| $r.ok and $r.data?.match?.value? == 'HeadphoneSettingsExtension' }
+        find --app $DUPIN --role textfield --first
+    ) | ignore
+    let results = (poll
+        $out unavailable-setting-result
+        {|r| $r.ok and (mentions $r 'HeadphoneSettingsExtension') }
+        snapshot --app $DUPIN
+    )
+    if (mentions $results 'HeadphoneSettingsExtension System Settings') {
+        error make {
+            msg: 'Unavailable HeadphoneSettingsExtension appeared in launcher results'
+        }
+    }
+    evidence $out unavailable-setting-filtered
+    press $out bluetooth-evidence-clear-query cmd+a | ignore
     type-text $out bluetooth-evidence-type bluetooth | ignore
     (poll
         $out bluetooth-evidence-query
@@ -47,7 +71,6 @@ export def system-pane [out: path] {
         error make {msg: 'Bluetooth result has no actionable accessibility reference'}
     }
     evidence $out bluetooth-evidence-before
-    let log = $out | path join dupin.log
     cp $log ($out | path join bluetooth-evidence-before-trace.log)
     let failure = try {
         let activated = (ad

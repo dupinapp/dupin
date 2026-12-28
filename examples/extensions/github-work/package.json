@@ -1,0 +1,98 @@
+{
+	"name": "github-work",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "GitHub Work",
+		"keyword": "ghw",
+		"icon": "sf:arrow.triangle.pull",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"reviews": {
+					"args": [
+						"search",
+						"prs",
+						"--review-requested=@me",
+						"--state=open",
+						"--archived=false",
+						"--sort=updated",
+						"--limit=30",
+						"--json=title,url,isDraft"
+					],
+					"output": true
+				},
+				"authored": {
+					"args": [
+						"search",
+						"prs",
+						"--author=@me",
+						"--state=open",
+						"--archived=false",
+						"--sort=updated",
+						"--limit=30",
+						"--json=title,url,isDraft"
+					],
+					"output": true
+				},
+				"failing": {
+					"args": [
+						"search",
+						"prs",
+						"--author=@me",
+						"--checks=failure",
+						"--state=open",
+						"--archived=false",
+						"--sort=updated",
+						"--limit=30",
+						"--json=url"
+					],
+					"output": true
+				},
+				"assigned": {
+					"args": [
+						"search",
+						"issues",
+						"--assignee=@me",
+						"--state=open",
+						"--archived=false",
+						"--sort=updated",
+						"--limit=30",
+						"--json=title,url"
+					],
+					"output": true
+				},
+				"checks": {
+					"args": [
+						"pr",
+						"checks",
+						"{url}",
+						"--json=name,bucket,workflow,link"
+					],
+					"output": true,
+					"outputBytes": 262144
+				},
+				"repository": {
+					"args": [
+						"search",
+						"issues",
+						"--repo={repository}",
+						"--include-prs",
+						"--match=title",
+						"--state=open",
+						"--sort=updated",
+						"--limit=20",
+						"--json=title,url",
+						"--",
+						"{terms}"
+					],
+					"output": true
+				}
+			},
+			"storage": {
+				"quotaBytes": 1048576,
+				"retentionDays": 7
+			}
+		}
+	}
+}

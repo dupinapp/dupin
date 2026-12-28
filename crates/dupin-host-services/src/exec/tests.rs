@@ -522,6 +522,46 @@ fn recorder(stdout: &[u8]) -> Recorder {
 }
 
 #[test]
+fn revoking_during_script_lookup_prevents_launch() {
+    struct Lookup(std::cell::Cell<bool>);
+
+    impl Scripts for Lookup {
+        fn resolve(&self, name: &str, args: &[String]) -> Result<PathBuf, String> {
+            let path = FakeScripts.resolve(name, args)?;
+            self.0.set(true);
+            Ok(path)
+        }
+    }
+
+    let profile = Profile::new(
+        "fixture",
+        Target::parse("@script:fixture.sh").unwrap(),
+        &["hello"],
+        BTreeMap::new(),
+        Options::default(),
+    )
+    .unwrap();
+    let lookup = Lookup(std::cell::Cell::new(false));
+    let spawner = recorder(b"");
+    let result = run_authorized(
+        &profile,
+        &BTreeMap::new(),
+        &lookup,
+        &spawner,
+        &AtomicBool::new(false),
+        Authority::new(&|| {
+            if lookup.0.get() {
+                Err(crate::ServiceError::Withdrawn)
+            } else {
+                Ok(())
+            }
+        }),
+    );
+    assert_eq!(result, Err(ExecError::Revoked));
+    assert!(spawner.launches.borrow().is_empty());
+}
+
+#[test]
 fn script_targets_resolve_through_the_catalogue_and_inherit_the_runner_environment() {
     let profile = Profile::new(
         "fixture",
