@@ -44,7 +44,7 @@ pub use calendar::{EventStore, FIXTURE_CLOCK};
 pub use contacts::ContactStore;
 pub use dictionary::SystemDictionary;
 pub use folder::{FolderProvider, browsable};
-pub use recent::RecentProvider;
+pub use recent::{RecentFolders, RecentProvider};
 pub use reminders::ReminderStore;
 pub use settings_search::{SNAPSHOTS_SYMBOL, SettingsProvider};
 pub use spotlight::{SpotlightProvider, Target};
