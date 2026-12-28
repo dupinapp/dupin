@@ -4,7 +4,7 @@ use std::sync::Arc;
 use dupin_broker::{RowField, RowKind};
 use dupin_core::form::{self, FieldKind, Form};
 use dupin_ext_sdk::fixture::{self, Action, Fixture, KindAction, KindInput};
-use dupin_extension_bridge::{Call, Request, Trigger};
+use dupin_extension_bridge::{Call, Failure, Request, Trigger};
 use dupin_extension_host::{ActionEffect, Host};
 use dupin_js_runtime::row::{self, Row, RowAction, RowEffect};
 use dupin_js_runtime::{Diagnostic, PageContext, Preferences, RunError, ViewAnswer};
@@ -502,10 +502,7 @@ impl Replayer<'_> {
         }
         let action = &choice.action;
         let provided = self.extension.provides.kinds.get(&(kind, action.clone()));
-        let Some(confirm) = provided
-            .filter(|entry| entry.field == field)
-            .map(|entry| entry.confirm)
-        else {
+        if provided.is_none_or(|entry| entry.field != field) {
             return Done::problem(format!(
                 "no declared {} action called {action} accepts this field",
                 kind.as_str()
@@ -520,11 +517,8 @@ impl Replayer<'_> {
                     handler: action.clone(),
                     data: Some(data.clone()),
                 };
-                let mut effect = fixture::chosen(&RowAction::new(action.clone(), run));
-                if confirm {
-                    effect.insert("confirm".into(), true.into());
-                }
-                outcome.insert("effect".into(), Value::Object(effect));
+                let chosen = fixture::chosen(&RowAction::new(action.clone(), run));
+                outcome.insert("effect".into(), Value::Object(chosen));
                 Done {
                     problem: self.run(action, &data, outcome, Caller::Handoff),
                     ..Done::default()
@@ -571,10 +565,7 @@ impl Replayer<'_> {
                         ..action.clone()
                     };
                     outcome.insert("effect".into(), Value::Object(fixture::chosen(&copied)));
-                    outcome.insert(
-                        "error".into(),
-                        fixture::error(&Diagnostic::new(refused.code().to_owned(), refused.to_string())),
-                    );
+                    outcome.insert("error".into(), refusal(&refused));
                 }
             }
             RowEffect::Push { view, state } => {
@@ -666,9 +657,15 @@ impl Replayer<'_> {
             Some(ActionEffect::Hide) => {
                 outcome.insert("panel".into(), "hide".into());
             }
-            Some(ActionEffect::Paste) => {
-                outcome.insert("panel".into(), "paste".into());
-            }
+            Some(ActionEffect::Paste) => match self.world.bridge.permit_paste(&self.extension.package) {
+                Ok(_) => {
+                    outcome.insert("panel".into(), "paste".into());
+                }
+                Err(refused) => {
+                    outcome.insert("panel".into(), "hide".into());
+                    outcome.insert("error".into(), refusal(&refused));
+                }
+            },
             Some(ActionEffect::Enter { command, .. }) if !self.extension.may_enter(&command) => {
                 refuse(
                     outcome,
@@ -822,6 +819,10 @@ impl Replayer<'_> {
             }
         }
     }
+}
+
+fn refusal(refused: &Failure) -> Value {
+    fixture::error(&Diagnostic::new(refused.code().to_owned(), refused.to_string()))
 }
 
 fn choose(index: usize, action: &RowAction) -> Vec<Press> {

@@ -936,30 +936,44 @@ fn a_query_matches_the_items_catalogue_as_the_launcher_does() {
 #[test]
 fn a_paste_the_package_may_not_make_copies_instead_and_says_why() {
     dupin_extension_host::skip_inside_a_sandbox!();
-    let main = "export function search() { return [{ title: 'Tea', actions: [{ title: 'Paste', paste: 'tea' }] }]; }\n";
-    for (capabilities, consent, code) in [
-        (json!({}), json!({}), "undeclared"),
+    let main = "export function search() { return [{ title: 'Tea', actions: [{ title: 'Paste', paste: 'tea' }, { title: 'Put back', run: 'put' }] }]; }\n\
+                export const actions = { put: () => ({ type: 'paste' }) };\n";
+    for (capabilities, consent, refused) in [
+        (json!({}), json!({}), Some("undeclared")),
         (
             json!({ "clipboard": ["paste"] }),
             json!({ "clipboard:paste": "deny" }),
-            "revoked",
+            Some("revoked"),
         ),
         (
             json!({ "clipboard": ["paste"] }),
             json!({ "clipboard:paste": "pending" }),
-            "needs-consent",
+            Some("needs-consent"),
         ),
+        (json!({ "clipboard": ["paste"] }), json!({}), None),
     ] {
         let (_root, package) = capable(capabilities, main);
         write_fixture(
             &package,
             "paste.json",
-            json!({ "fixture": 1, "replies": { "consent": consent }, "steps": [{ "query": "tea" }, { "activate": "paste" }] }),
+            json!({ "fixture": 1, "replies": { "consent": consent }, "steps": [{ "query": "tea" }, { "activate": "paste" }, { "activate": "Put back" }] }),
         );
         let report = test(&package, false, &|| false).unwrap();
-        let outcome = &steps(&report, 0)[1]["outcome"];
-        assert_eq!(outcome["effect"], json!({ "copy": "tea" }), "{}", report.text);
-        assert_eq!(outcome["error"]["code"], code, "{}", report.text);
+        let steps = steps(&report, 0);
+        let (row, returned) = (&steps[1]["outcome"], &steps[2]["outcome"]);
+        match refused {
+            Some(code) => {
+                assert_eq!(row["effect"], json!({ "copy": "tea" }), "{}", report.text);
+                assert_eq!(row["error"]["code"], code, "{}", report.text);
+                assert_eq!(returned["panel"], "hide", "{}", report.text);
+                assert_eq!(returned["error"]["code"], code, "{}", report.text);
+            }
+            None => {
+                assert_eq!(row["effect"], json!({ "paste": "tea" }), "{}", report.text);
+                assert_eq!(returned["panel"], "paste", "{}", report.text);
+                assert!(returned["error"].is_null(), "{}", report.text);
+            }
+        }
     }
 }
 
@@ -1051,7 +1065,7 @@ fn kind_steps_run_a_declared_action_only_with_its_row_grant() {
 fn kind_steps_take_only_what_a_handoff_lets_an_action_do() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let (_root, package) = capable(
-        json!({ "rows": { "text": ["text"] } }),
+        json!({ "rows": { "text": ["text"] }, "clipboard": ["paste"] }),
         "export const search = () => [{ title: 'Row', actions: [{ title: 'Open', push: { view: 'page', state: 1 } }] }];\n\
          export const views = { page: (ctx) => ({ type: 'list', items: [{ title: `state ${ctx.state}` }] }) };\n\
          export const actions = { act: (data, ctx) => data.text === 'context'\n\
@@ -1105,7 +1119,7 @@ fn kind_steps_take_only_what_a_handoff_lets_an_action_do() {
             let outcome = &step["outcome"];
             assert_eq!(
                 outcome["effect"],
-                json!({ "confirm": true, "run": { "action": "act", "data": { "text": input } } })
+                json!({ "run": { "action": "act", "data": { "text": input } } })
             );
             assert!(
                 outcome["rows"].is_null() && outcome["view"].is_null(),
