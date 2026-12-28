@@ -21,7 +21,7 @@ impl Handler<Run> for Host<'_> {
             }
             Target::Profile(profile) => Request::Exec { profile },
         };
-        let permit = self.session.permit(&request, self.asker)?;
+        let permit = self.access.permit(&request, self.asker)?;
         let timeout = self
             .deadline
             .saturating_duration_since(Instant::now())
@@ -34,8 +34,8 @@ impl Handler<Run> for Host<'_> {
             ));
         }
         let profile = profile(&request, &permit, timeout)?;
-        self.session.effect(&permit, self.asker, |authority| {
-            self.session
+        self.access.effect(&permit, self.asker, |authority| {
+            self.access
                 .bridge
                 .services
                 .exec
@@ -54,11 +54,11 @@ impl Handler<Run> for Host<'_> {
 
 impl Host<'_> {
     fn declares_output(&self, key: &ScopeKey) -> bool {
-        self.session
+        self.access
             .bridge
             .lock()
             .broker
-            .consents(&self.session.package)
+            .consents(&self.access.package)
             .iter()
             .any(|(scope, _)| scope.key() == *key && matches!(scope, Scope::Script { output: true, .. }))
     }

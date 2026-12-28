@@ -1,12 +1,13 @@
 use std::cell::RefCell;
+use std::sync::atomic::Ordering;
 
 use dupin_broker::{Permit, Request};
 use dupin_host_services::{Authority, ServiceError};
 
 use crate::services::Failure;
-use crate::{Ask, Asker, Session, failure_for};
+use crate::{Ask, Asker, PackageAccess, failure_for};
 
-impl Session {
+impl PackageAccess {
     pub(crate) fn permit(&self, request: &Request, asker: Asker<'_>) -> Result<Permit, Failure> {
         self.bridge.sync();
         let mut state = self.bridge.lock();
@@ -16,6 +17,7 @@ impl Session {
         if state.broker.generation(&self.package) != Some(self.generation) {
             return Err(revoked());
         }
+        let source = asker.guest.map(|guest| guest.request);
         match state
             .broker
             .check(&self.package, &self.revision, request, self.trigger)
@@ -24,17 +26,14 @@ impl Session {
             dupin_broker::Decision::Deny(denial) => {
                 if let dupin_broker::Denial::OsDenied(permission)
                 | dupin_broker::Denial::OsRestricted(permission) = denial
-                    && asker.request.is_some()
+                    && let Some(guest) = asker.guest
                 {
                     state.os_refused.insert((self.package.clone(), permission));
-                    self.refused
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .insert(permission);
+                    guest.refused.store(true, Ordering::Relaxed);
                 }
                 if denial == dupin_broker::Denial::Disabled {
                     let up = !state.asked_while_off.insert(self.package.clone());
-                    state.asked(&self.package, Ask::TurnOn, up, asker.request);
+                    state.asked(&self.package, Ask::TurnOn, up, source);
                     if !up {
                         drop(state);
                         self.bridge
@@ -46,7 +45,7 @@ impl Session {
             dupin_broker::Decision::NeedsConsent(needed) => {
                 let failure = self
                     .bridge
-                    .needs_consent(&mut state, &self.package, needed, asker.request);
+                    .needs_consent(&mut state, &self.package, needed, source);
                 drop(state);
                 self.bridge
                     .notify(crate::Notice::ConsentNeeded(self.package.clone()));
