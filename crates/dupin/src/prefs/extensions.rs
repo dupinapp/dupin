@@ -658,6 +658,9 @@ fn build_row(k: &Kit, index: usize, extension: &Listed, blocked: bool) -> El {
                     .set_blocked(&id, &revision, !blocked)
                     .err()
                     .map(|e| e.to_string());
+                if s.extension_problem.is_none() {
+                    s.forget_history();
+                }
             }
         })
         .build(k)
@@ -1015,6 +1018,9 @@ impl Prefs {
         };
         let picked = binding.as_deref().map(shown_path);
         let result = bridge.allow(id, revision, scope, binding);
+        if result.is_ok() {
+            self.forget_history();
+        }
         self.extension_problem = match result {
             Ok(()) => picked.map(|path| format!("Allowed {path}.")),
             Err(error) => Some(error.to_string()),
@@ -1023,7 +1029,11 @@ impl Prefs {
 
     fn revoke(&mut self, id: &PackageId, key: &dupin_extension_bridge::ScopeKey) {
         let Some(bridge) = self.access.clone() else { return };
-        self.extension_problem = match bridge.revoke(id, key) {
+        let result = bridge.revoke(id, key);
+        if result.is_ok() {
+            self.forget_history();
+        }
+        self.extension_problem = match result {
             Ok(()) if *key == dupin_extension_bridge::ScopeKey::Storage => Some(format!(
                 "Revoked. {}'s stored data is kept until you delete it or remove the extension.",
                 name_of(self, id)
@@ -1037,6 +1047,7 @@ impl Prefs {
         let Some(bridge) = self.access.clone() else { return };
         let (id, origin) = (id.clone(), bridge.origin(id));
         self.extension_problem = Some(format!("Deleting {}'s stored data.", name_of(self, &id)));
+        self.forget_history();
         std::thread::spawn(move || {
             if let Err(failure) = bridge.delete_data(&id, origin) {
                 crate::log::warn(&format!("couldn't delete {id}'s stored data: {failure}"));
@@ -1055,6 +1066,9 @@ impl Prefs {
             .set_enabled_for(id, revision, enabled)
             .err()
             .map(|error| error.to_string());
+        if self.extension_problem.is_none() {
+            self.forget_history();
+        }
         if enabled && self.extension_problem.is_none() {
             for permission in os_access_to_request(&bridge, id) {
                 self.request_os_access(permission);

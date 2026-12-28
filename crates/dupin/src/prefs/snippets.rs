@@ -107,6 +107,7 @@ impl Prefs {
             Ok(problems) if problems.is_empty() => {
                 self.snippets.editor = None;
                 self.snippets.outcome = Some("Saved the snippet.".into());
+                self.forget_history();
             }
             Ok(problems) => {
                 if let Some(editor) = &mut self.snippets.editor {
@@ -132,6 +133,9 @@ impl Prefs {
             let deleted = crate::snippets::library().delete(&keyword);
             me.update(move |s, _| {
                 s.snippets.busy = false;
+                if deleted.is_ok() {
+                    s.forget_history();
+                }
                 s.snippets.outcome = Some(match deleted {
                     Ok(_) => "Deleted the snippet.".into(),
                     Err(problem) => problem,
