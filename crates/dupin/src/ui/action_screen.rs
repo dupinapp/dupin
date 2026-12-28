@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use dupin_core::{Intent, ItemAction, Session};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
-use super::{ICON_SIZE, Ui, collection::Operation};
+use super::{ICON_SIZE, Ui, collection::Operation, handoff};
 
 pub const SEND_TO: &str = "Send to…";
 
@@ -27,6 +27,7 @@ fn offered(
 pub struct ActionScreen {
     pub key: String,
     pub item: dupin_core::Item,
+    pub(super) handoffs: Vec<handoff::Offer>,
     recording: Option<recording::Choice>,
     filter: Filter,
     pub stage: ActionStage,
@@ -139,6 +140,7 @@ impl ActionScreen {
         Some(Self {
             key,
             item,
+            handoffs: Vec::new(),
             recording: None,
             filter: Filter::default(),
             stage,
@@ -390,6 +392,9 @@ impl Ui {
             );
         }
         if let Some(mut screen) = ActionScreen::new(id, item, confirmation) {
+            if let Some(origin) = self.session.origins().get(index) {
+                screen.handoffs = self.handoff_offers(origin, &screen.item);
+            }
             screen.recording = recording;
             screen.operations = self.collection_operations(index);
             self.action_screen = Some(screen);
@@ -559,6 +564,13 @@ impl Ui {
         else {
             return;
         };
+        if let Some(action) = screen.item.item_action(action_id)
+            && action.handoff_recipient().is_some()
+            && !self.handoff_holds(&screen.handoffs, &screen.key, action)
+        {
+            self.action_screen = None;
+            return self.show_handoff_notice(handoff::REFUSED.into(), tx);
+        }
         let effects = self.session.run_confirmed_key_action(&screen.key, action_id);
         self.action_screen = None;
         self.apply(effects, tx);
@@ -939,6 +951,7 @@ mod action_screen_tests {
         let screen = ActionScreen {
             key: session.result_key(0),
             item: session.items()[0].clone(),
+            handoffs: Vec::new(),
             recording: None,
             filter: Filter::default(),
             stage: ActionStage::List,
