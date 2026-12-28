@@ -1,0 +1,25 @@
+{
+	"name": "bluetooth",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Bluetooth",
+		"keyword": "bt",
+		"icon": "sf:dot.radiowaves.left.and.right",
+		"main": "main.ts",
+		"capabilities": {
+			"bluetooth": [
+				"read",
+				"connect"
+			],
+			"exec": {
+				"settings": {
+					"program": "/usr/bin/open",
+					"args": [
+						"x-apple.systempreferences:com.apple.BluetoothSettings"
+					]
+				}
+			}
+		}
+	}
+}

@@ -376,6 +376,8 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 | [Window Switcher](../../examples/extensions/window-switcher/) | `win`       | Switches to an open window by its title or app.                                   |
 | [Menu Search](../../examples/extensions/menu-search/)         | `menu`      | Runs a menu command of the app you came from.                                     |
 | [Audio](../../examples/extensions/audio/)                     | `audio`     | Chooses the sound output and input, and sets the volume.                          |
+| [Bluetooth](../../examples/extensions/bluetooth/)             | `bt`        | Lists paired Bluetooth devices, and connects or disconnects one.                  |
+| [Shortcuts](../../examples/extensions/shortcuts/)             | `sc`        | Searches your macOS shortcuts, and runs one after confirmation.                   |
 | Reminders                                                     | `rem`       | Lists the reminders still to do, and completes one.                               |
 | Notes                                                         | `note`      | Keeps notes in a list, with a form to add and edit them.                          |
 | Word Count                                                    | `wc`        | Counts the words typed after its keyword.                                         |
