@@ -9,7 +9,7 @@ Press <kbd>→</kbd> at the end of an unselected input, or press <kbd>⌘K</kbd>
 ## What you see
 
 - The result's name beside a field that filters its actions, as you type in a search.
-- The result's actions in this order: Open, Browse (folders), Open with…, Reveal in Finder, Quick Look, Copy, Copy name, Rename…, Move to…, Copy to…, Duplicate, Compress, Move to Trash and Send to….
+- The result's actions in this order: Open, Browse (folders), Open with…, Reveal in Finder, Quick Look, Copy, Copy name, Rename…, Move to…, Copy to…, Duplicate, Compress, Move to Trash, the [Finder tag actions](#finder-tags) you configure, and Send to….
 - App results offer Open, Reveal in Finder, Quick Look, Pin to Recent Items or Unpin from Recent Items (with [recent items](./recent-items.md) on), and Send to….
 - File search, content search, [folder browsing](./folder-browsing.md), [recent items](./recent-items.md) and a renamed result all offer the same file actions in the same order.
 
@@ -44,6 +44,18 @@ Press <kbd>→</kbd> at the end of an unselected input, or press <kbd>⌘K</kbd>
 | **Compress**                                                       | Zips the item beside itself: `report.pdf.zip`, then `report.pdf 2.zip`                                                                                           |
 | **Move to Trash**                                                  | Opens a confirmation with Cancel selected; choose Move to Trash explicitly to continue                                                                           |
 | **Send to…**                                                       | Shares or hands the item on ([Send to](./send-to.md))                                                                                                            |
+| **Add Finder tag “…”**, **Remove Finder tag “…”**                  | Adds or removes one of your tags on a file or folder ([Finder tags](#finder-tags))                                                                               |
+
+## Finder tags
+
+List the tags you use in [`advanced.kinds.finder_tags`](./advanced.md#finder-tags) to add or remove them from a file or folder's actions.
+
+- Removing or adding one tag keeps the others and their colours. A new tag gets the colour macOS has for its name, and the old Finder label takes the colour of the last tag that has one.
+- As in Finder's tag list, names that differ only in case, in how accents are encoded, or the way `ß` and `ss` do, are one tag. Accented and unaccented letters stay apart, as do `ı` and `i`, so removing `resume` never takes `resumé`.
+- Symbolic links can't be tagged. Folder browsing and file search don't offer the actions on them; elsewhere, choosing one says why it failed.
+- The volume has to support Finder tags.
+- A file you can't read can't be tagged.
+- macOS can't change a file's tags in one step with other apps, so a change another app makes to the same file at the same moment can be lost.
 
 ## Notes
 

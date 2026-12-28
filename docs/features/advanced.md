@@ -70,6 +70,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 | `advanced.commands.default`     | What [the main search](#the-main-search) searches besides apps.                       |
 | `advanced.kinds.<kind>.actions` | [Actions](#kind-actions) added to every row of a kind.                                |
 | `advanced.kinds.<kind>`         | Which of a kind's actions the action screen [hides and lists first](#hide-and-order). |
+| `advanced.kinds.finder_tags`    | The [Finder tags](#finder-tags) offered as actions on files and folders.              |
 
 <details>
 <summary>How composition works, and a fuller example</summary>
@@ -217,6 +218,22 @@ On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose 
 If either extension changes, is turned off or blocked, or loses access before you confirm, nothing is sent. If that happens while the action runs, Dupin drops its result and says so. It cannot recall anything the action has already done.
 
 The recipient can report a result, close the panel, paste with permission or enter its own command. Dupin rejects attempts to update the source page, change its navigation or enter a third command.
+
+## Finder tags
+
+`advanced.kinds.finder_tags` lists up to eight tag names. Each one gives file and folder rows an **Add Finder tag** and a **Remove Finder tag** action in <kbd>⌘K</kbd> ([what they do](./file-actions.md#finder-tags)).
+
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"finder_tags": ["To read", "Work"],
+		},
+	},
+}
+```
+
+Each name is one line without outer whitespace, listed once; names that count as [one tag](./file-actions.md#finder-tags) may only be listed once. The actions come after the file's own, and [`hide` and `order`](#hide-and-order) don't take them.
 
 ## Hide and order
 

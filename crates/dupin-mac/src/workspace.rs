@@ -211,7 +211,7 @@ fn reveal(path: &Path) {
         .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[file_url(path)]));
 }
 
-fn file_url(path: &Path) -> objc2::rc::Retained<NSURL> {
+pub(crate) fn file_url(path: &Path) -> objc2::rc::Retained<NSURL> {
     NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()))
 }
 
