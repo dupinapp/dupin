@@ -1,5 +1,6 @@
 mod call;
 mod consent;
+mod paste;
 pub mod services;
 pub mod storage;
 mod watch;
@@ -21,6 +22,7 @@ pub use dupin_broker::{
 pub use dupin_extension_host::HostRequest;
 use dupin_extension_host::Services as HostServices;
 use dupin_host_services::files;
+pub use paste::PastePermit;
 pub use services::{Failure, Services};
 pub use storage::{Origin, PackageStorage};
 
