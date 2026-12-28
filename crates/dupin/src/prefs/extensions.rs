@@ -22,8 +22,11 @@ pub(crate) struct TextPreference {
 }
 
 impl TextPreference {
-    fn store(self, config: &mut dupin_core::Config, value: String) {
+    fn store(self, config: &mut dupin_core::Config, value: String, declared: &[String]) {
         let packages = &mut config.extension_preferences;
+        if let Some(fields) = packages.get_mut(&self.package) {
+            fields.retain(|name, _| declared.contains(name));
+        }
         if value != self.default {
             packages.entry(self.package).or_default().insert(self.name, value);
         } else if let Some(fields) = packages.get_mut(&self.package) {
@@ -511,7 +514,14 @@ fn text_preference(s: &Prefs, k: &Kit, extension: &Listed, index: usize, field: 
                 let value = field.edit.text.clone();
                 if dupin_core::config::extensions::valid_text(&value) && value != field.preference.saved {
                     let preference = field.preference.clone();
-                    p.set(move |config| preference.store(config, value));
+                    let declared: Vec<_> = p
+                        .extension_browser
+                        .fields
+                        .iter()
+                        .filter(|field| field.preference.package == preference.package)
+                        .map(|field| field.preference.name.clone())
+                        .collect();
+                    p.set(move |config| preference.store(config, value, &declared));
                 }
                 true
             })

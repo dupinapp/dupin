@@ -62,7 +62,7 @@ A folder whose `package.json` has no `dupin` key is not an extension, and Settin
 
 A `text` preference is a single line of up to 1,024 UTF-8 bytes. Empty strings are valid, including when clearing a non-empty default. Control characters and Unicode line and paragraph separators are rejected. Use it only for non-secret values. The extension receives the exact string, including spaces.
 
-In Settings → Extensions, select the installed package, edit the field and press Return to save. To set the same value in `config.jsonc`, use `"extension_preferences": { "my-extension": { "project": "project-1" } }`. Names must match the package and its declared text field exactly. Saving the default in Settings removes the override, and removes the section once nothing is left in it. The values stay on this Mac.
+In Settings → Extensions, select the installed package, edit the field and press Return to save. To set the same value in `config.jsonc`, use `"extension_preferences": { "my-extension": { "project": "project-1" } }`. Names must match the package and its declared text field exactly. Saving the default in Settings removes the override, and removes the section once nothing is left in it. Saving also drops values for fields the package no longer declares. The values stay on this Mac.
 
 Every `search`, `items`, action and event call receives them as `ctx.preferences`, frozen throughout. Changing preferences drops the catalogue, so the next use rebuilds it with the new values.
 

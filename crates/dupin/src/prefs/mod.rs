@@ -1589,11 +1589,18 @@ mod tests {
         runtime.paste("My Project");
         runtime.frame(0.0);
         assert!(runtime.state.config.extension_preferences.is_empty());
+        let removed = (0..16).map(|index| (format!("removed_{index}"), "old".into()));
+        runtime
+            .state
+            .current
+            .borrow_mut()
+            .extension_preferences
+            .insert("words".into(), removed.collect());
         runtime.key(key(rune::Key::Enter));
         runtime.frame(0.0);
         assert_eq!(
-            runtime.state.config.extension_preferences["words"]["project"],
-            "My Project"
+            runtime.state.config.extension_preferences["words"],
+            [("project".to_owned(), "My Project".to_owned())].into()
         );
         runtime.paste(" stale");
         runtime.frame(0.0);
