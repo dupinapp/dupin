@@ -107,6 +107,7 @@ pub struct Session {
     own: History,
     private_search: bool,
     excluded: Vec<String>,
+    forgotten: Vec<String>,
     others: History,
     clock: fn() -> u64,
     queries: VecDeque<(CommandId, String)>,
@@ -155,6 +156,7 @@ struct SearchState {
     recalled: Option<Recall>,
     deleting: bool,
     before_deletion: Option<String>,
+    opened_excluded: Option<String>,
 }
 
 #[derive(Debug)]
@@ -215,6 +217,7 @@ impl SearchState {
             recalled: None,
             deleting: false,
             before_deletion: None,
+            opened_excluded: None,
         }
     }
 }
@@ -231,6 +234,7 @@ impl Session {
             own: history,
             private_search: false,
             excluded: Vec::new(),
+            forgotten: Vec::new(),
             others: History::default(),
             clock: unix_now,
             queries: VecDeque::new(),
@@ -291,13 +295,19 @@ impl Session {
         &self.own
     }
 
-    pub fn load_own(&mut self, saved: &History) {
-        self.own = History::merged([saved, &self.own], (self.clock)());
-        self.rerank();
+    pub fn load_own(&mut self, saved: &History) -> bool {
+        let changed_before_loading = !self.own.is_empty() || !self.forgotten.is_empty();
+        let mut saved = saved.clone();
+        for id in self.forgotten.drain(..) {
+            saved.forget(&id);
+        }
+        self.absorb(&saved);
+        changed_before_loading
     }
 
     pub fn absorb(&mut self, other: &History) {
-        self.load_own(other);
+        self.own = History::merged([other, &self.own], (self.clock)());
+        self.rerank();
     }
 
     pub fn restart_own(&mut self) {
@@ -311,17 +321,14 @@ impl Session {
     }
 
     fn rerank(&mut self) {
-        if self.private_search {
-            *self.history.write().unwrap() = History::default();
-            return;
-        }
         let mut ranking = match self.others.is_empty() {
             true => self.own.clone(),
-            false => History::merged([&self.own, &self.others], (self.clock)()),
+            false => History::combined([&self.own, &self.others]),
         };
         for id in &self.excluded {
             ranking.forget(id);
         }
+        ranking.keep_most_used((self.clock)());
         *self.history.write().unwrap() = ranking;
     }
 

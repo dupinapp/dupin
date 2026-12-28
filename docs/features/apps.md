@@ -34,13 +34,13 @@ Other keys: [Keys](../usage.md#keys).
 
 ## Search history controls
 
-For an app with local history, press <kbd>⌘K</kbd> and choose **Forget Usage on This Mac**. This clears its local visits and learned queries. Other devices’ usage can still affect the order. Pins and [search recall](../usage.md#keys) are separate.
+For an app with local history, press <kbd>⌘K</kbd> and choose **Forget Usage on This Mac**. This clears its local visits and learned queries. Other devices’ usage can still affect the order, and retiring another Mac moves its usage into this one, which can bring an app’s history back. Pins and [search recall](../usage.md#keys) are separate.
 
-To exclude app results from learning, put their exact paths in `config.jsonc`, for example `"history_excluded_apps": ["/System/Applications/Notes.app"]`. Dupin ignores existing local and synced usage for those paths when ranking and listing recent items. Opening an excluded app skips query recall and usage recording. This setting follows the result path, regardless of which app was in front. It leaves earlier records intact. Use **Forget Usage on This Mac** to remove local ranking data.
+To exclude app results from learning, put their absolute paths, with no `~` or trailing slash, in `config.jsonc`, for example `"history_excluded_apps": ["/System/Applications/Notes.app"]`. Dupin ignores existing local and synced usage for those paths when ranking and listing recent items. Opening an excluded app skips query recall and usage recording. This setting follows the result path, regardless of which app was in front. It leaves earlier records intact. Use **Forget Usage on This Mac** to remove local ranking data.
 
 ### Pause search history
 
-Type `pause history` in the main search and choose **Pause Search History**. Dupin clears the input and pauses usage ranking, learning, search recall and snapshot capture across modes until the panel closes. Explicit pins remain visible. Earlier searches are unaffected.
+Type `pause history` in the main search and choose **Pause Search History**. Dupin clears the input and stops remembering until the panel closes, in every mode: it learns nothing from what you open, keeps no searches, recalls none with <kbd>↑</kbd> and saves no snapshots. Ranking, recent items and pins stay as they were, and what Dupin remembered earlier is kept.
 
 Providers still receive the search text. This setting does not change extension permissions, network requests, clipboard history, script output or what other apps remember.
 

@@ -468,10 +468,9 @@ impl Worker {
                 None => break,
             }
         }
-        let now = now_millis() / 1000;
         (
             self.home.local(&own),
-            self.home.local(&History::merged(&others, now)),
+            self.home.local(&History::combined(&others)),
         )
     }
 

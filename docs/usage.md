@@ -38,7 +38,7 @@ Dupin runs in the background with no Dock icon or menu bar item. Press its hotke
 <details>
 <summary>How search recall works</summary>
 
-Completed searches are remembered for the current Dupin process whenever you clear the input, hide the panel or activate a result. On an empty input, pressing ↑ recalls the most recent query from the first row; pressing ↑ and ↓ steps through earlier queries and back to an empty input. In the main search, recall spans all modes and restores the mode each query belonged to, so a file search you just closed comes back as a file search. Inside any other mode, recall is limited to that mode's queries. Editing a recalled query returns to normal result selection. This history holds up to 100 queries and is separate from app-ranking history. Removing a mode drops its recall entries. [Pause Search History](./features/apps.md#pause-search-history) suspends recall until the panel closes.
+Completed searches are remembered for the current Dupin process whenever you clear the input, hide the panel or activate a result. On an empty input, pressing ↑ recalls the most recent query from the first row; pressing ↑ and ↓ steps through earlier queries and back to an empty input. In the main search, recall spans all modes and restores the mode each query belonged to, so a file search you just closed comes back as a file search. Inside any other mode, recall is limited to that mode's queries. Editing a recalled query returns to normal result selection. This history holds up to 100 queries and is separate from app-ranking history. Removing a mode, or making it private, drops its recall entries. [Pause Search History](./features/apps.md#pause-search-history) suspends recall until the panel closes.
 
 </details>
 

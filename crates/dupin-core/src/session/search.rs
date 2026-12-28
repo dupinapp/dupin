@@ -258,7 +258,7 @@ impl Session {
     }
 
     fn take_delivery(&mut self, origin: &CommandId, delivery: Delivery) {
-        let private = self.private_results()
+        let private = self.command().private_results
             || self
                 .commands
                 .command(origin)

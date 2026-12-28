@@ -1411,7 +1411,7 @@ fn ranked(name: &str, score: i32) -> Item {
 }
 
 #[test]
-fn private_search_blocks_recall_and_usage_even_after_sync_and_mode_changes() {
+fn pausing_keeps_ranking_but_records_nothing_across_sync_and_mode_changes() {
     let mut s = session();
     complete_query(&mut s, "public");
     s.reset();
@@ -1419,26 +1419,29 @@ fn private_search_blocks_recall_and_usage_even_after_sync_and_mode_changes() {
     s.start_private_search();
     assert!(s.private_search());
     let mut remote = History::default();
-    remote.record("/x/Notes", "n", 1);
+    remote.record("/x/Notes", "private", unix_now());
     s.set_others(remote);
-    assert!(recent.ranked_ids().is_empty());
+    assert_eq!(recent.ranked_ids(), ["/x/Notes"]);
     s.intent(Intent::Up);
     assert_eq!(s.query(), "");
     s.set_query("d ");
     let generation = searched(&s.set_query("private")).1;
     s.deliver(Delivery::Batch {
         generation,
-        items: vec![ranked("Notes", 80)],
+        items: vec![ranked("Numbers", 90), ranked("Notes", 80)],
     });
     s.deliver(Delivery::Done { generation });
+    assert_eq!(s.selected_item().unwrap().id, "/x/Notes");
     assert!(s.capture().is_err());
     assert!(!s.intent(Intent::Open).unwrap().contains(&Effect::SaveHistory));
     assert!(s.own_history().is_empty());
     s.end_private_search();
     assert!(!s.private_search());
-    assert_eq!(recent.ranked_ids(), ["/x/Notes"]);
     s.intent(Intent::Up);
     assert_eq!((s.command_id(), s.query()), (&app_command(), "public"));
+    s.start_private_search();
+    searched(&s.set_query("unfinished"));
+    assert!(!s.end_private_search().is_empty());
 }
 
 #[test]
@@ -1492,6 +1495,43 @@ fn forgetting_an_app_removes_only_local_usage_and_its_menu_entry() {
     assert_eq!(*s.history(), saved);
     s.prepare_history_actions(&mut menu);
     assert!(menu.item_action("forget-usage").is_none());
+}
+
+#[test]
+fn a_forget_made_before_the_saved_history_loads_outlasts_it() {
+    let mut s = session();
+    let search = |s: &mut Session| {
+        let generation = searched(&s.set_query("n")).1;
+        s.deliver(Delivery::Batch {
+            generation,
+            items: vec![ranked("Notes", 80)],
+        });
+        s.deliver(Delivery::Done { generation });
+    };
+    search(&mut s);
+    s.intent(Intent::Open);
+    search(&mut s);
+    assert!(s.forget_usage().contains(&Effect::SaveHistory));
+    let mut saved = History::default();
+    saved.record("/x/Notes", "n", 1);
+    assert!(s.load_own(&saved));
+    assert!(s.own_history().is_empty());
+}
+
+#[test]
+fn excluded_apps_take_no_place_from_others_in_the_ranking() {
+    let mut own = History::default();
+    own.record("/x/Excluded", "", unix_now());
+    own.record("/x/Excluded", "", unix_now());
+    let mut others = History::default();
+    for i in 0..500 {
+        others.record(&format!("/x/{i}"), "", unix_now());
+    }
+    let mut s = session();
+    s.set_history_exclusions(&["/x/Excluded".into()]);
+    s.load_own(&own);
+    s.set_others(others);
+    assert_eq!(s.recent_history().ranked_ids().len(), 500);
 }
 
 #[test]

@@ -38,9 +38,7 @@ impl Ui {
             tx.settle();
         }
         self.typed_at = tx.clock();
-        if !self.session.private_results() {
-            crate::latency::edit_started(self.typed_at, &self.query.text);
-        }
+        crate::latency::edit_started(self.typed_at, &self.query.text);
         let effects = self.session.set_query(&self.query.text);
         if !self.session.private_results() {
             crate::trace::edited(&self.query.text);

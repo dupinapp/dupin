@@ -185,11 +185,7 @@ impl Session {
     }
 
     fn record_query(&mut self, query: String) {
-        if self.private_results()
-            || self
-                .selected_item()
-                .is_some_and(|item| self.excluded.contains(&item.id))
-        {
+        if self.private_results() || self.search.opened_excluded.as_ref() == Some(&query) {
             return;
         }
         if self

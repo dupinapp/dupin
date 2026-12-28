@@ -93,6 +93,9 @@ impl Session {
                     .record(&item.id, &self.search.query, now);
                 effects.push(Effect::SaveHistory);
             }
+            if self.excluded.contains(&item.id) {
+                self.search.opened_excluded = Some(self.search.query.clone());
+            }
             self.remember_query(true);
         }
         if dismiss {

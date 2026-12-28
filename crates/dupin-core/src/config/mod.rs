@@ -57,7 +57,7 @@ pub struct Config {
     pub show_recent: bool,
     #[schemars(description = "Paths of the apps pinned to lead the recent items shown before you type.")]
     pub pinned_apps: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "app_paths")]
     #[schemars(description = "Absolute app paths excluded from usage learning and ranking on this Mac.")]
     pub history_excluded_apps: Vec<String>,
     #[schemars(description = "The most file search results shown, capped at 10,000; 0 shows none.")]
@@ -215,6 +215,19 @@ impl Config {
     }
 }
 
+fn app_paths<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    let paths = Vec::<String>::deserialize(deserializer)?;
+    if let Some(path) = paths
+        .iter()
+        .find(|path| !path.starts_with('/') || path.ends_with('/'))
+    {
+        return Err(serde::de::Error::custom(format!(
+            "an excluded app is an absolute path with no trailing slash, such as `/System/Applications/Notes.app`, not {path:?}"
+        )));
+    }
+    Ok(paths)
+}
+
 const SHARED_KEYS: &[&str] = &[
     "show_recent",
     "file_limit",
@@ -250,6 +263,20 @@ mod tests {
     #[test]
     fn rejects_unknown_keys() {
         assert!(Config::parse(r#"{ "hotkye": "alt+space" }"#).is_err());
+    }
+
+    #[test]
+    fn an_excluded_app_that_could_never_match_is_rejected() {
+        assert!(Config::parse(r#"{ "history_excluded_apps": ["/Applications/Notes.app"] }"#).is_ok());
+        for path in [
+            "~/Applications/Notes.app",
+            "Notes.app",
+            "/Applications/Notes.app/",
+        ] {
+            let src = format!(r#"{{ "history_excluded_apps": ["{path}"] }}"#);
+            let error = Config::parse(&src).unwrap_err().to_string();
+            assert!(error.contains("an excluded app is an absolute path"), "{error}");
+        }
     }
 
     #[test]

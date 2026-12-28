@@ -19,7 +19,7 @@ fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     commands.registry.register(
         CommandSpec::new(
             command.clone(),
-            2,
+            3,
             presentation("Search Dupin commands", None, None, None, false, 0.0),
         )
         .blended(),
