@@ -947,6 +947,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 name = "dupin"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "blake3",
  "dupin-backdrop",
  "dupin-broker",
@@ -969,6 +970,7 @@ dependencies = [
  "dupin-telemetry",
  "dupin-windows",
  "fend-core",
+ "icu_properties",
  "jsonc-parser",
  "libc",
  "naga",
@@ -1156,6 +1158,7 @@ dependencies = [
  "resvg",
  "rune",
  "tempfile",
+ "unicode-normalization",
  "zeroize",
 ]
 

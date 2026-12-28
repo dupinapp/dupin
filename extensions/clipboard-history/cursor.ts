@@ -1,5 +1,5 @@
 export interface Cursor {
-	newestSeq: number;
+	checkpoint: string;
 	oldestKept: number;
 	rowBytes: number;
 	expectedRows?: number;
@@ -9,7 +9,7 @@ export interface Cursor {
 }
 
 interface WireCursor {
-	s: number;
+	s: string;
 	o: number;
 	b: number;
 	n?: number;
@@ -20,7 +20,7 @@ interface WireCursor {
 
 export function encode(cursor: Cursor): string {
 	return JSON.stringify({
-		s: cursor.newestSeq,
+		s: cursor.checkpoint,
 		o: cursor.oldestKept,
 		b: cursor.rowBytes,
 		n: cursor.expectedRows,
@@ -34,9 +34,9 @@ export function decode(cursor: string | null): Cursor | null {
 	if (!cursor) return null;
 	try {
 		const parsed = JSON.parse(cursor) as WireCursor;
-		if (typeof parsed.s !== 'number' || typeof parsed.b !== 'number') return null;
+		if (typeof parsed.s !== 'string' || typeof parsed.b !== 'number') return null;
 		return {
-			newestSeq: parsed.s,
+			checkpoint: parsed.s,
 			oldestKept: parsed.o,
 			rowBytes: parsed.b,
 			expectedRows: parsed.n,

@@ -1,6 +1,6 @@
 # Repositories
 
-An [example extension](./extensions.md#example-extensions) that lists the Git repositories on your Mac and opens one in your editor, your terminal, Finder or its page on the web. It doesn't ship with Dupin; install it from [`examples/extensions/repo`](../../examples/extensions/repo).
+An [example extension](./extensions.md#example-extensions) that lists the Git repositories on your Mac and opens one in your editor, terminal, Finder or its page on the web. It doesn't ship with Dupin; install it from [`examples/extensions/repo`](../../examples/extensions/repo).
 
 ## Install it
 
@@ -9,7 +9,7 @@ git clone https://github.com/dupinapp/dupin
 dupin ext install ./dupin/examples/extensions/repo
 ```
 
-Then turn on the extensions folder and **Repositories** in Settings → Extensions, allow the folders and programs it asks for, and type `repo` <kbd>Space</kbd> and part of a repository's name, such as `ccusage` or `ryoppippi/ccusage`.
+Then turn on the extensions folder and **Repositories** in Settings → Extensions, grant access to the folders and programs it requests, and type `repo` <kbd>Space</kbd> followed by part of a repository's name, such as `ccusage` or `ryoppippi/ccusage`.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/repo/list-dark.png" />
@@ -18,13 +18,13 @@ Then turn on the extensions folder and **Repositories** in Settings → Extensio
 
 ## What it does
 
-- It lists every repository `ghq list` prints, and every folder holding `.git` in `~/ghq`, `~/src`, `~/Developer` and `~/Projects`, newest commit first. A repository whose Git status it has read also shows its branch, its distance from its upstream and its changes.
-- <kbd>↩</kbd> opens the repository in your editor and <kbd>⌘↩</kbd> in your terminal. <kbd>→</kbd> or <kbd>⌘K</kbd> lists **Reveal in Finder**, **Open on GitHub**, **Copy Path** and **Copy Remote URL**.
-- Typing never runs Git: Dupin matches the list the extension handed it, and the extension lists again every five minutes, reading the Git status of a few repositories each time.
-- Its settings in Settings → Extensions choose the editor, the terminal, the folders and how deep to look. Each folder and program is allowed on its own, and the extension keeps working without any one of them. The [package's README](../../examples/extensions/repo/README.md) lists each scope and how the extension is built.
+- Lists every repository returned by `ghq list` as well as every folder containing `.git` under `~/ghq`, `~/src`, `~/Developer` and `~/Projects`, sorted by most recent commit. Repositories whose Git status has been read also show their branch, ahead/behind count relative to upstream and uncommitted changes.
+- <kbd>↩</kbd> opens the repository in your editor and <kbd>⌘↩</kbd> opens it in your terminal. <kbd>→</kbd> or <kbd>⌘K</kbd> lists **Reveal in Finder**, **Open on GitHub**, **Copy Path** and **Copy Remote URL**.
+- Typing never runs Git: Dupin filters the cached list returned by the extension, which refreshes every five minutes and reads Git status for a few repositories per cycle.
+- Configure the editor, terminal, search folders and search depth in Settings → Extensions. Each folder and program is granted permission individually, and the extension continues working even if some are denied. See the [package's README](../../examples/extensions/repo/README.md) for all scopes and how the extension is built.
 
 > [!TIP]
-> Used to `ghq`? Add an [alias](./keywords.md#aliases), and `ghq` <kbd>Space</kbd> opens it as `repo` does:
+> Used to `ghq`? Add an [alias](./keywords.md#aliases) so `ghq` <kbd>Space</kbd> opens Repositories just like `repo`:
 >
 > ```jsonc
 > {

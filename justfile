@@ -109,8 +109,8 @@ warm-tests:
     cargo test --workspace --no-run --locked
 
 # Build the latency binary of the flake at `flake`, another commit's checkout to record its native baseline
-latency-build flake=".":
-    nix build "$1#dupin-latency" --out-link result-latency
+latency-build flake="." out="result-latency":
+    nix build "$1#dupin-latency" --out-link "$2"
 
 # Measure keypress latency with `latency-build`'s binary (scripts/latency.nu run)
 latency-measure *args:

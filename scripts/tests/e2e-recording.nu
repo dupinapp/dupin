@@ -12,7 +12,7 @@ let root = mktemp --directory | path expand
 let failure = try {
     let bin = $root | path join bin
     mkdir $bin
-    for name in [timeout ffmpeg ffprobe] {
+    for name in [ffmpeg ffprobe] {
         let destination = $bin | path join $name
         cp scripts/tests/fixtures/e2e-video.nu $destination
         ^chmod +x $destination
@@ -20,6 +20,8 @@ let failure = try {
     for kind in [
         none
         scenario
+        early
+        stalled
         capture
         inspection
         short
@@ -56,7 +58,12 @@ let failure = try {
         }
         let movie = $out | path join launcher-flow.mp4
         assert ((open --raw $trace | str contains scenario-ran)) 'The scenario must run once capture starts'
-        assert ((open --raw $trace | str contains capture-finished)) 'Capture must finish even on a scenario error'
+        if $kind == stalled {
+            let pid = open --raw ($out | path join pid) | into int
+            assert ((^kill -0 $pid | complete).exit_code != 0) 'A stalled recorder must be gone before teardown'
+        } else if $kind != early {
+            assert ((open --raw $trace | str contains capture-finished)) 'Capture must finish even on a scenario error'
+        }
         assert (($movie | path exists) == ($kind in [none scenario])) $'Only validated movies may be attached: ($kind): ($problem)'
         if $kind == none {
             assert ($problem == null) 'Successful recording must succeed'
@@ -65,6 +72,9 @@ let failure = try {
         }
         if $kind == scenario {
             assert ($problem == 'scenario fixture failed') 'Recording must preserve the scenario failure'
+        }
+        if $kind in [early stalled] {
+            assert ($problem | str contains 'capture.stderr') 'Recorder failure must identify the capture log'
         }
         if $kind == uncovered {
             assert ($problem | str contains 'does not cover') 'Coverage must fail for the intended reason'

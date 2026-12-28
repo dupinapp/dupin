@@ -1,6 +1,6 @@
 # Recent items
 
-With recent items on, Dupin lists the apps and files you use most before you type. They are off by default, so the panel stays empty until you type, as in Alfred.
+With recent items enabled, Dupin lists your most-used apps and files before you start typing. This is off by default, keeping the panel empty until you type, as in Alfred.
 
 ## Open it
 
@@ -8,7 +8,7 @@ Turn on Settings → Search → **Show recent items** (`"show_recent": true`), t
 
 ## What you see
 
-- Up to ten rows in all: first the apps you pinned, in the order you pinned them, then apps and files from your usage history, ranked by how recently and how often you used them. **Pin to Recent Items** and **Unpin from Recent Items** in an app's actions (<kbd>⌘K</kbd>) add or remove a pin.
+- Up to ten rows in total: first your pinned apps (in the order you pinned them), followed by apps and files from your usage history, ranked by recency and frequency. Use **Pin to Recent Items** and **Unpin from Recent Items** in an app's actions (<kbd>⌘K</kbd>) to manage pins.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/recent-items/recent-dark.png" />

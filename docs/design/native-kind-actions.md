@@ -16,7 +16,7 @@ From [Built-ins as bundled extensions](./extension-platform.md#built-ins-as-bund
 
 Two facts about how a kind action runs decide most verdicts:
 
-- A kind action runs in a helper of its own, as every action does, so each run pays a helper launch and compile: 12.0 ms at p95 on a Blacksmith M4 runner (rollout step 3), against a cold gate of 20 ms. That is invisible for an operation that already reports its outcome in a notice, and too slow for a key the user presses to see something at once.
+- Like every action, a kind action runs in its own helper, so each run pays a helper launch and compile: 12.0 ms at p95 on a Blacksmith M4 runner (rollout step 3), against a cold gate of 20 ms. That is invisible for an operation that already reports its outcome in a notice, and too slow for a key the user presses to see something at once.
 - A kind action receives one field as a string (`{ path }`, `{ name }`, `{ text }` or `{ url }`). Nothing a guest can call accepts that path as the row's host-validated file; only `exec` can act on it, as a program argument.
 
 ## Verdicts
@@ -88,7 +88,7 @@ A kind action receives the row's path as text, which no service accepts as the r
 
 ### A `fileActions` service
 
-With handles, a `fileActions` capability offers the operations a moved action needs, each a scope of its own, each needing an activation and each refusing to replace an existing item: `duplicate` and `compress` (beside the original, under a Finder-style name the package may suggest and the host makes unique atomically) and `trash`. The host runs them on its file worker, as today, and returns the new item's name. Third-party kind actions get the same operations, instead of an `exec` profile over a path string.
+With handles, a `fileActions` capability offers the operations a moved action needs, each with its own scope, requiring an activation and refusing to replace an existing item: `duplicate` and `compress` (beside the original, under a Finder-style name the package may suggest and the host makes unique atomically) and `trash`. The host runs them on its file worker, as today, and returns the new item's name. Third-party kind actions get the same operations, instead of an `exec` profile over a path string.
 
 ### Kind-action confirmations
 

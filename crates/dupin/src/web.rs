@@ -172,10 +172,16 @@ impl WebSearches {
     pub fn searches(&self, deadline: Instant) -> Vec<(Item, WebSearch)> {
         self.usable(self.sources.iter().flat_map(|extension| {
             let call = match &self.bridge {
-                Some(bridge) => bridge.call(&extension.package, Trigger::Query),
+                Some(bridge) => {
+                    let Some(call) = bridge.begin(&extension.package, &extension.revision, Trigger::Query)
+                    else {
+                        return Vec::new();
+                    };
+                    call
+                }
                 None => Call::none(),
             };
-            let listed = extension.check(deadline).and_then(|exports| {
+            let listed = extension.check_for(deadline, &call).and_then(|exports| {
                 if exports.items {
                     extension.web_searches(deadline, &call, Role::DefaultSearch)
                 } else {
@@ -200,6 +206,11 @@ impl WebSearches {
         let held = self
             .sources
             .iter()
+            .filter(|extension| {
+                self.bridge
+                    .as_ref()
+                    .is_none_or(|bridge| bridge.is_enabled(&extension.package))
+            })
             .map(|extension| extension.held_web_searches())
             .collect::<Option<Vec<_>>>()?;
         Some(self.usable(held.into_iter().flatten()))

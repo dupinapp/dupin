@@ -1,0 +1,42 @@
+{
+	"fixture": 1,
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "arrow",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "→",
+								"title": "Copy"
+							}
+						],
+						"id": "arrow",
+						"title": "Right arrow"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Copy",
+			"expect": {
+				"effect": {
+					"copy": "→"
+				}
+			}
+		}
+	]
+}

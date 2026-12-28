@@ -231,7 +231,6 @@ fn pick_display(s: &mut Prefs, tx: &mut Tx) {
         |s: &mut Prefs, id| {
             if let Some(value) = CHOICES.into_iter().find(|value| display_option(*value).0 == id) {
                 s.set(|config| config.display = value);
-                s.panel_screen = crate::ui::PanelScreen::current(value);
             }
         },
     );
@@ -480,6 +479,9 @@ impl Prefs {
             LoginAction::SetEnabled(enabled) => {
                 login.error = login.item.set_enabled(enabled).err();
                 login.status = login.item.status();
+                if login.error.is_none() {
+                    self.forget_history();
+                }
             }
             LoginAction::OpenSettings => login.item.open_settings(),
         }

@@ -17,6 +17,7 @@ use ../e2e-state.nu [has-match is-focused-query]
 export def snapshot-stage [out: path] {
     let found = {|r| has-match $r }
     let log = $out | path join dupin.log
+    let refused_before = log-count $log 'dupin-trace: snapshot capture refused'
     let data = $out | path join data
     let archive = $data | path join dupin storage snapshots
     let history = $env.HOME | path join 'Library/Application Support/Dupin/history.json'
@@ -233,7 +234,10 @@ export def snapshot-stage [out: path] {
                 error make {msg: $'Expected exactly one snapshot ($event)'}
             }
         }
-        for event in ['capture refused' deleted 'write failed'] {
+        if (log-count $log 'dupin-trace: snapshot capture refused') != $refused_before {
+            error make {msg: 'Unexpected snapshot capture refused'}
+        }
+        for event in [deleted 'write failed'] {
             if (log-count $log $'dupin-trace: snapshot ($event)') != 0 {
                 error make {msg: $'Unexpected snapshot ($event)'}
             }

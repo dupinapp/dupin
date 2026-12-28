@@ -4,7 +4,7 @@ Dupin runs your own executable scripts, with arguments, from search or a hotkey.
 
 ## Open it
 
-Put an executable script (`chmod +x`) in `$XDG_CONFIG_HOME/dupin/scripts/`, or `~/.config/dupin/scripts/` when `XDG_CONFIG_HOME` is unset, then type its title in the main search, press its [hotkey](#hotkeys), or choose Run again.
+Place an executable script (`chmod +x`) in `$XDG_CONFIG_HOME/dupin/scripts/` (or `~/.config/dupin/scripts/` when `XDG_CONFIG_HOME` is unset), then type its title in the main search, press its [hotkey](#hotkeys), or choose **Run again**.
 
 ```sh
 #!/bin/sh
@@ -19,7 +19,7 @@ printf '%s\n' "$@"
 
 - The script's title in search, alongside applications.
 - For a script with arguments, a separate argument field.
-- Its output, by its `output` mode: an inline card in the panel (`inline`), the Script Output window (`full`), or nothing unless it fails (`silent`).
+- Its output, determined by its `output` mode: an inline card in the panel (`inline`), the Script Output window (`full`), or nothing unless it fails (`silent`).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/scripts/clip-dark.webp" />

@@ -43,7 +43,17 @@ jobs:
           path: target/native-at
           persist-credentials: false
 
+      - name: Check out the fixed search control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 18660a4979b6801d270f02ab7d04b71129ae1391
+          path: target/latency-control
+          persist-credentials: false
+
       - uses: ./.github/actions/setup-nix-cache
+
+      - name: Build the fixed search control
+        run: nix run --inputs-from . nixpkgs#just -- latency-build ./target/latency-control result-latency-control
 
       - env:
           NATIVE_AT: ${{ inputs.ref && 'target/native-at' || '' }}
@@ -54,6 +64,7 @@ jobs:
           NATIVE_AT: ${{ inputs.ref && 'target/native-at' || '' }}
         run: >-
           nix run --inputs-from . nixpkgs#just -- latency-measure --out "$RUNNER_TEMP/latency/results.json"
+          --control-bin result-latency-control/bin/dupin
           ${NATIVE_AT:+--native-at "$NATIVE_AT"}
 
       - name: Fetch main's results

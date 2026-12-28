@@ -153,6 +153,7 @@ function stored(record) {
 	if (record === null) return undefined;
 	return Object.freeze({
 		id: record.id,
+		version: record.version,
 		createdAt: new Date(record.createdAt).toISOString(),
 		data: record.data,
 		blobs: Object.freeze(record.blobs.map((blob) => Object.freeze(blob))),
@@ -164,20 +165,34 @@ export const storage = Object.freeze({
 		const blobs = Array.from(options.blobs ?? [], (blob) =>
 			typeof blob === 'string' ? { clip: blob } : toBase64(blobBytes(blob)),
 		);
-		return stored(await call('storage.put', { data, blobs, key: options.key }));
+		return stored(await call('storage.put', { data, blobs, key: options.key, evict: options.evict }));
 	},
 	async get(id) {
 		return stored(await call('storage.get', { id }));
 	},
 	async list(options = {}) {
-		const page = await call('storage.list', { before: options.before, limit: options.limit });
-		return Object.freeze({ records: Object.freeze(page.records.map(stored)), next: page.next ?? undefined });
+		const page = await call('storage.list', { before: options.before, limit: options.limit, oldestFirst: options.oldestFirst });
+		return Object.freeze({
+			entries: page.entries,
+			records: Object.freeze(page.records.map(stored)),
+			next: page.next ?? undefined,
+		});
+	},
+	async changes(since) {
+		const page = await call('storage.changes', { since });
+		if (page === null) return undefined;
+		return Object.freeze({
+			checkpoint: page.checkpoint,
+			entries: page.entries,
+			records: Object.freeze(page.records.map(stored)),
+			removed: Object.freeze(page.removed),
+		});
 	},
 	async readBlob(handle) {
 		return fromBase64((await call('storage.readBlob', { handle })).data);
 	},
-	async delete(id) {
-		return (await call('storage.delete', { id })).deleted;
+	async delete(id, options = {}) {
+		return (await call('storage.delete', { id, version: options.ifVersion })).deleted;
 	},
 	async clear() {
 		await call('storage.clear', {});
@@ -202,7 +217,9 @@ export const clipboard = Object.freeze({
 	async write(clip) {
 		switch (clip?.type) {
 			case 'text':
-				return void (await call('clipboard.write', { type: 'text', text: clip.text }));
+				return void (await call('clipboard.write', clip.text === undefined
+					? { type: 'text', blob: clip.blob }
+					: { type: 'text', text: clip.text }));
 			case 'image':
 				return void (await call('clipboard.write', { type: 'image', blob: clip.blob }));
 			case 'files':
@@ -284,6 +301,10 @@ export const reminders = Object.freeze({
 });
 
 export const windows = Object.freeze({
+	list() { return call('windows.list', {}); },
+	menu() { return call('windows.menu', {}); },
+	async focus(id) { await call('windows.focus', { id }); },
+	async press(id) { await call('windows.press', { id }); },
 	async displays() {
 		return (await call('windows.displays', {})).displays;
 	},

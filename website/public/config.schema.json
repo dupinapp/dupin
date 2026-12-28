@@ -122,6 +122,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "merge_separator": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MergeSeparator"
+            }
+          ],
+          "default": "newline",
+          "description": "Separates text entries when you merge a selection in clipboard history."
+        },
         "remove_ignored_apps": {
           "default": [],
           "description": "Default exclusions whose copies are read after all.",
@@ -337,6 +346,13 @@
             "null"
           ]
         },
+        "from_extension": {
+          "description": "Offer this text or URL action only on rows from this package. Prefix a bundled source with bundled:. Each transfer requires confirmation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "script": {
           "description": "The file name of a script command in the scripts folder, run with the row's value as its one argument.",
           "type": [
@@ -379,6 +395,13 @@
             }
           ],
           "description": "File and folder rows."
+        },
+        "finder_tags": {
+          "description": "Finder tag names to offer as add and remove actions on native files and folders.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "text": {
           "allOf": [
@@ -425,6 +448,14 @@
         }
       },
       "type": "object"
+    },
+    "MergeSeparator": {
+      "enum": [
+        "newline",
+        "space",
+        "comma"
+      ],
+      "type": "string"
     },
     "Position": {
       "enum": [
@@ -512,7 +543,7 @@
       "additionalProperties": false,
       "properties": {
         "matcher": {
-          "description": "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", or a package's \"<package>/<filter>\".",
+          "description": "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", \"builtin.kana\", or a package's \"<package>/<filter>\".",
           "type": [
             "string",
             "null"
@@ -777,6 +808,16 @@
       "description": "A chord that works as ↓ in the lists, written as hotkey is, such as \"ctrl+n\". Needs ctrl or alt unless it is a function key; empty for none.",
       "type": "string"
     },
+    "extension_preferences": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "description": "Non-secret text preferences by extension package and preference name.",
+      "type": "object"
+    },
     "extensions": {
       "default": false,
       "description": "Runs the extensions in the extensions folder beside config.jsonc.",
@@ -805,6 +846,13 @@
       "minimum": 0,
       "type": "integer"
     },
+    "history_excluded_apps": {
+      "description": "Absolute app paths excluded from usage learning and ranking on this Mac.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "hotkey": {
       "default": "cmd+space",
       "description": "The shortcut that shows and hides the panel: modifiers cmd, alt, ctrl and shift joined with + to a key, such as \"alt+space\". Empty disables it.",
@@ -818,6 +866,11 @@
       ],
       "default": "ascii",
       "description": "The keyboard input source while the panel shows: \"ascii\" switches to one that types ASCII, \"keep\" leaves it alone, or an input source identifier such as \"com.apple.keylayout.ABC\"."
+    },
+    "list_keys_stop_at_ends": {
+      "default": false,
+      "description": "Whether up_key and down_key stop at the first and last result of the main results list, without wrapping or bringing back a previous query. The arrow keys, and the keys elsewhere, keep their usual behavior.",
+      "type": "boolean"
     },
     "pinned_apps": {
       "default": [],
@@ -835,6 +888,17 @@
       ],
       "default": "center",
       "description": "Where the query field sits: \"center\" in the middle of the display, \"top\" near its top, or \"bottom\" near its bottom with the results above it."
+    },
+    "preferred_apps": {
+      "additionalProperties": {
+        "pattern": "^[A-Za-z0-9._-]+$",
+        "type": "string"
+      },
+      "description": "Lowercase file extensions without dots mapped to application bundle identifiers for Open.",
+      "propertyNames": {
+        "pattern": "^[^./\\sA-Z]+$"
+      },
+      "type": "object"
     },
     "rows": {
       "allOf": [

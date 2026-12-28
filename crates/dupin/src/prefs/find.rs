@@ -833,6 +833,7 @@ mod tests {
                 ["Calendar", "Dictionary"]
                     .into_iter()
                     .map(|name| Listed {
+                        revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
                         package: PackageId::new(format!("bundled:{}", name.to_lowercase())).unwrap(),
                         title: name.into(),
                         keyword: None,

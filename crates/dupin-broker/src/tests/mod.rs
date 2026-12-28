@@ -63,7 +63,11 @@ fn caps(value: serde_json::Value) -> Capabilities {
 }
 
 fn everything() -> Capabilities {
-    caps(json!({
+    caps(example_manifest())
+}
+
+fn example_manifest() -> serde_json::Value {
+    json!({
         "http": [{ "origin": "https://api.github.com", "methods": ["GET", "POST"] }],
         "files": { "notes": { "kind": "directory", "access": ["read", "list"] } },
         "exec": {
@@ -74,5 +78,5 @@ fn everything() -> Capabilities {
         "clipboard": ["read", "write", "watch"],
         "dictionary": ["lookup"],
         "calendar": { "access": ["read"], "pastDays": 1, "futureDays": 30 }
-    }))
+    })
 }

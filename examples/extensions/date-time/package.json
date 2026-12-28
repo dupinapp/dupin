@@ -1,0 +1,14 @@
+{
+	"name": "date-time",
+	"version": "0.1.0",
+	"private": true,
+	"keywords": [
+		"dupin-extension"
+	],
+	"dupin": {
+		"title": "Date and Time",
+		"keyword": "dt",
+		"icon": "sf:clock",
+		"main": "main.ts"
+	}
+}

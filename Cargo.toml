@@ -63,6 +63,7 @@ accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "a4dfd7be2aa
 accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "a4dfd7be2aaf78828bad99f342fb1874fb2d7f18" }
 
 [workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_keep_ghost)"] }
 unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
@@ -76,6 +77,12 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+[profile.release.package.dupin-core]
+opt-level = 2
+
+[profile.release.package.rune]
+opt-level = "s"
 
 [profile.release.package.rquickjs-sys]
 opt-level = 3
@@ -104,6 +111,12 @@ strip = false
 [profile.web]
 inherits = "release"
 strip = false
+
+[profile.web.package.dupin-core]
+opt-level = "z"
+
+[profile.web.package.rune]
+opt-level = "z"
 
 [profile.profiling]
 inherits = "release"

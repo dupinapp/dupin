@@ -6,7 +6,7 @@ Add a `tagpr:minor` or `tagpr:major` label to the release pull request for a big
 
 The crates stay at version 0.0.0 and the Nix package reads `VERSION`, so a release doesn't change `Cargo.lock`.
 
-tagpr runs with a token from the release GitHub App rather than `GITHUB_TOKEN`, whose pushes and pull requests start no workflows: the release pull request has to report `main`'s required checks ([Branch rules](./development.md#branch-rules)), CLA included, like any other. Until the App's secrets are set, the workflow skips tagpr with a notice that points here, so `main` stays green; once they are, failing to mint the App's token fails it.
+tagpr runs with a token from the release GitHub App rather than `GITHUB_TOKEN`, because pushes and pull requests made with `GITHUB_TOKEN` start no workflows, and the release pull request must report `main`'s required checks ([Branch rules](./development.md#branch-rules)), including CLA, like any other PR. Until the App's secrets are configured, the workflow skips tagpr with a notice pointing here so `main` stays green; once they are configured, failing to mint the App's token fails the workflow.
 
 ### Release App
 
@@ -14,7 +14,7 @@ Create a GitHub App owned by the account that owns the repository, named `dupin-
 
 - No webhook and no callback URL; it only mints installation tokens.
 - Repository permissions: **Contents** read and write (the release branch, the tag and the release), **Pull requests** read and write (the release pull request and its labels), **Issues** read only (tagpr reads the labels of merged pull requests through the issues API). **Metadata** read only is implied. Nothing else.
-- Installable only on this account, and installed on this repository alone.
+- Installable only on this account, and installed on this repository only.
 
 Generate a private key, then set these repository secrets:
 
@@ -29,14 +29,14 @@ CI runs `nix flake check` on Blacksmith's Apple silicon macOS runners. `.github/
 
 ## Signed builds
 
-The Nix package is unsigned and never updates itself. The release builds come from `scripts/package-app.nu`, which copies the Nix-built `Dupin.app` out of the store (`nix build .#dupin-release`, the one build with the [telemetry](./features/telemetry.md) collector's address compiled in), points its libiconv at the one macOS ships, writes the channel's version, build number (the commit count) and update feed into `Info.plist`, signs it with the Developer ID under the hardened runtime, notarizes and staples it, and writes `Dupin.zip` (what the updater installs), `Dupin.dmg` (signed, notarized and stapled, for downloading by hand: opening a zip leaves the app in Downloads, where App Translocation stops it updating itself) and `update.json`.
+The Nix package is unsigned and never updates itself. Release builds come from `scripts/package-app.nu`, which copies the Nix-built `Dupin.app` out of the store (`nix build .#dupin-release`, the only build with the [telemetry](./features/telemetry.md) collector's address compiled in), points its libiconv at the one macOS ships, and writes the channel's version, build number (the commit count) and update feed into `Info.plist`. It then signs the bundle with the Developer ID under the hardened runtime, notarizes and staples it, and writes `Dupin.zip` (used by the updater), `Dupin.dmg` (signed, notarized and stapled, for manual downloads, since opening a zip leaves the app in Downloads, where App Translocation prevents self-updates), and `update.json`.
 
 `.github/workflows/package.yml` runs it for both channels:
 
 - **stable**: merging the tagpr pull request packages the tag, creates its release with changelogithub's notes and uploads the three files to it. `releases/latest/download/update.json` is the stable feed.
-- **nightly**: `.github/workflows/nightly.yml` builds `main`, moves the `nightly` tag to it and replaces the files on the `nightly` prerelease. It runs every six hours and on demand. To publish one as soon as a pull request merges, a maintainer adds the `nightly` label to it, before or after the merge; `.github/workflows/nightly-on-merge.yml` then starts Nightly on `main`.
+- **nightly**: `.github/workflows/nightly.yml` builds `main`, moves the `nightly` tag to it and replaces the files on the `nightly` prerelease. It runs every six hours and on demand. To publish a nightly as soon as a pull request merges, a maintainer can add the `nightly` label before or after the merge; `.github/workflows/nightly-on-merge.yml` then triggers Nightly on `main`.
 
-A scheduled run first runs `just nightly-check` (`scripts/nightly.nu`), which reads the commit the published nightly was built from out of the `+<commit>` suffix of the `version` in its `update.json`, the feed installed copies are offered. When `main` is that commit, matched by prefix since the suffix is abbreviated, the run skips packaging and ends green with a notice that the nightly is already up to date. When there is no nightly yet it builds; when `update.json` is missing or names no commit it builds and warns. A run started by hand always builds.
+A scheduled run first executes `just nightly-check` (`scripts/nightly.nu`), which extracts the published nightly's commit from the `+<commit>` suffix of `version` in `update.json` (the update feed offered to installed copies). If `main` is that commit (matched by prefix, since the suffix is abbreviated), the run skips packaging and succeeds with a notice that the nightly is already up to date. If no nightly exists yet, it builds; if `update.json` is missing or names no commit, it builds and logs a warning. Manually triggered runs always build.
 
 Try a signed bundle locally with `./scripts/package-app.nu --channel nightly --identity "Developer ID Application: …"` (add `--notarize` with the notary variables set), or `--identity -` for an ad-hoc signature, which runs but never updates or sends the usage ping.
 
@@ -52,4 +52,4 @@ Try a signed bundle locally with `./scripts/package-app.nu --channel nightly --i
 
 ### Homebrew
 
-`packaging/homebrew/Casks` holds the casks for the [`dupinapp/homebrew-tap`](https://github.com/dupinapp/homebrew-tap) repository. `dupin@nightly` always downloads the current nightly. `dupin` names a version and checksum, so bump both in the tap after a release; both casks declare `auto_updates`, so `brew upgrade` leaves installed copies to the app.
+`packaging/homebrew/Casks` holds the casks for the [`dupinapp/homebrew-tap`](https://github.com/dupinapp/homebrew-tap) repository. `dupin@nightly` always downloads the current nightly. `dupin` pins a version and checksum, so bump both in the tap after a release; both casks declare `auto_updates`, so `brew upgrade` lets the app manage updates for installed copies.

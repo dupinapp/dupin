@@ -10,6 +10,10 @@ export def viewer-running []: nothing -> bool {
     }
 }
 
+export def alternate-viewer [out: path]: nothing -> string {
+    $out | path join fixtures alternate DupinE2EAlternate.app
+}
+
 export def documents [out: path]: nothing -> string {
     $out | path join fixtures documents
 }
@@ -36,6 +40,12 @@ export def prepare [out: path] {
     ^swiftc -framework AppKit ($fixtures | path join FileViewer.swift) -o ($bundle | path join Contents MacOS viewer)
     ^codesign --force --sign - $bundle
     ^$registration -f $bundle
+    let alternate = alternate-viewer $out
+    mkdir ($alternate | path join Contents MacOS)
+    cp ($fixtures | path join AlternateViewer.plist) ($alternate | path join Contents Info.plist)
+    cp ($bundle | path join Contents MacOS viewer) ($alternate | path join Contents MacOS viewer)
+    ^codesign --force --sign - $alternate
+    ^$registration -f $alternate
     for name in [open-me.dupine2e trash-me.dupine2e] {
         $'Dupin disposable fixture: ($documents)/($name)' | save ($documents | path join $name)
     }
@@ -74,6 +84,13 @@ export def cleanup [out: path] {
             }
             null
         } catch {|error| $error })
+        (try {
+            ^pkill -f 'DupinE2EAlternate.app/Contents/MacOS/viewer' | complete
+            ^$registration -u (alternate-viewer $out)
+            null
+        } catch {|error|
+            $error
+        })
         (try {
             ^$registration -u ($root | path join DupinE2EViewer.app)
             null

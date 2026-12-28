@@ -247,8 +247,22 @@ test('the Appearance page shows the Settings screenshot without JavaScript', asy
 });
 
 test('narrower than Settings, the Appearance demo scrolls inside its stage', async ({ page }) => {
+	await page.route('**/demo/appearance/app.js', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `
+				export default async function () {
+					document.querySelector('#dupin-appearance').dispatchEvent(new CustomEvent('runepresent'));
+				}
+				export function enter() {}
+				export function set_on_screen() {}
+			`,
+		}),
+	);
 	await page.goto('/docs/features/appearance/');
-	const stage = page.locator('[data-appearance-demo] .stage');
+	const demo = page.locator('[data-appearance-demo]');
+	await expect(demo).toHaveAttribute('data-live');
+	const stage = demo.locator('.stage');
 	for (const width of [320, 1440]) {
 		await resize(page, width);
 		await expectContained(page);

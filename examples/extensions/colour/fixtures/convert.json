@@ -1,0 +1,443 @@
+{
+	"fixture": 1,
+	"description": "Converts from HEX, RGB and OKLCH, clips a colour outside sRGB and refuses incomplete, out-of-range and overlong input.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "#ff0000",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#ff0000",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#ff0000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(255 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(255 0 0)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(62.8% 0.2577 29.23)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(62.8% 0.2577 29.23)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"select": 2,
+			"expect": {
+				"selected": 2
+			}
+		},
+		{
+			"activate": "Copy",
+			"expect": {
+				"effect": {
+					"copy": "oklch(62.8% 0.2577 29.23)"
+				}
+			}
+		},
+		{
+			"query": "rgb(255, 255, 255)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#ffffff",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#ffffff"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(255 255 255)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(255 255 255)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(100% 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(100% 0 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(62.8% 0.25768 29.23)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#ff0000",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#ff0000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(255 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(255 0 0)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(62.8% 0.2577 29.23)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(62.8% 0.2577 29.23)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.7 0.4 150)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#00d600",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX · outside sRGB, channels clipped",
+						"title": "#00d600"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(0 214 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB · outside sRGB, channels clipped",
+						"title": "rgb(0 214 0)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(70% 0.4 150)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(70% 0.4 150)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "#38f",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#3388ff",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#3388ff"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(51 136 255)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(51 136 255)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(63.93% 0.1947 257.88)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(63.93% 0.1947 257.88)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "rgb(256 0 0)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(50% 2 30)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(101% 0.1 30)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "#ff000080",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.5000000000000000000000000000000000000000000000000000000000000 0.1 30)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.5 0.00004 120)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#636363",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#636363"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(99 99 99)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(99 99 99)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(50% 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(50% 0 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.5 0 120)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#636363",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#636363"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(99 99 99)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(99 99 99)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(50% 0 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(50% 0 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "oklch(0.5 0.1 359.999)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "#904961",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "HEX",
+						"title": "#904961"
+					},
+					{
+						"actions": [
+							{
+								"copy": "rgb(144 73 97)",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "RGB",
+						"title": "rgb(144 73 97)"
+					},
+					{
+						"actions": [
+							{
+								"copy": "oklch(50% 0.1 0)",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "OKLCH",
+						"title": "oklch(50% 0.1 0)"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "rgb(59, 130 246)",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "#0",
+						"subtitle": "Try #3b82f6, rgb(59 130 246) or oklch(62.3% 0.188 259.8)",
+						"title": "Not a colour yet"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

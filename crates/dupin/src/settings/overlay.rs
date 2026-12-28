@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use dupin_storage::{Error, Limits, NewRecord, Storage, Store};
@@ -29,7 +28,7 @@ pub struct Overlay {
 struct Open {
     shared: Arc<Store>,
     local: Arc<Store>,
-    stored: BTreeMap<String, (bool, serde_json::Value)>,
+    stored: super::Table,
 }
 
 type Listener = Box<dyn Fn() + Send + Sync>;
@@ -69,12 +68,7 @@ impl Overlay {
         if open.stored.is_empty() {
             return Ok(None);
         }
-        let table: super::Table = open
-            .stored
-            .iter()
-            .map(|(key, (_, value))| (key.clone(), value.clone()))
-            .collect();
-        serde_json::to_string_pretty(&table)
+        serde_json::to_string_pretty(&open.stored)
             .map(Some)
             .map_err(|error| Error::Corrupt(format!("the stored settings ({error})")))
     }
@@ -83,15 +77,10 @@ impl Overlay {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let open = self.opened(&mut open)?;
         for (key, value) in overlay {
-            let shared = dupin_core::config::is_shared(key);
-            match open.stored.get(key) {
-                Some((was_shared, stored)) if *was_shared == shared && stored == value => continue,
-                Some((was_shared, _)) if *was_shared != shared => {
-                    let from = if *was_shared { &open.shared } else { &open.local };
-                    from.delete(&from.key_id(key))?;
-                }
-                _ => {}
+            if open.stored.get(key) == Some(value) {
+                continue;
             }
+            let shared = dupin_core::config::is_shared(key);
             let to = if shared { &open.shared } else { &open.local };
             let data = serde_json::to_value(Entry {
                 key: key.clone(),
@@ -107,7 +96,7 @@ impl Overlay {
             if shared {
                 crate::sync::wrote();
             }
-            open.stored.insert(key.clone(), (shared, value.clone()));
+            open.stored.insert(key.clone(), value.clone());
         }
         let removed: Vec<_> = open
             .stored
@@ -116,10 +105,13 @@ impl Overlay {
             .cloned()
             .collect();
         for key in removed {
-            if let Some((shared, _)) = open.stored.remove(&key) {
-                let from = if shared { &open.shared } else { &open.local };
-                from.delete(&from.key_id(&key))?;
-            }
+            let from = if dupin_core::config::is_shared(&key) {
+                &open.shared
+            } else {
+                &open.local
+            };
+            from.delete(&from.key_id(&key))?;
+            open.stored.remove(&key);
         }
         Ok(())
     }
@@ -187,11 +179,13 @@ fn shared_overlay() -> Option<Arc<Overlay>> {
     shared()
 }
 
-fn read_both(shared: &Store, local: &Store) -> Result<BTreeMap<String, (bool, serde_json::Value)>, Error> {
-    let mut stored = BTreeMap::new();
+fn read_both(shared: &Store, local: &Store) -> Result<super::Table, Error> {
+    let mut stored = super::Table::new();
     for (namespace, in_shared) in [(shared, true), (local, false)] {
         for (key, value) in entries(namespace)? {
-            stored.insert(key, (in_shared, value));
+            if dupin_core::config::is_shared(&key) == in_shared {
+                stored.insert(key, value);
+            }
         }
     }
     Ok(stored)
@@ -246,6 +240,62 @@ mod tests {
 
     fn records(root: &std::path::Path, namespace: &str) -> usize {
         std::fs::read_dir(root.join(namespace).join("records")).map_or(0, |entries| entries.count())
+    }
+
+    fn put_entry(namespace: &Store, key: &str, value: impl Into<serde_json::Value>) {
+        namespace
+            .upsert(
+                key,
+                NewRecord {
+                    data: serde_json::to_value(Entry {
+                        key: key.into(),
+                        value: value.into(),
+                    })
+                    .unwrap(),
+                    blobs: Vec::new(),
+                },
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn reads_settings_only_from_their_classified_namespace() {
+        let root = tempfile::tempdir().unwrap();
+        let key = dupin_storage::DataKey::generate().unwrap();
+        let storage = storage(root.path(), &key);
+        {
+            let shared = crate::synced::open(&storage, SHARED, LIMITS).unwrap();
+            put_entry(&shared, "file_limit", 12);
+            put_entry(&shared, "selection_hotkey", "wrong shared");
+            put_entry(&shared, "show_recent", false);
+            put_entry(&shared, "future_shared", true);
+        }
+        {
+            let local = storage.open(LOCAL, LIMITS).unwrap();
+            put_entry(&local, "hotkey", "local");
+            put_entry(&local, "file_limit", 99);
+            put_entry(&local, "future_option", true);
+        }
+
+        let overlay = Overlay::new(storage.clone());
+        let expected =
+            table(r#"{ "file_limit": 12, "hotkey": "local", "show_recent": false, "future_option": true }"#);
+        assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
+        overlay.write(&expected).unwrap();
+        assert_eq!(table(&overlay.read().unwrap().unwrap()), expected);
+        assert_eq!(records(root.path(), SHARED), 4);
+        assert_eq!(records(root.path(), LOCAL), 3);
+        drop(overlay);
+
+        let shared = crate::synced::open(&storage, SHARED, LIMITS).unwrap();
+        let local = storage.open(LOCAL, LIMITS).unwrap();
+        assert!(shared.get(&shared.key_id("selection_hotkey")).unwrap().is_some());
+        assert!(local.get(&local.key_id("file_limit")).unwrap().is_some());
+        assert!(shared.get(&shared.key_id("show_recent")).unwrap().is_some());
+        assert!(local.get(&local.key_id("show_recent")).unwrap().is_none());
+        assert!(shared.get(&shared.key_id("future_option")).unwrap().is_none());
+        assert!(local.get(&local.key_id("selection_hotkey")).unwrap().is_none());
+        assert!(local.get(&local.key_id("future_shared")).unwrap().is_none());
     }
 
     #[test]

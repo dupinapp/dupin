@@ -48,6 +48,9 @@ pub struct HostRequest {
 }
 
 pub trait Services: Send + Sync {
+    fn active(&self) -> bool {
+        true
+    }
     fn call(
         &self,
         request: HostRequest,
@@ -364,10 +367,33 @@ impl Host {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<Vec<Row>, RunError> {
+        self.search_with_preferences(
+            package,
+            query,
+            limit,
+            &serde_json::json!({}),
+            deadline,
+            is_cancelled,
+            services,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_with_preferences(
+        &self,
+        package: &Compiled,
+        query: &str,
+        limit: usize,
+        preferences: &serde_json::Value,
+        deadline: Instant,
+        is_cancelled: &dyn Fn() -> bool,
+        services: &Arc<dyn Services>,
+    ) -> Result<Vec<Row>, RunError> {
         let limit = limit.min(dupin_js_runtime::MAX_ROWS) as u32;
         let call = Call::Search {
             query: query.into(),
             limit,
+            preferences: Preferences::encode(preferences),
         };
         match self.call(
             package.domain,
@@ -992,6 +1018,10 @@ impl Helper {
         is_cancelled: &dyn Fn() -> bool,
         services: &Arc<dyn Services>,
     ) -> Result<(Answer, Vec<u8>), RunError> {
+        let is_cancelled = || !services.active() || is_cancelled();
+        if is_cancelled() {
+            return Err(RunError::Cancelled);
+        }
         let held = request.package.is_some_and(|name| self.held.run(name).is_some());
         if let Some(name) = request.package.filter(|_| !held) {
             let bytes = request.tail.iter().map(|part| part.len()).sum();
@@ -1029,6 +1059,9 @@ impl Helper {
                     tail,
                 )) if done == id => {
                     requests.answered = answered;
+                    if is_cancelled() {
+                        return Ok((Answer::Cancelled, Vec::new()));
+                    }
                     return Ok((answer, tail));
                 }
                 Ok((FromHelper::Host { id: asking, call, op }, args)) if asking == id => {

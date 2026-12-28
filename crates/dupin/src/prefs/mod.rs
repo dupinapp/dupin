@@ -6,9 +6,10 @@ mod general;
 mod keywords;
 mod permissions;
 mod search;
-mod shortcut;
+pub(crate) mod shortcut;
 mod snippets;
 mod sync;
+mod undo;
 mod updates;
 pub mod welcome;
 
@@ -24,6 +25,7 @@ use rune::{AppHandle, Cx, El, Icon, ScrollSpec, Shortcut, ShortcutError, Tx, col
 use rune_kit::Kit;
 
 use self::controls::{DESCRIPTION, ROW_PX};
+pub(crate) use self::extensions::TextPreference;
 use self::general::LoginPreference;
 use self::shortcut::ShortcutState;
 use crate::hotkey::{Binding, LauncherShortcut};
@@ -107,6 +109,7 @@ impl Page {
 
 pub struct Prefs {
     config: Config,
+    history: undo::History,
     current: Rc<RefCell<Config>>,
     page: Page,
     find: find::Find,
@@ -183,6 +186,7 @@ impl Prefs {
             sync: sync::SyncPane::default(),
             panel_screen: crate::ui::PanelScreen::current(config.display),
             config,
+            history: Default::default(),
             current,
             page: Page::General,
             find: Default::default(),
@@ -254,7 +258,7 @@ impl Prefs {
     }
 
     pub(crate) fn set_app_pinned(&mut self, path: std::path::PathBuf, pinned: bool) {
-        self.set(move |config| {
+        let base = self.edit(move |config| {
             let is_path = |app: &String| std::path::Path::new(app) == path;
             if pinned {
                 if !config.pinned_apps.iter().any(is_path) {
@@ -264,6 +268,9 @@ impl Prefs {
                 config.pinned_apps.retain(|app| !is_path(app));
             }
         });
+        if let Some(base) = base {
+            self.write(&base);
+        }
     }
 
     pub fn close_snapshots(&mut self, call: crate::control::Call) {
@@ -283,6 +290,7 @@ impl Prefs {
             _ => false,
         }) || self.search_shortcut(ev, tx)
             || self.cancel_search(ev, tx)
+            || self.undo_shortcut(ev, tx)
     }
 
     fn shown_page(&self) -> Option<Page> {
@@ -309,6 +317,7 @@ impl Prefs {
         }
         self.adopt(config);
         self.locked_keys = locked_keys;
+        self.history.forget_stale(&self.config, &self.locked_keys);
         self.lock_note = config_lock_note(&self.settings);
         self.config_problem = problem;
     }
@@ -383,6 +392,7 @@ impl Prefs {
     }
 
     pub fn closed(&mut self, _: &mut Tx) {
+        self.forget_history();
         self.welcome = None;
         self.find = Default::default();
         self.panel.update(Ui::resume_restart);
@@ -408,7 +418,7 @@ impl Prefs {
         result?;
         self.config = base.clone();
         kind.set(&mut self.config, next);
-        self.save(&base);
+        self.save(&base, None);
         Ok(())
     }
 
@@ -421,23 +431,88 @@ impl Prefs {
         }
         self.config = base.clone();
         key.set(&mut self.config, next);
-        self.save(&base);
+        self.save(&base, None);
         Ok(())
     }
 
     fn set(&mut self, change: impl FnOnce(&mut Config)) {
+        self.change(change, None);
+    }
+
+    fn change(&mut self, change: impl FnOnce(&mut Config), slide: Option<undo::Slide>) {
+        if let Some(base) = self.edit(change) {
+            self.save(&base, slide);
+        }
+    }
+
+    fn edit(&mut self, change: impl FnOnce(&mut Config)) -> Option<Config> {
         let base = self.current.borrow().clone();
         self.adopt(base.clone());
         change(&mut self.config);
         if let Err(error) = crate::settings::check_locked(&base, &self.config, &self.locked_keys) {
             self.adopt(base);
             self.set_problem(Some(error));
-            return;
+            return None;
         }
-        self.save(&base);
+        Some(base)
     }
 
-    fn save(&mut self, base: &Config) {
+    fn shows_history(&self) -> bool {
+        self.welcome.is_none() && self.page != Page::Snapshots
+    }
+
+    fn undo_name(&self) -> Option<&'static str> {
+        self.history.undo_name().filter(|_| self.shows_history())
+    }
+
+    fn redo_name(&self) -> Option<&'static str> {
+        self.history.redo_name().filter(|_| self.shows_history())
+    }
+
+    fn undo(&mut self) {
+        self.travel(undo::History::undo);
+    }
+
+    fn redo(&mut self) {
+        self.travel(undo::History::redo);
+    }
+
+    fn travel(&mut self, step: fn(&mut undo::History, &Config) -> Option<Config>) {
+        let base = self.current.borrow().clone();
+        self.history.forget_stale(&base, &self.locked_keys);
+        if let Some(config) = step(&mut self.history, &base) {
+            self.adopt(config);
+            self.write(&base);
+        }
+    }
+
+    fn forget_history(&mut self) {
+        self.history = Default::default();
+    }
+
+    fn undo_shortcut(&mut self, event: &rune::KeyEvent, tx: &mut Tx) -> bool {
+        if !matches!(event.key, rune::Key::Command('z' | 'Z')) || tx.text_focused() {
+            return false;
+        }
+        if event.mods.shift && self.redo_name().is_some() {
+            self.redo();
+        } else if !event.mods.shift && self.undo_name().is_some() {
+            self.undo();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    fn save(&mut self, base: &Config, slide: Option<undo::Slide>) {
+        self.history.record(base, &self.config, &self.locked_keys, slide);
+        self.write(base);
+    }
+
+    fn write(&mut self, base: &Config) {
+        if self.config.display != base.display {
+            self.panel_screen = crate::ui::PanelScreen::current(self.config.display);
+        }
         self.refresh_keywords(base);
         *self.current.borrow_mut() = self.config.clone();
         if let Err(error) = self.publish_and_write(base) {
@@ -453,7 +528,7 @@ impl Prefs {
     }
 }
 
-fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
+pub(crate) fn config_lock_note(settings: &crate::settings::Service) -> &'static str {
     if settings
         .base_path()
         .and_then(|path| path.canonicalize().ok())
@@ -679,6 +754,15 @@ fn sidebar(s: &Prefs, k: &Kit, matches: &[find::ResultRow]) -> El {
         .child(find::field(s, k, matches))
         .child(pages)
         .child(el().grow(1.0))
+        .children(
+            s.undo_name()
+                .map(|name| footer_link(k, "undo-setting", &format!("Undo {name} ⌘Z")).on_press(Prefs::undo)),
+        )
+        .children(
+            s.redo_name().map(|name| {
+                footer_link(k, "redo-setting", &format!("Redo {name} ⇧⌘Z")).on_press(Prefs::redo)
+            }),
+        )
         .child(
             footer_link(k, "show-welcome", "Show Welcome").on_press(|s: &mut Prefs| {
                 s.find = Default::default();
@@ -741,7 +825,7 @@ fn footer_link(k: &Kit, key: &str, label: &str) -> El {
 mod tests {
     use super::*;
     use std::sync::mpsc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     pub(super) fn state(
         current: Rc<RefCell<Config>>,
@@ -950,6 +1034,9 @@ mod tests {
                 .map(|(chord, target)| (chord.clone(), target.clone()))
                 .collect::<Vec<_>>()
         };
+        let calculator = dupin_mac::workspace::application_name("com.apple.calculator")
+            .unwrap_or_else(|| "com.apple.calculator".into());
+        let calculator = format!("⌃⌥C is assigned to the binding for {calculator}.");
         runtime.update(|s, _| {
             let chord: Shortcut = "ctrl+alt+cmd+d".parse().unwrap();
             assert_eq!(s.change_command_shortcut("dictionary", Some(&chord)), Ok(()));
@@ -965,10 +1052,7 @@ mod tests {
             );
             for (taken, problem) in [
                 ("cmd+space", "⌘Space is assigned to the panel shortcut."),
-                (
-                    "ctrl+alt+c",
-                    "⌃⌥C is assigned to the binding for com.apple.calculator.",
-                ),
+                ("ctrl+alt+c", calculator.as_str()),
             ] {
                 let taken: Shortcut = taken.parse().unwrap();
                 assert_eq!(
@@ -1077,7 +1161,7 @@ mod tests {
             );
             assert_eq!(
                 s.keywords.shortcut_problems["system/lock-screen"],
-                "⌥⌘S is assigned to the binding for system/sleep."
+                "⌥⌘S is assigned to the binding for Sleep."
             );
             for (address, chord) in [
                 ("system/lock-screen", "ctrl+alt+cmd+l"),
@@ -1369,6 +1453,7 @@ mod tests {
         state.reflect_extensions(
             vec![crate::extensions::packages::Listed {
                 package: PackageId::new("bundled:dictionary").unwrap(),
+                revision: dupin_extension_bridge::Revision::new("blake3:fixture").unwrap(),
                 title: "Dictionary".into(),
                 keyword: Some("define".into()),
                 icon: None,
@@ -1489,9 +1574,10 @@ mod tests {
         let revision = Revision::new("blake3:fixture").unwrap();
         bridge.set_bundled(&dupin, revision.clone(), true);
         bridge.install(&dupin, revision.clone(), Capabilities::default());
-        bridge.install(&words, revision, Capabilities::default());
+        bridge.install(&words, revision.clone(), Capabilities::default());
         bridge.set_enabled(&words, false).unwrap();
         let listed = |package: &PackageId, title: &str, kind| Listed {
+            revision: revision.clone(),
             package: package.clone(),
             title: title.into(),
             keyword: Some(title.to_lowercase()),
@@ -1509,6 +1595,13 @@ mod tests {
             vec!["fixture: invalid manifest".into()],
         );
         prefs_state.reflect_extension_access(bridge);
+        prefs_state.reflect_text_preferences(vec![TextPreference {
+            package: "words".into(),
+            name: "project".into(),
+            title: "Project".into(),
+            default: String::new(),
+            saved: String::new(),
+        }]);
         prefs_state.page = Page::Extensions;
         let mut runtime = rune::Runtime::new(prefs_state, view, SIZE, rune::Env::default());
         runtime.on_key = Some(Prefs::key);
@@ -1574,6 +1667,42 @@ mod tests {
         runtime.frame(1.0);
         assert!(keys(&runtime).iter().any(|k| k == "extension-0"));
         assert_eq!(switch(&runtime, "Words"), Some(false));
+        runtime.update(|_, tx| tx.focus("preference-words-project", false));
+        runtime.frame(0.0);
+        runtime.paste("My Project");
+        runtime.frame(0.0);
+        assert!(runtime.state.config.extension_preferences.is_empty());
+        let removed = (0..16).map(|index| (format!("removed_{index}"), "old".into()));
+        runtime
+            .state
+            .current
+            .borrow_mut()
+            .extension_preferences
+            .insert("words".into(), removed.collect());
+        runtime.key(key(rune::Key::Enter));
+        runtime.frame(0.0);
+        assert_eq!(
+            runtime.state.config.extension_preferences["words"],
+            [("project".to_owned(), "My Project".to_owned())].into()
+        );
+        runtime.paste(" stale");
+        runtime.frame(0.0);
+        runtime
+            .state
+            .access
+            .as_ref()
+            .unwrap()
+            .set_blocked(&words, &revision, true)
+            .unwrap();
+        runtime.key(key(rune::Key::Enter));
+        runtime.frame(0.0);
+        assert_eq!(
+            runtime.state.config.extension_preferences["words"]["project"],
+            "My Project"
+        );
+        runtime.frame(1.0);
+        assert_eq!(switch(&runtime, "Words"), None);
+        assert!(!keys(&runtime).iter().any(|k| k == "preference-words-project"));
     }
 
     #[test]
@@ -1602,6 +1731,7 @@ mod tests {
             bridge.install(&package, revision.clone(), Capabilities::default());
             bridge.set_enabled(&package, true).unwrap();
             narrow_listed.push(Listed {
+                revision: revision.clone(),
                 package: package.clone(),
                 title,
                 keyword: None,
@@ -1751,6 +1881,7 @@ mod tests {
             vec![crate::extensions::packages::Listed {
                 package: id.clone(),
                 title: "Weather".into(),
+                revision: revision.clone(),
                 keyword: Some("wx".into()),
                 icon: None,
                 kind: crate::extensions::packages::Kind::User,
@@ -1793,7 +1924,13 @@ mod tests {
             "{labels:?}"
         );
 
-        let (x, y) = runtime.find("extension-0-scope-0-revoke").unwrap();
+        let revoke = "extension-0-scope-0-revoke";
+        runtime.update(|_, tx| {
+            tx.instant();
+            tx.scroll_into_view(revoke);
+        });
+        runtime.frame(0.0);
+        let (x, y) = runtime.find(revoke).unwrap();
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         runtime.frame(0.0);
@@ -1827,6 +1964,274 @@ mod tests {
                 assert_eq!(s.welcome, None, "{key} should dismiss Welcome");
             });
         }
+    }
+
+    fn saving_state(source: &str) -> (tempfile::TempDir, Prefs, mpsc::Receiver<crate::settings::Update>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.jsonc");
+        std::fs::write(&path, source).unwrap();
+        let (sent, received) = mpsc::channel();
+        let settings = Arc::new(crate::settings::Service::told(
+            crate::settings::Paths {
+                base: Some(path),
+                overlay: None,
+            },
+            move |update| sent.send(update).unwrap(),
+        ));
+        let current = Rc::new(RefCell::new(Config::parse(source).unwrap()));
+        (dir, state(current, settings, false), received)
+    }
+
+    fn reflect(state: &mut Prefs, received: &mpsc::Receiver<crate::settings::Update>) -> Option<String> {
+        let update = received.recv_timeout(Duration::from_secs(10)).unwrap();
+        let config = update.result.unwrap();
+        *state.current.borrow_mut() = config.clone();
+        state.reflect_config(
+            update.revision,
+            config,
+            Default::default(),
+            update.save_problem.clone(),
+        );
+        update.save_problem
+    }
+
+    fn saved(dir: &tempfile::TempDir) -> Config {
+        Config::parse(&std::fs::read_to_string(dir.path().join("config.jsonc")).unwrap()).unwrap()
+    }
+
+    fn command_z(runtime: &mut rune::Runtime<Prefs>, shift: bool) {
+        runtime.key(rune::KeyEvent {
+            key: rune::Key::Command('z'),
+            mods: rune::Mods {
+                cmd: true,
+                shift,
+                ..Default::default()
+            },
+        });
+        runtime.frame(0.0);
+    }
+
+    #[test]
+    fn command_z_reverts_recorded_settings_newest_first_and_leaves_text_fields_alone() {
+        let (dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        state.set(|config| config.telemetry = false);
+        reflect(&mut state, &received);
+        state.set(|config| config.file_limit = 40);
+        reflect(&mut state, &received);
+        state.set(|config| config.calculator = false);
+        reflect(&mut state, &received);
+        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        runtime.on_key = Some(Prefs::key);
+        runtime.frame(0.0);
+        assert!(
+            runtime
+                .accessibility_tree()
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some("Undo Calculator ⌘Z"))
+        );
+
+        runtime.update(|_, tx| tx.focus("settings-search", true));
+        runtime.frame(0.0);
+        command_z(&mut runtime, false);
+        runtime.update(|s, _| assert!(!s.config.calculator));
+        runtime.update(|_, tx| tx.focus("page-general", true));
+        runtime.frame(0.0);
+
+        for expected in [(40, true), (30, true)] {
+            command_z(&mut runtime, false);
+            runtime.update(|s, _| {
+                assert_eq!((s.config.file_limit, s.config.calculator), expected);
+                assert!(!s.config.telemetry, "consent is never undone");
+                assert_eq!(reflect(s, &received), None);
+            });
+            runtime.frame(0.0);
+        }
+        assert_eq!((saved(&dir).file_limit, saved(&dir).calculator), (30, true));
+        assert!(!saved(&dir).telemetry);
+        assert!(runtime.find("undo-setting").is_none());
+
+        for expected in [(40, true), (40, false)] {
+            command_z(&mut runtime, true);
+            runtime.update(|s, _| {
+                assert_eq!((s.config.file_limit, s.config.calculator), expected);
+                assert_eq!(reflect(s, &received), None);
+            });
+            runtime.frame(0.0);
+        }
+        assert_eq!((saved(&dir).file_limit, saved(&dir).calculator), (40, false));
+        assert!(runtime.find("redo-setting").is_none());
+
+        command_z(&mut runtime, false);
+        runtime.update(|s, _| {
+            assert_eq!(reflect(s, &received), None);
+            s.set(|config| config.show_recent = true);
+            assert_eq!(s.redo_name(), None, "a new change ends the redo history");
+        });
+    }
+
+    fn slide(state: &mut Prefs, at: Instant, opacity: u8, done: bool) {
+        state.change(
+            |config| config.theme.background_opacity = opacity,
+            Some(undo::Slide {
+                slider: "opacity",
+                done,
+                at,
+            }),
+        );
+    }
+
+    fn names(state: &Prefs) -> (Option<&'static str>, Option<&'static str>) {
+        (state.undo_name(), state.redo_name())
+    }
+
+    #[test]
+    fn a_slider_drag_is_one_change_and_keeps_redo_when_it_changes_nothing() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        let start = state.config.theme.background_opacity;
+        let now = Instant::now();
+        for (opacity, done) in [(start + 1, false), (start + 2, false), (start + 2, true)] {
+            slide(&mut state, now, opacity, done);
+        }
+        state.undo();
+        assert_eq!(state.config.theme.background_opacity, start);
+        assert_eq!(names(&state), (None, Some("Appearance")));
+
+        for (opacity, done) in [(start + 5, false), (start, false), (start, true)] {
+            slide(&mut state, now, opacity, done);
+        }
+        assert_eq!(names(&state), (None, Some("Appearance")));
+        state.redo();
+        assert_eq!(state.config.theme.background_opacity, start + 2);
+    }
+
+    #[test]
+    fn slider_steps_less_than_a_second_apart_are_one_change() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        let start = state.config.theme.background_opacity;
+        let now = Instant::now();
+        let after = |millis| now + Duration::from_millis(millis);
+        slide(&mut state, after(0), start + 1, true);
+        slide(&mut state, after(900), start + 2, true);
+        slide(&mut state, after(1800), start + 3, true);
+        slide(&mut state, after(3000), start + 4, true);
+        state.undo();
+        assert_eq!(state.config.theme.background_opacity, start + 3);
+        state.undo();
+        assert_eq!(state.config.theme.background_opacity, start);
+
+        slide(&mut state, after(3100), start + 1, true);
+        slide(&mut state, after(3200), start, true);
+        assert_eq!(names(&state), (None, Some("Appearance")));
+
+        slide(&mut state, after(3300), start + 1, true);
+        state.set(|config| config.theme.corner_radius = 0);
+        slide(&mut state, after(3400), start + 2, true);
+        state.undo();
+        assert_eq!(state.config.theme.background_opacity, start + 1);
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_undone_empties_the_history() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        let up = crate::hotkey::parse("ctrl+p").unwrap().unwrap();
+        let barriers: [&dyn Fn(&mut Prefs); 9] = [
+            &|s| s.set(|config| config.backdrop = dupin_core::Backdrop::Flow),
+            &|s| s.set(|config| config.calculator_currency = !config.calculator_currency),
+            &|s| s.set(|config| config.system_automation = true),
+            &|s| s.set(|config| config.extensions = !config.extensions),
+            &|s| s.set(|config| config.sync.folder = "/fixture".into()),
+            &|s| s.set(|config| config.clipboard.enabled = !config.clipboard.enabled),
+            &|s| assert_eq!(s.change_hotkey(LauncherShortcut::Panel, None), Ok(())),
+            &|s| assert_eq!(s.change_list_key(ListKey::Up, Some(&up)), Ok(())),
+            &|s| s.sync_ask(crate::control::SyncAction::Off {}),
+        ];
+        for barrier in barriers {
+            state.set(|config| config.file_limit += 1);
+            state.set(|config| config.file_limit += 1);
+            state.undo();
+            assert_eq!(names(&state), (Some("File Results"), Some("File Results")));
+            barrier(&mut state);
+            assert_eq!(names(&state), (None, None));
+        }
+    }
+
+    #[test]
+    fn pinning_from_the_panel_keeps_the_history_and_closing_the_window_empties_it() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        state.set(|config| config.file_limit = 40);
+        state.set_app_pinned("/Applications/Notes.app".into(), true);
+        assert_eq!(state.config.pinned_apps, ["/Applications/Notes.app"]);
+        assert_eq!(state.undo_name(), Some("File Results"));
+        let mut runtime = rune::Runtime::new(state, view, SIZE, rune::Env::default());
+        runtime.update(|s, tx| {
+            s.closed(tx);
+            assert_eq!(names(s), (None, None));
+        });
+    }
+
+    #[test]
+    fn undoing_the_display_measures_that_display_again() {
+        let (_dir, mut state, _received) = saving_state("{}");
+        state.set(|config| config.display = dupin_core::config::DisplaySelection::Main);
+        let stale = crate::ui::PanelScreen::parse("1440x900");
+        state.panel_screen = stale;
+        state.undo();
+        assert_ne!(state.panel_screen, stale);
+    }
+
+    #[test]
+    fn a_setting_changed_elsewhere_or_locked_is_forgotten() {
+        let (_dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        state.set(|config| config.file_limit = 40);
+        reflect(&mut state, &received);
+        state.set(|config| config.show_recent = true);
+        reflect(&mut state, &received);
+        let external = Config {
+            file_limit: 70,
+            ..state.config.clone()
+        };
+        *state.current.borrow_mut() = external.clone();
+        state.reflect_config(
+            state.settings.revision(),
+            external.clone(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(state.undo_name(), Some("Recent Items"));
+        state.reflect_config(
+            state.settings.revision(),
+            external.clone(),
+            ["show_recent".into()].into(),
+            None,
+        );
+        assert_eq!(state.undo_name(), None);
+        state.undo();
+        assert_eq!(state.config, external);
+    }
+
+    #[test]
+    fn undo_never_overwrites_a_change_on_disk_and_is_dropped_with_it() {
+        let (dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        state.set(|config| config.file_limit = 40);
+        reflect(&mut state, &received);
+        std::fs::write(dir.path().join("config.jsonc"), r#"{ "file_limit": 70 }"#).unwrap();
+        state.undo();
+        let problem = reflect(&mut state, &received).unwrap();
+        assert!(problem.contains("conflicting setting"), "{problem}");
+        assert_eq!(saved(&dir).file_limit, 70);
+        assert_eq!(state.config.file_limit, 70);
+        assert_eq!((state.undo_name(), state.redo_name()), (None, None));
+    }
+
+    #[test]
+    fn a_failed_save_leaves_nothing_to_undo() {
+        let (dir, mut state, received) = saving_state(r#"{ "file_limit": 30 }"#);
+        std::fs::write(dir.path().join("config.jsonc"), r#"{ "file_limit": 70 }"#).unwrap();
+        state.set(|config| config.file_limit = 40);
+        assert!(reflect(&mut state, &received).is_some());
+        assert_eq!(state.config.file_limit, 70);
+        assert_eq!(state.undo_name(), None);
     }
 
     #[test]

@@ -164,8 +164,7 @@ impl Override {
         };
         let seals = bundled::Seals::shipped();
         let mut bundled_scan = Scanner {
-            integrity: Some(Box::new(move |folder: &Path| seals.check(folder))),
-            bundled: true,
+            integrity: Some(super::Integrity::Bundled(seals)),
             ..Scanner::default()
         };
         let catalog = bundled_scan.scan(&shipped);
@@ -408,6 +407,10 @@ impl Override {
                 .all(|(_, state)| *state == ConsentState::Undecided),
             "nothing allowed for the earlier copy passes to it"
         );
+        let keyword = crate::features::ported_role(self.name) == super::Role::Keyword;
+        let prompt = keyword.then(|| format!("Turn on {}?", another.title));
+        assert_eq!(launcher.search(&self.command), Some(prompt.into_iter().collect()));
+        bridge.set_enabled(&another.package, true).unwrap();
         let answer = if crate::features::ported_role(self.name) == super::Role::MainSearch {
             Vec::new()
         } else {

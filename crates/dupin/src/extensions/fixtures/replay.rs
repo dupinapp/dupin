@@ -1,19 +1,28 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use dupin_broker::{RowField, RowKind};
 use dupin_core::form::{self, FieldKind, Form};
-use dupin_ext_sdk::fixture::{self, Action, Fixture};
-use dupin_extension_bridge::{Call, ClipboardAccess, Request, Trigger};
+use dupin_ext_sdk::fixture::{self, Action, Fixture, KindAction, KindInput};
+use dupin_extension_bridge::{Call, Failure, Request, Trigger};
 use dupin_extension_host::{ActionEffect, Host};
-use dupin_js_runtime::row::{Row, RowAction, RowEffect};
+use dupin_js_runtime::row::{self, Row, RowAction, RowEffect};
 use dupin_js_runtime::{Diagnostic, PageContext, Preferences, RunError, ViewAnswer};
 use serde_json::{Map, Value, json};
 
 use super::super::provider::{DETAIL_ROW, form_of, row_item};
 use super::super::{ACTION_DEADLINE, Extension, QUERY_DEADLINE, Role};
 use super::{Held, Press, Replay, StepResult, fixture_host, guest_environment, query_rows, record, services};
+use crate::ui::handoff;
 
 const MAX_DEPTH: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Caller {
+    Row,
+    Form,
+    Handoff,
+}
 
 struct Page {
     view: String,
@@ -174,6 +183,15 @@ pub(super) fn replay(
     fixture: &Fixture,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Replay, Diagnostic> {
+    replay_with_host(extension, name, fixture, cancelled).map(|(result, _)| result)
+}
+
+pub(super) fn replay_with_host(
+    extension: &Extension,
+    name: &str,
+    fixture: &Fixture,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(Replay, Host), Diagnostic> {
     let mut replayer = Replayer {
         extension,
         host: fixture_host(name, fixture)?,
@@ -195,9 +213,12 @@ pub(super) fn replay(
     };
     let mut steps = Vec::new();
     for step in &fixture.steps {
+        super::uncancelled(cancelled)?;
         let action = step.action();
         let mut outcome = Map::new();
+        let started = std::time::Instant::now();
         let done = replayer.step(&action, &mut outcome);
+        let elapsed = started.elapsed();
         let effects = replayer.world.take_effects();
         if !effects.clipboard.is_empty() {
             outcome.insert("clipboard".into(), effects.clipboard.into());
@@ -217,6 +238,7 @@ pub(super) fn replay(
         };
         let stop = done.problem.is_some();
         steps.push(StepResult {
+            elapsed,
             action: action.describe(),
             outcome,
             differences,
@@ -227,7 +249,8 @@ pub(super) fn replay(
             break;
         }
     }
-    Ok(Replay { steps })
+    super::uncancelled(cancelled)?;
+    Ok((Replay { steps }, replayer.host))
 }
 
 impl Replayer<'_> {
@@ -267,6 +290,7 @@ impl Replayer<'_> {
                 self.rows.len(),
                 if self.rows.len() == 1 { "row" } else { "rows" }
             )),
+            Action::Kind(kind) => self.kind(kind, outcome),
             Action::Activate(name) => self.activate(name, outcome),
             Action::Event(event, data) => {
                 let handled = self.host.event(
@@ -344,7 +368,7 @@ impl Replayer<'_> {
     fn answer(&mut self, outcome: &mut Map<String, Value>) {
         self.changed = true;
         let answered = match self.pages.last() {
-            Some(_) => self.render(),
+            Some(_) => self.render().map(|rows| (rows, None)),
             None => query_rows(
                 &self.host,
                 self.extension,
@@ -355,18 +379,15 @@ impl Replayer<'_> {
                 self.cancelled,
             ),
         };
-        self.rows = match answered {
-            Ok(rows) => rows,
-            Err(error) => {
-                if record(error, outcome).is_none()
-                    && let Some(page) = self.pages.last_mut()
-                {
-                    page.answer = None;
-                    page.form = None;
-                }
-                Vec::new()
-            }
-        };
+        let (rows, failed) = answered.unwrap_or_else(|error| (Vec::new(), Some(error)));
+        if let Some(error) = failed
+            && record(error, outcome).is_none()
+            && let Some(page) = self.pages.last_mut()
+        {
+            page.answer = None;
+            page.form = None;
+        }
+        self.rows = rows;
         if self.selected.is_some_and(|index| index >= self.rows.len()) {
             self.selected = (!self.rows.is_empty()).then_some(0);
         }
@@ -458,6 +479,56 @@ impl Replayer<'_> {
             .or((!self.rows.is_empty()).then_some(0));
     }
 
+    fn kind(&mut self, choice: &KindAction, outcome: &mut Map<String, Value>) -> Done {
+        let (kind, field, held) = match &choice.input {
+            KindInput::Text(text) => (
+                RowKind::Text,
+                RowField::Text,
+                RowEffect::Copy { text: text.clone() },
+            ),
+            KindInput::Url(url) => (
+                RowKind::Url,
+                RowField::Url,
+                RowEffect::OpenUrl { url: url.clone() },
+            ),
+        };
+        let opens_held = matches!(&held, RowEffect::OpenUrl { url } if row::is_held_link(url));
+        let holding = [RowAction::new("Kind", held)];
+        if opens_held || row::validate_actions(&holding, row::Source::Search).is_err() {
+            return Done::problem(match field {
+                RowField::Url => "`kind.input.url` isn't a URL a row can open: http, https, dict, or a calendar event's, reminder's or contact's link, of at most 2,048 bytes".into(),
+                _ => "`kind.input.text` must be 1 byte to 64 KiB, as a row's copy text is".into(),
+            });
+        }
+        let action = &choice.action;
+        let provided = self.extension.provides.kinds.get(&(kind, action.clone()));
+        if provided.is_none_or(|entry| entry.field != field) {
+            return Done::problem(format!(
+                "no declared {} action called {action} accepts this field",
+                kind.as_str()
+            ));
+        };
+        let bridge = &self.world.bridge;
+        let request = Request::Rows { kind, field };
+        match bridge.authorize(&self.extension.package, &request, Trigger::Activation) {
+            Ok(permit) if bridge.validate(&permit) => {
+                let data = json!(choice.input);
+                let run = RowEffect::Run {
+                    handler: action.clone(),
+                    data: Some(data.clone()),
+                };
+                let chosen = fixture::chosen(&RowAction::new(action.clone(), run));
+                outcome.insert("effect".into(), Value::Object(chosen));
+                Done {
+                    problem: self.run(action, &data, outcome, Caller::Handoff),
+                    ..Done::default()
+                }
+            }
+            Ok(_) => Done::problem("access to the row changed".into()),
+            Err(refused) => Done::problem(refused.to_string()),
+        }
+    }
+
     fn activate(&mut self, name: &str, outcome: &mut Map<String, Value>) -> Done {
         let row = self.selected.and_then(|index| self.rows.get(index)).cloned();
         let chosen = row.as_ref().and_then(|row| {
@@ -488,21 +559,13 @@ impl Replayer<'_> {
         let mut done = Done::default();
         match &action.effect {
             RowEffect::Paste { text } => {
-                let paste = Request::Clipboard(ClipboardAccess::Paste);
-                if let Err(refused) =
-                    self.world
-                        .bridge
-                        .authorize(&self.extension.package, &paste, Trigger::Activation)
-                {
+                if let Err(refused) = self.world.bridge.permit_paste(&self.extension.package) {
                     let copied = RowAction {
                         effect: RowEffect::Copy { text: text.clone() },
                         ..action.clone()
                     };
                     outcome.insert("effect".into(), Value::Object(fixture::chosen(&copied)));
-                    outcome.insert(
-                        "error".into(),
-                        fixture::error(&Diagnostic::new(refused.code().to_owned(), refused.to_string())),
-                    );
+                    outcome.insert("error".into(), refusal(&refused));
                 }
             }
             RowEffect::Push { view, state } => {
@@ -512,11 +575,23 @@ impl Replayer<'_> {
             }
             RowEffect::Run { handler, data } => {
                 done.presses = choose(index, &action);
-                done.problem = self.run(handler, data.as_ref().unwrap_or(&Value::Null), outcome, false);
+                done.problem = self.run(
+                    handler,
+                    data.as_ref().unwrap_or(&Value::Null),
+                    outcome,
+                    Caller::Row,
+                );
             }
             RowEffect::Copy { .. } | RowEffect::OpenUrl { .. } | RowEffect::Reveal { .. } => {}
         }
         done
+    }
+
+    fn owns(&self, command: &str) -> bool {
+        let id = &self.extension.id;
+        let own =
+            crate::features::ported_command(id).map_or_else(|| format!("extension.{id}"), str::to_owned);
+        crate::features::aliases::command(command, &[own]).is_ok()
     }
 
     fn run(
@@ -524,9 +599,12 @@ impl Replayer<'_> {
         handler: &str,
         data: &Value,
         outcome: &mut Map<String, Value>,
-        submitting: bool,
+        caller: Caller,
     ) -> Option<String> {
-        let page = self.pages.last().map(Page::context).unwrap_or_default();
+        let page = match caller {
+            Caller::Handoff => PageContext::default(),
+            Caller::Row | Caller::Form => self.pages.last().map(Page::context).unwrap_or_default(),
+        };
         let acted = self.host.action(
             &self.extension.compiled,
             handler,
@@ -552,24 +630,42 @@ impl Replayer<'_> {
             Ok(acted) => acted.effect,
             Err(error) => return record(error, outcome),
         };
-        if let Some(text) = effect.as_ref().and_then(ActionEffect::toast) {
-            outcome.insert("toasts".into(), json!([text]));
-        }
         let refuse = |outcome: &mut Map<String, Value>, message: &str| {
             outcome.insert(
                 "error".into(),
                 fixture::error(&Diagnostic::new("invalid-effect", message)),
             );
         };
+        if caller == Caller::Handoff
+            && effect
+                .as_ref()
+                .is_some_and(|effect| !handoff::accepts(effect, |command| self.owns(command)))
+        {
+            refuse(
+                outcome,
+                "after a handoff an action can only show a message, close the panel, paste or open its own command",
+            );
+            return None;
+        }
+        if let Some(text) = effect.as_ref().and_then(ActionEffect::toast) {
+            outcome.insert("toasts".into(), json!([text]));
+        }
         match effect {
+            None | Some(ActionEffect::Toast { .. }) if caller == Caller::Handoff => {}
             None | Some(ActionEffect::Toast { .. }) if !self.pages.is_empty() => self.answer(outcome),
             None | Some(ActionEffect::Toast { .. }) => {}
             Some(ActionEffect::Hide) => {
                 outcome.insert("panel".into(), "hide".into());
             }
-            Some(ActionEffect::Paste) => {
-                outcome.insert("panel".into(), "paste".into());
-            }
+            Some(ActionEffect::Paste) => match self.world.bridge.permit_paste(&self.extension.package) {
+                Ok(_) => {
+                    outcome.insert("panel".into(), "paste".into());
+                }
+                Err(refused) => {
+                    outcome.insert("panel".into(), "hide".into());
+                    outcome.insert("error".into(), refusal(&refused));
+                }
+            },
             Some(ActionEffect::Enter { command, .. }) if !self.extension.may_enter(&command) => {
                 refuse(
                     outcome,
@@ -600,7 +696,7 @@ impl Replayer<'_> {
             },
             Some(ActionEffect::FieldErrors { errors }) => {
                 match self.pages.last_mut().and_then(|page| page.form.as_mut()) {
-                    Some(drafts) if submitting => {
+                    Some(drafts) if caller == Caller::Form => {
                         let known = errors
                             .into_iter()
                             .filter(|(id, _)| drafts.form.fields.iter().any(|field| field.id == *id))
@@ -714,7 +810,7 @@ impl Replayer<'_> {
             Ok(values) => {
                 drafts.errors.clear();
                 let handler = drafts.form.submit.clone();
-                let problem = self.run(&handler, &Value::Object(values), outcome, true);
+                let problem = self.run(&handler, &Value::Object(values), outcome, Caller::Form);
                 Done {
                     problem,
                     presses,
@@ -723,6 +819,10 @@ impl Replayer<'_> {
             }
         }
     }
+}
+
+fn refusal(refused: &Failure) -> Value {
+    fixture::error(&Diagnostic::new(refused.code().to_owned(), refused.to_string()))
 }
 
 fn choose(index: usize, action: &RowAction) -> Vec<Press> {
