@@ -120,7 +120,7 @@ impl Inner {
             let access = {
                 let state = self.lock();
                 let check = |access| {
-                    state.broker.check(
+                    state.broker.check_unrecorded(
                         id,
                         &watch.revision,
                         &Request::Clipboard(access),

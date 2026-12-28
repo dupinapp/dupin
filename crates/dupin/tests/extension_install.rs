@@ -107,3 +107,123 @@ fn installing_a_name_afresh_is_undone_when_its_old_data_cant_be_deleted() {
     assert!(dirs.storage().join(namespace("notes")).exists());
     drop(held);
 }
+
+#[test]
+fn a_dry_run_update_reports_why_it_failed_and_what_to_do() {
+    let dirs = Dirs::new();
+    let package = dirs.package("notes");
+    let output = dirs.dupin(&["ext", "install", package.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let failure = |name: &str| {
+        let output = dirs.dupin(&["ext", "update", name, "--dry-run", "--json"]);
+        assert!(!output.status.success(), "{output:?}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["diagnostic"].take()
+    };
+
+    let installed_main = dirs.path("config").join("dupin/extensions/notes/main.js");
+    let original = std::fs::read(&installed_main).unwrap();
+    std::fs::write(&installed_main, "changed").unwrap();
+    let modified = failure("notes");
+    assert_eq!(modified["code"], "invalid-installation");
+    assert_eq!(
+        modified["hint"],
+        "`dupin ext sync` restores a missing or modified package."
+    );
+    std::fs::write(&installed_main, original).unwrap();
+
+    let unknown = failure("other");
+    assert_eq!(unknown["code"], "not-installed");
+    assert_eq!(
+        unknown["message"],
+        "`other` wasn't installed with `dupin ext install`"
+    );
+    assert_eq!(
+        unknown["hint"],
+        "`dupin ext list` shows what `dupin ext install` installed."
+    );
+
+    std::fs::remove_file(package.join("package.json")).unwrap();
+    let broken = failure("notes");
+    let update = dirs.dupin(&["ext", "update", "notes", "--json"]);
+    let mut update = serde_json::from_slice::<serde_json::Value>(&update.stdout).unwrap();
+    let update = update["diagnostic"].take();
+    assert_eq!(broken["code"], update["code"]);
+    assert_eq!(broken["hint"], update["hint"]);
+    assert_eq!(
+        format!("notes: {}", broken["message"].as_str().unwrap()),
+        update["message"]
+    );
+}
+
+#[test]
+fn a_dry_run_update_names_the_candidate_version_ref_and_commit() {
+    let dirs = Dirs::new();
+    let repo = dirs.package("notes");
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+            ])
+            .args(args)
+            .current_dir(&repo)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "--quiet", "--initial-branch", "main"]);
+    git(&["add", "package.json", "main.js"]);
+    git(&["commit", "--quiet", "--message", "one"]);
+    git(&["tag", "v0.1.0"]);
+    let commit = git(&["rev-parse", "HEAD"]);
+    let source = format!("file://{}", repo.display());
+    let output = dirs.dupin(&["ext", "install", &source]);
+    assert!(output.status.success(), "{output:?}");
+
+    let output = dirs.dupin(&["ext", "update", "notes", "--dry-run", "--json"]);
+    let preview: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(preview["version"], "0.1.0", "{output:?}");
+    assert_eq!(preview["ref"], "v0.1.0");
+    assert_eq!(preview["commit"], commit.as_str());
+
+    let output = dirs.dupin(&["ext", "update", "notes", "--dry-run"]);
+    let header = format!(
+        "notes update preview: 0.1.0 at v0.1.0 ({}), blake3:",
+        &commit[..12]
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).starts_with(&header),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn a_candidate_manifest_cant_send_control_characters_to_the_terminal() {
+    let dirs = Dirs::new();
+    let package = dirs.package("notes");
+    let output = dirs.dupin(&["ext", "install", package.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let manifest = serde_json::json!({
+        "name": "notes",
+        "version": "0.2.0",
+        "dupin": { "title": "Notes", "keyword": "notes", "\u{1b}[2J\u{202e}spoof": true },
+    });
+    std::fs::write(package.join("package.json"), manifest.to_string()).unwrap();
+
+    for args in [
+        &["ext", "update", "notes", "--dry-run"][..],
+        &["ext", "update", "notes"],
+        &["ext", "update"],
+    ] {
+        let output = dirs.dupin(args);
+        assert!(!output.status.success(), "{output:?}");
+        let shown = String::from_utf8(output.stderr).unwrap();
+        assert!(shown.contains("spoof"), "{shown}");
+        assert!(!shown.contains(['\u{1b}', '\u{202e}']), "{shown:?}");
+    }
+}

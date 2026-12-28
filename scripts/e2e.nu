@@ -4,6 +4,7 @@
 use e2e/driver.nu run-suite
 use e2e/launcher.nu launcher-stage
 use e2e/bottom.nu bottom-stage
+use e2e/history.nu [pause-history-stage forget-usage-stage]
 use e2e/snapshots.nu snapshot-stage
 use e2e/calculator.nu calculator-stage
 use e2e/settings.nu [settings-stage settings-focus-loss-stage settings-fullscreen-stage]
@@ -14,17 +15,20 @@ use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
 use e2e/audio.nu audio-stage
+use e2e/paste.nu extension-paste-stage
+use e2e/permission-trace.nu traced
 use e2e/reminders.nu reminders-stage
 use e2e/extension-consent.nu [extension-consent-stage saved-data-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
 use e2e/calendar.nu calendar-stage
-use e2e/clipboard.nu clipboard-stage
+use e2e/clipboard.nu [clipboard-merge-stage clipboard-stage]
 use e2e/recent-folders.nu recent-folders-stage
 use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
+use e2e/text-preference.nu text-preference-stage
 
 # Run the scenario against `app`, keeping each step's last agent-desktop reply, a snapshot and a
 # screenshot per stage, and Dupin's log in `out`.
@@ -32,6 +36,8 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
     run-suite $app $out --record=$record {|out, cli|
         launcher-stage $out
         bottom-stage $out
+        pause-history-stage $out
+        forget-usage-stage $out
         snapshot-stage $out
         calculator-stage $out
         settings-stage $out $cli
@@ -39,17 +45,20 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         system-pane $out
         finder-tags-stage $out
         file-actions-stage $out
+        clipboard-merge-stage $out $cli
         scripts-stage $out
         extension-images-stage $out
         extension-hide-stage $out
         sectioned-list-stage $out
         digit-word-start-stage $out
         action-helpers-stage $out
-        audio-stage $out
+        traced $out $cli audio audio:read { audio-stage $out }
+        extension-paste-stage $out
         reminders-stage $out
         extension-consent-stage $out
         source-review-stage $out $cli
         saved-data-stage $out $cli
+        text-preference-stage $out $cli
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
         settings-focus-loss-stage $out
@@ -72,7 +81,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         kana-stage $out
         settings-fullscreen-stage $out
     }
-    print 'e2e: Bottom position, Quick Look, Calculator, Settings and list keys, Bluetooth, Finder tags, Open with…, confirmed Trash, Reminders consent, Ports consent review, extension source and sharing review, saved extension data, private extension files, CLI picker, Snapshot controls, Script Commands, the Audio example, recent folders, joining a calendar meeting, kana folder search and fullscreen Settings passed'
+    print 'e2e: every stage passed'
 }
 
 def main [] {

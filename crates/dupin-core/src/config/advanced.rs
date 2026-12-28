@@ -581,7 +581,7 @@ mod tests {
             ),
             (
                 r#"{ "advanced": { "kinds": { "app": { "order": ["trash"] } } } }"#,
-                "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look, pin, unpin)",
+                "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look, pin, unpin, forget-usage)",
             ),
             (
                 r#"{ "advanced": { "kinds": { "file": { "order": ["configured-file-0"] } } } }"#,

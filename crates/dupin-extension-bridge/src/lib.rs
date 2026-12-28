@@ -1,5 +1,6 @@
 mod call;
 mod consent;
+mod paste;
 pub mod services;
 pub mod storage;
 mod watch;
@@ -21,6 +22,7 @@ pub use dupin_broker::{
 pub use dupin_extension_host::HostRequest;
 use dupin_extension_host::Services as HostServices;
 use dupin_host_services::files;
+pub use paste::PastePermit;
 pub use services::{Failure, Services};
 pub use storage::{Origin, PackageStorage};
 
@@ -721,6 +723,10 @@ impl Bridge {
             .collect()
     }
 
+    pub fn trace(&self, action: dupin_broker::TraceAction) -> Result<serde_json::Value, BrokerError> {
+        self.inner.lock().broker.trace(action)
+    }
+
     pub fn scopes(&self, id: &PackageId) -> Vec<ScopeEntry> {
         let state = self.inner.lock();
         state
@@ -1064,20 +1070,7 @@ fn note_problem<'a>(state: &mut State, source: &str, problems: impl IntoIterator
 }
 
 pub(crate) fn failure_for(denial: &Denial) -> Failure {
-    let code = match denial {
-        Denial::NotInstalled => "not-installed",
-        Denial::StaleRevision => "stale",
-        Denial::GrantsUnreadable => "unavailable",
-        Denial::Disabled => "disabled",
-        Denial::Invalid(_) => "invalid",
-        Denial::Undeclared(_) => "undeclared",
-        Denial::OutOfScope { .. } => "out-of-scope",
-        Denial::NeedsActivation => "needs-activation",
-        Denial::Revoked(_) => "revoked",
-        Denial::DeniedByBase(_) => "denied",
-        Denial::OsDenied(_) | Denial::OsRestricted(_) => "os-denied",
-    };
-    let failure = Failure::new(code, denial.to_string());
+    let failure = Failure::new(denial.code(), denial.to_string());
     match denial {
         Denial::Undeclared(key)
         | Denial::OutOfScope { key, .. }

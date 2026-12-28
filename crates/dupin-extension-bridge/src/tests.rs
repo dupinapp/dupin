@@ -36,6 +36,28 @@ fn host() -> Host {
     }))
 }
 
+struct NamesEveryPackage;
+
+impl storage::SyncHost for NamesEveryPackage {
+    fn synced_name(&self, _: &PackageId) -> Option<String> {
+        Some("ext-s-portable".into())
+    }
+
+    fn open(
+        &self,
+        _: &dupin_storage::Storage,
+        _: &str,
+        _: &str,
+        _: dupin_storage::Limits,
+    ) -> Option<Result<dupin_storage::Store, dupin_storage::Error>> {
+        None
+    }
+
+    fn opened(&self, _: &str, _: &str, _: &Arc<dupin_storage::Store>) {}
+
+    fn left(&self, _: &str) {}
+}
+
 #[derive(Clone)]
 struct FakeClock(Arc<AtomicU64>);
 
@@ -93,10 +115,13 @@ fn world_with(
         ..fixture::Exec::default()
     });
     let clock = FakeClock(Arc::new(AtomicU64::new(1_700_000_000_000)));
-    let storage = Arc::new(PackageStorage::new(
-        dupin_storage::Storage::new(folder.path().join("storage"), dupin_storage::MemoryKey::random())
-            .with_clock(clock.clone()),
-    ));
+    let storage = Arc::new(
+        PackageStorage::new(
+            dupin_storage::Storage::new(folder.path().join("storage"), dupin_storage::MemoryKey::random())
+                .with_clock(clock.clone()),
+        )
+        .with_sync(Arc::new(NamesEveryPackage)),
+    );
     let clipboard = Arc::new(fixture::Clipboard::default());
     let windows = Arc::new(fixture::Windows::default());
     let audio = Arc::new(fixture::Audio::default());
@@ -1322,6 +1347,44 @@ fn a_missing_clip_is_rejected_before_asking_for_storage() {
 }
 
 #[test]
+fn a_trace_holds_only_what_the_extension_asked_for() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "clipboard": ["watch"], "storage": { "quotaBytes": 4096 } }),
+        &guest(
+            "export async function search() {
+               return [{ title: await report(() => storage.usage().then(() => 'read')) }];
+             }",
+        ),
+    );
+    world.enable();
+    world.grant("clipboard:watch");
+    world.grant("storage");
+    let start = dupin_broker::TraceAction::Start {
+        package: world.id.clone(),
+    };
+    world.bridge.trace(start).unwrap();
+    world
+        .bridge
+        .set_os_access(OsPermission::Pasteboard, OsAccess::Allowed);
+    let file = world.watched_file(&world.id, "/copied/file");
+    let image = ImageRef::File {
+        path: "/copied/file",
+        handle: file["handle"].as_str().unwrap(),
+    };
+    world.bridge.read_image(&world.id, &image, |_| ()).unwrap();
+    assert_eq!(world.first(""), r#"ok "read""#);
+    let trace = world.bridge.trace(dupin_broker::TraceAction::Show).unwrap();
+    let asked: Vec<_> = trace["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| (event["capability"].as_str(), event["decision"].as_str()))
+        .collect();
+    assert_eq!(asked, [(Some("storage"), Some("allowed"))]);
+}
+
+#[test]
 fn watching_long_text_needs_separate_consent_and_round_trips_through_storage() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(
@@ -1816,7 +1879,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
     let declares = |value| Capabilities::parse(&value).unwrap();
     let _ = bridge.install(&id, revision(), declares(serde_json::json!({})));
     bridge.set_enabled(&id, true).unwrap();
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "undeclared");
 
     let _ = bridge.install(
@@ -1824,7 +1887,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         revision(),
         declares(serde_json::json!({ "clipboard": ["paste"] })),
     );
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "needs-consent");
     let pending = bridge.pending(Some(&id));
     assert_eq!(pending[0].key().to_string(), "clipboard:paste");
@@ -1833,7 +1896,7 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
         bridge.authorize(&id, &paste, Trigger::Query).unwrap_err().code(),
         "needs-activation"
     );
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "needs-consent");
     assert_eq!(
         bridge.pending(Some(&id))[0].permission,
@@ -1841,20 +1904,20 @@ fn an_effect_dupin_performs_for_a_package_is_decided_like_its_own_requests() {
     );
 
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
-    let refused = bridge.authorize(&id, &paste, Trigger::Activation).unwrap_err();
+    let refused = bridge.permit_paste(&id).unwrap_err();
     assert_eq!(refused.code(), "os-denied");
     assert!(
         bridge.os_refused(&id).is_empty(),
         "Dupin's own paste falls back to copying, so its refusal isn't the package's"
     );
     bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
-    let permit = bridge.authorize(&id, &paste, Trigger::Activation).unwrap();
-    assert!(bridge.validate(&permit));
+    let permit = bridge.permit_paste(&id).unwrap();
+    assert!(bridge.may_still_paste(&permit));
     bridge
         .revoke(&id, &ScopeKey::Clipboard(ClipboardAccess::Paste))
         .unwrap();
     assert!(
-        !bridge.validate(&permit),
+        !bridge.may_still_paste(&permit),
         "a revocation reaches a paste not yet made"
     );
     let missing = PackageId::new("missing").unwrap();

@@ -5,6 +5,7 @@ use image-extension-fixture.nu prepare-image-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
+use text-preference-extension-fixture.nu prepare-text-preference-extension
 use keys.nu key-script
 use ../e2e-state.nu [is-focused-match is-focused-query]
 
@@ -65,6 +66,7 @@ export def run-suite [
     prepare-sectioned-list-extension $out
     prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out
+    prepare-text-preference-extension $out
     let config_toml = [
         $'hotkey = "($HOTKEY)"'
         'backdrop = "flow"'
@@ -115,6 +117,7 @@ export def run-suite [
         let clipboard = $out | path join clipboard.json
         [
             {text: "Keep this copy", age: 60}
+            {text: "Then this one", age: 30}
             {
                 text: ("Long single line " | fill -a l -c x -w 1000000)
                 age: 5
