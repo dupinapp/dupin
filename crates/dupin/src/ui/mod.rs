@@ -7,7 +7,7 @@ mod effects;
 mod extensions;
 mod files;
 mod form;
-mod handoff;
+pub(crate) mod handoff;
 mod hotkeys;
 mod keys;
 mod lifecycle;

@@ -936,30 +936,209 @@ fn a_query_matches_the_items_catalogue_as_the_launcher_does() {
 #[test]
 fn a_paste_the_package_may_not_make_copies_instead_and_says_why() {
     dupin_extension_host::skip_inside_a_sandbox!();
-    let main = "export function search() { return [{ title: 'Tea', actions: [{ title: 'Paste', paste: 'tea' }] }]; }\n";
-    for (capabilities, consent, code) in [
-        (json!({}), json!({}), "undeclared"),
+    let main = "export function search() { return [{ title: 'Tea', actions: [{ title: 'Paste', paste: 'tea' }, { title: 'Put back', run: 'put' }] }]; }\n\
+                export const actions = { put: () => ({ type: 'paste' }) };\n";
+    for (capabilities, consent, refused) in [
+        (json!({}), json!({}), Some("undeclared")),
         (
             json!({ "clipboard": ["paste"] }),
             json!({ "clipboard:paste": "deny" }),
-            "revoked",
+            Some("revoked"),
         ),
         (
             json!({ "clipboard": ["paste"] }),
             json!({ "clipboard:paste": "pending" }),
-            "needs-consent",
+            Some("needs-consent"),
         ),
+        (json!({ "clipboard": ["paste"] }), json!({}), None),
     ] {
         let (_root, package) = capable(capabilities, main);
         write_fixture(
             &package,
             "paste.json",
-            json!({ "fixture": 1, "replies": { "consent": consent }, "steps": [{ "query": "tea" }, { "activate": "paste" }] }),
+            json!({ "fixture": 1, "replies": { "consent": consent }, "steps": [{ "query": "tea" }, { "activate": "paste" }, { "activate": "Put back" }] }),
         );
         let report = test(&package, false, &|| false).unwrap();
-        let outcome = &steps(&report, 0)[1]["outcome"];
-        assert_eq!(outcome["effect"], json!({ "copy": "tea" }), "{}", report.text);
-        assert_eq!(outcome["error"]["code"], code, "{}", report.text);
+        let steps = steps(&report, 0);
+        let (row, returned) = (&steps[1]["outcome"], &steps[2]["outcome"]);
+        match refused {
+            Some(code) => {
+                assert_eq!(row["effect"], json!({ "copy": "tea" }), "{}", report.text);
+                assert_eq!(row["error"]["code"], code, "{}", report.text);
+                assert_eq!(returned["panel"], "hide", "{}", report.text);
+                assert_eq!(returned["error"]["code"], code, "{}", report.text);
+            }
+            None => {
+                assert_eq!(row["effect"], json!({ "paste": "tea" }), "{}", report.text);
+                assert_eq!(returned["panel"], "paste", "{}", report.text);
+                assert!(returned["error"].is_null(), "{}", report.text);
+            }
+        }
+    }
+}
+
+#[test]
+fn kind_steps_run_a_declared_action_only_with_its_row_grant() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_root, package) = capable(
+        json!({ "rows": { "text": ["text"], "url": ["url"] } }),
+        "export const search = (query) => [{ title: query }];\n\
+         export const actions = { inspect: (data) => ({ type: 'toast', text: JSON.stringify(data) }) };\n",
+    );
+    let manifest = package.join("package.json");
+    let mut json: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
+    json["dupin"]["provides"] = json!({ "kinds": {
+        "text": { "inspect": { "field": "text" } },
+        "url": { "inspect": { "field": "url" } },
+    } });
+    fs::write(&manifest, json.to_string()).unwrap();
+    let run = |action: &str, input: Value, consent: &str| {
+        write_fixture(
+            &package,
+            "kind.json",
+            json!({
+                "fixture": 1,
+                "replies": { "consent": { "rows:text": consent, "rows:url": consent } },
+                "steps": [{ "kind": { "action": action, "input": input } }, { "query": "next" }]
+            }),
+        );
+        test(&package, false, &|| false).unwrap()
+    };
+    for input in [json!({ "text": "A" }), json!({ "url": "https://example.org" })] {
+        let report = run("inspect", input.clone(), "allow");
+        assert!(report.passed, "{}", report.text);
+        assert_eq!(
+            steps(&report, 0)[0]["outcome"]["toasts"],
+            json!([input.to_string()])
+        );
+    }
+    for input in [
+        json!({ "url": "mailto:ada@example.com" }),
+        json!({ "text": "A".repeat(5000) }),
+    ] {
+        let report = run("inspect", input, "allow");
+        assert!(report.passed, "{}", report.text);
+    }
+    let long_url = format!("https://example.org/{}", "a".repeat(2048));
+    for (action, input, consent, problem) in [
+        (
+            "other",
+            json!({ "text": "A" }),
+            "allow",
+            "no declared text action",
+        ),
+        ("inspect", json!({ "text": "" }), "allow", "`kind.input.text`"),
+        (
+            "inspect",
+            json!({ "text": "A".repeat(64 * 1024 + 1) }),
+            "allow",
+            "`kind.input.text`",
+        ),
+        (
+            "inspect",
+            json!({ "url": "file:///etc/hosts" }),
+            "allow",
+            "`kind.input.url`",
+        ),
+        ("inspect", json!({ "url": long_url }), "allow", "`kind.input.url`"),
+        (
+            "inspect",
+            json!({ "url": "held://1" }),
+            "allow",
+            "`kind.input.url`",
+        ),
+        ("inspect", json!({ "text": "A" }), "deny", "rows:text"),
+    ] {
+        let report = run(action, input, consent);
+        assert!(!report.passed, "{}", report.text);
+        assert!(report.text.contains(problem), "{}", report.text);
+        assert!(steps(&report, 0)[0]["problem"].is_string(), "{}", report.text);
+        assert!(
+            steps(&report, 0)[0]["outcome"]["toasts"].is_null(),
+            "{}",
+            report.text
+        );
+    }
+}
+
+#[test]
+fn kind_steps_take_only_what_a_handoff_lets_an_action_do() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let (_root, package) = capable(
+        json!({ "rows": { "text": ["text"] }, "clipboard": ["paste"] }),
+        "export const search = () => [{ title: 'Row', actions: [{ title: 'Open', push: { view: 'page', state: 1 } }] }];\n\
+         export const views = { page: (ctx) => ({ type: 'list', items: [{ title: `state ${ctx.state}` }] }) };\n\
+         export const actions = { act: (data, ctx) => data.text === 'context'\n\
+           ? { type: 'toast', text: JSON.stringify([ctx.query, ctx.state]) }\n\
+           : JSON.parse(data.text) };\n",
+    );
+    let manifest = package.join("package.json");
+    let mut json: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
+    json["dupin"]["provides"] =
+        json!({ "kinds": { "text": { "act": { "field": "text", "confirm": true } } } });
+    fs::write(&manifest, json.to_string()).unwrap();
+    let refused = [
+        r#"{"type":"refresh","toast":"x"}"#,
+        r#"{"type":"pop","toast":"x"}"#,
+        r#"{"type":"replaceState","state":2,"toast":"x"}"#,
+        r#"{"type":"push","view":"page","toast":"x"}"#,
+        r#"{"type":"fieldErrors","errors":{"a":"b"}}"#,
+        r#"{"type":"enter","command":"calendar"}"#,
+    ]
+    .map(|input| (input, None));
+    let taken = [
+        ("context", Some(("toasts", json!([r#"["",null]"#])))),
+        (r#"{"type":"hide"}"#, Some(("panel", json!("hide")))),
+        (r#"{"type":"paste"}"#, Some(("panel", json!("paste")))),
+        (
+            r#"{"type":"enter","command":"greeter","query":"q"}"#,
+            Some((
+                "panel",
+                json!({ "enter": { "command": "greeter", "query": "q" } }),
+            )),
+        ),
+    ];
+    let cases: Vec<_> = refused.into_iter().chain(taken).collect();
+    let kinds: Vec<Value> = cases
+        .iter()
+        .map(|(input, _)| json!({ "kind": { "action": "act", "input": { "text": input } } }))
+        .collect();
+
+    let mut on_a_page = vec![json!({ "query": "a" }), json!({ "activate": "Open" })];
+    on_a_page.extend(kinds.clone());
+    on_a_page.push(json!({ "back": true }));
+    for (skipped, given) in [(2, on_a_page), (0, kinds)] {
+        write_fixture(
+            &package,
+            "kind.json",
+            json!({ "fixture": 1, "replies": { "consent": { "rows:text": "allow" } }, "steps": given }),
+        );
+        let report = test(&package, false, &|| false).unwrap();
+        assert!(report.passed, "{}", report.text);
+        for (step, (input, shown)) in steps(&report, 0)[skipped..].iter().zip(&cases) {
+            let outcome = &step["outcome"];
+            assert_eq!(
+                outcome["effect"],
+                json!({ "run": { "action": "act", "data": { "text": input } } })
+            );
+            assert!(
+                outcome["rows"].is_null() && outcome["view"].is_null(),
+                "{outcome}"
+            );
+            match shown {
+                Some((key, value)) => {
+                    assert_eq!(&outcome[*key], value, "{outcome}");
+                    assert!(outcome["error"].is_null(), "{outcome}");
+                }
+                None => {
+                    assert_eq!(outcome["error"]["code"], "invalid-effect", "{outcome}");
+                    assert!(
+                        outcome["toasts"].is_null() && outcome["panel"].is_null(),
+                        "{outcome}"
+                    );
+                }
+            }
+        }
     }
 }
 

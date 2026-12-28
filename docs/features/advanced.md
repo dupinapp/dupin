@@ -360,12 +360,14 @@ export const filters = {
 
 A kind action may also declare `title`, `default`, `confirm`, and—for app actions—`when`:
 
-| Key       | Means                                                                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `title`   | What the action screen calls it when Dupin composes it by default: one line of up to 128 bytes. `default` needs one.              |
-| `default` | `true` composes it onto every row of its kind while the package is on.                                                            |
-| `confirm` | `true` asks before it runs, as Move to Trash does, wherever it is composed: “Force Quit “Safari”?”, with the title as the button. |
-| `when`    | `"running"` offers an app action only while the app runs, wherever it is composed.                                                |
+| Key       | Means                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`   | What the action screen calls it when Dupin composes it by default: one line of up to 128 bytes. `default` needs one.                                                                                                                             |
+| `default` | `true` composes it onto every row of its kind while the package is on.                                                                                                                                                                           |
+| `confirm` | `true` asks before a `file` or `app` action runs, as Move to Trash does, wherever it is composed: “Force Quit “Safari”?”, with the title as the button. A `text` or `url` action takes no notice of it: a handoff always shows its own question. |
+| `when`    | `"running"` offers an app action only while the app runs, wherever it is composed.                                                                                                                                                               |
+
+A package's `text` or `url` action is offered only through a [handoff](#passing-a-result-to-another-extension). Dupin's own sources list only apps and files, so composing one without `from_extension`, or marking it `default`, puts it on no row. A fixture's [`kind` step](./extension-testing.md#steps) tests what it does with a handoff.
 
 A matcher returns `{ index, score?, positions? }` for each matching candidate, and a sorter returns every index once in the desired order. `dupin.d.ts` declares `Provides`, `Filters`, `FilterInput`, `FilterMatch`, and `KindActionData`.
 
