@@ -5,6 +5,7 @@ use super::Ui;
 
 impl Ui {
     pub fn apply_config(&mut self, config: &Config, tx: &mut Tx) {
+        self.collection.clear();
         if self.theme.panel_width != config.theme.panel_width {
             tx.resize_window_instant((config.theme.panel_width as f32, crate::app::HEADER_HEIGHT));
         }

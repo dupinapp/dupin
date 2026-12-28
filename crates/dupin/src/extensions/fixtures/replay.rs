@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use dupin_core::form::{self, FieldKind, Form};
 use dupin_ext_sdk::fixture::{self, Action, Fixture};
-use dupin_extension_bridge::{Call, ClipboardAccess, Request, Trigger};
+use dupin_extension_bridge::{Call, Trigger};
 use dupin_extension_host::{ActionEffect, Host};
 use dupin_js_runtime::row::{Row, RowAction, RowEffect};
 use dupin_js_runtime::{Diagnostic, PageContext, Preferences, RunError, ViewAnswer};
@@ -488,12 +488,7 @@ impl Replayer<'_> {
         let mut done = Done::default();
         match &action.effect {
             RowEffect::Paste { text } => {
-                let paste = Request::Clipboard(ClipboardAccess::Paste);
-                if let Err(refused) =
-                    self.world
-                        .bridge
-                        .authorize(&self.extension.package, &paste, Trigger::Activation)
-                {
+                if let Err(refused) = self.world.bridge.permit_paste(&self.extension.package) {
                     let copied = RowAction {
                         effect: RowEffect::Copy { text: text.clone() },
                         ..action.clone()
