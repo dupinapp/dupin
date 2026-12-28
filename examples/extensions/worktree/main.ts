@@ -56,8 +56,9 @@ function repository(url: string): string | undefined {
 		/^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})(?:[/?#]\S*)?$/.exec(
 			url,
 		);
-	if (!match || match[2] === '.' || match[2] === '..') return;
-	return 'github.com/' + match[1] + '/' + match[2];
+	const name = match?.[2]?.replace(/\.git$/, '');
+	if (!match || !name || name === '.' || name === '..') return;
+	return 'github.com/' + match[1] + '/' + name;
 }
 
 function matches(path: string, project: string): boolean {
