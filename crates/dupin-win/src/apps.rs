@@ -253,14 +253,14 @@ fn visit(directory: &Path, depth: usize, seen: &mut HashSet<String>, apps: &mut 
                 .is_some_and(|extension| extension.to_string_lossy().eq_ignore_ascii_case("lnk"))
         {
             let key = path.to_string_lossy().to_lowercase();
-            if seen.insert(key) {
-                if let Some(name) = path.file_stem().and_then(OsStr::to_str) {
-                    apps.push(App {
-                        name: name.to_owned(),
-                        icon: path.clone(),
-                        shortcut: path,
-                    });
-                }
+            if seen.insert(key)
+                && let Some(name) = path.file_stem().and_then(OsStr::to_str)
+            {
+                apps.push(App {
+                    name: name.to_owned(),
+                    icon: path.clone(),
+                    shortcut: path,
+                });
             }
         }
     }

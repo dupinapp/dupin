@@ -236,6 +236,10 @@ impl Command {
                 "joining an existing process group is not implemented on Windows",
             ));
         }
+        #[expect(
+            clippy::disallowed_types,
+            reason = "Rust opens Windows handles uninheritable, so std's children can't leak them"
+        )]
         let mut command = std::process::Command::new(&self.program);
         command.args(&self.args);
         if self.clear_env {
@@ -344,7 +348,7 @@ impl Command {
         let mut stdin_write = invalid_handle();
         let mut stdout_read = invalid_handle();
         let mut stdout_write = invalid_handle();
-        let mut security = SECURITY_ATTRIBUTES {
+        let security = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: std::ptr::null_mut(),
             bInheritHandle: 1,
@@ -376,7 +380,7 @@ impl Command {
                 nul_name.as_ptr(),
                 0x4000_0000,
                 3,
-                &mut security,
+                &security,
                 OPEN_EXISTING,
                 FILE_ATTRIBUTE_NORMAL,
                 std::ptr::null_mut(),
