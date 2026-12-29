@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::mem::DropGuard;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use dupin_ext_sdk::fixture::{self, Consent, FilesReply, Replies};
@@ -38,11 +38,12 @@ pub(super) struct Fixture {
     replier: Replier,
 }
 
-struct FixtureClock(i64);
+struct FixtureClock(Arc<AtomicI64>);
 
 impl dupin_storage::Clock for FixtureClock {
     fn now(&self) -> std::time::SystemTime {
-        std::time::UNIX_EPOCH + std::time::Duration::from_millis(self.0.max(0) as u64)
+        let now = self.0.load(Ordering::Relaxed).max(0) as u64;
+        std::time::UNIX_EPOCH + std::time::Duration::from_millis(now)
     }
 }
 
@@ -54,6 +55,8 @@ struct Replier {
 struct State {
     replies: Replies,
     now: i64,
+    #[cfg(test)]
+    clock: Arc<AtomicI64>,
     storage: PackageStorage,
     opened: Mutex<Option<Arc<Namespace>>>,
     stored: Mutex<Vec<Value>>,
@@ -102,6 +105,20 @@ impl Fixture {
 
     pub fn take_snippets(&self) -> Option<serde_json::Map<String, Value>> {
         self.replier.take_snippets()
+    }
+
+    #[cfg(test)]
+    pub fn advance_clock(&self, delta_ms: i64) {
+        self.replier.state.clock.fetch_add(delta_ms, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub fn storage_values(&self) -> Vec<Value> {
+        let opened = lock(&self.replier.state.opened).clone();
+        match opened {
+            Some(namespace) => namespace.with(records).unwrap(),
+            None => Vec::new(),
+        }
     }
 }
 
@@ -159,6 +176,7 @@ impl Replier {
                 )
             })?;
         let key = dupin_storage::DataKey::from_slice(&[0x5a; 32]).expect("32 bytes make a key");
+        let clock = Arc::new(AtomicI64::new(now));
         let storage = dupin_storage::Storage::for_fixture(scratch.path().join(STORAGE_DIR), key)
             .map_err(|error| {
                 Diagnostic::new(
@@ -166,7 +184,7 @@ impl Replier {
                     format!("couldn't set up fixture storage: {error}"),
                 )
             })?
-            .with_clock(FixtureClock(now));
+            .with_clock(FixtureClock(clock.clone()));
         let windows = replies.windows.as_ref().map(window_fixture).transpose()?;
         let context = replies.context.as_ref().map(context_fixture).transpose()?;
         let apps = replies.apps.as_ref().map(apps_fixture).transpose()?;
@@ -181,6 +199,8 @@ impl Replier {
         let state = Arc::new(State {
             replies: replies.clone(),
             now,
+            #[cfg(test)]
+            clock,
             storage: PackageStorage::new(storage),
             opened: Mutex::default(),
             stored: Mutex::new(replies.storage.clone()),

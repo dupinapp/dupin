@@ -1,0 +1,95 @@
+{
+	"fixture": 1,
+	"description": "Support MCP UUID and launch thread IDs, percent-encode hosted URLs, and ignore mismatched links.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "threads",
+				"args": [
+					"thread",
+					"list",
+					"--project",
+					"mcp:5b9c6633-bac7-488f-8db5-3b986a0a8c22",
+					"--json"
+				],
+				"status": 0,
+				"stdout": "[{\"threadId\": \"mcp:11111111-2222-3333-4444-555555555555\", \"title\": \"MCP thread\", \"link\": \"[MCP thread](t3-thread://v2/env-1/mcp:11111111-2222-3333-4444-555555555555)\"}, {\"threadId\": \"mcp:launch:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", \"title\": \"Launch thread\", \"link\": \"https://app.t3.codes/threads/env-1/mcp%3Alaunch%3A0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}, {\"threadId\": \"mcp:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\", \"title\": \"Bad link\", \"link\": \"https://app.t3.codes/threads/env-1/mcp%3A11111111-2222-3333-4444-555555555555\"}]",
+				"stderr": ""
+			}
+		]
+	},
+	"preferences": {
+		"hosted": "on",
+		"project": "mcp:5b9c6633-bac7-488f-8db5-3b986a0a8c22"
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open on app.t3.codes",
+								"url": "https://app.t3.codes/threads/env-1/mcp%3A11111111-2222-3333-4444-555555555555"
+							},
+							{
+								"copy": "t3-thread://v2/env-1/mcp:11111111-2222-3333-4444-555555555555",
+								"title": "Copy Thread Link"
+							},
+							{
+								"copy": "mcp:11111111-2222-3333-4444-555555555555",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "mcp:11111111-2222-3333-4444-555555555555",
+						"subtitle": "mcp:11111111-2222-3333-4444-555555555555",
+						"title": "MCP thread"
+					},
+					{
+						"actions": [
+							{
+								"title": "Open on app.t3.codes",
+								"url": "https://app.t3.codes/threads/env-1/mcp%3Alaunch%3A0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+							},
+							{
+								"copy": "https://app.t3.codes/threads/env-1/mcp%3Alaunch%3A0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+								"title": "Copy Thread Link"
+							},
+							{
+								"copy": "mcp:launch:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "mcp:launch:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+						"subtitle": "mcp:launch:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+						"title": "Launch thread"
+					},
+					{
+						"actions": [
+							{
+								"copy": "mcp:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+								"title": "Copy Thread ID"
+							}
+						],
+						"id": "mcp:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+						"subtitle": "mcp:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+						"title": "Bad link"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

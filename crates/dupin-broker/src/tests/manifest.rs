@@ -168,13 +168,32 @@ fn files_scopes_are_named_read_or_list_and_never_write() {
 
 #[test]
 fn exec_profiles_need_well_formed_argument_templates() {
-    for bad in ["{path", "path}", "{Path}", "{}", "{1st}"] {
+    for bad in [
+        "{path",
+        "path}",
+        "{Path}",
+        "{}",
+        "{1st}",
+        "{{{bad",
+        "}}}",
+        "{{{path}}",
+    ] {
         assert_eq!(
             problem(json!({ "exec": { "run": { "args": [bad] } } })),
             ("invalid-placeholder", "capabilities.exec.run.args[0]".into()),
             "{bad}"
         );
     }
+    assert!(
+        Capabilities::parse(&json!({
+            "exec": {
+                "list": {
+                    "args": ["--format={{{{.ID}}}}|{{{{.Names}}}}|{{{{.State}}}}"]
+                }
+            }
+        }))
+        .is_ok()
+    );
     assert_eq!(
         problem(json!({ "exec": { "run": { "output": true } } })),
         ("missing-field", "capabilities.exec.run.args".into())

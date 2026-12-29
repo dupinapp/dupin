@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "%EC%",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "URL Decode Component"
+		},
+		{
+			"activate": "URL Decode Component",
+			"expect": {
+				"toasts": ["Invalid input."],
+				"clipboard": null
+			}
+		}
+	]
+}

@@ -1,0 +1,33 @@
+{
+	"fixture": 1,
+	"description": "Unrecognized browser names show a notice instead of an unexplained empty list.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"preferences": {
+		"browsers": "chorme"
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "notice",
+						"title": "Set Browsers to chrome, brave or \"chrome, brave\" in Settings"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}
