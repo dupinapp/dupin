@@ -100,8 +100,31 @@ pub(crate) fn check_path(path: &str) -> Result<(), Error> {
         if part.eq_ignore_ascii_case(".git") {
             return Err(invalid("must not contain a `.git` folder"));
         }
+        if part.contains(['\\', ':', '<', '>', '"', '|', '?', '*'])
+            || part.ends_with(['.', ' '])
+            || is_windows_device(part)
+        {
+            return Err(invalid("must be a portable name that Windows can store"));
+        }
     }
     Ok(())
+}
+
+fn is_windows_device(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    match upper.as_str() {
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
+        _ => upper
+            .strip_prefix("COM")
+            .or_else(|| upper.strip_prefix("LPT"))
+            .is_some_and(|number| {
+                matches!(
+                    number,
+                    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            }),
+    }
 }
 
 pub(crate) struct Stage {
@@ -196,8 +219,31 @@ mod tests {
             ".git/config",
             "x/.GIT/hooks",
             "a\nb",
+            "..\\..\\victim.txt",
+            "lib\\..\\..\\victim.txt",
+            "C:\\Users\\Public\\victim.txt",
+            "C:victim.txt",
+            "\\\\server\\share\\victim.txt",
+            "\\victim.txt",
+            "a/b.js:stream",
+            "nul",
+            "lib/CON.txt",
+            "com1.js",
+            "LPT9",
+            "a/.. ",
+            "trailing.",
         ] {
             assert!(check_path(bad).is_err(), "{bad:?}");
+        }
+        for good in [
+            "lib/console.js",
+            "com10.js",
+            "nullish.js",
+            ".hidden",
+            "a/b.c.js",
+            "a日本.js",
+        ] {
+            assert!(check_path(good).is_ok(), "{good:?}");
         }
         let deep = vec!["d"; MAX_DEPTH + 1].join("/");
         assert!(check_path(&deep).is_err());
