@@ -5,7 +5,7 @@ mod calculator;
 mod calendar;
 mod clipboard;
 mod dictionary;
-mod extensions;
+pub mod extensions;
 mod files;
 mod hotkeys;
 mod panel;
@@ -28,7 +28,7 @@ pub use advanced::{
 use aliases::check_command_name;
 pub use aliases::{AliasTarget, Aliases, MAX_ALIASES, check_alias};
 pub use calendar::Calendar;
-pub use clipboard::{Clipboard, DEFAULT_IGNORED_CLIPBOARD_APPS, Retention};
+pub use clipboard::{Clipboard, DEFAULT_IGNORED_CLIPBOARD_APPS, MergeSeparator, Retention};
 pub use hotkeys::{Address, HotkeyTarget};
 pub use panel::{DisplaySelection, InputSource, Position, Rows};
 pub use snippets::Snippet;
@@ -57,8 +57,20 @@ pub struct Config {
     pub show_recent: bool,
     #[schemars(description = "Paths of the apps pinned to lead the recent items shown before you type.")]
     pub pinned_apps: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(description = "Absolute app paths excluded from usage learning and ranking on this Mac.")]
+    pub history_excluded_apps: Vec<String>,
     #[schemars(description = "The most file search results shown, capped at 10,000; 0 shows none.")]
     pub file_limit: usize,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(
+        description = "Lowercase file extensions without dots mapped to application bundle identifiers for Open.",
+        extend(
+            "propertyNames" = {"pattern": r"^[^./\sA-Z]+$"},
+            "additionalProperties" = {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"}
+        )
+    )]
+    pub preferred_apps: BTreeMap<String, String>,
     #[schemars(
         description = "Directories whose files rank lower in file search without being excluded; an empty list turns this off."
     )]
@@ -116,6 +128,10 @@ pub struct Config {
     )]
     pub down_key: String,
     #[schemars(
+        description = "Whether up_key and down_key stop at the first and last result of the main results list, without wrapping or bringing back a previous query. The arrow keys, and the keys elsewhere, keep their usual behavior."
+    )]
+    pub list_keys_stop_at_ends: bool,
+    #[schemars(
         description = "Whether a release build checks for and installs its channel's updates by itself."
     )]
     pub auto_update: bool,
@@ -133,6 +149,12 @@ pub struct Config {
     pub backdrop: Backdrop,
     #[schemars(description = "Runs the extensions in the extensions folder beside config.jsonc.")]
     pub extensions: bool,
+    #[serde(
+        deserialize_with = "extensions::preferences",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    #[schemars(description = "Non-secret text preferences by extension package and preference name.")]
+    pub extension_preferences: BTreeMap<String, BTreeMap<String, String>>,
     #[schemars(description = "The panel's size, font, search icon and colours.")]
     pub theme: Theme,
     #[schemars(description = "Calendar search.")]
@@ -162,7 +184,9 @@ impl Default for Config {
             bindings: BTreeMap::new(),
             show_recent: false,
             pinned_apps: Vec::new(),
+            history_excluded_apps: Vec::new(),
             file_limit: files::DEFAULT_LIMIT,
+            preferred_apps: BTreeMap::new(),
             file_demotions: files::default_demotions(),
             dictionary_keywords: dictionary::default_keywords(),
             display: DisplaySelection::default(),
@@ -179,11 +203,13 @@ impl Default for Config {
             input_source: InputSource::default(),
             up_key: String::new(),
             down_key: String::new(),
+            list_keys_stop_at_ends: false,
             auto_update: updates::DEFAULT_ENABLED,
             telemetry: telemetry::DEFAULT_ENABLED,
             system_automation: false,
             backdrop: Backdrop::default(),
             extensions: extensions::DEFAULT_ENABLED,
+            extension_preferences: BTreeMap::new(),
             theme: Theme::default(),
             calendar: Calendar::default(),
             clipboard: Clipboard::default(),
@@ -195,6 +221,22 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn preferred_app(&self, path: &std::path::Path) -> Option<&str> {
+        let extension = path.extension()?.to_str()?.to_lowercase();
+        self.preferred_apps.get(&extension).map(String::as_str)
+    }
+
+    pub fn check_preferred_apps(&self) -> Result<(), String> {
+        self.preferred_apps
+            .iter()
+            .try_for_each(|(extension, bundle)| check_preferred_app(extension, bundle))
+    }
+
+    pub fn drop_invalid_preferred_apps(&mut self) {
+        self.preferred_apps
+            .retain(|extension, bundle| check_preferred_app(extension, bundle).is_ok());
+    }
+
     pub fn parse(src: &str) -> Result<Config, source::SourceError> {
         Self::from_object(source::read(src)?).map_err(|error| error.located_in(src))
     }
@@ -204,6 +246,37 @@ impl Config {
     ) -> Result<Config, source::SourceError> {
         source::deserialize(&serde_json::Value::Object(object))
     }
+
+    pub fn check_history_excluded_apps(&self) -> Result<(), String> {
+        match self.history_excluded_apps.iter().find(|path| !is_app_path(path)) {
+            Some(path) => Err(format!(
+                "an excluded app is an absolute path with no trailing slash, such as `/System/Applications/Notes.app`, not {path:?}"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    pub fn drop_unmatchable_excluded_apps(&mut self) {
+        self.history_excluded_apps.retain(|path| is_app_path(path));
+    }
+}
+
+fn is_app_path(path: &str) -> bool {
+    path.starts_with('/') && !path.ends_with('/')
+}
+
+fn check_preferred_app(extension: &str, bundle: &str) -> Result<(), String> {
+    let refused = |ch: char| matches!(ch, '.' | '/') || ch.is_whitespace() || ch.is_control();
+    if extension.is_empty() || extension != extension.to_lowercase() || extension.contains(refused) {
+        return Err(format!(
+            "a `preferred_apps` key is a lowercase file extension without a dot, such as `md`, not {extension:?}"
+        ));
+    }
+    AliasTarget::parse(&format!("app:{bundle}")).map(drop).map_err(|_| {
+        format!(
+            "`preferred_apps.{extension}` takes a bundle identifier such as `com.apple.TextEdit`, not {bundle:?}"
+        )
+    })
 }
 
 const SHARED_KEYS: &[&str] = &[
@@ -236,6 +309,38 @@ impl<'de> Deserialize<'de> for Retired {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preferred_apps_match_only_the_final_extension() {
+        let config = super::Config::parse(r#"{ "preferred_apps": { "md": "org.example.Editor" } }"#).unwrap();
+        assert_eq!(
+            config.preferred_app("notes.MD".as_ref()),
+            Some("org.example.Editor")
+        );
+        assert_eq!(config.preferred_app("notes.md.txt".as_ref()), None);
+        assert_eq!(config.preferred_app(".md".as_ref()), None);
+    }
+
+    #[test]
+    fn a_preferred_app_that_cant_match_is_named_and_the_others_kept() {
+        for (entry, expected) in [
+            (r#""MD": "org.example.Editor""#, "not \"MD\""),
+            (r#"".md": "org.example.Editor""#, "not \".md\""),
+            (r#""": "org.example.Editor""#, "not \"\""),
+            (r#""txt": """#, "`preferred_apps.txt` takes a bundle identifier"),
+            (
+                r#""txt": "app:org.example.Editor""#,
+                "`preferred_apps.txt` takes a bundle identifier",
+            ),
+        ] {
+            let source = format!(r#"{{ "preferred_apps": {{ "rs": "org.example.Editor", {entry} }} }}"#);
+            let mut config = super::Config::parse(&source).unwrap();
+            let problem = config.check_preferred_apps().unwrap_err();
+            assert!(problem.contains(expected), "{source}: {problem}");
+            config.drop_invalid_preferred_apps();
+            assert_eq!(config.preferred_apps.keys().collect::<Vec<_>>(), ["rs"]);
+        }
+    }
+
     use super::Config;
 
     #[test]
@@ -283,6 +388,7 @@ mod tests {
             "system_automation",
             "snippet_paste",
             "extensions",
+            "extension_preferences",
             "clipboard",
             "auto_update",
             "telemetry",

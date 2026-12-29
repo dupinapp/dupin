@@ -19,7 +19,7 @@ fn configure(_: &Config, commands: &mut Configure) -> Result<(), CommandError> {
     commands.registry.register(
         CommandSpec::new(
             command.clone(),
-            2,
+            3,
             presentation("Search Dupin commands", None, None, None, false, 0.0),
         )
         .blended(),
@@ -65,10 +65,20 @@ impl Provider for AppProvider {
         let mut items: Vec<_> = [AppCommand::Relaunch, AppCommand::Update]
             .into_iter()
             .filter(|command| self.updates || *command != AppCommand::Update)
-            .filter_map(|command| {
-                let (title, subtitle, symbol) = labels(command);
+            .map(|command| (labels(command), Action::App(command)))
+            .chain(std::iter::once((
+                (
+                    "Pause Search History",
+                    "Until hidden. Search providers still receive your queries.",
+                    "pause.circle",
+                ),
+                Action::PauseHistory,
+            )))
+            .filter_map(|((title, subtitle, symbol), action)| {
                 let found = fuzzy::score(query, title)?;
-                let action = ItemAction::new("run", title, Action::App(command));
+                let pause = action == Action::PauseHistory;
+                let action = ItemAction::new("run", title, action);
+                let action = if pause { action.keep_open() } else { action };
                 Some(Item {
                     payload: Default::default(),
                     id: format!("system:{title}"),
@@ -76,7 +86,7 @@ impl Provider for AppProvider {
                         title: title.into(),
                         subtitle: subtitle.into(),
                     },
-                    record_usage: true,
+                    record_usage: !pause,
                     icon: Icon::symbol(symbol),
                     matched: found.positions,
                     completion: None,
@@ -121,6 +131,9 @@ mod tests {
             assert_eq!(rows[0].action("run"), Some(&Action::App(AppCommand::Relaunch)));
             assert_eq!(rows[0].icon, Icon::symbol("arrow.clockwise.circle"));
         }
+        let pause = &found(false, "pause history")[0];
+        assert_eq!(pause.action("run"), Some(&Action::PauseHistory));
+        assert!(!pause.record_usage);
         let update = &found(true, "update dupin")[0];
         assert_eq!(update.action("run"), Some(&Action::App(AppCommand::Update)));
         assert_eq!(update.icon, Icon::symbol("arrow.down.circle"));

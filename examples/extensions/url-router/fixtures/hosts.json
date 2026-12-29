@@ -1,0 +1,138 @@
+{
+	"fixture": 1,
+	"description": "Exact host preferences change order without launching. Suffixes and URL paths do not match.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"preferences": {
+		"routes": "EXAMPLE.org=unknown, example.org = chrome-one, example.org=chrome, *.example.org=chrome"
+	},
+	"steps": [
+		{
+			"query": "https://EXAMPLE.org:8443/docs",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "open",
+									"data": {
+										"profile": "chrome-one",
+										"url": "https://EXAMPLE.org:8443/docs"
+									}
+								},
+								"title": "Open in Chrome · Profile 1"
+							}
+						],
+						"id": "#0",
+						"subtitle": "https://EXAMPLE.org:8443/docs",
+						"title": "Chrome · Profile 1"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "open",
+									"data": {
+										"profile": "safari",
+										"url": "https://EXAMPLE.org:8443/docs"
+									}
+								},
+								"title": "Open in Safari"
+							}
+						],
+						"id": "#1",
+						"subtitle": "https://EXAMPLE.org:8443/docs",
+						"title": "Safari"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "open",
+									"data": {
+										"profile": "chrome",
+										"url": "https://EXAMPLE.org:8443/docs"
+									}
+								},
+								"title": "Open in Chrome · Default"
+							}
+						],
+						"id": "#2",
+						"subtitle": "https://EXAMPLE.org:8443/docs",
+						"title": "Chrome · Default"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "https://sub.example.org/example.org",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "open",
+									"data": {
+										"profile": "safari",
+										"url": "https://sub.example.org/example.org"
+									}
+								},
+								"title": "Open in Safari"
+							}
+						],
+						"id": "#0",
+						"subtitle": "https://sub.example.org/example.org",
+						"title": "Safari"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "open",
+									"data": {
+										"profile": "chrome",
+										"url": "https://sub.example.org/example.org"
+									}
+								},
+								"title": "Open in Chrome · Default"
+							}
+						],
+						"id": "#1",
+						"subtitle": "https://sub.example.org/example.org",
+						"title": "Chrome · Default"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "open",
+									"data": {
+										"profile": "chrome-one",
+										"url": "https://sub.example.org/example.org"
+									}
+								},
+								"title": "Open in Chrome · Profile 1"
+							}
+						],
+						"id": "#2",
+						"subtitle": "https://sub.example.org/example.org",
+						"title": "Chrome · Profile 1"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

@@ -658,55 +658,32 @@ fn a_tampered_descriptor_is_reported_and_ignored() {
 }
 
 #[test]
-fn a_clock_far_ahead_is_named_and_held() {
-    let world = World::new();
-    let mut a = world.first("a");
-    let fast = FakeClock::new();
-    fast.advance(Duration::from_hours(1));
-    let b_storage = Arc::new(
-        Storage::new(world.data_dir("b").join("storage"), MemoryKey::random()).with_clock(fast.clone()),
-    );
-    let b_folder = world.open_folder("b");
-    let keys = MemoryKeys::default();
-    let joined = crate::join(&b_folder, Some(&passphrase()), &keys, None).unwrap();
-    let b_store = b_storage
-        .open_synced(NAMESPACE, Limits::default(), &joined.key)
-        .unwrap();
-    let mut b_engine = Engine::new(
-        b_folder,
-        b_storage.clone(),
-        joined.key,
-        joined.header,
-        DeviceInfo::default(),
-        Arc::new(fast),
-    )
-    .unwrap();
-    b_store
-        .upsert(
-            "k",
-            NewRecord {
-                data: json!("from the future"),
-                blobs: Vec::new(),
-            },
-        )
-        .unwrap();
-    b_engine
-        .run(
-            &[Namespace {
-                name: NAMESPACE,
-                store: &b_store,
-                mode: Mode::Lww,
-                fold: None,
-            }],
-            &[],
-        )
-        .unwrap();
-    let report = a.sync();
-    assert!(report.clock_ahead.contains(&b_storage.device_id().unwrap()));
-    assert_eq!(a.get("k"), None);
+fn a_clock_far_ahead_is_held_until_the_drift_limit() {
+    let mut world = World::new();
+    let mut fast = world.first("fast");
     world.clock.advance(Duration::from_hours(1));
-    a.sync();
-    assert_eq!(a.get("k").as_deref(), Some("from the future"));
+    fast.set("k", "first");
+    fast.set("k", "from the future");
+    fast.sync();
+
+    world.clock = FakeClock::new();
+    let mut local = world.joiner("local");
+    assert!(local.sync().clock_ahead.contains(&fast.id()));
+    assert_eq!(local.get("k"), None);
+    let tick = Duration::from_millis(1);
+    world
+        .clock
+        .advance(Duration::from_hours(1) - crate::engine::MAX_DRIFT - tick);
+    assert!(local.sync().clock_ahead.contains(&fast.id()));
+    assert_eq!(local.get("k"), None);
+    world.clock.advance(tick);
+    assert!(local.sync().clock_ahead.is_empty());
+    assert_eq!(local.get("k").as_deref(), Some("from the future"));
+
+    local.set("k", "edited after import");
+    sync_all(&mut [&mut local, &mut fast]);
+    assert_eq!(local.get("k").as_deref(), Some("edited after import"));
+    assert_eq!(fast.get("k"), local.get("k"));
 }
 
 #[test]

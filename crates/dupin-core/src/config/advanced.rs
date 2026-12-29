@@ -30,7 +30,7 @@ impl Advanced {
 pub struct SourceStages {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", or a package's \"<package>/<filter>\"."
+        description = "How the source matches the query: \"builtin.fuzzy\", \"builtin.prefix\", \"builtin.kana\", or a package's \"<package>/<filter>\"."
     )]
     pub matcher: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +73,11 @@ impl Route {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct KindActions {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Finder tag names to offer as add and remove actions on native files and folders."
+    )]
+    pub(crate) finder_tags: Vec<String>,
     #[serde(skip_serializing_if = "KindConfig::is_empty")]
     #[schemars(description = "Text rows.")]
     pub text: KindConfig,
@@ -190,6 +195,11 @@ pub struct KindAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(description = "An extension's kind action, as \"<package>/<name>\".")]
     pub(crate) extension: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Offer this text or URL action only on rows from this package. Prefix a bundled source with bundled:. Each transfer requires confirmation."
+    )]
+    pub(crate) from_extension: Option<String>,
 }
 
 pub fn contribution(reference: &str) -> Option<(&str, &str)> {
@@ -239,6 +249,27 @@ impl TryFrom<AdvancedValues> for Advanced {
                 ));
             }
         }
+        let tags = &values.kinds.finder_tags;
+        if tags.len() > MAX_KIND_ACTIONS / 2 {
+            return Err(format!(
+                "advanced.kinds.finder_tags takes at most {} names",
+                MAX_KIND_ACTIONS / 2
+            ));
+        }
+        for (index, tag) in tags.iter().enumerate() {
+            if tag.is_empty()
+                || tag.trim() != tag
+                || tag.len() > MAX_TITLE_BYTES
+                || tag.chars().any(char::is_control)
+                || tags[..index]
+                    .iter()
+                    .any(|listed| crate::same_finder_tag(listed, tag))
+            {
+                return Err(format!(
+                    "advanced.kinds.finder_tags[{index}] must be a single-line name of 1 to {MAX_TITLE_BYTES} bytes without outer whitespace, listed once; names differing only in case are one tag"
+                ));
+            }
+        }
         for (kind, config, placeholders) in values.kinds.each() {
             config.check_arranged(kind)?;
             let actions = &config.actions;
@@ -250,7 +281,7 @@ impl TryFrom<AdvancedValues> for Advanced {
             }
             for (index, action) in actions.iter().enumerate() {
                 action
-                    .check(placeholders)
+                    .check(kind, placeholders)
                     .map_err(|problem| format!("advanced.kinds.{kind}.actions[{index}]: {problem}"))?;
             }
         }
@@ -263,7 +294,24 @@ impl TryFrom<AdvancedValues> for Advanced {
 }
 
 impl KindAction {
-    fn check(&self, placeholders: &[&str]) -> Result<(), String> {
+    fn check(&self, kind: &str, placeholders: &[&str]) -> Result<(), String> {
+        if let Some(source) = &self.from_extension {
+            if !matches!(kind, "text" | "url") || self.extension.is_none() {
+                return Err(
+                    "`from_extension` requires a text or URL action with an `extension` target".into(),
+                );
+            }
+            let package = source.strip_prefix("bundled:").unwrap_or(source);
+            super::aliases::check_command_name(package)?;
+            if self
+                .extension
+                .as_deref()
+                .and_then(contribution)
+                .is_some_and(|(target, _)| target == package)
+            {
+                return Err("`from_extension` must name a different package from the receiver".into());
+            }
+        }
         let title = self.title.trim();
         if title.is_empty()
             || title != self.title
@@ -411,6 +459,22 @@ mod tests {
     fn invalid_composition_is_reported_where_it_is() {
         for (source, expected) in [
             (
+                r#"{"advanced":{"kinds":{"file":{"actions":[{"title":"x","from_extension":"files","extension":"editor/open"}]}}}}"#,
+                "`from_extension` requires a text or URL action",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"url":{"actions":[{"title":"x","from_extension":"bookmarks","script":"open"}]}}}}"#,
+                "`from_extension` requires a text or URL action",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"text":{"actions":[{"title":"x","from_extension":"*","extension":"editor/inspect"}]}}}}"#,
+                "a command is named",
+            ),
+            (
+                r#"{"advanced":{"kinds":{"text":{"actions":[{"title":"x","from_extension":"editor","extension":"editor/inspect"}]}}}}"#,
+                "`from_extension` must name a different package",
+            ),
+            (
                 r#"{ "advanced": { "source": { "apps": { "matcher": "x" } } } }"#,
                 "unknown field `source`",
             ),
@@ -555,7 +619,7 @@ mod tests {
             ),
             (
                 r#"{ "advanced": { "kinds": { "app": { "order": ["trash"] } } } }"#,
-                "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look, pin, unpin)",
+                "advanced.kinds.app.order names `trash`, which isn't one of the app kind's actions (open, reveal, quick-look, pin, unpin, forget-usage)",
             ),
             (
                 r#"{ "advanced": { "kinds": { "file": { "order": ["configured-file-0"] } } } }"#,

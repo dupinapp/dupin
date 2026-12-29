@@ -1,0 +1,94 @@
+{
+	"fixture": 1,
+	"description": "A device that doesn't answer is reported.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"bluetooth": {
+			"devices": [
+				{
+					"address": "AA:BB:CC:DD:EE:01",
+					"connected": false,
+					"kind": "headphones",
+					"name": "Studio Headphones"
+				},
+				{
+					"address": "AA:BB:CC:DD:EE:02",
+					"connected": true,
+					"kind": "keyboard",
+					"name": "Desk Keyboard"
+				},
+				{
+					"address": "AA:BB:CC:DD:EE:03",
+					"connected": false,
+					"kind": "speaker",
+					"name": "Kitchen Speaker"
+				}
+			],
+			"refuse": ["AA:BB:CC:DD:EE:03"]
+		}
+	},
+	"steps": [
+		{
+			"query": "kitchen",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "connect",
+									"data": {
+										"address": "AA:BB:CC:DD:EE:03"
+									}
+								},
+								"title": "Connect"
+							},
+							{
+								"copy": "AA:BB:CC:DD:EE:03",
+								"title": "Copy Address"
+							},
+							{
+								"run": {
+									"action": "settings",
+									"data": null
+								},
+								"title": "Open Bluetooth Settings"
+							}
+						],
+						"icon": "sf:hifispeaker",
+						"id": "AA:BB:CC:DD:EE:03",
+						"keywords": ["Speaker", "disconnected"],
+						"subtitle": "Speaker",
+						"title": "Kitchen Speaker"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Connect",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "connect",
+						"data": {
+							"address": "AA:BB:CC:DD:EE:03"
+						}
+					}
+				},
+				"invalidated": true,
+				"toasts": ["Kitchen Speaker didn't connect"]
+			}
+		}
+	]
+}

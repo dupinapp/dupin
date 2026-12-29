@@ -1,0 +1,46 @@
+{
+	"name": "docker",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Docker Containers",
+		"keyword": "docker",
+		"icon": "sf:shippingbox",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"list": {
+					"args": [
+						"--host=unix:///var/run/docker.sock",
+						"container",
+						"ls",
+						"--all",
+						"--no-trunc",
+						"--format={{{{.ID}}}}|{{{{.Names}}}}|{{{{.State}}}}"
+					],
+					"background": true,
+					"output": true,
+					"outputBytes": 262144
+				},
+				"start": {
+					"args": [
+						"--host=unix:///var/run/docker.sock",
+						"container",
+						"start",
+						"--",
+						"{id}"
+					]
+				},
+				"stop": {
+					"args": [
+						"--host=unix:///var/run/docker.sock",
+						"container",
+						"stop",
+						"--",
+						"{id}"
+					]
+				}
+			}
+		}
+	}
+}

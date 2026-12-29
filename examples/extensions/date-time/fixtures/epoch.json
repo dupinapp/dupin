@@ -1,0 +1,372 @@
+{
+	"fixture": 1,
+	"description": "Epoch seconds and milliseconds, explicit offsets and Tokyo conversion.",
+	"environment": {
+		"now": "2026-01-01T00:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"steps": [
+		{
+			"query": "tokyo",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T09:00:00+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Thursday · Tokyo, UTC+09:00",
+						"title": "2026-01-01T09:00:00+09:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1767225600",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch seconds",
+						"title": "1767225600"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1767225600000",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Epoch milliseconds",
+						"title": "1767225600000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T00:00:00Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Thursday · UTC",
+						"title": "2026-01-01T00:00:00Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T00:00:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"subtitle": "Thursday · Local, UTC+00:00",
+						"title": "2026-01-01T00:00:00+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T00:00:00+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"subtitle": "Thursday · London, UTC+00:00",
+						"title": "2026-01-01T00:00:00+00:00"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "1700000000 to tokyo",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "2023-11-15T07:13:20+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Wednesday · Tokyo, UTC+09:00",
+						"title": "2023-11-15T07:13:20+09:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1700000000",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch seconds",
+						"title": "1700000000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1700000000000",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Epoch milliseconds",
+						"title": "1700000000000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-14T22:13:20Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Tuesday · UTC",
+						"title": "2023-11-14T22:13:20Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-14T22:13:20+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"subtitle": "Tuesday · Local, UTC+00:00",
+						"title": "2023-11-14T22:13:20+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-14T22:13:20+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"subtitle": "Tuesday · London, UTC+00:00",
+						"title": "2023-11-14T22:13:20+00:00"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "1700000000123",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "1700000000",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "1700000000"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1700000000123",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "1700000000123"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-14T22:13:20.123Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Tuesday · UTC",
+						"title": "2023-11-14T22:13:20.123Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-14T22:13:20.123+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Tuesday · Local, UTC+00:00",
+						"title": "2023-11-14T22:13:20.123+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-14T22:13:20.123+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"subtitle": "Tuesday · London, UTC+00:00",
+						"title": "2023-11-14T22:13:20.123+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2023-11-15T07:13:20.123+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"subtitle": "Wednesday · Tokyo, UTC+09:00",
+						"title": "2023-11-15T07:13:20.123+09:00"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "-1 ms",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "-1",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "-1"
+					},
+					{
+						"actions": [
+							{
+								"copy": "-1",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "-1"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1969-12-31T23:59:59.999Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Wednesday · UTC",
+						"title": "1969-12-31T23:59:59.999Z"
+					},
+					{
+						"actions": [],
+						"id": "#3",
+						"subtitle": "1970 to 2099",
+						"title": "Local is not supported for this year"
+					},
+					{
+						"actions": [],
+						"id": "#4",
+						"subtitle": "1996 to 2099",
+						"title": "London is not supported for this year"
+					},
+					{
+						"actions": [],
+						"id": "#5",
+						"subtitle": "1996 to 2099",
+						"title": "Tokyo is not supported for this year"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "2026-01-01T09:00:00.5+09:00",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"copy": "1767225600",
+								"title": "Copy"
+							}
+						],
+						"id": "#0",
+						"subtitle": "Epoch seconds",
+						"title": "1767225600"
+					},
+					{
+						"actions": [
+							{
+								"copy": "1767225600500",
+								"title": "Copy"
+							}
+						],
+						"id": "#1",
+						"subtitle": "Epoch milliseconds",
+						"title": "1767225600500"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T00:00:00.500Z",
+								"title": "Copy"
+							}
+						],
+						"id": "#2",
+						"subtitle": "Thursday · UTC",
+						"title": "2026-01-01T00:00:00.500Z"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T00:00:00.500+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#3",
+						"subtitle": "Thursday · Local, UTC+00:00",
+						"title": "2026-01-01T00:00:00.500+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T00:00:00.500+00:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#4",
+						"subtitle": "Thursday · London, UTC+00:00",
+						"title": "2026-01-01T00:00:00.500+00:00"
+					},
+					{
+						"actions": [
+							{
+								"copy": "2026-01-01T09:00:00.500+09:00",
+								"title": "Copy"
+							}
+						],
+						"id": "#5",
+						"subtitle": "Thursday · Tokyo, UTC+09:00",
+						"title": "2026-01-01T09:00:00.500+09:00"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

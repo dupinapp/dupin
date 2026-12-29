@@ -38,6 +38,7 @@ settings = { extensions = true }
 provider = "extension.catalogue"
 package = "catalogue"
 extensions = "scripts/latency/catalogue.extensions"
+fixture = "scripts/latency/catalogue.extensions/.fixture.json"
 budget_ms = 5.0
 
 [features.search-catalogue.extension]
@@ -46,6 +47,7 @@ settings = { extensions = true }
 provider = "extension-search.catalogue"
 package = "catalogue"
 extensions = "scripts/latency/catalogue.extensions"
+fixture = "scripts/latency/catalogue.extensions/.fixture.json"
 budget_ms = 5.0
 
 [features.emoji.extension]

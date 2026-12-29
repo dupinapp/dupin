@@ -1,0 +1,32 @@
+{
+	"fixture": 1,
+	"replies": {
+		"storage": ["one", "two"]
+	},
+	"steps": [
+		{
+			"query": ""
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"clipboard": ["one"],
+				"panel": "paste",
+				"storage": [
+					"two",
+					{
+						"text": "one",
+						"last": true
+					}
+				]
+			}
+		},
+		{
+			"activate": "Paste Next",
+			"expect": {
+				"toasts": ["The queue changed. Choose again."],
+				"clipboard": null
+			}
+		}
+	]
+}

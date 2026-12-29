@@ -1,0 +1,38 @@
+{
+	"fixture": 1,
+	"description": "Denied access returns an explicit notice.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"consent": {
+			"exec:threads": "deny"
+		}
+	},
+	"preferences": {
+		"project": "project-1"
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "denied",
+						"title": "Access to T3 was denied"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

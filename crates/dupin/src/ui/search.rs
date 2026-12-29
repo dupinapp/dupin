@@ -6,7 +6,7 @@ use std::time::Instant;
 use dupin_core::{CommandId, Delivery, Page, Provider, Searcher};
 use rune::{AppHandle, ImageCache, Tx, Waker};
 
-use super::Ui;
+use super::{Ui, handoff};
 
 const ICON_CAP: usize = 512;
 
@@ -27,6 +27,11 @@ impl Ui {
             crate::latency::delivered(&origin, sent, |generation| {
                 self.session.pending(&origin, generation)
             });
+            if self.session.results() == (dupin_core::session::Results::Searching { replaced: true })
+                && !self.session.private_results()
+            {
+                crate::trace::results_partial(&self.query.text, self.session.items().len());
+            }
             if self.session.results() == dupin_core::session::Results::Done {
                 let row = |origin: &CommandId, item: &dupin_core::Item| self.row_package(origin, item);
                 let extension = |id: &str| {
@@ -40,7 +45,7 @@ impl Ui {
                         extension: &extension,
                     },
                 );
-                if !self.session.command().private_results {
+                if !self.session.private_results() {
                     crate::trace::results_done(&self.query.text, self.session.items().len());
                 }
             }
@@ -51,13 +56,7 @@ impl Ui {
             {
                 self.deadlines.remove(&origin);
             }
-            if self
-                .action_screen
-                .as_ref()
-                .is_some_and(|screen| !screen.is_current(&self.session))
-            {
-                self.action_screen = None;
-            }
+            self.drop_stale_action_screen();
             if self.session.selected() != 0 || self.list_offset.get() > 0.0 {
                 self.reveal_selection(tx);
             }
@@ -83,24 +82,13 @@ impl Ui {
         page: Option<Page>,
         tx: &mut Tx,
     ) {
-        self.action_screen = None;
         let spec = self.session.provider_spec(&command).expect("registered provider");
         let limit = spec.candidate_limit();
         let due = tx.clock() + spec.deadline.as_secs_f64();
-        for (id, _) in self
-            .deadlines
-            .extract_if(|id, (g, _)| !self.session.pending(id, *g))
-        {
-            if let Some(worker) = self.searchers.get(&id) {
-                worker.cancel();
-            }
-        }
-        for (id, worker) in &self.searchers {
-            if !self.session.pending(id, generation) {
-                worker.cancel();
-            }
-        }
         if let Some(searcher) = self.searchers.get(&command) {
+            if self.extensions.starting_search(&command) {
+                self.session.forget_rows(&command, handoff::is_offered);
+            }
             crate::latency::search_started(&command, generation, self.extensions.package(&command));
             searcher.search(generation, query, folder, page, limit);
             self.deadlines.insert(command, (generation, due));
@@ -118,12 +106,15 @@ impl Ui {
     }
 
     pub(super) fn cancel_search(&mut self) {
-        self.action_screen = None;
-        self.searchers.values().for_each(Searcher::cancel);
-        self.deadlines.clear();
+        self.discard_action_screen();
+        for (id, _) in self.deadlines.drain() {
+            if let Some(worker) = self.searchers.get(&id) {
+                worker.cancel();
+            }
+        }
     }
 
-    fn settle_headless(&mut self, tx: &mut Tx) -> bool {
+    fn take_headless_deliveries(&mut self, tx: &mut Tx, settle: bool) -> bool {
         let Some(delivered) = headless_deliveries() else {
             return false;
         };
@@ -134,6 +125,9 @@ impl Ui {
         let mut changed = false;
         while let Ok(handed) = delivered.try_recv() {
             changed |= self.take_handed(handed, tx);
+        }
+        if !settle {
+            return changed;
         }
         while self.headless_acting > 0
             || self
@@ -147,19 +141,6 @@ impl Ui {
             }
         }
         changed
-    }
-
-    fn take_headless_deliveries(&mut self, tx: &mut Tx) {
-        let Some(delivered) = headless_deliveries() else {
-            return;
-        };
-        let delivered = delivered
-            .1
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        while let Ok(handed) = delivered.try_recv() {
-            self.take_handed(handed, tx);
-        }
     }
 
     fn take_handed(&mut self, handed: Handed, tx: &mut Tx) -> bool {
@@ -181,7 +162,7 @@ impl Ui {
     }
 
     pub(super) fn poll_searches(&mut self, clock: f64, tx: &mut Tx) -> bool {
-        let mut changed = self.settle_headless(tx);
+        let mut changed = self.take_headless_deliveries(tx, true);
         let due = take_due(&mut self.deadlines, clock);
         for (id, generation) in due {
             if self.session.pending(&id, generation) {
@@ -210,8 +191,8 @@ impl Ui {
         let wanted = crate::view::wanted_rows(self, self.visible_rows.clone());
         if self.icons.len() > ICON_CAP {
             let current: std::collections::HashSet<_> = wanted
-                .iter()
-                .filter_map(|&index| items[index].icon.as_ref())
+                .clone()
+                .filter_map(|index| items[index].icon.as_ref())
                 .collect();
             self.icons.retain(|path, _| current.contains(path));
         }
@@ -299,12 +280,16 @@ pub(super) fn spawn_searcher(me: AppHandle<Ui>, origin: CommandId, provider: Arc
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .send(Handed::Delivered(origin, Box::new(d), sent));
-            me.update(|s, tx| s.take_headless_deliveries(tx));
+            me.update_if(|s, tx| s.take_headless_deliveries(tx, false));
             return;
         }
-        me.update(move |s, tx| {
-            s.poll(tx.clock(), tx);
-            s.deliver(origin, d, sent, tx);
+        me.update_if(move |s, tx| {
+            let changed = s.poll(tx.clock(), tx);
+            let delivered = s.deliver(origin, d, sent, tx);
+            if delivered && s.shown && s.session.results() == dupin_core::session::Results::Done {
+                tx.request_urgent_frame();
+            }
+            delivered || changed
         });
     })
 }
@@ -336,7 +321,7 @@ impl Acting {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .send(Handed::Acted(acted));
-        me.update(|s, tx| s.take_headless_deliveries(tx));
+        me.update_if(|s, tx| s.take_headless_deliveries(tx, false));
     }
 }
 

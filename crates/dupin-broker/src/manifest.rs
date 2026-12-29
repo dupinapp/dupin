@@ -3,18 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::MAX_EXEC_OUTPUT_BYTES;
 use crate::scope::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, DeclaredPath,
-    FilesAccess, FilesKind, MAX_EXEC_OUTPUT_BYTES, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey,
-    ScopeName, WindowsAccess,
+    FilesAccess, FilesKind, Method, Origin, RemindersAccess, RowKind, Scope, ScopeKey, ScopeName,
+    WindowsAccess,
 };
+use crate::storage::{MAX_QUOTA_BYTES, MAX_RETENTION_DAYS};
 
 const MAX_HTTP: usize = 32;
 const MAX_NAMED: usize = 16;
 const MAX_ARGS: usize = 32;
 const MAX_ARG_BYTES: usize = 1024;
-const MAX_QUOTA_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_RETENTION_DAYS: u64 = 3650;
 const MAX_CALENDAR_DAYS: u64 = 366;
 const MAX_COMPLETED_REMINDER_DAYS: u64 = 366;
 const SCRIPT_PREFIX: &str = "@script:";
@@ -87,6 +87,17 @@ impl Capabilities {
 
     pub fn scopes(&self) -> impl Iterator<Item = &Scope> {
         self.0.values()
+    }
+
+    pub fn requires_review(&self, scope: &Scope) -> bool {
+        match scope {
+            Scope::Exec { .. } | Scope::Script { .. } | Scope::Http { .. } => true,
+            _ => self.shares_local_data(scope),
+        }
+    }
+
+    pub fn shares_local_data(&self, scope: &Scope) -> bool {
+        scope.local_data().is_some() && self.scopes().any(|s| matches!(s, Scope::Http { .. }))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -598,7 +609,11 @@ impl Parser {
         let retention = match object.get("retentionDays") {
             None => Some(None),
             Some(days) => self
-                .integer(days, &format!("{field}.retentionDays"), 1..=MAX_RETENTION_DAYS)
+                .integer(
+                    days,
+                    &format!("{field}.retentionDays"),
+                    1..=u64::from(MAX_RETENTION_DAYS),
+                )
                 .map(|days| Some(days as u32)),
         };
         match (quota, retention) {
@@ -617,25 +632,31 @@ impl Parser {
     }
 
     fn clipboard(&mut self, value: &Value, field: &str) -> Vec<Scope> {
-        self.set(value, field, |parser, text, field| match text {
-            "read" => Some(ClipboardAccess::Read),
-            "write" => Some(ClipboardAccess::Write),
-            "watch" => Some(ClipboardAccess::Watch),
-            "paste" => Some(ClipboardAccess::Paste),
-            _ => {
-                parser.report(
-                    "invalid-value",
-                    field,
-                    format!("`{text}` isn't a clipboard access"),
-                    Some("Use read, write, watch or paste."),
-                );
-                None
-            }
-        })
-        .into_iter()
-        .flatten()
-        .map(|access| Scope::Clipboard { access })
-        .collect()
+        let access = self
+            .set(value, field, |parser, text, field| match text {
+                "read" => Some(ClipboardAccess::Read),
+                "write" => Some(ClipboardAccess::Write),
+                "watch" => Some(ClipboardAccess::Watch),
+                "fulltext" => Some(ClipboardAccess::FullText),
+                "paste" => Some(ClipboardAccess::Paste),
+                _ => {
+                    parser.report(
+                        "invalid-value",
+                        field,
+                        format!("`{text}` isn't a clipboard access"),
+                        Some("Use read, write, watch, fulltext or paste."),
+                    );
+                    None
+                }
+            })
+            .unwrap_or_default();
+        if access.contains(&ClipboardAccess::FullText) && !access.contains(&ClipboardAccess::Watch) {
+            self.report("invalid-value", field, "`fulltext` requires `watch`", None);
+        }
+        access
+            .into_iter()
+            .map(|access| Scope::Clipboard { access })
+            .collect()
     }
 
     fn rows(&mut self, value: &Value, field: &str) -> Vec<Scope> {
@@ -792,12 +813,16 @@ impl Parser {
         self.set(value, field, |parser, text, field| match text {
             "read" => Some(WindowsAccess::Read),
             "arrange" => Some(WindowsAccess::Arrange),
+            "list" => Some(WindowsAccess::List),
+            "focus" => Some(WindowsAccess::Focus),
+            "menu" => Some(WindowsAccess::Menu),
+            "press" => Some(WindowsAccess::Press),
             _ => {
                 parser.report(
                     "invalid-value",
                     field,
                     format!("`{text}` isn't a windows access"),
-                    Some("Use read or arrange."),
+                    Some("Use read, arrange, list, focus, menu or press."),
                 );
                 None
             }
@@ -963,24 +988,39 @@ impl Parser {
 }
 
 fn placeholders(arg: &str) -> Result<(), String> {
-    let mut rest = arg;
-    while let Some(start) = rest.find(['{', '}']) {
-        if rest[start..].starts_with('}') {
-            return Err("has a `}` with no matching `{`".into());
+    let mut chars = arg.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' if chars.peek() == Some(&'{') => {
+                chars.next();
+            }
+            '}' if chars.peek() == Some(&'}') => {
+                chars.next();
+            }
+            '}' => return Err("has a `}` with no matching `{`".into()),
+            '{' => {
+                let mut name = String::new();
+                let mut closed = false;
+                for next in chars.by_ref() {
+                    if next == '}' {
+                        closed = true;
+                        break;
+                    }
+                    name.push(next);
+                }
+                if !closed {
+                    return Err("has a `{` with no matching `}`".into());
+                }
+                let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+                if !valid {
+                    return Err(format!("`{{{name}}}` isn't an input name"));
+                }
+            }
+            _ => {}
         }
-        let after = &rest[start + 1..];
-        let Some(end) = after.find('}') else {
-            return Err("has a `{` with no matching `}`".into());
-        };
-        let name = &after[..end];
-        let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-        if !valid {
-            return Err(format!("`{{{name}}}` isn't an input name"));
-        }
-        rest = &after[end + 1..];
     }
     Ok(())
 }

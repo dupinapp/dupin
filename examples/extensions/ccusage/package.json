@@ -1,0 +1,26 @@
+{
+	"name": "ccusage",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "ccusage Daily",
+		"keyword": "ccusage",
+		"icon": "sf:chart.bar",
+		"main": "main.ts",
+		"capabilities": {
+			"exec": {
+				"daily": {
+					"args": [
+						"claude",
+						"daily",
+						"--offline",
+						"--json"
+					],
+					"background": true,
+					"output": true,
+					"outputBytes": 1048576
+				}
+			}
+		}
+	}
+}

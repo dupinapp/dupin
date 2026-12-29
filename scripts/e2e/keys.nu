@@ -69,6 +69,23 @@ const MODIFIERS = {
     ctrl: 'control down'
 }
 
+const MODIFIER_KEYS = {
+    cmd: [55 0x100000]
+    shift: [56 0x20000]
+    alt: [58 0x80000]
+    ctrl: [59 0x40000]
+}
+
+export def hold-arguments [chord: string]: nothing -> list<string> {
+    let parts = $chord | split row '+'
+    let code = $KEY_CODES | get ($parts | last)
+    let modifiers = $parts | drop 1 | each {|modifier| $MODIFIER_KEYS | get $modifier }
+    [
+        ($code | into string)
+        ($modifiers | to json --raw)
+    ]
+}
+
 export def key-script [...chords: string]: nothing -> string {
     let strokes = $chords | each {|chord|
         let parts = $chord | split row '+'

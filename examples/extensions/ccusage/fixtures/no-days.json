@@ -1,0 +1,41 @@
+{
+	"fixture": 1,
+	"description": "An empty daily report has no usage to copy.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "daily",
+				"args": ["claude", "daily", "--offline", "--json"],
+				"status": 0,
+				"stdout": "{\"daily\":[]}",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [],
+						"id": "status",
+						"title": "No daily usage reported"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

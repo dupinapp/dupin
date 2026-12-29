@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use dupin_broker::{Base, Broker, ConsentState, Local, PackageId};
 use dupin_extension_install::{
-    Change, Error, Found, Git, GitHub, Installer, Listed, Outcomes, State, TOPIC, guard_path,
+    Change, Entry, Error, Expected, Found, Git, GitHub, Installer, Listed, Outcomes, State, TOPIC,
+    guard_path, plain,
 };
 use dupin_js_runtime::Diagnostic;
 use dupin_storage::Storage;
@@ -13,9 +14,10 @@ use crate::extensions::grants::Grants;
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    Install(String),
+    Install(String, Option<Expected>),
     List,
     Update(Option<String>),
+    Preview(String),
     Remove(String),
     Sync,
 }
@@ -46,8 +48,12 @@ pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
     let taken = routed_keywords(bundled);
     let cwd = std::env::current_dir().map_err(|error| Diagnostic::new("io-error", error.to_string()))?;
     let (lines, value) = match command {
-        Command::Install(spec) => {
-            let change = installer.install(&spec, &cwd, &taken).map_err(diagnostic)?;
+        Command::Install(spec, expected) => {
+            let change = match &expected {
+                Some(expected) => installer.install_expected(&spec, &cwd, expected, &taken),
+                None => installer.install(&spec, &cwd, &taken),
+            }
+            .map_err(diagnostic)?;
             if change.previous.is_none() {
                 forget_grants(storage, &change.name, launcher)?;
                 if let Err(failure) = delete_data(storage, &change.name, launcher) {
@@ -63,6 +69,10 @@ pub fn run(command: Command, json: bool) -> Result<Value, Diagnostic> {
                 }
             }
             (describe(&change, "Installed"), change_json(&change))
+        }
+        Command::Preview(name) => {
+            let preview = installer.preview_update(&name, &taken).map_err(diagnostic)?;
+            describe_preview(&preview)
         }
         Command::Update(name) => batch(
             installer.update(name.as_deref(), &taken).map_err(diagnostic)?,
@@ -118,7 +128,13 @@ fn granted(
 ) -> Vec<Vec<String>> {
     let declarations: Vec<_> = listed
         .iter()
-        .map(|listed| crate::extensions::declaration_of(&extensions.join(&listed.name)).ok())
+        .map(|listed| {
+            crate::extensions::declaration_for(
+                &extensions.join(&listed.name),
+                Some(&listed.entry.provenance()),
+            )
+            .ok()
+        })
         .collect();
     let local = match storage.map(|storage| Grants::new(Some(storage.clone())).local()) {
         Some(Ok(local)) => local,
@@ -281,8 +297,9 @@ fn batch(results: Outcomes, verb: &str) -> Result<(Vec<String>, Value), Diagnost
                 values.push(change_json(&change));
             }
             Err(error) => {
-                lines.push(format!("{name}: {error}"));
-                values.push(json!({"name": name, "error": error.to_string(), "code": error.code}));
+                let shown = diagnostic(error.clone());
+                lines.push(format!("{name}: {shown}"));
+                values.push(json!({"name": name, "error": shown.to_string(), "code": error.code}));
                 failed.get_or_insert((name, error));
             }
         }
@@ -299,24 +316,79 @@ fn batch(results: Outcomes, verb: &str) -> Result<(Vec<String>, Value), Diagnost
     Ok((lines, json!({"packages": values})))
 }
 
+fn describe_preview(preview: &dupin_extension_install::Preview) -> (Vec<String>, Value) {
+    let change = &preview.change;
+    let source_changed = change
+        .previous
+        .as_ref()
+        .is_some_and(|old| old.provenance() != change.entry.provenance());
+    let header = format!(
+        "{} update preview: {}{}, {}",
+        change.name,
+        change.entry.version,
+        pinned_at(&change.entry),
+        change.entry.content_hash
+    );
+    let mut lines = vec![plain(&header, usize::MAX)];
+    for (label, keys) in [
+        ("Adds", &change.added),
+        ("Drops", &change.removed),
+        ("Widens", &preview.widened),
+        ("Narrows", &preview.narrowed),
+        ("Replaces", &preview.replaced),
+    ] {
+        if !keys.is_empty() {
+            lines.push(format!("  {label} {}", keys.join(", ")));
+        }
+    }
+    if lines.len() == 1 {
+        lines.push("  No declared permission changes.".into());
+    }
+    if source_changed {
+        lines.push("  Source identity changes. Review the source before enabling this revision.".into());
+    }
+    lines.push("  Grants are separate. A new revision or sandbox policy may require fresh approval.".into());
+    let value = json!({
+        "name": change.name,
+        "version": change.entry.version,
+        "ref": change.entry.rev,
+        "commit": change.entry.commit,
+        "content_hash": change.entry.content_hash,
+        "changed": !change.unchanged(),
+        "source_changed": source_changed,
+        "added": change.added,
+        "removed": change.removed,
+        "widened": preview.widened,
+        "narrowed": preview.narrowed,
+        "replaced": preview.replaced,
+    });
+    (lines, value)
+}
+
 fn describe(change: &Change, verb: &str) -> Vec<String> {
     let entry = &change.entry;
     if change.unchanged() && verb != "Restored" {
         return vec![format!("{} {} is up to date.", change.name, entry.version)];
     }
-    let at = match (&entry.rev, &entry.commit) {
-        (Some(rev), Some(commit)) => format!(" at {rev} ({})", short(commit)),
-        (None, Some(commit)) => format!(" at {}", short(commit)),
-        _ => String::new(),
-    };
     let mut lines = vec![format!(
-        "{verb} {} {} ({}, {}) from {}{at}.",
+        "{verb} {} {} ({}, {}) from {}{}.",
         change.name,
         entry.version,
         change.title,
         reach(entry.keyword.as_deref()),
-        entry.source
+        entry.source,
+        pinned_at(entry)
     )];
+    if change
+        .previous
+        .as_ref()
+        .is_some_and(|previous| previous.provenance() != entry.provenance())
+    {
+        lines.push(
+            "  The source identity changed. Review the source and turn the extension on again in Settings."
+                .to_owned(),
+        );
+    }
     if change.previous.is_none() && !entry.requested.is_empty() {
         lines.push(format!(
             "  Requests {}; you choose which to grant when you turn it on.",
@@ -336,6 +408,14 @@ fn describe(change: &Change, verb: &str) -> Vec<String> {
         ));
     }
     lines
+}
+
+fn pinned_at(entry: &Entry) -> String {
+    match (&entry.rev, &entry.commit) {
+        (Some(rev), Some(commit)) => format!(" at {rev} ({})", short(commit)),
+        (None, Some(commit)) => format!(" at {}", short(commit)),
+        _ => String::new(),
+    }
 }
 
 fn list_line(listed: &Listed, granted: &[String]) -> String {
@@ -377,6 +457,7 @@ fn change_json(change: &Change) -> Value {
         "version": change.entry.version,
         "keyword": change.entry.keyword,
         "source": change.entry.source,
+        "github": change.entry.github,
         "ref": change.entry.rev,
         "commit": change.entry.commit,
         "content_hash": change.entry.content_hash,
@@ -400,6 +481,7 @@ fn listed_json(listed: &Listed, granted: &[String]) -> Value {
         "version": listed.entry.version,
         "keyword": listed.entry.keyword,
         "source": listed.entry.source,
+        "github": listed.entry.github,
         "ref": listed.entry.rev,
         "commit": listed.entry.commit,
         "content_hash": listed.entry.content_hash,
@@ -410,15 +492,16 @@ fn listed_json(listed: &Listed, granted: &[String]) -> Value {
 }
 
 fn diagnostic(error: Error) -> Diagnostic {
-    let mut diagnostic = Diagnostic::new(error.code, error.message);
+    let shown = |text: String| plain(&text, usize::MAX);
+    let mut diagnostic = Diagnostic::new(error.code, shown(error.message));
     if let Some(file) = error.file {
-        diagnostic = diagnostic.file(file);
+        diagnostic = diagnostic.file(shown(file));
     }
     if let Some(field) = error.field {
-        diagnostic = diagnostic.field(field);
+        diagnostic = diagnostic.field(shown(field));
     }
     if let Some(hint) = error.hint {
-        diagnostic = diagnostic.hint(hint);
+        diagnostic = diagnostic.hint(shown(hint));
     }
     diagnostic
 }

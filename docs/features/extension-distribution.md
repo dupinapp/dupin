@@ -99,6 +99,51 @@ The package is written into a hidden folder beside the others and then renamed i
 
 </details>
 
+## Installing an exact package
+
+```sh
+dupin ext install github:someone/dupin-word-count@0123456789abcdef0123456789abcdef01234567 \
+  --expect-name word-count --expect-content-hash blake3:…
+```
+
+Both options go together, in either order. Dupin checks the fetched package's `name` and [content hash](#the-installed-extensions-list) before it places the folder or changes the installed extensions list, and fails without doing either if one differs.
+
+## Locking and restoring
+
+`scripts/extension-lock.nu`, run from a clone of this repository, writes the pins of your installed Git and GitHub extensions to a file you can keep in your dotfiles, and installs them on another Mac.
+
+```sh
+./scripts/extension-lock.nu export extensions.lock.json          # refuses to replace a file
+./scripts/extension-lock.nu restore extensions.lock.json         # preview; fetches nothing
+./scripts/extension-lock.nu restore extensions.lock.json --apply # dupin ext install, at each locked commit
+```
+
+The lock holds each package's `name`, `source`, `commit` and `content_hash`, and for a `github:` package the GitHub IDs of its repository and owner. It holds nothing else: no grants, switches, preferences or stored data. A restored extension starts off, like any new install.
+
+```json
+{
+	"version": 1,
+	"extensions": [
+		{
+			"name": "word-count",
+			"source": "github:someone/dupin-word-count",
+			"commit": "0123456789abcdef0123456789abcdef01234567",
+			"content_hash": "blake3:…",
+			"github": { "repository": 123456789, "owner": 1234567 }
+		}
+	]
+}
+```
+
+- Restore only adds missing packages. A package installed under the same name with another source, commit or content, or from the same source under another name, is reported and left alone, and the command exits non-zero. For a missing or modified one, use `dupin ext sync`.
+- Restore runs `dupin ext install` with `--expect-name` and `--expect-content-hash`, so a package that doesn't match the lock is never installed.
+- If GitHub reports another repository or owner ID than the lock records, for example because the name was deleted and registered again, restore removes what it has just installed. Other Git sources have no such ID, so only the commit and content are checked.
+- One package that fails doesn't stop the rest. Restore ends with the name and reason of each one it couldn't restore.
+- Export refuses to write when two installed packages come from one source.
+- A lock holds only `github:`, HTTPS and SSH sources. Folder installs, `file://` repositories, HTTPS URLs with a user name and packages whose name starts with `-` are left out. Packages [declared with Nix](./extensions.md#declaring-them-with-nix) are already pinned by your flake and aren't listed.
+- [As with any commit](#installing-from-a-source), a GitHub commit must be on the default branch or a tag to be installed again.
+- The file names your sources, private repositories included.
+
 ## Finding packages
 
 `dupin ext search [QUERY]` lists the public GitHub repositories with the [`dupin-extension` topic](https://github.com/topics/dupin-extension), most stars first, through GitHub's search API. Words after `search` narrow it, as GitHub's repository search reads them:
@@ -122,6 +167,22 @@ The search uses macOS system curl, just like a `github:` install. GitHub allows 
 
 </details>
 
+## Previewing an update
+
+Run `dupin ext update weather --dry-run` to fetch and validate a candidate for the installed package `weather`. The preview names the candidate's version, ref, commit and content hash. Dupin checks the installed files against the pin, then compares the two declarations without installing the candidate or changing any grants. If the installed files are missing or modified, the comparison fails.
+
+The preview lists added and dropped keys. For a key present in both versions it reports wider access, narrower access or a replacement when neither scope covers the other. For example, adding POST to an origin that allowed only GET widens its scope. Changing the directory behind a named file scope can replace it.
+
+The preview reports a change of source identity separately. It cannot predict which grants carry over. The broker checks the source, sandbox policy and revision when the package loads. The content hash identifies the candidate you inspected. A later `dupin ext update weather` resolves the source again and may find a different revision.
+
+## Blocking a build on this Mac
+
+If an update looks wrong, open **Settings → Extensions**, choose the installed extension and select **Block This Build**. Dupin stops that build, cancels pending requests and clears its local approvals. Previously sent data and completed actions cannot be recalled. Use **Delete Data** separately to remove saved extension data.
+
+The block follows the package name and the full digest of its manifest and modules. Settings shows the first twelve digits to help you identify it. Changing a tag, moving the source or removing and reinstalling identical files leaves the block in place. Editing the files produces a different build, even if the version number stays the same.
+
+Install a known good build and review its permissions as usual. To use the blocked build again, choose **Unblock This Build** and turn it on separately. Blocking works offline and applies only to this Mac.
+
 ## The installed extensions list
 
 Dupin pins what `dupin ext install` placed in its [encrypted storage](./storage.md#built-in-namespaces), one record per package. `dupin ext list` shows it. At most 256 packages can be installed.
@@ -135,6 +196,7 @@ Dupin pins what `dupin ext install` placed in its [encrypted storage](./storage.
 {
 	"name": "word-count",
 	"source": "github:someone/dupin-word-count",
+	"github": { "repository": 91, "owner": 12 },
 	"ref": "v1.2.0",
 	"commit": "0123456789abcdef0123456789abcdef01234567",
 	"content_hash": "blake3:…",
@@ -160,7 +222,11 @@ A source may name a private repository or a local folder, so the list is never w
 <details>
 <summary>Grants and updates</summary>
 
-The list holds no grants: what you allow is stored in the `extension-grants` namespace, owned by the broker. When Dupin loads an updated package, grants for scopes that the new revision does not widen carry over, scopes it widens or adds wait for your approval, and dropped scopes are forgotten; `dupin ext update` lists what is added and dropped. `dupin ext remove` forgets the package's grants too, as does installing a name that wasn't already installed, so a package never inherits permissions from an earlier package of the same name. While Dupin is running, the command asks it to forget them so Dupin neither retains nor writes them back.
+For a `github:` install, Dupin reads the [repository and owner IDs](https://docs.github.com/en/rest/repos/repos#get-a-repository) before and after downloading the pinned commit. The IDs identify a repository and its owner, not the author of each change. An [ownership transfer](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository) or a replacement repository requires fresh approval, even if the files match. If either ID changes during the download, installation stops. Sync refuses to replace an existing pin with a different owner or repository.
+
+Other Git URLs give Dupin no verified owner ID. A different commit requires fresh approval, even if it contains identical files. A folder install uses the source path. For a loose folder, you control who can edit it. A manifest cannot establish its publisher. Dupin checks identities when fetching a package and makes no periodic requests to check for ownership changes.
+
+The broker stores grants separately in the `extension-grants` namespace. Within the same source and sandbox policy, a new revision needs fresh approval for commands, scripts, HTTP, local data available alongside HTTP, and any new or wider scope. Other grants carry over within the new limits. Dupin forgets grants for removed scopes. Saved [`storage`](./extension-permissions.md#storage) data is kept, and allowing `storage` again lets the new revision read it, even from a new publisher. Settings says so, and **Delete Data** there removes it from this Mac. If the extension syncs, allowing `storage:sync` brings back what your other Macs still hold. See [Asking for more](./extension-permissions.md#asking-for-more). `dupin ext update` lists added and dropped scopes. `dupin ext remove` forgets the package's grants too, as does installing a name that wasn't already installed, so a package never inherits permissions from an earlier package of the same name. While Dupin is running, the command asks it to forget them so Dupin neither retains nor writes them back.
 
 </details>
 

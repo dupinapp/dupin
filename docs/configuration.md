@@ -14,19 +14,21 @@ Dupin reads `~/.config/dupin/config.jsonc` (or `$XDG_CONFIG_HOME/dupin/config.js
 	"input_source": "ascii", // "ascii", "keep", or an input source identifier
 	"up_key": "", // a chord the lists take as ↑, such as "ctrl+p"; empty for none
 	"down_key": "", // a chord the lists take as ↓, such as "ctrl+n"; empty for none
+	"list_keys_stop_at_ends": false, // true stops up_key and down_key at the ends of the main results list
 }
 ```
 
 Dupin ignores the `$schema` key. Editors such as VS Code and Zed read it to complete keys, show what each one does on hover, and mark values Dupin won't accept. The schema is published at <https://dupin.app/config.schema.json>. When Settings creates the file, it writes `$schema` first.
 
-| Key            | Default    | Values                                                                                                                                                                 |
-| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `display`      | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                          |
-| `position`     | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position       |
-| `rows`         | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
-| `input_source` | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                              |
-| `up_key`       | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written in the same format as `hotkey`. See [Up and down keys](#up-and-down-keys). Settings → General → Up key          |
-| `down_key`     | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                           |
+| Key                      | Default    | Values                                                                                                                                                                 |
+| ------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display`                | `"mouse"`  | `"mouse"` (Mouse pointer), `"main"` (Main display), `"active"` (Focused window). Settings → General → Display                                                          |
+| `position`               | `"center"` | `"center"` places the field in the middle of the display; `"top"` near the top; `"bottom"` near the bottom, with results above it. Settings → General → Position       |
+| `rows`                   | `"auto"`   | `"auto"` fills the available space on the display; a count from `3` to `16` shows that many rows before the list scrolls. See [Rows](#rows). Settings → General → Rows |
+| `input_source`           | `"ascii"`  | `"ascii"`, `"keep"`, or an input source identifier such as `"com.apple.keylayout.ABC"`; see [Input source](#input-source)                                              |
+| `up_key`                 | `""`       | A shortcut that acts as <kbd>↑</kbd> in lists, written in the same format as `hotkey`. See [Up and down keys](#up-and-down-keys). Settings → General → Up key          |
+| `down_key`               | `""`       | A shortcut that acts as <kbd>↓</kbd> in lists. Settings → General → Down key                                                                                           |
+| `list_keys_stop_at_ends` | `false`    | `true` makes `up_key` and `down_key` stop at the ends of the main results list; see [Up and down keys](#up-and-down-keys)                                              |
 
 Changing `position` while the panel is open takes effect the next time you open it.
 
@@ -34,7 +36,7 @@ With `"position": "bottom"`, the panel uses a bottom-up layout like fzf and Tele
 
 ### Up and down keys
 
-For keyboards without arrow keys, `up_key` and `down_key` let you bind shortcuts that act like <kbd>↑</kbd> and <kbd>↓</kbd> in result lists, ⌘K actions, and pickers, following `"position": "bottom"` just as the arrow keys do. The arrow keys keep working. Settings records the physical key position, just as it does for `hotkey`, so <kbd>⌃N</kbd> stays on the same key across keyboard layouts.
+For keyboards without arrow keys, `up_key` and `down_key` let you bind shortcuts that act like <kbd>↑</kbd> and <kbd>↓</kbd> in result lists, ⌘K actions, and pickers, following `"position": "bottom"` just as the arrow keys do. The arrow keys keep working. By default they also wrap around the ends of a list and bring back a previous query from the first result, as the arrow keys do. Set `list_keys_stop_at_ends` to `true` and, on the main results list only, they stop at either end instead; the arrow keys, action menus, pickers, file destinations, and extension pages are unchanged. Settings records the physical key position, just as it does for `hotkey`, so <kbd>⌃N</kbd> stays on the same key across keyboard layouts.
 
 A list key must include <kbd>⌃</kbd> or <kbd>⌥</kbd> (unless it is a function key) and cannot be one the panel or its search field already uses: the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>↩</kbd>, <kbd>⎋</kbd>, <kbd>⇥</kbd>, <kbd>Space</kbd>, <kbd>⌫</kbd>, and <kbd>⌦</kbd> with any modifier; any <kbd>⌘</kbd> shortcut; <kbd>⌃K</kbd> (which shows a result's actions); or <kbd>⌃A</kbd>, <kbd>⌃E</kbd>, <kbd>⌃B</kbd>, <kbd>⌃F</kbd>, <kbd>⌃D</kbd>, and <kbd>⌃H</kbd> (which edit the field). It also cannot be a shortcut that a hotkey, a binding, or the other list key already uses. Settings rejects such a shortcut and tells you what uses it; in `config.jsonc`, it makes the file invalid. <kbd>⌃P</kbd> and <kbd>⌃N</kbd> work well on most keyboards.
 
@@ -48,7 +50,7 @@ Each feature's configuration keys are documented on its own page; see [Feature c
 <details>
 <summary>Errors and reloads</summary>
 
-Any unrecognized key at any depth, such as one from a newer version of Dupin, is reported as an error and otherwise ignored. The rest of the file still applies at launch and on reload, and Settings keeps that key and the rest of the file when saving changes. At launch, any other parse error causes Dupin to report the problem and fall back to the defaults for what it can't read: each invalid top-level key or object falls back on its own, and the rest of the file still applies. The file stays invalid until it's fixed, and Settings will not save to it in the meantime. On reload, such an error or an unavailable new hotkey keeps the previous configuration active. Errors appear in Settings and the next time the panel is shown (a reload never opens the panel on its own), and clear as soon as you fix the file.
+Any unrecognized key at any depth, such as one from a newer version of Dupin, is reported as an error and otherwise ignored. The rest of the file still applies at launch and on reload, and Settings keeps that key and the rest of the file when saving changes. At launch, any other parse error causes Dupin to report the problem and fall back to the defaults for what it can't read: each invalid top-level key or object falls back on its own, and the rest of the file still applies; in `preferred_apps`, only the invalid entry is dropped. The file stays invalid until it's fixed, and Settings will not save to it in the meantime. On reload, such an error or an unavailable new hotkey keeps the previous configuration active. Errors appear in Settings and the next time the panel is shown (a reload never opens the panel on its own), and clear as soon as you fix the file.
 
 Dupin reloads changes automatically while running, including atomic replacements and symlink retargets.
 
@@ -117,6 +119,33 @@ Like Alfred's "Force Keyboard", Dupin switches the keyboard input source while t
 | an identifier | Picks that source                                                                                                                           |
 | `"keep"`      | Leaves the input source alone                                                                                                               |
 
+## Importing from Alfred or Raycast
+
+`scripts/launcher-import.nu`, run from a clone of this repository, adds [web searches](./features/web-searches.md) and [snippets](./features/snippets.md) from a file you exported. It previews by default; `--apply` adds the entries through [`dupin config set`](./features/cli.md#configuration), with Dupin running.
+
+```sh
+./scripts/launcher-import.nu Snippets.alfredsnippets
+./scripts/launcher-import.nu quicklinks.json --keywords keywords.json
+./scripts/launcher-import.nu quicklinks.json --keywords keywords.json --apply
+```
+
+| File                                                              | Becomes      |
+| ----------------------------------------------------------------- | ------------ |
+| An Alfred `.alfredsnippets` collection                            | Snippets     |
+| Alfred web search links (`alfred://customsearch/…`), one per line | Web searches |
+| Raycast's **Export Snippets** JSON                                | Snippets     |
+| Raycast's **Export Quicklinks** JSON                              | Web searches |
+
+Raycast quicklinks carry no keyword, so name one for each in a JSON object: `{ "Rust documentation": "docs" }`. The same file can give a snippet a keyword or change one.
+
+- A keyword already set in `config.jsonc` is never replaced. A snippet you saved in Dupin under the same keyword stays stored but is hidden by the imported one, and the import can't see extensions you put in the extensions folder by hand.
+- `dupin config set` takes a configuration of up to 64 KiB in all, so a large snippet collection doesn't fit.
+- Entries Dupin can't express are skipped with the reason: placeholders such as `{cursor}` or `{date format="…"}`, links that aren't HTTP or HTTPS, and URLs that look as if they carry a key or token. `{date}`, `{time}`, `{datetime}` and `{clipboard}` follow [Dupin's formats](./features/snippets.md#configuration).
+- Snippets are written to `config.jsonc` as plain text, so keep secrets out of the export. Collection-wide keyword prefixes and suffixes are ignored.
+- If `config.jsonc` has no `web_searches` key, the import creates it with the built-in searches kept.
+- With a [Nix-managed](#nix) `config.jsonc`, a key set in Nix can't be changed by an import.
+- Other exports, such as Raycast's `.rayconfig` and Alfred workflows, aren't read.
+
 ## Nix
 
 The flake's home-manager module installs Dupin and writes `config.jsonc` from `settings`, with the `$schema` key:
@@ -172,6 +201,7 @@ The module installs this flake's `packages.<system>.dupin` by default. Because t
 - [Dictionary](./features/dictionary.md#configuration)
 - [Extensions](./features/extensions.md#turning-them-on)
 - [File ranking](./features/files.md#file-ranking)
+- [Preferred applications](./features/files.md#preferred-applications): `preferred_apps`, the app each file type opens with
 - [Hotkeys](./features/hotkeys.md#configuration)
 - [Keywords and aliases](./features/keywords.md#aliases)
 - [Launch at login](./features/settings.md#launch-at-login)

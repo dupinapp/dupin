@@ -1,0 +1,77 @@
+{
+	"fixture": 1,
+	"description": "A shortcut that exits with an error is reported.",
+	"environment": {
+		"now": "2026-11-26T12:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"exec": [
+			{
+				"profile": "list",
+				"args": ["list", "--show-identifiers"],
+				"status": 0,
+				"stdout": "Resize Images (11111111-2222-3333-4444-555555555555)\nMorning (Weekdays) (AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE)\nnot a shortcut\nBad (--help)\n",
+				"stderr": ""
+			},
+			{
+				"profile": "run",
+				"args": ["run", "11111111-2222-3333-4444-555555555555"],
+				"status": 1,
+				"stdout": "",
+				"stderr": ""
+			}
+		]
+	},
+	"steps": [
+		{
+			"query": "resize",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "run",
+									"data": {
+										"id": "11111111-2222-3333-4444-555555555555"
+									}
+								},
+								"title": "Run"
+							},
+							{
+								"copy": "Resize Images",
+								"title": "Copy Name"
+							}
+						],
+						"icon": "sf:square.stack.3d.up",
+						"id": "11111111-2222-3333-4444-555555555555",
+						"title": "Resize Images"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Run",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "run",
+						"data": {
+							"id": "11111111-2222-3333-4444-555555555555"
+						}
+					}
+				},
+				"toasts": ["Resize Images didn't finish"]
+			}
+		}
+	]
+}

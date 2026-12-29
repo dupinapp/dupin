@@ -180,6 +180,11 @@ pub fn check(advanced: &Advanced) -> Result<(), String> {
                 "{route} names `{name}`, which lists only a folder being browsed"
             ));
         }
+        if found.command == crate::features::recent::FOLDERS {
+            return Err(format!(
+                "{route} names `{name}`, which only its own keyword searches"
+            ));
+        }
     }
     Ok(())
 }
@@ -274,6 +279,7 @@ impl BatchStage for GuestFilter {
             return None;
         }
         let bridge = self.guests.bridge.get()?;
+        let call = bridge.begin(&extension.package, &extension.revision, Trigger::Query)?;
         let mut permits = Vec::new();
         for request in self.requests() {
             match bridge.authorize(&extension.package, &request, Trigger::Query) {
@@ -293,6 +299,7 @@ impl BatchStage for GuestFilter {
             &self.filter,
             &input,
             crate::extensions::deadline_in(FILTER_DEADLINE),
+            &|| !call.services.active(),
         ) {
             Ok(hits) => hits,
             Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
@@ -302,7 +309,7 @@ impl BatchStage for GuestFilter {
             }
             Err(dupin_js_runtime::RunError::Cancelled) => return None,
         };
-        let still_permitted = permits.iter().all(|permit| bridge.validate(permit));
+        let still_permitted = call.services.active() && permits.iter().all(|permit| bridge.validate(permit));
         if !still_permitted {
             return None;
         }
@@ -333,6 +340,7 @@ fn provided(extensions: &[Arc<Extension>]) -> Vec<Provided> {
                 .map(|((kind, name), provision)| Provided {
                     kind: kind_name(*kind),
                     package: extension.id.clone(),
+                    recipient: extension.package.as_str().to_owned(),
                     name: name.clone(),
                     title: provision.title.clone(),
                     confirm: provision.confirm,
@@ -481,6 +489,40 @@ mod tests {
         assert!(composition.apply(&Advanced::default()).sources);
         assert_eq!(rows.filters.current().matcher.name(), "builtin.fuzzy");
         assert_eq!(folder.filters.current().sorter, Sorter::Relevance);
+    }
+
+    #[test]
+    fn kana_matches_installed_app_titles_only_when_configured() {
+        use dupin_core::{Provider, Request};
+
+        let composition = Composition::native(dupin_mac::kinds::native());
+        let apps = dupin_mac::AppsProvider::fixed(
+            ["カメラ", "Kamera", "Kamrea"]
+                .map(|name| (format!("/Applications/{name}.app").into(), name.into(), vec![])),
+            composition.rows("apps"),
+        );
+        let search = |query: &str| {
+            let mut found = Vec::new();
+            apps.search(&Request::detached(query, 10), &mut |items| found.extend(items))
+                .unwrap();
+            found
+        };
+        assert!(search("かmeラ").is_empty());
+        let kana = advanced(r#"{ "advanced": { "sources": { "apps": { "matcher": "builtin.kana" } } } }"#);
+        check(&kana).unwrap();
+        assert!(composition.apply(&kana).sources);
+        let results = search("kamera");
+        assert_eq!(
+            results
+                .iter()
+                .map(dupin_core::Item::display_title)
+                .collect::<Vec<_>>(),
+            ["Kamera", "カメラ", "Kamrea"]
+        );
+        assert_eq!(results[1].matched, [0, 1, 2]);
+        assert_eq!(search("かmeラ").len(), 3);
+        assert!(composition.apply(&Advanced::default()).sources);
+        assert!(search("かmeラ").is_empty());
     }
 
     #[test]
@@ -757,6 +799,7 @@ export const filters = {
                     request: ExtensionRequest::Kind {
                         action: "upload".into(),
                         subject: file.clone(),
+                        source: None,
                     },
                 },
             )
@@ -766,9 +809,9 @@ export const filters = {
         assert!(
             composition
                 .kinds()
-                .configured(&text, "Text", Producer::Extension)
+                .configured(&text, "Text", Producer::Extension("guest"))
                 .is_empty(),
-            "another extension's rows never reach a package's kind action"
+            "an action without an explicit source never receives another extension's rows"
         );
         assert_eq!(
             composition
@@ -797,7 +840,7 @@ export const filters = {
         for (source, expected) in [
             (
                 r#"{ "advanced": { "sources": { "aps": { "matcher": "builtin.prefix" } } } }"#,
-                "advanced.sources.aps names `aps`, which isn't a source Dupin has (files, files.contents, folder, apps, recent)",
+                "advanced.sources.aps names `aps`, which isn't a source Dupin has (files, files.contents, folder, apps, recent, recent.folders)",
             ),
             (
                 r#"{ "advanced": { "sources": { "files": { "matcher": "builtin.prefix" } } } }"#,
@@ -805,7 +848,7 @@ export const filters = {
             ),
             (
                 r#"{ "advanced": { "sources": { "apps": { "matcher": "builtin.prefx" } } } }"#,
-                "`builtin.prefx` isn't a matcher Dupin has (builtin.fuzzy, builtin.prefix)",
+                "`builtin.prefx` isn't a matcher Dupin has (builtin.fuzzy, builtin.kana, builtin.prefix)",
             ),
             (
                 r#"{ "advanced": { "sources": { "apps": { "sorter": "builtin.random" } } } }"#,
@@ -822,6 +865,10 @@ export const filters = {
             (
                 r#"{ "advanced": { "commands": { "default": { "append_sources": ["folder"] } } } }"#,
                 "which lists only a folder being browsed",
+            ),
+            (
+                r#"{ "advanced": { "commands": { "default": { "append_sources": ["recent.folders"] } } } }"#,
+                "which only its own keyword searches",
             ),
         ] {
             let problem = check(&advanced(source)).unwrap_err();

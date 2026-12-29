@@ -79,16 +79,31 @@ fn an_engine_runs_one_call_and_refuses_a_second() {
     let engine = engine();
     let mut bridge = Unavailable::default();
     let rows = package
-        .search_with(&engine, "", MAX_ROWS, timeout(DEADLINE), &mut bridge)
+        .search_with(
+            &engine,
+            "",
+            MAX_ROWS,
+            &serde_json::json!({}),
+            timeout(DEADLINE),
+            &mut bridge,
+        )
         .unwrap();
     assert_eq!(text(&rows[0]), ("1", ""));
-    let refused = failure(package.search_with(&engine, "", MAX_ROWS, timeout(DEADLINE), &mut bridge));
+    let refused = failure(package.search_with(
+        &engine,
+        "",
+        MAX_ROWS,
+        &serde_json::json!({}),
+        timeout(DEADLINE),
+        &mut bridge,
+    ));
     assert_eq!(refused.code, "engine-error", "{refused:?}");
     let rows = package
         .search_with(
             &Engine::new().unwrap(),
             "",
             MAX_ROWS,
+            &serde_json::json!({}),
             timeout(DEADLINE),
             &mut bridge,
         )
@@ -530,6 +545,56 @@ fn package_and_result_problems_carry_codes_fields_and_hints() {
             "export function search() { return [{ title: 'a', actions: [{ title: 'x', copy: 'a', open: 'https://a.example' }] }]; }",
             "invalid-field",
             Some("items[0].actions[0]"),
+        ),
+        (
+            "export function search() { let read = false; return [{ title: 'a', actions: [{ title: 'x', get copy() { if (read) throw Error('second read'); read = true; } }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].copy"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', copy: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].copy"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', paste: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].paste"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', paste: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].paste"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].open"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', open: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].open"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', reveal: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].reveal"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', reveal: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].reveal"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', run: undefined }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].run"),
+        ),
+        (
+            "export function search() { return [{ title: 'a', actions: [{ title: 'x', run: null }] }]; }",
+            "invalid-field",
+            Some("items[0].actions[0].run"),
         ),
         (
             "export function search() { return [{ title: 'a', actions: [{ title: 'x', run: 'not a name' }] }]; }",

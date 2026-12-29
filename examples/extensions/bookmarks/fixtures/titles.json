@@ -1,0 +1,180 @@
+{
+	"fixture": 1,
+	"description": "Titles and folder names drop control, bidirectional and invisible characters, empty titles fall back to the host, and an unusable GUID falls back to the ID.",
+	"environment": {
+		"now": "2026-01-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"files": {
+			"bookmarks": "{\"roots\":{\"bookmark_bar\":{\"type\":\"folder\",\"children\":[{\"type\":\"folder\",\"name\":\"\\u0007Study‮​\",\"children\":[{\"type\":\"url\",\"name\":\"Guide\\u0007‮\",\"url\":\"https://docs.example.org/guide\",\"id\":\"1\"},{\"type\":\"url\",\"name\":\"⠀ㅤ​️\",\"url\":\"https://hidden.example.org/\",\"id\":\"2\"},{\"type\":\"url\",\"name\":\"\",\"url\":\"https://empty.example.org/\",\"id\":\"3\"},{\"type\":\"url\",\"name\":\"Bad guid falls back\",\"url\":\"https://fallback.example.org/\",\"guid\":\"not valid!\",\"id\":\"4\"},{\"type\":\"url\",\"name\":\"Duplicate guide\",\"url\":\"https://duplicate.example.org/\",\"guid\":\"dup-id\",\"id\":\"5\"},{\"type\":\"url\",\"name\":\"Duplicate guide again\",\"url\":\"https://duplicate2.example.org/\",\"guid\":\"dup-id\",\"id\":\"6\"}]},{\"type\":\"folder\",\"name\":\"⠀ㅤ\",\"children\":[{\"type\":\"url\",\"name\":\"Hidden folder child\",\"url\":\"https://folder.example.org/\",\"id\":\"7\"}]},{\"type\":\"url\",\"name\":\"\",\"url\":\"https://query.example.org:8443?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"id\":\"8\"}]}}}"
+		}
+	},
+	"steps": [
+		{
+			"query": "docs.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://docs.example.org/guide"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-1",
+						"subtitle": "https://docs.example.org/guide",
+						"title": "Guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "hidden.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://hidden.example.org/"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-2",
+						"subtitle": "https://hidden.example.org/",
+						"title": "hidden.example.org"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "empty.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://empty.example.org/"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-3",
+						"subtitle": "https://empty.example.org/",
+						"title": "empty.example.org"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "fallback.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://fallback.example.org/"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-4",
+						"subtitle": "https://fallback.example.org/",
+						"title": "Bad guid falls back"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "duplicate.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://duplicate.example.org/"
+							}
+						],
+						"accessories": [
+							{
+								"text": "Study"
+							}
+						],
+						"id": "bookmarks-dup-id",
+						"subtitle": "https://duplicate.example.org/",
+						"title": "Duplicate guide"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "folder.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://folder.example.org/"
+							}
+						],
+						"id": "bookmarks-7",
+						"subtitle": "https://folder.example.org/",
+						"title": "Hidden folder child"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"query": "query.example",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"title": "Open URL",
+								"url": "https://query.example.org:8443?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+							}
+						],
+						"id": "bookmarks-8",
+						"subtitle": "https://query.example.org:8443?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"title": "query.example.org"
+					}
+				],
+				"selected": 0
+			}
+		}
+	]
+}

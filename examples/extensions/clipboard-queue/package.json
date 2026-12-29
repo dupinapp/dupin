@@ -1,0 +1,26 @@
+{
+	"name": "clipboard-queue",
+	"version": "0.1.0",
+	"private": true,
+	"keywords": [
+		"dupin-extension"
+	],
+	"dupin": {
+		"title": "Clipboard Queue",
+		"keyword": "queue",
+		"icon": "sf:list.bullet.clipboard",
+		"main": "main.ts",
+		"emptyQuery": true,
+		"capabilities": {
+			"storage": {
+				"quotaBytes": 1048576,
+				"retentionDays": 1
+			},
+			"clipboard": [
+				"read",
+				"write",
+				"paste"
+			]
+		}
+	}
+}

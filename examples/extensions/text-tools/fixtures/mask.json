@@ -1,0 +1,21 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "A123 B9",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Regex Mask Numbers"
+		},
+		{
+			"activate": "Regex Mask Numbers",
+			"expect": {
+				"clipboard": ["A••• B•"],
+				"panel": "hide"
+			}
+		}
+	]
+}

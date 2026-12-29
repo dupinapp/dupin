@@ -3,6 +3,7 @@ use dupin_core::script::OutputMode;
 use std::sync::Arc;
 
 use dupin_core::{Action, CommandId, Config, Effect, Item};
+use dupin_extension_bridge::{Bridge, Generation, PackageId};
 use rune::Tx;
 
 use crate::extensions::Extension;
@@ -10,9 +11,19 @@ use crate::extensions::Extension;
 use super::Ui;
 
 impl Ui {
+    pub(super) fn current_press(&self, press: &crate::hotkey::Press, extension: &Arc<Extension>) -> bool {
+        press.current()
+            && self
+                .registered_extension(&extension.id)
+                .is_some_and(|current| Arc::ptr_eq(&current, extension))
+    }
+
     pub fn activate_hotkey(&mut self, shortcut: &rune::Shortcut, tx: &mut Tx) {
         use crate::hotkey::{LauncherShortcut, Target};
         use dupin_core::config::HotkeyTarget;
+        if self.record_registered_shortcut(shortcut, tx) {
+            return;
+        }
         crate::trace::hotkey(&shortcut.to_string());
 
         match self.configuration.hotkey.target(shortcut) {
@@ -70,13 +81,12 @@ impl Ui {
             }
             Address::Alias(AliasTarget::File(path)) => {
                 self.dismiss(tx);
-                let path = crate::features::aliases::expand(&path);
-                self.run_workspace_action(dupin_mac::workspace::Action::Open(path));
+                self.open_file(crate::features::aliases::expand(&path));
             }
             Address::Row { command, row } if command == crate::features::system::BINDING_NAME => {
                 self.run_bound_system_row(&keys, &row, tx);
             }
-            Address::Row { command, row } => self.find_bound_row(keys, &command, row, tx),
+            Address::Row { command, row } => self.find_bound_row(shortcut, &command, row, tx),
         }
     }
 
@@ -105,8 +115,7 @@ impl Ui {
             None => self.session.search_main(query),
         };
         self.action_screen = None;
-        self.apply(effects, tx);
-        self.show(tx);
+        self.show_with(tx, |ui, tx| ui.apply(effects, tx));
     }
 
     fn run_bound_system_row(&mut self, keys: &str, row: &str, tx: &mut Tx) {
@@ -127,7 +136,9 @@ impl Ui {
         self.apply(vec![Effect::Run(row.action)], tx);
     }
 
-    fn find_bound_row(&mut self, keys: String, package: &str, row: String, tx: &mut Tx) {
+    fn find_bound_row(&mut self, shortcut: &rune::Shortcut, package: &str, row: String, tx: &mut Tx) {
+        let keys = shortcut.keycaps().join("");
+        let press = self.configuration.hotkey.press(shortcut);
         let Some(extension) = self.registered_extension(package) else {
             return self.show_notice(
                 format!(
@@ -136,36 +147,56 @@ impl Ui {
                 tx,
             );
         };
-        if !self.shown {
+        if !self.shown && !self.show_after_close {
             self.front.capture();
         }
         let bridge = self.extensions.bridge.clone();
+        let Some(call) = bridge.begin(
+            &extension.package,
+            &extension.revision,
+            dupin_extension_bridge::Trigger::Activation,
+        ) else {
+            return self.show_notice(
+                format!(
+                    "Turn on {} in Settings → Extensions to use {keys}.",
+                    extension.name
+                ),
+                tx,
+            );
+        };
         let me = self.me.clone();
         let busy = super::Busy::new(self.running.clone());
         std::thread::spawn(move || {
-            let call = bridge.call(&extension.package, dupin_extension_bridge::Trigger::Activation);
             let deadline = crate::extensions::deadline_in(crate::extensions::QUERY_DEADLINE);
             let found = crate::extensions::catalogue_row(&extension, &row, deadline, &call);
-            me.update(move |ui, tx| match found {
-                Ok(Some(item)) => ui.run_bound_row(extension, item, tx),
-                Ok(None) => ui.show_notice(
-                    format!(
-                        "Couldn't run {keys}'s command: {} lists no row `{row}`.",
-                        extension.name
+            me.update(move |ui, tx| {
+                if !call.services.active() || !ui.current_press(&press, &extension) {
+                    return;
+                }
+                match found {
+                    Ok(Some(item)) => ui.run_bound_row(extension, (item, press), tx),
+                    Ok(None) => ui.show_notice(
+                        format!(
+                            "Couldn't run {keys}'s command: {} lists no row `{row}`.",
+                            extension.name
+                        ),
+                        tx,
                     ),
-                    tx,
-                ),
-                Err(dupin_js_runtime::RunError::Cancelled) => {}
-                Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
-                    crate::log::warn(&format!("extension {}: {}", extension.name, diagnostic.for_log()));
-                    ui.show_notice(format!("{} failed: {}", extension.name, diagnostic.message), tx);
+                    Err(dupin_js_runtime::RunError::Cancelled) => {}
+                    Err(dupin_js_runtime::RunError::Failed(diagnostic)) => {
+                        crate::log::warn(&format!("extension {}: {}", extension.name, diagnostic.for_log()));
+                        ui.show_notice(format!("{} failed: {}", extension.name, diagnostic.message), tx);
+                    }
                 }
             });
             drop(busy);
         });
     }
 
-    pub(super) fn run_bound_row(&mut self, extension: Arc<Extension>, item: Item, tx: &mut Tx) {
+    pub(super) fn run_bound_row(&mut self, extension: Arc<Extension>, (item, press): BoundRow, tx: &mut Tx) {
+        if !self.current_press(&press, &extension) {
+            return;
+        }
         let bridge = &self.extensions.bridge;
         let asking = !bridge.pending(Some(&extension.package)).is_empty()
             || bridge.asked_while_off(&extension.package);
@@ -176,13 +207,17 @@ impl Ui {
         match step {
             Some(BoundStep::Run) => {}
             Some(BoundStep::AskConsent) => {
+                let Some(generation) = bridge.generation(&extension.package) else {
+                    return;
+                };
                 self.bound_waiting = Some(Waiting {
                     hold: Hold {
                         package: extension.package.clone(),
+                        generation,
                         since: tx.clock(),
                     },
                     extension: extension.clone(),
-                    item: item.clone(),
+                    row: (item.clone(), press),
                 });
                 return self.show_bound_package(&extension, &item, tx);
             }
@@ -202,7 +237,7 @@ impl Ui {
             Action::Extension {
                 extension: package,
                 request: dupin_core::ExtensionRequest::Run { action, data },
-            } => self.run_bound_extension_action(package, action, data.unwrap_or_default(), item),
+            } => self.run_bound_extension_action(package, action, data.unwrap_or_default(), (item, press)),
             action => self.apply(vec![Effect::Run(action)], tx),
         }
     }
@@ -214,20 +249,18 @@ impl Ui {
         }
     }
 
-    pub(super) fn resume_bound_row(&mut self, package: &dupin_extension_bridge::PackageId, tx: &mut Tx) {
-        let bridge = &self.extensions.bridge;
-        let asking = !bridge.pending(Some(package)).is_empty() || bridge.asked_while_off(package);
+    pub(super) fn resume_bound_row(&mut self, package: &PackageId, tx: &mut Tx) {
         let Some(waiting) = self.bound_waiting.take() else {
             return;
         };
-        match waiting.hold.resumes(package, asking, tx.clock()) {
-            Resume::Run => self.run_bound_row(waiting.extension, waiting.item, tx),
+        match waiting.hold.resumes(&self.extensions.bridge, package, tx.clock()) {
+            Resume::Run => self.run_bound_row(waiting.extension, waiting.row, tx),
             Resume::Wait => self.bound_waiting = Some(waiting),
             Resume::Drop => {}
         }
     }
 
-    pub(super) fn drop_bound_row(&mut self, package: &dupin_extension_bridge::PackageId) {
+    pub(super) fn drop_bound_row(&mut self, package: &PackageId) {
         if self
             .bound_waiting
             .as_ref()
@@ -366,7 +399,7 @@ impl Ui {
     }
 
     pub(super) fn refresh_hotkeys_unless_saving(&mut self) {
-        if self.control_save.is_none() {
+        if self.pending_save.is_none() {
             self.refresh_hotkeys();
         }
     }
@@ -383,14 +416,17 @@ impl Ui {
 
 const CONSENT_WAIT_SECS: f64 = 120.0;
 
+pub(super) type BoundRow = (Item, crate::hotkey::Press);
+
 pub(super) struct Waiting {
     hold: Hold,
     extension: Arc<Extension>,
-    item: Item,
+    row: BoundRow,
 }
 
 struct Hold {
-    package: dupin_extension_bridge::PackageId,
+    package: PackageId,
+    generation: Generation,
     since: f64,
 }
 
@@ -402,13 +438,18 @@ enum Resume {
 }
 
 impl Hold {
-    fn resumes(&self, package: &dupin_extension_bridge::PackageId, asking: bool, now: f64) -> Resume {
-        if now - self.since > CONSENT_WAIT_SECS {
+    fn resumes(&self, bridge: &Bridge, package: &PackageId, now: f64) -> Resume {
+        if now - self.since > CONSENT_WAIT_SECS || !bridge.is_current(&self.package, Some(self.generation)) {
             Resume::Drop
-        } else if self.package != *package || asking {
+        } else if self.package != *package
+            || bridge.asked_while_off(package)
+            || !bridge.pending(Some(package)).is_empty()
+        {
             Resume::Wait
-        } else {
+        } else if bridge.is_enabled(package) {
             Resume::Run
+        } else {
+            Resume::Drop
         }
     }
 }
@@ -528,6 +569,10 @@ fn a_bound_row_runs_unattended_unless_it_asks_or_opens_something() {
 
 #[test]
 fn a_bound_row_waits_for_consent_its_package_asks_and_runs_once_granted() {
+    use dupin_extension_bridge::{
+        Broker, Capabilities, OsAccess, OsPermission, Request, Revision, Scope, ScopeKey, Services, Trigger,
+    };
+
     let run = Action::Extension {
         extension: "window-management".into(),
         request: dupin_core::ExtensionRequest::Run {
@@ -543,22 +588,67 @@ fn a_bound_row_waits_for_consent_its_package_asks_and_runs_once_granted() {
         "a confirmation asks first"
     );
 
-    let package = &dupin_extension_bridge::PackageId::new("window-management").unwrap();
-    let other = dupin_extension_bridge::PackageId::new("port").unwrap();
-    let waiting = Hold {
-        package: package.clone(),
-        since: 10.0,
+    let package = &PackageId::new("window-management").unwrap();
+    let other = PackageId::new("port").unwrap();
+    let bridge = Bridge::new(
+        Broker::new(Default::default(), Default::default()),
+        None,
+        Services::none(),
+    );
+    let revision = Revision::new("one").unwrap();
+    let scopes = Capabilities::parse(&serde_json::json!({"windows": ["arrange"]})).unwrap();
+    bridge.install(package, revision.clone(), scopes);
+    bridge.set_enabled(package, true).unwrap();
+    let access = dupin_extension_bridge::WindowsAccess::Arrange;
+    let ask = || {
+        bridge
+            .authorize(package, &Request::Windows(access), Trigger::Activation)
+            .unwrap_err();
+        Hold {
+            package: package.clone(),
+            generation: bridge.generation(package).unwrap(),
+            since: 10.0,
+        }
     };
-    assert_eq!(waiting.resumes(package, true, 20.0), Resume::Wait, "still asking");
+    let denied = ask();
     assert_eq!(
-        waiting.resumes(&other, false, 20.0),
+        denied.resumes(&bridge, package, 20.0),
+        Resume::Wait,
+        "still asking"
+    );
+    bridge.revoke(package, &ScopeKey::Windows(access)).unwrap();
+    assert_eq!(
+        denied.resumes(&bridge, package, 20.0),
+        Resume::Drop,
+        "Deny in Settings"
+    );
+    bridge
+        .allow(package, &revision, &Scope::Windows { access }, None)
+        .unwrap();
+    assert_eq!(
+        denied.resumes(&bridge, package, 20.0),
+        Resume::Drop,
+        "a later grant cannot revive the row"
+    );
+    let waiting = ask();
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    assert_eq!(
+        waiting.resumes(&bridge, &other, 20.0),
         Resume::Wait,
         "another package"
     );
-    assert_eq!(waiting.resumes(package, false, 20.0), Resume::Run);
+    assert_eq!(waiting.resumes(&bridge, package, 20.0), Resume::Run);
     assert_eq!(
-        waiting.resumes(package, false, 10.0 + CONSENT_WAIT_SECS + 1.0),
+        waiting.resumes(&bridge, package, 10.0 + CONSENT_WAIT_SECS + 1.0),
         Resume::Drop,
         "a grant long after the press runs nothing"
+    );
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::NotDetermined);
+    let refused = ask();
+    bridge.set_os_access(OsPermission::Accessibility, OsAccess::Denied);
+    assert_eq!(
+        refused.resumes(&bridge, package, 20.0),
+        Resume::Drop,
+        "macOS refused access"
     );
 }

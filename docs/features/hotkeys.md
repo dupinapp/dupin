@@ -4,7 +4,7 @@ Global shortcuts show the panel, open one of Dupin's commands or web searches, r
 
 ## Open it
 
-Press the shortcut from any app: <kbd>⌘Space</kbd> for the panel by default, or any shortcut you set in [`bindings`](#configuration) or Settings → Keywords.
+Press the shortcut from any app: <kbd>⌘Space</kbd> for the panel by default, or any shortcut you set in [`bindings`](#configuration), in Settings → Keywords or with **Record Global Shortcut** in a row's actions.
 
 ## What you see
 
@@ -98,7 +98,7 @@ An empty `hotkey` disables the panel shortcut. Add an entry to `bindings`, keyed
 }
 ```
 
-Settings → Keywords records Dupin bindings for its commands, web searches, aliased apps and files, and system commands (see [Keywords › Settings](./keywords.md#settings)).
+Settings → Keywords records Dupin bindings for its commands, web searches, aliased apps and files, and system commands (see [Keywords › Settings](./keywords.md#settings)). **Record Global Shortcut** in a row's actions (<kbd>⌘K</kbd>) records one for that row ([Keywords › Shortcuts](./keywords.md#shortcuts)). An app or file with an alias is stored by the alias's target, and any other as `file:<absolute path>`.
 
 ### Rows
 

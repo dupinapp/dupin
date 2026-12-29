@@ -37,7 +37,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 <summary>More notes</summary>
 
 - Only `apps` and `folder` take a matcher or sorter.
-- Extension rows never receive `file` or `app` actions, and extensions never learn about the `text` and `url` actions you add to their rows.
+- Extension rows never receive `file` or `app` actions. The source cannot see which actions you add. To send a text or URL field to a second extension, name both packages in [a handoff](#passing-a-result-to-another-extension).
 
 </details>
 
@@ -70,6 +70,7 @@ Other keys work as they do everywhere in the panel; see [Keys](../usage.md#keys)
 | `advanced.commands.default`     | What [the main search](#the-main-search) searches besides apps.                       |
 | `advanced.kinds.<kind>.actions` | [Actions](#kind-actions) added to every row of a kind.                                |
 | `advanced.kinds.<kind>`         | Which of a kind's actions the action screen [hides and lists first](#hide-and-order). |
+| `advanced.kinds.finder_tags`    | The [Finder tags](#finder-tags) offered as actions on files and folders.              |
 
 <details>
 <summary>How composition works, and a fuller example</summary>
@@ -105,21 +106,22 @@ Every built-in search is a composition: sources produce items, filters match and
 
 `advanced.sources.<source>` sets the `matcher` and `sorter` of `apps` (installed apps) or `folder` ([folder browsing](./folder-browsing.md)).
 
-| Key       | Default             | Values                                                                                   |
-| --------- | ------------------- | ---------------------------------------------------------------------------------------- |
-| `matcher` | `builtin.fuzzy`     | `builtin.fuzzy`, `builtin.prefix`, or a [package's](#extensions) `<package>/<filter>`    |
-| `sorter`  | `builtin.relevance` | `builtin.relevance`, `builtin.title`, or a [package's](#extensions) `<package>/<filter>` |
+| Key       | Default             | Values                                                                                                |
+| --------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `matcher` | `builtin.fuzzy`     | `builtin.fuzzy`, `builtin.prefix`, `builtin.kana`, or a [package's](#extensions) `<package>/<filter>` |
+| `sorter`  | `builtin.relevance` | `builtin.relevance`, `builtin.title`, or a [package's](#extensions) `<package>/<filter>`              |
 
 <details>
 <summary>Every source, and what the built-ins do</summary>
 
-| Source           | Is                                      | Takes filter stages |
-| ---------------- | --------------------------------------- | ------------------- |
-| `apps`           | Installed apps, the main search         | Yes                 |
-| `files`          | Spotlight file search                   | No                  |
-| `files.contents` | Spotlight content search, `in`          | No                  |
-| `folder`         | [Folder browsing](./folder-browsing.md) | Yes                 |
-| `recent`         | [Recent items](./recent-items.md)       | No                  |
+| Source           | Is                                                     | Takes filter stages |
+| ---------------- | ------------------------------------------------------ | ------------------- |
+| `apps`           | Installed apps, the main search                        | Yes                 |
+| `files`          | Spotlight file search                                  | No                  |
+| `files.contents` | Spotlight content search, `in`                         | No                  |
+| `folder`         | [Folder browsing](./folder-browsing.md)                | Yes                 |
+| `recent`         | [Recent items](./recent-items.md)                      | No                  |
+| `recent.folders` | [Recent folders](./files.md#recent-folders), `folders` | No                  |
 
 Only `apps` and `folder` match their own candidates; Spotlight and recent items search through their own indexes and accept neither stage.
 
@@ -127,12 +129,21 @@ Only `apps` and `folder` match their own candidates; Spotlight and recent items 
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `builtin.fuzzy`     | Finds the query's letters in order, prioritizing prefixes, word starts, and consecutive runs, and ranking any name or word starting with the query above all other matches regardless of usage frequency. |
 | `builtin.prefix`    | Finds only names, or words in them, that start with the query, ignoring case.                                                                                                                             |
+| `builtin.kana`      | Adds Japanese readings and a limited typo fallback to fuzzy matching.                                                                                                                                     |
 | `builtin.relevance` | Shows the best matches first, and usage history moves what you pick up.                                                                                                                                   |
 | `builtin.title`     | Orders the matches by name, ignoring case, and usage history leaves that order alone.                                                                                                                     |
 
 A browsed folder keeps its folders first under either sorter.
 
 </details>
+
+### Japanese matching
+
+Set `advanced.sources.apps.matcher` or `advanced.sources.folder.matcher` to `"builtin.kana"`. For example, `かめら`, `カメラ`, `kamera` and `かmeラ` all find `カメラ`. The highlights stay on the original title. Matching runs locally and needs no extension permissions.
+
+The matcher looks for a continuous reading in either direction. It uses common spellings such as `shi`, `chi` and `tsu`, combines small kana (`キャット` → `kyatto`) and repeats the vowel for a long mark (`メール` → `meeru`). Other romanisations, such as `si` or `tu`, and half-width katakana are not converted. It leaves kanji as written and does not infer their readings.
+
+If neither the original nor the reading matches a title, the matcher also accepts one substitution or adjacent swap after the first letter of a whole name, such as `safrai` for `Safari`. Both spellings must contain only ASCII letters and be 5 to 32 letters long after conversion. These results get a lower score than normal matches and have no highlights.
 
 ## The main search
 
@@ -141,7 +152,7 @@ A browsed folder keeps its folders first under either sorter.
 <details>
 <summary>What can't be appended</summary>
 
-`apps` is already the main search's primary source, and `folder` only lists a folder being browsed, so neither can be appended. A source whose feature is disabled—such as `recent` while recent items are off (the default)—is skipped with a notice. Extensions are not sources here: a package's catalogue joins the main search only when its manifest opts in (`defaultSearch`).
+`apps` is already the main search's primary source, `folder` only lists a folder being browsed, and `recent.folders` answers only its own keyword, so none of them can be appended. A source whose feature is disabled—such as `recent` while recent items are off (the default)—is skipped with a notice. Extensions are not sources here: a package's catalogue joins the main search only when its manifest opts in (`defaultSearch`).
 
 </details>
 
@@ -178,6 +189,52 @@ Dupin locates the script when the action runs, and the script's output mode dete
 
 </details>
 
+### Passing a result to another extension
+
+Suppose an extension called `bookmarks` lists your links, and another called `url-router` provides a `choose` action for URLs. Nothing passes between them until you name both in your configuration.
+
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"url": {
+				"actions": [
+					{
+						"title": "Choose browser…",
+						"from_extension": "bookmarks",
+						"extension": "url-router/choose",
+					},
+				],
+			},
+		},
+	},
+}
+```
+
+On one of the URL rows from `bookmarks`, press <kbd>⌘K</kbd>, choose **Choose browser…** and confirm sending the URL to `url-router`. The confirmation names both packages and shows the value that will be sent. Control characters, invisible characters and leading or trailing spaces appear as `⟨U+…⟩`. A value that takes more than 500 characters to show appears as its first and last 250, with a note between them saying how many more are sent. The recipient needs its own permission for the `url` field of `rows:url`, which you can allow in Settings → Extensions.
+
+`from_extension` names one package. Use `bundled:` before the name for a bundled source. Only the first ordinary copy value of a text row or the first open URL of a URL row can cross this boundary. Dupin checks the receiving action's declaration and permission. It sends that one field and leaves behind the original query, page state, file handles and permissions. A recipient with network or command permissions may pass the value on, so review those permissions before confirming.
+
+If either extension changes, is turned off or blocked, or loses access before you confirm, nothing is sent. If that happens while the action runs, Dupin drops its result and says so. It cannot recall anything the action has already done.
+
+The recipient can report a result, close the panel, paste with permission or enter its own command. Dupin rejects attempts to update the source page, change its navigation or enter a third command.
+
+## Finder tags
+
+`advanced.kinds.finder_tags` lists up to eight tag names. Each one gives file and folder rows an **Add Finder tag** and a **Remove Finder tag** action in <kbd>⌘K</kbd> ([what they do](./file-actions.md#finder-tags)).
+
+```jsonc
+{
+	"advanced": {
+		"kinds": {
+			"finder_tags": ["To read", "Work"],
+		},
+	},
+}
+```
+
+Each name is one line without outer whitespace, listed once; names that count as [one tag](./file-actions.md#finder-tags) may only be listed once. The actions come after the file's own, and [`hide` and `order`](#hide-and-order) don't take them.
+
 ## Hide and order
 
 `advanced.kinds.file` and `advanced.kinds.app` accept `hide` and `order`, both lists of action IDs. `hide` removes actions from the action screen. `order` places listed actions first in the given order, with all other actions following in their usual place.
@@ -205,28 +262,29 @@ Dupin locates the script when the action runs, and the script's output mode dete
 
 The IDs are stable: they name the same action in every release.
 
-| Kind   | ID           | Action                                     |
-| ------ | ------------ | ------------------------------------------ |
-| `file` | `open`       | Open, which <kbd>↩</kbd> runs              |
-| `file` | `browse`     | Browse, on folders only                    |
-| `file` | `open-with`  | Open with…                                 |
-| `file` | `reveal`     | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
-| `file` | `quick-look` | Quick Look, which <kbd>⌘Y</kbd> runs       |
-| `file` | `copy`       | Copy                                       |
-| `file` | `copy-name`  | Copy name                                  |
-| `file` | `rename`     | Rename…                                    |
-| `file` | `move-to`    | Move to…                                   |
-| `file` | `copy-to`    | Copy to…                                   |
-| `file` | `duplicate`  | Duplicate                                  |
-| `file` | `compress`   | Compress                                   |
-| `file` | `trash`      | Move to Trash                              |
-| `app`  | `open`       | Open, which <kbd>↩</kbd> runs              |
-| `app`  | `reveal`     | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
-| `app`  | `quick-look` | Quick Look, which <kbd>⌘Y</kbd> runs       |
-| `app`  | `pin`        | Pin to Recent Items                        |
-| `app`  | `unpin`      | Unpin from Recent Items                    |
+| Kind   | ID             | Action                                     |
+| ------ | -------------- | ------------------------------------------ |
+| `file` | `open`         | Open, which <kbd>↩</kbd> runs              |
+| `file` | `browse`       | Browse, on folders only                    |
+| `file` | `open-with`    | Open with…                                 |
+| `file` | `reveal`       | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
+| `file` | `quick-look`   | Quick Look, which <kbd>⌘Y</kbd> runs       |
+| `file` | `copy`         | Copy                                       |
+| `file` | `copy-name`    | Copy name                                  |
+| `file` | `rename`       | Rename…                                    |
+| `file` | `move-to`      | Move to…                                   |
+| `file` | `copy-to`      | Copy to…                                   |
+| `file` | `duplicate`    | Duplicate                                  |
+| `file` | `compress`     | Compress                                   |
+| `file` | `trash`        | Move to Trash                              |
+| `app`  | `open`         | Open, which <kbd>↩</kbd> runs              |
+| `app`  | `reveal`       | Reveal in Finder, which <kbd>⌘↩</kbd> runs |
+| `app`  | `quick-look`   | Quick Look, which <kbd>⌘Y</kbd> runs       |
+| `app`  | `pin`          | Pin to Recent Items                        |
+| `app`  | `unpin`        | Unpin from Recent Items                    |
+| `app`  | `forget-usage` | Forget Usage on This Mac                   |
 
-File rows list these actions in this order by default. `rename` through `compress` appear only for paths with valid UTF-8 names, `browse` only on folders, and `pin` and `unpin` only while [recent items](./recent-items.md) are enabled; listing an ID that a row does not have has no effect on that row.
+File rows list these actions in this order by default. `rename` through `compress` appear only for paths with valid UTF-8 names, `browse` only on folders, `pin` and `unpin` only while [recent items](./recent-items.md) are enabled, and `forget-usage` only for apps with [local history](./apps.md#search-history-controls); listing an ID that a row does not have has no effect on that row.
 
 </details>
 
@@ -302,12 +360,14 @@ export const filters = {
 
 A kind action may also declare `title`, `default`, `confirm`, and—for app actions—`when`:
 
-| Key       | Means                                                                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `title`   | What the action screen calls it when Dupin composes it by default: one line of up to 128 bytes. `default` needs one.              |
-| `default` | `true` composes it onto every row of its kind while the package is on.                                                            |
-| `confirm` | `true` asks before it runs, as Move to Trash does, wherever it is composed: “Force Quit “Safari”?”, with the title as the button. |
-| `when`    | `"running"` offers an app action only while the app runs, wherever it is composed.                                                |
+| Key       | Means                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`   | What the action screen calls it when Dupin composes it by default: one line of up to 128 bytes. `default` needs one.                                                                                                                             |
+| `default` | `true` composes it onto every row of its kind while the package is on.                                                                                                                                                                           |
+| `confirm` | `true` asks before a `file` or `app` action runs, as Move to Trash does, wherever it is composed: “Force Quit “Safari”?”, with the title as the button. A `text` or `url` action takes no notice of it: a handoff always shows its own question. |
+| `when`    | `"running"` offers an app action only while the app runs, wherever it is composed.                                                                                                                                                               |
+
+A package's `text` or `url` action is offered only through a [handoff](#passing-a-result-to-another-extension). Dupin's own sources list only apps and files, so composing one without `from_extension`, or marking it `default`, puts it on no row. A fixture's [`kind` step](./extension-testing.md#steps) tests what it does with a handoff.
 
 A matcher returns `{ index, score?, positions? }` for each matching candidate, and a sorter returns every index once in the desired order. `dupin.d.ts` declares `Provides`, `Filters`, `FilterInput`, `FilterMatch`, and `KindActionData`.
 
@@ -327,7 +387,7 @@ If the package is not running, does not provide that filter for that stage, lack
 <details>
 <summary>How kind actions run</summary>
 
-A kind action is an `actions` export. It appears only on rows from Dupin's built-in sources; extension rows never reach another package's kind action. When you select it, Dupin asks the broker for `rows:<kind>` with that field (as an action you triggered) and runs `actions[name]({ <field>: value })` like any other package action, with its normal effects. If the field is not permitted, Dupin shows why instead.
+A kind action is an `actions` export. It appears on rows from Dupin's built-in sources, and on another extension's rows only where you configure a [handoff](#passing-a-result-to-another-extension). When you select it, Dupin asks the broker for `rows:<kind>` with that field (as an action you triggered) and runs `actions[name]({ <field>: value })` like any other package action. Its effects are the normal ones, except in a handoff. If the field is not permitted, Dupin shows why instead.
 
 </details>
 
@@ -364,6 +424,6 @@ Any mistake in `advanced` makes `config.jsonc` invalid and reports the specific 
 <details>
 <summary>What counts as a problem</summary>
 
-Any of the following makes `config.jsonc` invalid: an unrecognized key; an unknown source, matcher, or sorter; a stage a source does not accept; a script name containing `/`; a URL template violating these rules; or a package filter or action not written as `<package>/<name>`. The same applies if `hide` or `order` names an ID the kind does not have, lists an ID twice, puts the same ID in both lists, or is set on `text` or `url`. During a reload, Dupin keeps the last valid configuration, including its composition. A missing script is reported when its action runs.
+Any of the following makes `config.jsonc` invalid: an unrecognized key; an unknown source, matcher, or sorter; a stage a source does not accept; a script name containing `/`; a URL template violating these rules; a package filter or action not written as `<package>/<name>`; or `from_extension` on an action that isn't a `text` or `url` action with an `extension` target, or that names the receiving package. The same applies if `hide` or `order` names an ID the kind does not have, lists an ID twice, puts the same ID in both lists, or is set on `text` or `url`. During a reload, Dupin keeps the last valid configuration, including its composition. A missing script is reported when its action runs.
 
 </details>

@@ -1,0 +1,23 @@
+{
+	"fixture": 1,
+	"replies": {
+		"clipboard": {
+			"text": "{\"n\":9007199254740993,\"n\":[{},true,\"a\\\"b\",1.00]}",
+			"type": "text"
+		}
+	},
+	"steps": [
+		{
+			"query": "Format JSON"
+		},
+		{
+			"activate": "Format JSON",
+			"expect": {
+				"clipboard": [
+					"{\n  \"n\": 9007199254740993,\n  \"n\": [\n    {},\n    true,\n    \"a\\\"b\",\n    1.00\n  ]\n}"
+				],
+				"panel": "hide"
+			}
+		}
+	]
+}

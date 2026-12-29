@@ -366,17 +366,20 @@ fn calendar_reads_stay_within_their_window_and_need_os_access() {
     let before = broker.generation(&package).unwrap();
     broker.set_os_access(OsPermission::Calendars, OsAccess::Denied);
     assert!(!broker.validate(&granted));
-    assert!(broker.generation(&package).unwrap() > before);
+    let revoked = broker.generation(&package).unwrap();
+    assert!(revoked > before);
     assert_eq!(
         denial(check(&broker, &package, &read(0, 1), Trigger::Activation)),
         Denial::OsDenied(OsPermission::Calendars)
     );
     broker.set_os_access(OsPermission::Calendars, OsAccess::Restricted);
+    assert_eq!(broker.generation(&package), Some(revoked));
     assert_eq!(
         denial(check(&broker, &package, &read(0, 1), Trigger::Activation)),
         Denial::OsRestricted(OsPermission::Calendars)
     );
     broker.set_os_access(OsPermission::Calendars, OsAccess::Allowed);
+    assert_eq!(broker.generation(&package), Some(revoked));
     assert!(
         !broker.validate(&granted),
         "access granted again doesn't revive old permits"
@@ -441,6 +444,9 @@ fn revoking_moves_the_package_to_a_new_generation_that_regranting_cannot_undo() 
     let fresh = permit(check(&broker, &package, &get(API), Trigger::Query));
     assert!(broker.validate(&fresh));
     assert!(fresh.generation() >= after);
+    assert!(!broker.validate_for(&fresh, before));
+    assert!(!broker.validate_for(&in_flight, fresh.generation()));
+    assert!(broker.validate_for(&fresh, fresh.generation()));
 }
 
 #[test]
@@ -461,7 +467,7 @@ fn disabling_drops_work_and_reenabling_does_not_revive_it() {
 }
 
 #[test]
-fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_removed_ones() {
+fn network_grants_need_review_even_when_narrowed_and_removed_scopes_are_forgotten() {
     let (mut broker, package) = enabled(caps(json!({
         "http": [
             { "origin": "https://api.github.com", "methods": ["GET"] },
@@ -488,11 +494,17 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
                 { "origin": "https://api.github.com", "methods": ["GET", "POST"] },
                 { "origin": "https://example.com", "methods": ["GET"] }
             ],
-            "calendar": { "access": ["read"], "pastDays": 0, "futureDays": 1 }
+            "storage": { "quotaBytes": 1024 }
         })),
     );
-    assert_eq!(report.kept, [key("http:https://example.com")]);
-    assert_eq!(report.changed, [key("http:https://api.github.com")]);
+    assert!(report.kept.is_empty());
+    assert_eq!(
+        report.changed,
+        [
+            key("http:https://api.github.com"),
+            key("http:https://example.com")
+        ]
+    );
     assert_eq!(report.dropped, [key("dictionary")]);
 
     assert!(!broker.validate(&old));
@@ -502,17 +514,16 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
     );
     let new = |request: &Request| broker.check(&package, &rev(R2), request, Trigger::Activation);
     assert_eq!(consent_needed(new(&get(API))).reason, ConsentReason::Changed);
-    assert_matches!(new(&get("https://example.com/")), Decision::Allow(_));
+    assert_eq!(
+        consent_needed(new(&get("https://example.com/"))).reason,
+        ConsentReason::Changed
+    );
     assert_matches!(
         denial(new(&post("https://example.com/"))),
         Denial::OutOfScope { .. }
     );
     assert_eq!(
-        consent_needed(new(&Request::CalendarRead {
-            past_days: 0,
-            future_days: 1
-        }))
-        .reason,
+        consent_needed(new(&Request::Storage { op: StorageOp::Read })).reason,
         ConsentReason::NotGranted
     );
     assert_eq!(
@@ -527,14 +538,18 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
             .collect::<Vec<_>>(),
         [
             (key("http:https://api.github.com"), ConsentState::Changed),
-            (
-                key("http:https://example.com"),
-                ConsentState::Granted(GrantSource::Local)
-            ),
-            (ScopeKey::Calendar, ConsentState::Undecided),
+            (key("http:https://example.com"), ConsentState::Changed),
+            (ScopeKey::Storage, ConsentState::Undecided),
         ]
     );
 
+    broker
+        .approve(&package, &key("http:https://example.com"), None)
+        .unwrap();
+    assert_matches!(
+        broker.check(&package, &rev(R2), &get("https://example.com/"), Trigger::Query),
+        Decision::Allow(_)
+    );
     let report = broker.install(
         package.clone(),
         rev(R2),
@@ -553,6 +568,126 @@ fn a_new_revision_keeps_covered_grants_asks_again_for_wider_ones_and_drops_remov
         denial(new(&Request::Clipboard(ClipboardAccess::Write))),
         Denial::Revoked(key("clipboard:write")),
         "a revocation outlives the declaration it revoked"
+    );
+}
+
+#[test]
+fn activation_and_grants_follow_the_approval_context_but_revocations_survive_it() {
+    let package = id("words");
+    let caps = caps(json!({ "dictionary": ["lookup"], "clipboard": ["write"] }));
+    let current = Revision::for_package("one", "first").unwrap();
+    let updated = Revision::for_package("two", "first").unwrap();
+    let changed = Revision::for_package("two", "second").unwrap();
+    let denied = key("clipboard:write");
+    let mut broker = Broker::new(Base::default(), Local::default());
+    let _ = broker.install(package.clone(), current, caps.clone());
+    broker.set_enabled(&package, true).unwrap();
+    broker.approve(&package, &ScopeKey::Dictionary, None).unwrap();
+    broker.revoke(&package, &denied).unwrap();
+    let saved = broker.decisions().records().unwrap();
+
+    let unpinned = base("version = 1\n[packages.words]\nenabled = true\n");
+    let mut broker = Broker::new(unpinned, Local::from_records(saved.clone()).unwrap());
+    let report = broker.install(package.clone(), updated.clone(), caps.clone());
+    assert!(broker.is_enabled(&package));
+    assert_eq!(report.kept, [ScopeKey::Dictionary]);
+    let running = permit(broker.check(&package, &updated, &Request::DictionaryLookup, Trigger::Query));
+    let report = broker.install(package.clone(), changed.clone(), caps.clone());
+    assert!(report.activation_reset);
+    assert!(broker.needs_reactivation(&package));
+    let mut reopened = Broker::new(
+        Base::default(),
+        Local::from_records(broker.decisions().records().unwrap()).unwrap(),
+    );
+    let _ = reopened.install(package.clone(), changed.clone(), caps.clone());
+    assert!(reopened.needs_reactivation(&package));
+    assert_eq!(report.dropped, [ScopeKey::Dictionary]);
+    assert!(!broker.is_enabled(&package));
+    assert!(!broker.validate(&running));
+    assert!(broker.awaits_activation(&package, changed.as_str()));
+    assert!(!broker.awaits_activation(&package, updated.as_str()));
+    broker.set_enabled(&package, true).unwrap();
+    assert_matches!(
+        broker.check(&package, &changed, &Request::DictionaryLookup, Trigger::Query),
+        Decision::NeedsConsent(_)
+    );
+    assert_eq!(
+        denial(broker.check(
+            &package,
+            &changed,
+            &Request::Clipboard(ClipboardAccess::Write),
+            Trigger::Activation
+        )),
+        Denial::Revoked(denied)
+    );
+
+    let _ = broker.replace_local(Local::from_records(saved).unwrap());
+    assert!(!broker.is_enabled(&package));
+    broker.set_enabled(&package, false).unwrap();
+    let _ = broker.install(package.clone(), updated, caps);
+    assert!(broker.is_turned_off(&package));
+}
+
+#[test]
+fn a_new_revision_needs_fresh_consent_for_commands_and_both_sides_of_data_sharing() {
+    let mut manifest = example_manifest();
+    manifest["windows"] = json!(["list", "menu"]);
+    let scopes = caps(manifest);
+    let (mut broker, package) = enabled(scopes.clone());
+    for scope in scopes.scopes() {
+        let path = scope.needs_binding().then(|| PathBuf::from("/example"));
+        broker.approve(&package, &scope.key(), path).unwrap();
+    }
+    let same = broker.install(package.clone(), rev(R1), scopes.clone());
+    assert!(same.changed.is_empty());
+    let report = broker.install(package.clone(), rev(R2), scopes);
+    assert_eq!(report.kept, [key("clipboard:write"), key("dictionary")]);
+    assert_eq!(
+        report.changed,
+        [
+            key("http:https://api.github.com"),
+            key("files:notes"),
+            key("exec:git-status"),
+            key("script:open-in-zed"),
+            key("storage"),
+            key("clipboard:read"),
+            key("clipboard:watch"),
+            key("calendar"),
+            key("windows:list"),
+            key("windows:menu"),
+        ]
+    );
+    let pending = broker.check(&package, &rev(R2), &get(API), Trigger::Query);
+    assert_eq!(consent_needed(pending).reason, ConsentReason::Changed);
+    broker
+        .approve(&package, &key("http:https://api.github.com"), None)
+        .unwrap();
+    let _ = permit(broker.check(&package, &rev(R2), &get(API), Trigger::Query));
+    let read = Request::Files {
+        scope: name("notes"),
+        access: FilesAccess::Read,
+        path: "note".into(),
+    };
+    assert_eq!(
+        consent_needed(broker.check(&package, &rev(R2), &read, Trigger::Query)).reason,
+        ConsentReason::Changed
+    );
+}
+
+#[test]
+fn sending_long_clipboard_text_needs_fresh_consent_for_both_limits() {
+    let scopes = caps(json!({
+        "http": [{ "origin": "https://example.org", "methods": ["GET"] }],
+        "clipboard": ["watch", "fulltext"]
+    }));
+    let (mut broker, package) = enabled(scopes.clone());
+    for scope in ["clipboard:watch", "clipboard:fulltext"] {
+        broker.approve(&package, &key(scope), None).unwrap();
+    }
+    let report = broker.install(package, rev(R2), scopes);
+    assert_eq!(
+        report.changed,
+        [key("clipboard:watch"), key("clipboard:fulltext")]
     );
 }
 
@@ -759,6 +894,74 @@ grant = ["http:https://api.github.com", "files:notes"]
 deny = ["clipboard:read"]
 bindings = { "files:notes" = "/Users/me/Notes" }
 "#;
+
+#[test]
+fn a_block_follows_the_build_through_reinstalls_and_leaves_a_different_build_available() {
+    let package = id("bookmarks");
+    let other = id("other");
+    let current = Revision::for_package("one", "source").unwrap();
+    let same = Revision::for_package("one", "other").unwrap();
+    let fixed = Revision::for_package("two", "source").unwrap();
+    let caps = caps(json!({ "dictionary": ["lookup"] }));
+    let mut broker = Broker::new(Base::default(), Local::default());
+    let _ = broker.install(package.clone(), current.clone(), caps.clone());
+    broker.set_enabled(&package, true).unwrap();
+    broker.approve(&package, &ScopeKey::Dictionary, None).unwrap();
+    let running = permit(broker.check(&package, &current, &Request::DictionaryLookup, Trigger::Query));
+    broker.set_blocked(&package, &current, true).unwrap();
+    assert!(!broker.validate(&running));
+    assert!(!broker.awaits_activation(&package, current.as_str()));
+    assert!(broker.is_turned_off(&package));
+    assert_eq!(broker.set_enabled(&package, true), Err(BrokerError::Blocked));
+    assert_eq!(
+        broker.approve(&package, &ScopeKey::Dictionary, None),
+        Err(BrokerError::Blocked)
+    );
+    assert!(broker.uninstall(&package));
+
+    let saved = Local::from_records(broker.decisions().records().unwrap()).unwrap();
+    let mut broker = Broker::new(Base::default(), saved);
+    let _ = broker.install(other.clone(), current.clone(), caps.clone());
+    assert!(broker.awaits_activation(&other, current.as_str()));
+    let _ = broker.install(package.clone(), fixed.clone(), caps.clone());
+    assert!(broker.awaits_activation(&package, fixed.as_str()));
+    assert_eq!(
+        broker.set_blocked(&package, &current, true),
+        Err(BrokerError::StaleRevision)
+    );
+    broker.set_enabled(&package, true).unwrap();
+    let _ = broker.install(package.clone(), same.clone(), caps);
+    assert!(broker.is_blocked(&package));
+    assert_eq!(
+        broker.set_blocked(&package, &current, false),
+        Err(BrokerError::StaleRevision)
+    );
+    broker.set_blocked(&package, &same, false).unwrap();
+    assert!(broker.is_turned_off(&package));
+    broker.set_enabled(&package, true).unwrap();
+    assert_eq!(broker.consents(&package)[0].1, ConsentState::Undecided);
+    broker.revoke(&package, &ScopeKey::Dictionary).unwrap();
+    broker.set_blocked(&package, &same, true).unwrap();
+    broker.set_blocked(&package, &same, false).unwrap();
+    broker.set_enabled(&package, true).unwrap();
+    assert_eq!(broker.consents(&package)[0].1, ConsentState::Revoked);
+}
+
+#[test]
+fn a_block_overrides_a_pinned_enable_even_after_grants_are_forgotten() {
+    let mut broker = Broker::new(base(DECLARED), Local::default());
+    let package = id("bookmarks");
+    let _ = broker.install(package.clone(), rev(R1), everything());
+    assert!(broker.is_enabled(&package));
+    broker.set_blocked(&package, &rev(R1), true).unwrap();
+    broker.forget(&package).unwrap();
+    assert!(broker.is_blocked(&package));
+    assert!(!broker.is_enabled(&package));
+    broker.set_blocked(&package, &rev(R1), false).unwrap();
+    assert!(!broker.is_enabled(&package));
+    broker.set_enabled(&package, true).unwrap();
+    assert!(broker.is_enabled(&package));
+}
 
 #[test]
 fn the_declarative_base_grants_its_pinned_revision_and_local_choices_can_only_take_away() {
@@ -1639,6 +1842,26 @@ fn running_in_the_background_widens_a_profile_and_asks_again() {
 }
 
 #[test]
+fn windows_and_menus_are_listed_in_a_search_but_never_in_the_background() {
+    let access = [WindowsAccess::List, WindowsAccess::Menu, WindowsAccess::Read];
+    let (mut broker, package) = enabled(caps(json!({ "windows": ["list", "menu", "read"] })));
+    broker.set_os_access(OsPermission::Accessibility, OsAccess::Allowed);
+    for access in access {
+        let request = Request::Windows(access);
+        broker
+            .approve(&package, &ScopeKey::Windows(access), None)
+            .unwrap();
+        permit(check(&broker, &package, &request, Trigger::Query));
+        let background = check(&broker, &package, &request, Trigger::Background);
+        if access == WindowsAccess::Read {
+            permit(background);
+        } else {
+            assert_eq!(denial(background), Denial::NeedsActivation);
+        }
+    }
+}
+
+#[test]
 fn a_declared_path_is_bound_like_a_picked_one_and_not_granted_by_bundling() {
     let mut broker = Broker::new(Base::default(), Local::default());
     let package = id("bundled:folders");
@@ -1666,4 +1889,66 @@ fn a_declared_path_is_bound_like_a_picked_one_and_not_granted_by_bundling() {
         .unwrap();
     let permit = permit(check(&broker, &package, &list, Trigger::Query));
     assert_eq!(permit.binding(), Some(std::path::Path::new("/Users/me/src")));
+}
+
+#[test]
+fn a_trace_is_opt_in_bounded_and_keeps_only_the_selected_packages_decisions() {
+    let (mut broker, package) = enabled(github());
+    let request = get("https://api.github.com/private?token=secret");
+    let inactive = json!({"active": false, "events": []});
+    let _ = check(&broker, &package, &request, Trigger::Query);
+    assert_eq!(broker.trace(TraceAction::Show), Ok(inactive.clone()));
+    let start = TraceAction::Start {
+        package: package.clone(),
+    };
+    broker.trace(start.clone()).unwrap();
+    let _ = broker.install(id("bundled:windows"), rev(R1), github());
+    for (unknown, message) in [
+        ("nope", "no extension called `nope` is loaded"),
+        (
+            "windows",
+            "no extension called `windows` is loaded; did you mean `bundled:windows`?",
+        ),
+    ] {
+        let refused = broker.trace(TraceAction::Start { package: id(unknown) });
+        assert_eq!(refused.unwrap_err().to_string(), message);
+    }
+    let _ = broker.check_unrecorded(&package, &rev(R1), &request, Trigger::Query);
+    let _ = check(&broker, &id("other"), &request, Trigger::Query);
+    let _ = check(&broker, &package, &request, Trigger::Query);
+    broker
+        .change_saved(&mut MemoryLocal::default(), |broker| {
+            broker.approve(&package, &key("http:https://api.github.com"), None)
+        })
+        .unwrap();
+    let _ = permit(check(&broker, &package, &request, Trigger::Query));
+    let files = Request::Files {
+        scope: name("private"),
+        access: FilesAccess::Read,
+        path: "secret".into(),
+    };
+    let _ = denial(check(&broker, &package, &files, Trigger::Query));
+    let snapshot = broker.trace(TraceAction::Show).unwrap();
+    assert_eq!(snapshot["package"], "bookmarks");
+    let mut events = snapshot["events"].as_array().unwrap().clone();
+    for event in &mut events {
+        assert!(event.as_object_mut().unwrap().remove("unix_ms").unwrap().as_u64() > Some(0));
+    }
+    assert_eq!(
+        events,
+        [
+            json!({ "capability": "http:GET", "decision": "needs_consent" }),
+            json!({ "capability": "http:GET", "decision": "allowed" }),
+            json!({ "capability": "files", "decision": "denied", "code": "undeclared" }),
+        ]
+    );
+    for _ in 0..128 {
+        let _ = check(&broker, &package, &request, Trigger::Query);
+    }
+    let snapshot = broker.trace(TraceAction::Show).unwrap();
+    let events = snapshot["events"].as_array().unwrap();
+    assert_eq!(events.len(), 128);
+    assert!(events.iter().all(|event| event["decision"] == "allowed"));
+    assert_eq!(broker.trace(start).unwrap()["events"], json!([]));
+    assert_eq!(broker.trace(TraceAction::Stop), Ok(inactive));
 }

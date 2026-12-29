@@ -28,13 +28,7 @@ impl Ui {
             move |ui, _, item| {
                 let notice = format!("Renamed to “{}”", item.display_title());
                 ui.session.replace(&row, item);
-                if ui
-                    .action_screen
-                    .as_ref()
-                    .is_some_and(|screen| !screen.is_current(&ui.session))
-                {
-                    ui.action_screen = None;
-                }
+                ui.drop_stale_action_screen();
                 ui.fetch_icons();
                 notice
             },
@@ -54,13 +48,7 @@ impl Ui {
             move |ui, path, output| {
                 if transfer == Transfer::Move {
                     ui.session.forget_path(path);
-                    if ui
-                        .action_screen
-                        .as_ref()
-                        .is_some_and(|screen| !screen.is_current(&ui.session))
-                    {
-                        ui.action_screen = None;
-                    }
+                    ui.drop_stale_action_screen();
                 }
                 let done = match transfer {
                     Transfer::Move => "Moved",
