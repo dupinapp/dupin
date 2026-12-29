@@ -19,6 +19,10 @@ const STDERR_CAP: usize = 4096;
 const CONFIG_FD: RawFd = 3;
 #[cfg(unix)]
 const HEADERS_FD: RawFd = 4;
+#[cfg(unix)]
+const NULL_DEVICE: &str = "/dev/null";
+#[cfg(windows)]
+const NULL_DEVICE: &str = "NUL";
 
 pub(crate) struct Exchange<'a> {
     pub(crate) curl: &'a std::path::Path,
@@ -116,7 +120,7 @@ impl Exchange<'_> {
         match self.method {
             Method::Head => {
                 config.flag("head");
-                config.option("output", "/dev/null");
+                config.option("output", NULL_DEVICE);
             }
             method => {
                 config.option("max-filesize", &limits.max_response_bytes.to_string());
