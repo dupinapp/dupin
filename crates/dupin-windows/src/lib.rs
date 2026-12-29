@@ -48,10 +48,10 @@ impl Launcher {
     }
 
     fn open_selected(&mut self, tx: &mut Tx) {
-        if let Some(index) = self.matches().get(self.selected).copied() {
-            if let Err(error) = self.apps[index].launch() {
-                eprintln!("{error}");
-            }
+        if let Some(index) = self.matches().get(self.selected).copied()
+            && let Err(error) = self.apps[index].launch()
+        {
+            eprintln!("{error}");
         }
         tx.close_window();
     }
@@ -115,7 +115,7 @@ fn view(state: &Launcher, _: &mut Cx<Launcher>) -> El {
                 .child(text(&app.name).font(type_::BODY).color(theme.text)),
         );
     }
-    col().w_full().h_full().align(Align::Start).child(content)
+    col().w_full().align(Align::Start).child(content)
 }
 
 fn show_panel(state: &mut Launcher, _: &mut Tx) {
@@ -138,7 +138,7 @@ pub fn run() {
         query.focused = true;
         let mut spec = AppSpec::new("Dupin", (600.0, 80.0), || unreachable!(), view);
         spec.setup = Some(Launcher::setup);
-        let app = App::new(spec).windowless();
+        let app = App::new(spec).windowless().fit_content_height();
         let handle = app.handle();
         let app = app
             .init(move || Launcher {
