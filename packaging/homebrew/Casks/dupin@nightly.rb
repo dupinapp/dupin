@@ -10,7 +10,7 @@ cask "dupin@nightly" do
   auto_updates true
   conflicts_with cask: "dupin"
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Dupin.app"
   binary "#{appdir}/Dupin.app/Contents/MacOS/dupin"
