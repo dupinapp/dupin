@@ -2200,6 +2200,41 @@ fn a_search_may_list_installed_extensions_but_only_a_chosen_action_changes_one()
 }
 
 #[test]
+fn a_search_may_search_github_for_extensions_but_only_a_chosen_action_syncs_them() {
+    dupin_extension_host::skip_inside_a_sandbox!();
+    let world = world(
+        serde_json::json!({ "extensions": ["read", "install"] }),
+        &guest(
+            "const states = async () => (await extensions.list()).map((p) => `${p.name}:${p.state}`).join(',');
+             export async function search(query) {
+               const found = await report(async () => (await extensions.search(query)).repositories.map((r) => r.source).join(','));
+               return [{ title: `${found} ${await report(() => extensions.sync())}` }];
+             }
+             export const actions = {
+               async sync() { return { type: 'toast', text: `${await report(async () => (await extensions.sync()).restored.map((c) => c.package.name).join(','))} ${await report(states)}` }; },
+             };",
+        ),
+    );
+    world.enable();
+    world.grant("extensions:read");
+    world.grant("extensions:install");
+    assert_eq!(
+        world.first("Words"),
+        r#"ok "github:someone/word-count" needs-activation"#,
+        "searching reads while the user types, and syncing waits for an action"
+    );
+    assert_eq!(world.first("weather"), r#"ok "" needs-activation"#);
+    let acted = world.act("sync", serde_json::json!({})).unwrap();
+    assert_eq!(
+        acted.effect,
+        Some(ActionEffect::Toast {
+            text: r#"ok "notes" ok "notes:installed,weather:missing""#.into()
+        }),
+        "an extension never restores itself"
+    );
+}
+
+#[test]
 fn a_search_may_list_sound_devices_but_only_a_chosen_action_changes_one() {
     dupin_extension_host::skip_inside_a_sandbox!();
     let world = world(

@@ -1,0 +1,177 @@
+{
+	"fixture": 1,
+	"description": "A missing or changed extension offers to restore every such package from the commit it was installed from, and restoring lists them as installed again.",
+	"environment": {
+		"now": "2026-12-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"extensions": {
+			"installed": [
+				{
+					"commit": "0123456789abcdef0123456789abcdef01234567",
+					"keyword": "nt",
+					"name": "notes",
+					"requested": [],
+					"source": "github:someone/notes",
+					"state": "installed",
+					"version": "1.0.0"
+				},
+				{
+					"commit": "89abcdef0123456789abcdef0123456789abcdef",
+					"keyword": "wx",
+					"name": "weather",
+					"requested": [],
+					"source": "https://git.example.com/me/weather.git",
+					"state": "missing",
+					"version": "1.0.0"
+				}
+			]
+		}
+	},
+	"steps": [
+		{
+			"query": "",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.0.0 · keyword nt",
+						"title": "notes"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "sync",
+									"data": {}
+								},
+								"title": "Restore"
+							},
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx · its folder is gone",
+						"title": "weather"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"select": 1,
+			"expect": {
+				"selected": 1
+			}
+		},
+		{
+			"activate": "Restore",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "sync",
+						"data": {}
+					}
+				},
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "notes"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "notes",
+						"subtitle": "1.0.0 · keyword nt",
+						"title": "notes"
+					},
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "update",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Update"
+							},
+							{
+								"run": {
+									"action": "remove",
+									"data": {
+										"name": "weather"
+									}
+								},
+								"title": "Remove"
+							}
+						],
+						"id": "weather",
+						"subtitle": "1.0.0 · keyword wx",
+						"title": "weather"
+					}
+				],
+				"selected": 1,
+				"toasts": ["Restored weather"]
+			}
+		}
+	]
+}

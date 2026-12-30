@@ -1,5 +1,6 @@
+use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +9,11 @@ use crate::service::{Authority, ServiceError};
 const MAX_SOURCE_BYTES: usize = 2048;
 const MAX_NAME_BYTES: usize = 64;
 const REMOTE_SOURCES: [&str; 2] = ["github:", "https://"];
+const MAX_QUERY_BYTES: usize = 200;
+const SEARCH_TTL: Duration = Duration::from_secs(600);
+const SEARCH_WINDOW: Duration = Duration::from_secs(60);
+const SEARCHES_PER_WINDOW: usize = 10;
+const MAX_CACHED_SEARCHES: usize = 50;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -45,8 +51,67 @@ pub struct Change {
     pub fresh: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Found {
+    pub total: u64,
+    #[serde(default)]
+    pub incomplete: bool,
+    pub repositories: Vec<Repository>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Repository {
+    pub owner: String,
+    pub repo: String,
+    pub source: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub stars: u64,
+    #[serde(default)]
+    pub pushed: Option<String>,
+    pub default_branch: String,
+    #[serde(default)]
+    pub package: Option<Manifest>,
+    #[serde(default)]
+    pub problem: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Manifest {
+    pub name: String,
+    pub version: String,
+    pub title: String,
+    #[serde(default)]
+    pub keyword: Option<String>,
+    #[serde(default)]
+    pub shaders: Vec<String>,
+    #[serde(default)]
+    pub requested: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Synced {
+    pub restored: Vec<Change>,
+    pub failed: Vec<Unsynced>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unsynced {
+    pub name: String,
+    pub message: String,
+}
+
 pub trait Packages: Send + Sync {
     fn list(&self) -> Result<Vec<Package>, ServiceError>;
+    fn search(&self, query: &str, deadline: Instant) -> Result<Found, ServiceError>;
+    fn sync(&self, caller: &str, deadline: Instant, authority: Authority<'_>)
+    -> Result<Synced, ServiceError>;
     fn install(
         &self,
         source: &str,
@@ -66,15 +131,43 @@ pub trait Packages: Send + Sync {
 
 pub struct Service<P> {
     backend: P,
+    searches: Mutex<Searches>,
 }
 
 impl<P: Packages> Service<P> {
     pub fn new(backend: P) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            searches: Mutex::default(),
+        }
     }
 
     pub fn list(&self) -> Result<Vec<Package>, ServiceError> {
         self.backend.list()
+    }
+
+    pub fn search(&self, query: &str, deadline: Instant) -> Result<Found, ServiceError> {
+        let terms = search_terms(query)?;
+        if let Some(found) = self.searches().cached(&terms, Instant::now()) {
+            return Ok(found);
+        }
+        self.searches().admit(Instant::now())?;
+        let found = self.backend.search(&terms, deadline)?;
+        self.searches().keep(terms, Instant::now(), found.clone());
+        Ok(found)
+    }
+
+    pub fn sync(
+        &self,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Synced, ServiceError> {
+        self.backend.sync(caller, deadline, authority)
+    }
+
+    fn searches(&self) -> MutexGuard<'_, Searches> {
+        self.searches.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn install(
@@ -120,6 +213,63 @@ impl<P: Packages> Service<P> {
     }
 }
 
+fn search_terms(query: &str) -> Result<String, ServiceError> {
+    if query.len() > MAX_QUERY_BYTES || query.chars().any(char::is_control) {
+        return Err(ServiceError::Invalid(format!(
+            "a search is at most {MAX_QUERY_BYTES} bytes, without control characters"
+        )));
+    }
+    Ok(query
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase())
+}
+
+#[derive(Debug, Default)]
+struct Searches {
+    cached: VecDeque<(String, Instant, Found)>,
+    started: VecDeque<Instant>,
+}
+
+impl Searches {
+    fn cached(&mut self, terms: &str, now: Instant) -> Option<Found> {
+        self.cached
+            .retain(|(_, at, _)| now.saturating_duration_since(*at) < SEARCH_TTL);
+        self.cached
+            .iter()
+            .find(|(cached, ..)| cached == terms)
+            .map(|(.., found)| found.clone())
+    }
+
+    fn admit(&mut self, now: Instant) -> Result<(), ServiceError> {
+        while self
+            .started
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= SEARCH_WINDOW)
+        {
+            self.started.pop_front();
+        }
+        if self.started.len() >= SEARCHES_PER_WINDOW {
+            return Err(ServiceError::RateLimited(format!(
+                "extensions may search GitHub {SEARCHES_PER_WINDOW} times a minute; \
+                 a search repeated within {} minutes is answered from the last one",
+                SEARCH_TTL.as_secs() / 60
+            )));
+        }
+        self.started.push_back(now);
+        Ok(())
+    }
+
+    fn keep(&mut self, terms: String, now: Instant, found: Found) {
+        self.cached.retain(|(cached, ..)| *cached != terms);
+        if self.cached.len() >= MAX_CACHED_SEARCHES {
+            self.cached.pop_front();
+        }
+        self.cached.push_back((terms, now, found));
+    }
+}
+
 fn other_than(name: &str, caller: &str) -> Result<(), ServiceError> {
     let valid = (1..=MAX_NAME_BYTES).contains(&name.len())
         && name
@@ -142,6 +292,7 @@ fn other_than(name: &str, caller: &str) -> Result<(), ServiceError> {
 pub struct Fixture {
     installed: Mutex<Vec<Package>>,
     available: Vec<Package>,
+    found: Vec<Repository>,
 }
 
 impl Fixture {
@@ -149,7 +300,12 @@ impl Fixture {
         Self {
             installed: Mutex::new(installed),
             available,
+            found: Vec::new(),
         }
+    }
+
+    pub fn with_found(self, found: Vec<Repository>) -> Self {
+        Self { found, ..self }
     }
 
     fn installed(&self) -> MutexGuard<'_, Vec<Package>> {
@@ -179,9 +335,67 @@ fn origin_of(source: &str) -> &str {
     }
 }
 
+fn matches(repository: &Repository, terms: &str) -> bool {
+    let package = repository.package.as_ref();
+    let text = [
+        Some(repository.source.as_str()),
+        repository.description.as_deref(),
+        package.map(|package| package.name.as_str()),
+        package.map(|package| package.title.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ")
+    .to_lowercase();
+    terms.split_whitespace().all(|term| text.contains(term))
+}
+
 impl Packages for Fixture {
     fn list(&self) -> Result<Vec<Package>, ServiceError> {
         Ok(self.installed().clone())
+    }
+
+    fn search(&self, terms: &str, _deadline: Instant) -> Result<Found, ServiceError> {
+        let repositories: Vec<Repository> = self
+            .found
+            .iter()
+            .filter(|repository| matches(repository, terms))
+            .cloned()
+            .collect();
+        Ok(Found {
+            total: repositories.len() as u64,
+            incomplete: false,
+            repositories,
+        })
+    }
+
+    fn sync(
+        &self,
+        caller: &str,
+        _deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<Synced, ServiceError> {
+        let mut installed = self.installed();
+        let mut restored = Vec::new();
+        for package in installed.iter_mut() {
+            if package.state == State::Installed || package.name == caller {
+                continue;
+            }
+            authority.check()?;
+            package.state = State::Installed;
+            restored.push(Change {
+                package: package.clone(),
+                changed: true,
+                added: Vec::new(),
+                removed: Vec::new(),
+                fresh: false,
+            });
+        }
+        Ok(Synced {
+            restored,
+            failed: Vec::new(),
+        })
     }
 
     fn install(
@@ -353,5 +567,53 @@ mod tests {
             "notes"
         );
         assert_eq!(service.list().unwrap().len(), 1);
+    }
+
+    fn found(total: u64) -> Found {
+        Found {
+            total,
+            incomplete: false,
+            repositories: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn searches_share_a_minute_s_allowance_and_repeat_from_what_was_found() {
+        let mut searches = Searches::default();
+        let start = Instant::now();
+        for _ in 0..SEARCHES_PER_WINDOW {
+            searches.admit(start).unwrap();
+        }
+        assert!(matches!(
+            searches.admit(start + Duration::from_secs(59)),
+            Err(ServiceError::RateLimited(_))
+        ));
+        searches.admit(start + SEARCH_WINDOW).unwrap();
+
+        searches.keep("clipboard".into(), start, found(3));
+        assert_eq!(
+            searches.cached("clipboard", start + SEARCH_TTL - Duration::from_secs(1)),
+            Some(found(3))
+        );
+        assert_eq!(searches.cached("clipboard", start + SEARCH_TTL), None);
+        for index in 0..=MAX_CACHED_SEARCHES {
+            searches.keep(format!("query {index}"), start, found(index as u64));
+        }
+        assert_eq!(searches.cached("query 0", start), None);
+        assert_eq!(searches.cached("query 1", start), Some(found(1)));
+    }
+
+    #[test]
+    fn a_search_is_bounded_and_its_terms_folded() {
+        let service = service();
+        assert!(matches!(
+            service.search(&"a".repeat(MAX_QUERY_BYTES + 1), Instant::now()),
+            Err(ServiceError::Invalid(_))
+        ));
+        assert!(matches!(
+            service.search("word\ncount", Instant::now()),
+            Err(ServiceError::Invalid(_))
+        ));
+        assert_eq!(search_terms("  Word   Count ").unwrap(), "word count");
     }
 }

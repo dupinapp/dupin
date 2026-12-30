@@ -397,7 +397,7 @@ The repository's [`examples/extensions`](../../examples/extensions) holds packag
 | [T3 Code Threads](../../examples/extensions/t3/)                  | `t3`        | Searches one project's T3 Code threads and copies or opens a thread link.         |
 | [Clipboard Queue](../../examples/extensions/clipboard-queue/)     | `queue`     | Adds text on request and pastes entries in order.                                 |
 | [Text Tools](../../examples/extensions/text-tools/)               | `transform` | Formats JSON, transforms links or extracts matches from clipboard text.           |
-| [Extension Manager](../../examples/extensions/extension-manager/) | `ext`       | Lists, installs, updates and removes extensions.                                  |
+| [Extension Manager](../../examples/extensions/extension-manager/) | `ext`       | Lists, finds, installs, updates, restores and removes extensions.                 |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 

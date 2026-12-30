@@ -1,0 +1,244 @@
+{
+	"fixture": 1,
+	"description": "Typing filters the installed extensions and offers to search GitHub; choosing that lists the repositories found, marks the installed ones, and installs a found one from an action the user chose.",
+	"environment": {
+		"now": "2026-12-01T09:00:00Z",
+		"seed": 1,
+		"locale": "en-GB",
+		"timeZone": "UTC",
+		"theme": "dark",
+		"window": {
+			"width": 680,
+			"scale": 2
+		}
+	},
+	"replies": {
+		"extensions": {
+			"installed": [
+				{
+					"commit": "0123456789abcdef0123456789abcdef01234567",
+					"keyword": "nt",
+					"name": "notes",
+					"requested": [],
+					"source": "github:someone/notes",
+					"state": "installed",
+					"version": "1.0.0"
+				}
+			],
+			"available": [
+				{
+					"keyword": "wc",
+					"name": "word-count",
+					"requested": [],
+					"source": "github:someone/word-count",
+					"state": "installed",
+					"version": "0.1.0"
+				}
+			],
+			"found": [
+				{
+					"defaultBranch": "main",
+					"description": "Counts the words and characters in what you type",
+					"owner": "someone",
+					"package": {
+						"keyword": "wc",
+						"name": "word-count",
+						"requested": ["clipboard:read"],
+						"title": "Word Count",
+						"version": "0.1.0"
+					},
+					"pushed": "2026-11-20",
+					"repo": "word-count",
+					"source": "github:someone/word-count",
+					"stars": 12
+				},
+				{
+					"defaultBranch": "main",
+					"description": "Quick notes",
+					"owner": "someone",
+					"package": {
+						"keyword": "nt",
+						"name": "notes",
+						"title": "Notes",
+						"version": "1.0.0"
+					},
+					"pushed": "2026-10-02",
+					"repo": "notes",
+					"source": "github:someone/notes",
+					"stars": 5
+				},
+				{
+					"defaultBranch": "main",
+					"description": "Draws a word cloud",
+					"owner": "other",
+					"problem": "package.json has no dupin field",
+					"repo": "word-cloud",
+					"source": "github:other/word-cloud",
+					"stars": 1
+				}
+			]
+		}
+	},
+	"steps": [
+		{
+			"query": "word",
+			"expect": {
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "find",
+									"data": {
+										"query": "word"
+									}
+								},
+								"title": "Search GitHub"
+							}
+						],
+						"id": "find",
+						"subtitle": "Repositories tagged dupin-extension; nobody reviewed them",
+						"title": "Search GitHub for word"
+					}
+				],
+				"selected": 0
+			}
+		},
+		{
+			"activate": "Search GitHub",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "find",
+						"data": {
+							"query": "word"
+						}
+					}
+				},
+				"rows": [
+					{
+						"actions": [
+							{
+								"run": {
+									"action": "install",
+									"data": {
+										"source": "github:someone/word-count"
+									}
+								},
+								"title": "Install"
+							}
+						],
+						"id": "github:someone/word-count",
+						"subtitle": "word-count 0.1.0 · 12 stars · asks for 1 permission · Counts the words and characters in what you type",
+						"title": "github:someone/word-count"
+					},
+					{
+						"actions": [],
+						"id": "github:other/word-cloud",
+						"subtitle": "package.json has no dupin field · 1 star · Draws a word cloud",
+						"title": "github:other/word-cloud"
+					}
+				],
+				"selected": 0,
+				"view": {
+					"depth": 1,
+					"emptyText": "GitHub found nothing for word",
+					"name": "found",
+					"state": {
+						"incomplete": false,
+						"query": "word",
+						"repositories": [
+							{
+								"description": "Counts the words and characters in what you type",
+								"name": "word-count",
+								"problem": null,
+								"requested": 1,
+								"source": "github:someone/word-count",
+								"stars": 12,
+								"version": "0.1.0"
+							},
+							{
+								"description": "Draws a word cloud",
+								"name": null,
+								"problem": "package.json has no dupin field",
+								"requested": 0,
+								"source": "github:other/word-cloud",
+								"stars": 1,
+								"version": null
+							}
+						],
+						"total": 2
+					},
+					"title": "GitHub: word",
+					"type": "list"
+				}
+			}
+		},
+		{
+			"activate": "Install",
+			"expect": {
+				"effect": {
+					"run": {
+						"action": "install",
+						"data": {
+							"source": "github:someone/word-count"
+						}
+					}
+				},
+				"rows": [
+					{
+						"accessories": [
+							{
+								"tag": "installed"
+							}
+						],
+						"actions": [],
+						"id": "github:someone/word-count",
+						"subtitle": "word-count 0.1.0 · 12 stars · asks for 1 permission · Counts the words and characters in what you type",
+						"title": "github:someone/word-count"
+					},
+					{
+						"actions": [],
+						"id": "github:other/word-cloud",
+						"subtitle": "package.json has no dupin field · 1 star · Draws a word cloud",
+						"title": "github:other/word-cloud"
+					}
+				],
+				"selected": 0,
+				"toasts": ["Installed word-count 0.1.0"],
+				"view": {
+					"depth": 1,
+					"emptyText": "GitHub found nothing for word",
+					"name": "found",
+					"state": {
+						"incomplete": false,
+						"query": "word",
+						"repositories": [
+							{
+								"description": "Counts the words and characters in what you type",
+								"name": "word-count",
+								"problem": null,
+								"requested": 1,
+								"source": "github:someone/word-count",
+								"stars": 12,
+								"version": "0.1.0"
+							},
+							{
+								"description": "Draws a word cloud",
+								"name": null,
+								"problem": "package.json has no dupin field",
+								"requested": 0,
+								"source": "github:other/word-cloud",
+								"stars": 1,
+								"version": null
+							}
+						],
+						"total": 2
+					},
+					"title": "GitHub: word",
+					"type": "list"
+				}
+			}
+		}
+	]
+}

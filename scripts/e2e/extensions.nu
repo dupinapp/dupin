@@ -99,6 +99,23 @@ export def extensions-stage [out: path] {
         poll $out extensions-colour-gone $absent find --app $DUPIN --role statictext --name 'colour' --exact --first
     ) | ignore
     poll $out extensions-word-count-kept $present find --app $DUPIN --role statictext --name 'word-count' --exact --first | ignore
+
+    rm --recursive ($out | path join config dupin extensions word-count)
+    type-text $out extensions-narrow 'w' | ignore
+    poll $out extensions-folder-gone $present find --app $DUPIN --name 'its folder is gone' --first | ignore
+    poll $out extensions-search-offer $present find --app $DUPIN --role statictext --name 'Search GitHub for w' --exact --first | ignore
+    sleep 500ms
+    evidence $out extensions-folder-gone
+    press $out extensions-choose-restore return | ignore
+    poll $out extensions-restore-confirm $present find --app $DUPIN --name 'Restore word-count from the commit each was installed from?' --exact --first | ignore
+    sleep 500ms
+    evidence $out extensions-restore-confirm
+    press $out extensions-confirm-restore down | ignore
+    press $out extensions-run-restore return | ignore
+    poll $out extensions-restored $present find --app $DUPIN --name 'Restored word-count' --exact --first | ignore
+    sleep 500ms
+    evidence $out extensions-restored
+    poll $out extensions-folder-back $absent find --app $DUPIN --name 'its folder is gone' --first | ignore
     let closed = log-count $log 'dupin-trace: panel closed '
     press $out extensions-close escape | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '

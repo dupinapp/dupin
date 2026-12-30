@@ -6,7 +6,7 @@ use dupin_host_services::effects::Handler;
 use dupin_host_services::extensions::{self, Package};
 
 use super::{Host, read};
-use crate::call::extensions::{Change, List, Remove};
+use crate::call::extensions::{Change, List, Remove, Search, Sync};
 use crate::{Bridge, Failure, Origin};
 
 const GIT_MARGIN: Duration = Duration::from_millis(500);
@@ -17,12 +17,33 @@ impl Handler<List> for Host<'_> {
     }
 }
 
+impl Handler<Search> for Host<'_> {
+    fn handle(&self, Search { query }: Search) -> Result<extensions::Found, Failure> {
+        let deadline = self.fetch_deadline("search GitHub")?;
+        self.read(read::EXTENSIONS, |extensions| extensions.search(&query, deadline))
+    }
+}
+
+impl Handler<Sync> for Host<'_> {
+    fn handle(&self, _: Sync) -> Result<extensions::Synced, Failure> {
+        let permit = self
+            .access
+            .permit(&Request::Extensions(ExtensionsAccess::Install), self.asker)?;
+        let deadline = self.fetch_deadline("fetch an extension")?;
+        let extensions = &self.access.bridge.services.extensions;
+        let caller = self.access.package.as_str();
+        self.access.effect(&permit, self.asker, |authority| {
+            extensions.sync(caller, deadline, authority)
+        })
+    }
+}
+
 impl Handler<Change> for Host<'_> {
     fn handle(&self, change: Change) -> Result<extensions::Change, Failure> {
         let permit = self
             .access
             .permit(&Request::Extensions(ExtensionsAccess::Install), self.asker)?;
-        let deadline = self.git_deadline()?;
+        let deadline = self.fetch_deadline("fetch an extension")?;
         let extensions = &self.access.bridge.services.extensions;
         let caller = self.access.package.as_str();
         self.access.effect(&permit, self.asker, |authority| match change {
@@ -43,7 +64,7 @@ impl Handler<Remove> for Host<'_> {
         let permit = self
             .access
             .permit(&Request::Extensions(ExtensionsAccess::Remove), self.asker)?;
-        let deadline = self.git_deadline()?;
+        let deadline = self.fetch_deadline("fetch an extension")?;
         let extensions = &self.access.bridge.services.extensions;
         let caller = self.access.package.as_str();
         self.access.effect(&permit, self.asker, |authority| {
@@ -55,12 +76,12 @@ impl Handler<Remove> for Host<'_> {
 }
 
 impl Host<'_> {
-    fn git_deadline(&self) -> Result<Instant, Failure> {
+    fn fetch_deadline(&self, what: &str) -> Result<Instant, Failure> {
         match self.deadline.checked_sub(GIT_MARGIN) {
             Some(limit) if limit > Instant::now() => Ok(limit),
             _ => Err(Failure::new(
                 "timeout",
-                "the call has no time left to fetch an extension",
+                format!("the call has no time left to {what}"),
             )),
         }
     }

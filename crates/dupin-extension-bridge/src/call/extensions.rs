@@ -14,6 +14,12 @@ struct SourceArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct QueryArgs {
+    query: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct NameArgs {
     name: String,
 }
@@ -22,6 +28,20 @@ pub(super) struct List;
 
 impl Effect for List {
     type Output = Result<Vec<Package>, Failure>;
+}
+
+pub(super) struct Search {
+    pub(super) query: String,
+}
+
+impl Effect for Search {
+    type Output = Result<extensions::Found, Failure>;
+}
+
+pub(super) struct Sync;
+
+impl Effect for Sync {
+    type Output = Result<extensions::Synced, Failure>;
 }
 
 pub(super) enum Change {
@@ -44,6 +64,16 @@ impl Effect for Remove {
 pub(super) fn list(host: &impl Handler<List>, args: &[u8]) -> Result<Value, Failure> {
     let Nothing {} = decode(args)?;
     Ok(json!({ "packages": host.handle(List)? }))
+}
+
+pub(super) fn search(host: &impl Handler<Search>, args: &[u8]) -> Result<Value, Failure> {
+    let QueryArgs { query } = decode(args)?;
+    Ok(json!({ "found": host.handle(Search { query })? }))
+}
+
+pub(super) fn sync(host: &impl Handler<Sync>, args: &[u8]) -> Result<Value, Failure> {
+    let Nothing {} = decode(args)?;
+    Ok(json!({ "synced": host.handle(Sync)? }))
 }
 
 pub(super) fn install(host: &impl Handler<Change>, args: &[u8]) -> Result<Value, Failure> {

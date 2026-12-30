@@ -85,6 +85,8 @@ impl Session {
             "bluetooth.connect" => bluetooth::set_connected(&host, args, true),
             "bluetooth.disconnect" => bluetooth::set_connected(&host, args, false),
             "extensions.list" => extensions::list(&host, args),
+            "extensions.search" => extensions::search(&host, args),
+            "extensions.sync" => extensions::sync(&host, args),
             "extensions.install" => extensions::install(&host, args),
             "extensions.update" => extensions::update(&host, args),
             "extensions.remove" => extensions::remove(&host, args),
