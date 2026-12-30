@@ -63,6 +63,13 @@ pub(crate) fn run() {
         }
     };
     let binding = Arc::new(hotkey::Binding::new(handle.clone()));
+    let displays = handle.clone();
+    let screen_changes = handle.clone();
+    let _screen_watch = (!headless).then(|| {
+        dupin_mac::window::watch_screen_changes(move || {
+            screen_changes.update(|ui, tx| ui.displays_changed(tx))
+        })
+    });
 
     let prefs = App::new(AppSpec {
         fonts,
@@ -225,7 +232,8 @@ pub(crate) fn run() {
         .on_quit(ui::Ui::stop_child_processes)
         .on_close(ui::Ui::closed)
         .on_reopen(ui::Ui::reopened)
-        .on_focus(ui::Ui::focus_changed);
+        .on_focus(ui::Ui::focus_changed)
+        .on_displays(move |_, _| displays.update(|ui, tx| ui.displays_changed(tx)));
 
     rune::run_windows(move |_| {
         let options = WindowOptions::launcher_panel().macos(|native| native.corner_radius(radius));

@@ -58,12 +58,22 @@ impl Ui {
         );
     }
 
+    pub(crate) fn displays_changed(&mut self, tx: &mut Tx) {
+        if self.shown {
+            self.place_panel(tx);
+        }
+    }
+
     pub(super) fn fit_list(&mut self) {
-        let room = self
-            .screen
-            .map(|screen| screen.list_room(self.theme.panel_width, self.position));
-        let fit = crate::view::list_fit(room, self.rows, f32::from(self.theme.row_height), self.position);
-        self.list_fit = fit;
+        self.list_fit = match self.screen {
+            Some(screen) => screen.list_fit(
+                self.theme.panel_width,
+                self.rows,
+                f32::from(self.theme.row_height),
+                self.position,
+            ),
+            None => crate::view::list_fit(None, self.rows, f32::from(self.theme.row_height), self.position),
+        };
     }
 
     pub(crate) fn panel_room(&self) -> Option<f32> {
@@ -122,6 +132,16 @@ impl PanelScreen {
 
     pub fn list_room(self, width: u16, position: Position) -> f32 {
         panel_offsets(self.frame, self.visible, width, position).list_room
+    }
+
+    fn list_fit(
+        self,
+        width: u16,
+        rows: dupin_core::Rows,
+        row_height: f32,
+        position: Position,
+    ) -> crate::view::ListFit {
+        crate::view::list_fit(Some(self.list_room(width, position)), rows, row_height, position)
     }
 
     pub fn panel_room(self, width: u16, position: Position) -> Option<f32> {
@@ -236,6 +256,20 @@ mod tests {
         for bad in ["", "1440", "1440x", "x900", "0x900", "1440x-1", "wide x tall"] {
             assert_eq!(PanelScreen::parse(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_screen_change_refits_the_list_from_the_new_screens_room() {
+        use dupin_core::Rows;
+        let fit = |value: &str| {
+            PanelScreen::parse(value)
+                .unwrap()
+                .list_fit(680, Rows::Auto, 52.0, Position::Top)
+        };
+        let small = fit("1440x900");
+        let large = fit("1728x2560");
+        assert_ne!(small, large);
+        assert!(large.budget > small.budget);
     }
 
     #[test]
