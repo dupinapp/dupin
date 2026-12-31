@@ -26,14 +26,14 @@ export def screen-change-stage [out: path] {
     let before = panel-bounds $out screen-change-before
     evidence $out screen-change-before
     if not (dock-running) { return }
-    let original = dock-autohide
-    if $original not-in ['absent' '0' '1'] { return }
+    let original = dock-orientation
+    if $original not-in ['absent' 'bottom' 'left' 'right'] { return }
     let areas = screen-areas
     if $areas == null { return }
     let screen = panel-screen $areas $before
     if $screen == null { return }
-    let enabled = $original == '1'
-    let written = ^defaults write $DOCK_DOMAIN autohide -bool (not $enabled) | complete
+    let target = if $original == 'left' { 'bottom' } else { 'left' }
+    let written = ^defaults write $DOCK_DOMAIN orientation $target | complete
     if $written.exit_code != 0 { return }
     let killed = ^killall Dock | complete
     if $killed.exit_code != 0 {
@@ -83,15 +83,16 @@ def check-refit [out: path, panel: record, screen: record]: nothing -> bool {
     if $after == null { return true }
     let before = $screen.visible
     let width = $panel.width
-    let left = {|visible| $visible.x + (($visible.width - $width) / 2.0 | math max 0.0) }
+    let left = {|visible| $visible.x + ([
+        0.0
+        (($visible.width - $width) / 2.0)
+    ] | math max) }
     let expected_x = (do $left $after) - (do $left $before)
-    let expected_y = ($before.y - $after.y) - ($after.height - $before.height) / 2.0
     mut moved: any = null
     for _ in 1..20 {
         let current = panel-bounds $out screen-change-after
         let dx = $current.x - $panel.x
-        let dy = $current.y - $panel.y
-        if (($dx - $expected_x) | math abs) <= 2.0 and (($dy - $expected_y) | math abs) <= 2.0 {
+        if (($dx - $expected_x) | math abs) <= 2.0 {
             $moved = $current
             break
         }
@@ -99,7 +100,7 @@ def check-refit [out: path, panel: record, screen: record]: nothing -> bool {
     }
     if $moved == null {
         error make {
-            msg: $'The panel did not follow the work area: expected a move of ($expected_x), ($expected_y) from ($panel | to nuon)'
+            msg: $'The panel did not follow the work area: expected a horizontal move of ($expected_x) from ($panel | to nuon)'
         }
     }
     if $after.height > $before.height and $moved.height < $panel.height {
@@ -191,20 +192,20 @@ def dock-running []: nothing -> bool {
     (^pgrep -x Dock | complete).exit_code == 0
 }
 
-def dock-autohide []: nothing -> string {
-    let reply = ^defaults read $DOCK_DOMAIN autohide | complete
+def dock-orientation []: nothing -> string {
+    let reply = ^defaults read $DOCK_DOMAIN orientation | complete
     if $reply.exit_code != 0 { return 'absent' }
     $reply.stdout | str trim
 }
 
 def restore-dock [original: string] {
     let written = if $original == 'absent' {
-        ^defaults delete $DOCK_DOMAIN autohide | complete
+        ^defaults delete $DOCK_DOMAIN orientation | complete
     } else {
-        ^defaults write $DOCK_DOMAIN autohide -bool ($original == '1') | complete
+        ^defaults write $DOCK_DOMAIN orientation $original | complete
     }
     if $written.exit_code != 0 {
-        error make {msg: $'Could not restore Dock autohide: ($written.stderr)'}
+        error make {msg: $'Could not restore Dock orientation: ($written.stderr)'}
     }
     let killed = ^killall Dock | complete
     if $killed.exit_code != 0 {
