@@ -124,12 +124,12 @@ def wait-work-area [screen: record]: nothing -> any {
         if $areas != null {
             let now = $areas.screens
             | where {|candidate|
-                (($candidate.frame.x - $frame.x) | math abs) < 1.0
+                ((($candidate.frame.x - $frame.x) | math abs) < 1.0
                 and (($candidate.frame.y - $frame.y) | math abs) < 1.0
                 and (($candidate.frame.width - $frame.width) | math abs) < 1.0
-                and (($candidate.frame.height - $frame.height) | math abs) < 1.0
+                and (($candidate.frame.height - $frame.height) | math abs) < 1.0)
             }
-            | first
+            | get 0?
             if $now != null {
                 let visible = $now.visible
                 if (
@@ -154,12 +154,12 @@ def panel-screen [areas: record, panel: record]: nothing -> any {
         $screen | insert top $top
     }
     | where {|screen|
-        $center_x >= $screen.frame.x
+        ($center_x >= $screen.frame.x
         and $center_x <= ($screen.frame.x + $screen.frame.width)
         and $center_y >= $screen.top
-        and $center_y <= ($screen.top + $screen.frame.height)
+        and $center_y <= ($screen.top + $screen.frame.height))
     }
-    | first
+    | get 0?
 }
 
 def screen-areas []: nothing -> any {
