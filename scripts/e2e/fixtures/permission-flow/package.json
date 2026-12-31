@@ -1,0 +1,16 @@
+{
+	"name": "e2e-permission-flow",
+	"version": "0.1.0",
+	"dupin": {
+		"title": "E2E Permission Flow",
+		"keyword": "e2epermissions",
+		"capabilities": {
+			"storage": {
+				"quotaBytes": 4096
+			},
+			"context": [
+				"frontmost"
+			]
+		}
+	}
+}

@@ -14,6 +14,7 @@ use e2e/files.nu [file-actions-stage finder-tags-stage preferred-apps-stage]
 use e2e/scripts.nu scripts-stage
 use e2e/extension-images.nu extension-images-stage
 use e2e/extension-hide.nu extension-hide-stage
+use e2e/permission-flow.nu permission-flow-stage
 use e2e/audio.nu audio-stage
 use e2e/paste.nu extension-paste-stage
 use e2e/permission-trace.nu traced
@@ -102,6 +103,11 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         kana-stage $out
         settings-fullscreen-stage $out
     }
+    let permissions = $out | path join permission-flow
+    run-suite $app $permissions --record=$record {|out, _cli|
+        permission-flow-stage $out
+    }
+    publish $permissions $out permission-flow-
     print 'e2e: every stage passed'
 }
 

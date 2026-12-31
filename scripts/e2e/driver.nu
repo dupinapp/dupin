@@ -2,6 +2,7 @@ use ../e2e-recording.nu record
 use ../e2e-script-fixtures.nu [prepare-scripts cleanup-scripts]
 use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
+use permission-flow-fixture.nu prepare-permission-flow-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
@@ -64,6 +65,7 @@ export def run-suite [
         let example = $env.PWD | path join examples extensions $name
         cp ($example | path join package.json) ($example | path join main.ts) $target
     }
+    prepare-permission-flow-extension $out
     prepare-sectioned-list-extension $out
     prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out
