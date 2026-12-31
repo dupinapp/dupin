@@ -26,6 +26,7 @@ use e2e/clipboard.nu [clipboard-merge-stage clipboard-stage]
 use e2e/recent-folders.nu recent-folders-stage
 use e2e/kana.nu kana-stage
 use e2e/sectioned-list.nu [sectioned-list-stage]
+use e2e/screen-change.nu screen-change-stage
 use e2e/digit-word-start.nu digit-word-start-stage
 use e2e/action-helpers.nu [action-helpers-stage]
 use e2e/handoff.nu handoff-stage
@@ -53,6 +54,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         extension-images-stage $out
         extension-hide-stage $out
         sectioned-list-stage $out
+        screen-change-stage $out
         digit-word-start-stage $out
         action-helpers-stage $out
         traced $out $cli audio audio:read { audio-stage $out }

@@ -58,12 +58,22 @@ impl Ui {
         );
     }
 
+    pub(crate) fn displays_changed(&mut self, tx: &mut Tx) {
+        if self.shown {
+            self.place_panel(tx);
+        }
+    }
+
     pub(super) fn fit_list(&mut self) {
-        let room = self
-            .screen
-            .map(|screen| screen.list_room(self.theme.panel_width, self.position));
-        let fit = crate::view::list_fit(room, self.rows, f32::from(self.theme.row_height), self.position);
-        self.list_fit = fit;
+        self.list_fit = match self.screen {
+            Some(screen) => screen.list_fit(
+                self.theme.panel_width,
+                self.rows,
+                f32::from(self.theme.row_height),
+                self.position,
+            ),
+            None => crate::view::list_fit(None, self.rows, f32::from(self.theme.row_height), self.position),
+        };
     }
 
     pub(crate) fn panel_room(&self) -> Option<f32> {
@@ -122,6 +132,16 @@ impl PanelScreen {
 
     pub fn list_room(self, width: u16, position: Position) -> f32 {
         panel_offsets(self.frame, self.visible, width, position).list_room
+    }
+
+    fn list_fit(
+        self,
+        width: u16,
+        rows: dupin_core::Rows,
+        row_height: f32,
+        position: Position,
+    ) -> crate::view::ListFit {
+        crate::view::list_fit(Some(self.list_room(width, position)), rows, row_height, position)
     }
 
     pub fn panel_room(self, width: u16, position: Position) -> Option<f32> {

@@ -4,6 +4,8 @@ use std::ptr::NonNull;
 use dupin_core::DisplaySelection;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send};
 use objc2_app_kit::{NSApplication, NSEvent, NSScreen, NSView, NSWorkspace};
 use objc2_foundation::{
     NSArray, NSIntersectionRect, NSMouseInRect, NSNumber, NSPoint, NSRect, NSSize, NSString,
@@ -74,6 +76,39 @@ fn fit_within(frame: NSRect, area: NSRect) -> NSRect {
 
 pub(crate) fn view_is_key(view: &NSView) -> bool {
     view.window().is_some_and(|window| window.isKeyWindow())
+}
+
+pub struct ScreenWatch {
+    token: Retained<AnyObject>,
+}
+
+impl Drop for ScreenWatch {
+    fn drop(&mut self) {
+        // SAFETY: the token is a live observer token returned by NSNotificationCenter.
+        unsafe {
+            let center: Retained<AnyObject> = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let _: () = msg_send![&*center, removeObserver: &*self.token];
+        }
+    }
+}
+
+pub fn watch_screen_changes(f: impl Fn() + 'static) -> Option<ScreenWatch> {
+    let _main = MainThreadMarker::new()?;
+    let block = block2::RcBlock::new(move |_: *mut AnyObject| f());
+    // SAFETY: called on the main thread; addObserverForName:object:queue:usingBlock: returns a
+    // retained opaque observer token.
+    let token: Option<Retained<AnyObject>> = unsafe {
+        let center: Retained<AnyObject> = msg_send![class!(NSNotificationCenter), defaultCenter];
+        let name = NSString::from_str("NSApplicationDidChangeScreenParametersNotification");
+        msg_send![
+            &*center,
+            addObserverForName: &*name,
+            object: std::ptr::null::<AnyObject>(),
+            queue: std::ptr::null::<AnyObject>(),
+            usingBlock: &*block
+        ]
+    };
+    token.map(|token| ScreenWatch { token })
 }
 
 pub struct DisplayGeometry {
