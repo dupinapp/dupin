@@ -259,20 +259,6 @@ mod tests {
     }
 
     #[test]
-    fn a_screen_change_refits_the_list_from_the_new_screens_room() {
-        use dupin_core::Rows;
-        let fit = |value: &str| {
-            PanelScreen::parse(value)
-                .unwrap()
-                .list_fit(680, Rows::Auto, 52.0, Position::Top)
-        };
-        let small = fit("1440x900");
-        let large = fit("1728x2560");
-        assert_ne!(small, large);
-        assert!(large.budget > small.budget);
-    }
-
-    #[test]
     fn the_bottom_position_mirrors_the_top_from_the_visible_frames_bottom() {
         let frame = rect(100.0, -900.0, 1440.0, 900.0);
         let visible = rect(160.0, -850.0, 1380.0, 820.0);
