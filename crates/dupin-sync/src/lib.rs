@@ -2,6 +2,10 @@ mod descriptor;
 mod engine;
 mod error;
 mod folder;
+#[cfg(unix)]
+mod fsx;
+#[cfg(windows)]
+#[path = "fsx_windows.rs"]
 mod fsx;
 mod keys;
 mod passphrase;

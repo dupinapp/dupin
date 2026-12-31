@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use crate::Error;
@@ -9,6 +8,7 @@ pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_PATH_BYTES: usize = 512;
 pub const MAX_DEPTH: usize = 16;
+pub(crate) const MODE_MANIFEST: &str = ".dupin-exec-modes";
 
 pub(crate) struct Listing {
     files: usize,
@@ -80,6 +80,9 @@ fn collision(path: &str) -> Error {
 
 pub(crate) fn check_path(path: &str) -> Result<(), Error> {
     let invalid = |message: &str| Error::new("invalid-package-path", message.to_owned()).file(path);
+    if path.eq_ignore_ascii_case(MODE_MANIFEST) {
+        return Err(invalid("uses a reserved Dupin metadata name"));
+    }
     if path.is_empty() || path.len() > MAX_PATH_BYTES {
         return Err(invalid(&format!("must be 1–{MAX_PATH_BYTES} bytes")));
     }
@@ -97,12 +100,37 @@ pub(crate) fn check_path(path: &str) -> Result<(), Error> {
         if part.eq_ignore_ascii_case(".git") {
             return Err(invalid("must not contain a `.git` folder"));
         }
+        if part.contains(['\\', ':', '<', '>', '"', '|', '?', '*'])
+            || part.ends_with(['.', ' '])
+            || is_windows_device(part)
+        {
+            return Err(invalid("must be a portable name that Windows can store"));
+        }
     }
     Ok(())
 }
 
+fn is_windows_device(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    match upper.as_str() {
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
+        _ => upper
+            .strip_prefix("COM")
+            .or_else(|| upper.strip_prefix("LPT"))
+            .is_some_and(|number| {
+                matches!(
+                    number,
+                    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            }),
+    }
+}
+
 pub(crate) struct Stage {
     pub(crate) root: PathBuf,
+    #[cfg(windows)]
+    modes: std::sync::Mutex<std::collections::BTreeMap<String, bool>>,
 }
 
 impl Stage {
@@ -118,7 +146,11 @@ impl Stage {
         }
         std::fs::create_dir(&root)
             .map_err(|error| Error::io("io-error", format!("create {}", root.display()), error))?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            #[cfg(windows)]
+            modes: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+        })
     }
 
     pub(crate) fn outside_extensions() -> Result<Self, Error> {
@@ -137,14 +169,33 @@ impl Stage {
                 .map_err(|error| Error::io("io-error", format!("create {}", parent.display()), error))?;
         }
         std::fs::write(&target, bytes)
-            .and_then(|()| {
-                std::fs::set_permissions(
-                    &target,
-                    std::fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }),
-                )
-            })
-            .map_err(|error| Error::io("io-error", format!("write {}", target.display()), error))
+            .and_then(|()| set_executable(&target, executable))
+            .map_err(|error| Error::io("io-error", format!("write {}", target.display()), error))?;
+        #[cfg(windows)]
+        {
+            let mut modes = self.modes.lock().unwrap_or_else(|error| error.into_inner());
+            modes.insert(path.to_owned(), executable);
+            let bytes = serde_json::to_vec(&*modes)
+                .map_err(|error| Error::new("io-error", format!("encode package modes: {error}")))?;
+            std::fs::write(self.package().join(MODE_MANIFEST), bytes)
+                .map_err(|error| Error::io("io-error", "write package mode metadata", error))?;
+        }
+        Ok(())
     }
+}
+
+#[cfg(unix)]
+fn set_executable(path: &Path, executable: bool) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(
+        path,
+        std::fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }),
+    )
+}
+
+#[cfg(windows)]
+fn set_executable(_: &Path, _: bool) -> std::io::Result<()> {
+    Ok(())
 }
 
 impl Drop for Stage {
@@ -168,8 +219,31 @@ mod tests {
             ".git/config",
             "x/.GIT/hooks",
             "a\nb",
+            "..\\..\\victim.txt",
+            "lib\\..\\..\\victim.txt",
+            "C:\\Users\\Public\\victim.txt",
+            "C:victim.txt",
+            "\\\\server\\share\\victim.txt",
+            "\\victim.txt",
+            "a/b.js:stream",
+            "nul",
+            "lib/CON.txt",
+            "com1.js",
+            "LPT9",
+            "a/.. ",
+            "trailing.",
         ] {
             assert!(check_path(bad).is_err(), "{bad:?}");
+        }
+        for good in [
+            "lib/console.js",
+            "com10.js",
+            "nullish.js",
+            ".hidden",
+            "a/b.c.js",
+            "a日本.js",
+        ] {
+            assert!(check_path(good).is_ok(), "{good:?}");
         }
         let deep = vec!["d"; MAX_DEPTH + 1].join("/");
         assert!(check_path(&deep).is_err());

@@ -204,9 +204,21 @@ impl Default for HttpConfig {
             user_agent: "Dupin (+https://dupin.app)".to_owned(),
             limits: Limits::default(),
             private_networks: PrivateNetworks::Block,
-            curl: PathBuf::from("/usr/bin/curl"),
+            curl: default_curl(),
         }
     }
+}
+
+#[cfg(unix)]
+fn default_curl() -> PathBuf {
+    PathBuf::from("/usr/bin/curl")
+}
+
+#[cfg(windows)]
+fn default_curl() -> PathBuf {
+    std::env::var_os("SystemRoot")
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
+        .join(r"System32\curl.exe")
 }
 
 #[derive(Clone, Debug, Default)]

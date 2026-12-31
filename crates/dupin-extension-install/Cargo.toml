@@ -13,13 +13,15 @@ dupin-spawn = { workspace = true }
 blake3 = "1.8"
 dupin-broker = { path = "../dupin-broker" }
 flate2 = "1.1"
-libc = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha1_smol = "1.0"
 
 [dev-dependencies]
 tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { workspace = true }
 
 [lints]
 workspace = true

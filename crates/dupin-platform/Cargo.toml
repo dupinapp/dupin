@@ -1,0 +1,18 @@
+[package]
+name = "dupin-platform"
+description = "Platform services for Dupin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+homepage.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dupin-mac = { path = "../dupin-mac" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+dupin-win = { path = "../dupin-win" }
+
+[lints]
+workspace = true

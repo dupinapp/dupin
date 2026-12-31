@@ -1,5 +1,7 @@
+#[cfg(unix)]
 const FILES_ALREADY_OPEN: libc::rlim_t = 8;
 
+#[cfg(unix)]
 pub fn limit_resources() {
     let limits = [
         (libc::RLIMIT_CORE, 0),
@@ -18,6 +20,9 @@ pub fn limit_resources() {
         unsafe { libc::setrlimit(resource, &limit) };
     }
 }
+
+#[cfg(windows)]
+pub fn limit_resources() {}
 
 #[cfg(target_os = "macos")]
 mod platform {
@@ -65,12 +70,49 @@ mod platform {
 
 #[cfg(not(target_os = "macos"))]
 mod platform {
+    #[cfg(windows)]
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    #[cfg(windows)]
+    use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TokenIsAppContainer};
+    #[cfg(windows)]
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
     pub fn inherited() -> bool {
-        false
+        #[cfg(windows)]
+        {
+            let mut token: HANDLE = std::ptr::null_mut();
+            // SAFETY: The current process pseudohandle is valid and `token` receives the opened query handle.
+            if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+                return false;
+            }
+            let mut value = 0u32;
+            let mut returned = 0u32;
+            // SAFETY: `value` and `returned` are valid output storage for TokenIsAppContainer.
+            let result = unsafe {
+                GetTokenInformation(
+                    token,
+                    TokenIsAppContainer,
+                    (&mut value as *mut u32).cast(),
+                    std::mem::size_of::<u32>() as u32,
+                    &mut returned,
+                )
+            };
+            // SAFETY: `token` was returned by OpenProcessToken and is closed exactly once.
+            unsafe { CloseHandle(token) };
+            result != 0 && returned >= std::mem::size_of::<u32>() as u32 && value != 0
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 
     pub fn enter() -> Result<(), String> {
-        Err("extensions need a sandbox, and Dupin has none for this platform yet".into())
+        if inherited() {
+            Ok(())
+        } else {
+            Err("the extension host wasn't started in a Windows AppContainer".into())
+        }
     }
 }
 

@@ -12,9 +12,18 @@ license.workspace = true
 dupin-spawn = { workspace = true }
 dupin-js-runtime = { path = "../dupin-js-runtime" }
 dupin-plugin-protocol = { workspace = true }
-libc = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+	"Win32_Foundation",
+	"Win32_Security",
+	"Win32_System_Threading",
+] }
 
 [features]
 testing = []

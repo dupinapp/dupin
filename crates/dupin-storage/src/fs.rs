@@ -1,4 +1,4 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -90,7 +90,7 @@ pub fn sync_parent(path: &Path) -> io::Result<()> {
 pub fn sync_dir(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     if durable() {
-        File::open(path)?.sync_all()?;
+        fs::File::open(path)?.sync_all()?;
     }
     #[cfg(not(unix))]
     let _ = path;

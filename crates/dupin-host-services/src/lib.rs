@@ -8,6 +8,10 @@ pub mod context;
 pub mod dictionary;
 pub mod effects;
 pub mod exec;
+#[cfg(unix)]
+pub mod files;
+#[cfg(windows)]
+#[path = "files_windows.rs"]
 pub mod files;
 pub mod reminders;
 mod service;
