@@ -37,7 +37,7 @@ tccutil reset All app.dupin.Dupin
 | `~/.config/dupin`                     | `config.jsonc`, [scripts](./features/scripts.md), [extensions](./features/extensions.md), and `extension-grants.toml`  |
 | `~/Library/Application Support/Dupin` | The encrypted store in `storage/`, sync state, and any unfinished file-action copies                                   |
 | `~/Library/Caches/Dupin`              | The calculator's cached exchange rates                                                                                 |
-| `~/Library/Logs/Dupin`                | `dupin.log`                                                                                                            |
+| `~/Library/Logs/Dupin`                | `dupin.log` and crash reports                                                                                          |
 | Keychain: `app.dupin.Dupin.storage`   | The data key (account `data-key`, named "Dupin storage key")                                                           |
 | `defaults` domain `app.dupin.Dupin`   | Whether Dupin has asked for Accessibility, and where you left the Settings and script output windows                   |
 | `tccutil reset`                       | The Accessibility, Automation, Bluetooth, Calendars, Contacts, and Paste from Other Apps answers macOS keeps for Dupin |

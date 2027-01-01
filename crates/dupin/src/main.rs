@@ -26,6 +26,7 @@ mod clipboard;
 mod commands;
 mod composition;
 mod control;
+mod crash;
 mod extension_install;
 mod extensions;
 mod features;
@@ -72,5 +73,6 @@ fn main() {
     if cli::run() {
         return;
     }
+    crash::install();
     app::run();
 }

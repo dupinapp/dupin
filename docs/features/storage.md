@@ -58,6 +58,7 @@ Everything Dupin learns about you belongs in encrypted storage, organized into t
 <summary>Files in the clear that hold no user data</summary>
 
 - `~/Library/Logs/Dupin/dupin.log`: startup issues, updates and failures by kind. It never logs what you typed, result titles or paths, clipboard contents or snippet text; an extension's failure is logged by its code and line only, since its message text comes from the extension.
+- `~/Library/Logs/Dupin/crash-<time>-<pid>.txt`: written when Dupin panics, with its version, the macOS version, the thread, the panic message and where it was raised, a backtrace, and the last 20 lines of `dupin.log`. Only the 10 newest are kept. A report never leaves your Mac on its own: [telemetry](./telemetry.md) doesn't send it, so attach it to a [bug report](https://github.com/dupinapp/dupin/issues/new?template=bug_report.yml) yourself. The panic message can name what Dupin was handling, so read the report before you share it.
 - `~/Library/Caches/Dupin/calculator` (or `$XDG_CACHE_HOME/dupin/calculator`): the European Central Bank's published exchange rates and when they were last fetched.
 - `welcomed`, an empty marker recording that the welcome was shown, and any example shaders that Settings copies into the config folder.
 - `copy-staging/`, while a copy is in progress: links to the destination's staging folder, removed when the copy finishes or on the next launch. The copied file itself goes to its destination as it would without Dupin.
