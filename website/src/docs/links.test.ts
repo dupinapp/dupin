@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { linkedImages, siteUrl } from './links.ts';
-import { isPublished } from './pages.ts';
+import { docRoute, isPublished } from './pages.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const calendar = path.join(root, 'docs/features/calendar.md');
@@ -40,7 +40,7 @@ await test('images outside docs/images that a page links to are listed for the s
 		linkedImages(
 			root,
 			name,
-			'<img src="../assets/logo/dupin.svg" /> ![a](images/usage/search-dark.png) [b](./usage.md) ![c](<../assets/x.png>) <img src="https://example.com/a.png">',
+			'<img src="../assets/logo/dupin.svg" /> ![a](images/usage/search-dark.png) [b](./usage.md) ![c](<../assets/x.png>) <img src="https://example.com/a.png">\n\n`![inline](../assets/inline-example.png)`\n\n```html\n<img src="../assets/example-only.png">\n```',
 		),
 		['assets/logo/dupin.svg', 'assets/x.png'],
 	);
@@ -50,4 +50,12 @@ await test('every feature page is published', () => {
 	for (const file of readdirSync(path.join(root, 'docs/features'))) {
 		assert.ok(isPublished(`features/${file}`), `docs/features/${file} is in no section`);
 	}
+});
+
+await test('Japanese docs use locale-prefixed routes and prefer translated links', () => {
+	const japaneseAdvanced = path.join(root, 'docs/features/advanced.ja.md');
+	assert.ok(isPublished('features/advanced.ja.md'));
+	assert.equal(docRoute('usage.ja.md'), '/ja/');
+	assert.equal(docRoute('features/advanced.ja.md'), '/ja/docs/features/advanced/');
+	assert.equal(siteUrl(root, japaneseAdvanced, '../configuration.md'), '/ja/docs/configuration/');
 });
