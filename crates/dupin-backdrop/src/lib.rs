@@ -3,6 +3,7 @@ use std::sync::Arc;
 use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::render::EffectSite;
 use rune::runtime::Runtime;
+use rune::wgpu;
 
 pub const MARK: u32 = 1;
 const UNIFORM_FLOATS: usize = 28;

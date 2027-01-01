@@ -38,7 +38,7 @@ dupin-panel = { workspace = true }
 libc = { workspace = true }
 rune = { workspace = true, features = ["accessibility", "metal-backend", "svg"] }
 rune-notify = { workspace = true }
-rune-kit = { workspace = true }
+rune-kit = { workspace = true, features = ["extra-widgets"] }
 rune-theme-opencode = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

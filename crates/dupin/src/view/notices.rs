@@ -71,7 +71,7 @@ pub(super) fn panel_notices(parts: &mut Vec<El>, s: &Ui, t: &ResolvedTheme, acce
                         .key("open-accessibility-settings")
                         .role("button")
                         .focusable(true)
-                        .on_press_tx(Ui::open_accessibility_settings)
+                        .on_press(Ui::open_accessibility_settings)
                 })),
         );
     }
@@ -100,7 +100,7 @@ pub(super) fn panel_notices(parts: &mut Vec<El>, s: &Ui, t: &ResolvedTheme, acce
                             .focusable(true)
                             .font(t.font(type_::TITLE))
                             .color(accent)
-                            .on_press_tx(Ui::open_accessibility_settings)
+                            .on_press(Ui::open_accessibility_settings)
                     }),
                 ),
         );

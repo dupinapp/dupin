@@ -1107,8 +1107,10 @@ fn render(response: dupin_plugin_protocol::Response, output: &str) {
         },
     ))
     .init(move || response);
-    let mut args = rune::tooling::Args::default();
-    args.snap = Some(output.into());
+    let args = rune::tooling::Args {
+        snap: Some(output.into()),
+        ..Default::default()
+    };
     rune::tooling::headless(app, args);
 }
 #[cfg(test)]
