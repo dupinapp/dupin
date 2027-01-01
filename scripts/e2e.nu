@@ -22,6 +22,7 @@ use e2e/reminders.nu reminders-stage
 use e2e/extension-consent.nu [extension-consent-stage saved-data-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
+use e2e/sync.nu sync-stage
 use e2e/calendar.nu calendar-stage
 use e2e/clipboard.nu [clipboard-merge-stage clipboard-stage]
 use e2e/recent-folders.nu recent-folders-stage
@@ -67,6 +68,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         text-preference-stage $out $cli
         extension-privacy-stage $out $cli
         with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { cli-stage $out $cli.binary }
+        with-env {XDG_RUNTIME_DIR: $cli.runtime, XDG_DATA_HOME: $cli.data} { sync-stage $out $cli.binary }
         settings-focus-loss-stage $out
     }
     let row_shortcut = $out | path join row-shortcut

@@ -8,6 +8,7 @@ mod bundle_names;
 mod calendar;
 pub mod clipboard;
 pub mod clock;
+pub mod confirm;
 mod contacts;
 pub mod dictionary;
 pub mod file_ops;

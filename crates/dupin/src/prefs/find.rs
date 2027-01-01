@@ -762,6 +762,16 @@ mod tests {
                 "Turn On Sync",
             ),
             (
+                Some(serde_json::json!({"on": true})),
+                Some("Rotate Vault Key"),
+                "Enter the new passphrase",
+            ),
+            (
+                Some(serde_json::json!({"on": true, "needs_new_passphrase": true})),
+                Some("Enter the new passphrase"),
+                "Rotate Vault Key",
+            ),
+            (
                 Some(serde_json::json!({"leaving": true})),
                 Some("Turning off"),
                 "Turn Off Sync",

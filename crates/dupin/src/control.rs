@@ -83,6 +83,9 @@ pub enum SyncAction {
         passphrase: Option<String>,
     },
     Off {},
+    Rotate {
+        passphrase: Option<String>,
+    },
     RemoveDevice {
         device: String,
     },
@@ -212,6 +215,11 @@ pub fn validate(request: &Request) -> io::Result<()> {
         {
             Err(io::Error::other("invalid sync folder or passphrase"))
         }
+        Command::Sync {
+            action: SyncAction::Rotate {
+                passphrase: Some(text),
+            },
+        } if text.len() > 1024 => Err(io::Error::other("invalid sync passphrase")),
         Command::Sync {
             action: SyncAction::RemoveDevice { device },
         } if device.len() != 32 => Err(io::Error::other("invalid device ID")),

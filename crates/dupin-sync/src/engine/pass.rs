@@ -26,6 +26,7 @@ struct Pass<'a> {
     participants: BTreeSet<DeviceId>,
     leavers: BTreeSet<DeviceId>,
     ignored: BTreeSet<DeviceId>,
+    descriptors_pending: bool,
     files_outside_ignored_devices: Vec<usize>,
 }
 
@@ -115,7 +116,8 @@ impl Engine {
         let ignored: BTreeSet<DeviceId> = leavers
             .iter()
             .filter(|device| {
-                adopted(&self.own, device)
+                !self.descriptors_pending
+                    && adopted(&self.own, device)
                     && participants
                         .iter()
                         .all(|participant| adopted(&others[participant], device))
@@ -144,6 +146,7 @@ impl Engine {
             participants,
             leavers,
             ignored,
+            descriptors_pending: self.descriptors_pending,
             files_outside_ignored_devices,
         })
     }
@@ -452,7 +455,7 @@ impl Pass<'_> {
                 .files()
                 .filter(|other| other.version.id == version.id)
                 .all(|other| other.version.stamp >= version.stamp);
-            if old_enough && acknowledged && no_older {
+            if old_enough && acknowledged && no_older && !self.descriptors_pending {
                 self.own_dir.remove(&found.name)?;
                 self.store().forget_version(&version.id, version.stamp)?;
                 report.removed += 1;

@@ -5,6 +5,10 @@ use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use zeroize::Zeroizing;
 
 pub fn ask(message: &str, detail: &str, confirm: &str) -> Option<Zeroizing<String>> {
+    ask_allowing_empty(message, detail, confirm).filter(|typed| !typed.is_empty())
+}
+
+pub fn ask_allowing_empty(message: &str, detail: &str, confirm: &str) -> Option<Zeroizing<String>> {
     let mtm = MainThreadMarker::new()?;
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(message));
@@ -22,5 +26,5 @@ pub fn ask(message: &str, detail: &str, confirm: &str) -> Option<Zeroizing<Strin
     let answer = alert.runModal();
     let typed = Zeroizing::new(field.stringValue().to_string());
     field.setStringValue(&NSString::from_str(""));
-    (answer == NSAlertFirstButtonReturn && !typed.is_empty()).then_some(typed)
+    (answer == NSAlertFirstButtonReturn).then_some(typed)
 }

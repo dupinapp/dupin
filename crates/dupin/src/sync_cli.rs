@@ -32,8 +32,29 @@ pub fn with_passphrase(action: SyncAction, from_stdin: bool) -> Result<SyncActio
             })?,
             folder: absolute(folder)?,
         },
+        SyncAction::Rotate { .. } => SyncAction::Rotate {
+            passphrase: read_new(from_stdin)?,
+        },
         other => other,
     })
+}
+
+fn read_new(from_stdin: bool) -> Result<Option<String>, String> {
+    if from_stdin {
+        return read_line(&mut io::stdin().lock()).map(Some);
+    }
+    if !io::stdin().is_terminal() {
+        return Ok(None);
+    }
+    let first = prompt("New passphrase (Return to have Dupin make one): ")?;
+    if first.is_empty() {
+        return Ok(None);
+    }
+    let again = prompt("Repeat the new passphrase: ")?;
+    if first != again {
+        return Err("the two passphrases differ; nothing was changed".into());
+    }
+    Ok(Some(first))
 }
 
 fn absolute(folder: Option<String>) -> Result<Option<String>, String> {
@@ -86,7 +107,9 @@ fn prompt(text: &str) -> Result<String, String> {
 pub fn print(reply: &Value) {
     if let Some(passphrase) = reply.get("passphrase").and_then(Value::as_str) {
         println!("Recovery passphrase: {passphrase}");
-        println!("Write it down: another Mac needs it to join, and Dupin shows it only once.");
+        println!(
+            "Write it down: another Mac needs it to join or to move to a new key, and Dupin shows it only once."
+        );
     }
     let on = reply.get("on").and_then(Value::as_bool).unwrap_or(false);
     println!("Sync: {}", if on { "on" } else { "off" });
@@ -97,6 +120,14 @@ pub fn print(reply: &Value) {
     }
     if let Some(problem) = reply.get("problem").and_then(Value::as_str) {
         println!("Problem: {problem}");
+    }
+    if reply.get("needs_new_passphrase").and_then(Value::as_bool) == Some(true) {
+        println!(
+            "The vault key was rotated on another Mac. This Mac keeps working but doesn't sync; run `dupin sync join` and enter the new passphrase."
+        );
+    }
+    if reply.get("moving_to_new_key").and_then(Value::as_bool) == Some(true) {
+        println!("This Mac is moving its data to the new vault key.");
     }
     let Some(last) = reply.get("last").filter(|last| !last.is_null()) else {
         return;
@@ -110,7 +141,6 @@ pub fn print(reply: &Value) {
             "newer_format",
             "A newer Dupin wrote to the folder; update to sync.",
         ),
-        ("newer_epoch", "The vault key was rotated on another Mac."),
         ("reminted", "This Mac took a new device ID."),
     ] {
         if last.get(flag).and_then(Value::as_bool) == Some(true) {
@@ -131,6 +161,13 @@ pub fn print(reply: &Value) {
         }
         if device.get("retired").and_then(Value::as_bool) == Some(true) {
             notes.push("removed");
+        }
+        let epoch = |value: &Value| value.get("epoch").and_then(Value::as_u64);
+        if epoch(device)
+            .zip(epoch(reply))
+            .is_some_and(|(theirs, ours)| theirs < ours)
+        {
+            notes.push("still on the old key");
         }
         let notes = match notes.is_empty() {
             true => String::new(),

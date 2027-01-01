@@ -3,7 +3,7 @@ use zeroize::Zeroizing;
 
 use dupin_storage::{DataKey, VaultKey};
 
-use crate::error::Error;
+use crate::error::{Error, RotationRefusal};
 use crate::fsx::{hex, unhex};
 use crate::keys::SharedKeyStore;
 use crate::passphrase::Passphrase;
@@ -226,6 +226,15 @@ impl VaultHeader {
         })
     }
 
+    pub(crate) fn outranks(&self, other: &VaultHeader) -> bool {
+        self.id == other.id
+            && (self.epoch > other.epoch || (self.epoch == other.epoch && self.tiebreak() < other.tiebreak()))
+    }
+
+    fn tiebreak(&self) -> Vec<u8> {
+        [self.check.nonce.as_slice(), &self.check.ciphertext].concat()
+    }
+
     pub(crate) fn encode(&self) -> Vec<u8> {
         let json = HeaderJson {
             vault: hex(&self.id),
@@ -355,6 +364,40 @@ pub fn new_vault_key() -> Result<VaultKey, Error> {
     Ok(VaultKey::new(seal::random::<16>(), 1, DataKey::generate()?)?)
 }
 
+pub fn next_epoch_key(current: &VaultKey) -> Result<VaultKey, Error> {
+    let epoch = current
+        .epoch()
+        .checked_add(1)
+        .ok_or(Error::Rotation(RotationRefusal::EpochsExhausted))?;
+    Ok(VaultKey::new(current.id(), epoch, DataKey::generate()?)?)
+}
+
+pub fn current_header(headers: &[VaultHeader], vault: [u8; 16]) -> Option<&VaultHeader> {
+    headers
+        .iter()
+        .filter(|header| header.id == vault)
+        .reduce(|best, header| if header.outranks(best) { header } else { best })
+}
+
+pub fn open_header(
+    header: &VaultHeader,
+    passphrase: Option<&Passphrase>,
+    shared: Option<&dyn SharedKeyStore>,
+) -> Result<VaultKey, Error> {
+    if let Some(shared) = shared
+        && let Some(key) = shared.load(header.id, header.epoch)?
+    {
+        let key = VaultKey::new(header.id, header.epoch, key)?;
+        if header.verify(&key) {
+            return Ok(key);
+        }
+    }
+    match passphrase {
+        Some(passphrase) => header.unwrap(passphrase),
+        None => Err(Error::KeyUnavailable),
+    }
+}
+
 pub fn open_winner(
     headers: &[VaultHeader],
     passphrase: Option<&Passphrase>,
@@ -365,26 +408,9 @@ pub fn open_winner(
         .map(|header| header.id)
         .min()
         .ok_or(Error::NoVault)?;
-    let mut candidates: Vec<&VaultHeader> = headers.iter().filter(|header| header.id == winner).collect();
-    candidates.sort_by_key(|header| std::cmp::Reverse(header.epoch));
-    let mut last = Error::KeyUnavailable;
-    for header in candidates {
-        if let Some(shared) = shared
-            && let Some(key) = shared.load(header.id, header.epoch)?
-        {
-            let key = VaultKey::new(header.id, header.epoch, key)?;
-            if header.verify(&key) {
-                return Ok((key, header.clone()));
-            }
-        }
-        if let Some(passphrase) = passphrase {
-            match header.unwrap(passphrase) {
-                Ok(key) => return Ok((key, header.clone())),
-                Err(error) => last = error,
-            }
-        }
-    }
-    Err(last)
+    let header = current_header(headers, winner).ok_or(Error::NoVault)?;
+    let key = open_header(header, passphrase, shared)?;
+    Ok((key, header.clone()))
 }
 
 #[cfg(test)]
