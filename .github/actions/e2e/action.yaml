@@ -22,6 +22,13 @@ runs:
     - shell: bash
       run: tar -xzf "$RUNNER_TEMP/e2e-app/Dupin.app.tar.gz" -C "$RUNNER_TEMP/e2e-app"
 
+    - name: Reset Calendar access for the isolated E2E app
+      shell: bash
+      run: |
+        app="$RUNNER_TEMP/e2e-app/Dupin.app"
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+        tccutil reset Calendar app.dupin.Dupin
+
     - shell: bash
       run: nix run --inputs-from . nixpkgs#just -- e2e "$RUNNER_TEMP/e2e-app/Dupin.app" --record
 
