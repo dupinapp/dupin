@@ -1,6 +1,6 @@
 use dupin_broker::{
-    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, Request,
-    WindowsAccess,
+    AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess,
+    ExtensionsAccess, Request, WindowsAccess,
 };
 use dupin_host_services::reminders::MAX_REMINDERS;
 use serde_json::Value;
@@ -8,7 +8,8 @@ use serde_json::Value;
 use super::Host;
 use crate::call::reminders;
 use crate::services::{
-    Apps, Audio, Bluetooth, Calculator, Clipboard, Contacts, Context, Dictionary, Reminders, Windows,
+    Apps, Audio, Bluetooth, Calculator, Clipboard, Contacts, Context, Dictionary, Extensions, Reminders,
+    Windows,
 };
 use crate::{Failure, Services};
 
@@ -24,6 +25,8 @@ pub(super) const CLIPBOARD: Source<dyn Clipboard> =
 pub(super) const CONTACTS: Source<dyn Contacts> =
     Source(Request::Contacts(ContactsAccess::Read), |s| &*s.contacts);
 pub(super) const DICTIONARY: Source<dyn Dictionary> = Source(Request::DictionaryLookup, |s| &*s.dictionary);
+pub(super) const EXTENSIONS: Source<dyn Extensions> =
+    Source(Request::Extensions(ExtensionsAccess::Read), |s| &*s.extensions);
 pub(super) const WINDOWS: Source<dyn Windows> =
     Source(Request::Windows(WindowsAccess::Read), |s| &*s.windows);
 pub(super) const WINDOW_LIST: Source<dyn Windows> =

@@ -19,6 +19,7 @@ use e2e/audio.nu audio-stage
 use e2e/paste.nu extension-paste-stage
 use e2e/permission-trace.nu traced
 use e2e/reminders.nu reminders-stage
+use e2e/extensions.nu extensions-stage
 use e2e/extension-consent.nu [extension-consent-stage saved-data-stage source-review-stage]
 use e2e/extension-privacy.nu extension-privacy-stage
 use e2e/cli.nu cli-stage
@@ -61,6 +62,7 @@ def "main run" [app: path, --out: path = 'target/e2e', --record] {
         traced $out $cli audio audio:read { audio-stage $out }
         extension-paste-stage $out
         reminders-stage $out
+        extensions-stage $out
         extension-consent-stage $out
         source-review-stage $out $cli
         saved-data-stage $out $cli

@@ -2,6 +2,7 @@ mod change;
 pub(super) mod choices;
 mod clipboard;
 mod exec;
+mod extensions;
 mod files;
 mod http;
 pub(super) mod links;

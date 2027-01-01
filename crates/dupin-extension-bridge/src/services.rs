@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use dupin_extension_http as http;
 use dupin_host_services::clipboard::Write;
-use dupin_host_services::{Authority, apps, audio, bluetooth, calendar, exec, windows};
+use dupin_host_services::{Authority, apps, audio, bluetooth, calendar, exec, extensions, windows};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -244,6 +244,88 @@ fn json(value: impl Serialize) -> Result<Value, Failure> {
     serde_json::to_value(value).map_err(|error| Failure::new("failed", error.to_string()))
 }
 
+pub trait Extensions: Send + Sync {
+    fn list(&self) -> Result<Vec<extensions::Package>, Failure>;
+    fn search(&self, query: &str, deadline: Instant) -> Result<extensions::Found, Failure>;
+    fn sync(
+        &self,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure>;
+    fn install(
+        &self,
+        source: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure>;
+    fn update(
+        &self,
+        name: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure>;
+    fn remove(
+        &self,
+        name: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Package, Failure>;
+}
+
+impl<P: extensions::Packages> Extensions for extensions::Service<P> {
+    fn list(&self) -> Result<Vec<extensions::Package>, Failure> {
+        Ok(extensions::Service::list(self)?)
+    }
+    fn search(&self, query: &str, deadline: Instant) -> Result<extensions::Found, Failure> {
+        Ok(extensions::Service::search(self, query, deadline)?)
+    }
+    fn sync(
+        &self,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure> {
+        Ok(extensions::Service::sync(self, caller, deadline, authority)?)
+    }
+    fn install(
+        &self,
+        source: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure> {
+        Ok(extensions::Service::install(
+            self, source, caller, deadline, authority,
+        )?)
+    }
+    fn update(
+        &self,
+        name: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure> {
+        Ok(extensions::Service::update(
+            self, name, caller, deadline, authority,
+        )?)
+    }
+    fn remove(
+        &self,
+        name: &str,
+        caller: &str,
+        deadline: Instant,
+        authority: Authority<'_>,
+    ) -> Result<extensions::Package, Failure> {
+        Ok(extensions::Service::remove(
+            self, name, caller, deadline, authority,
+        )?)
+    }
+}
+
 pub trait Bluetooth: Send + Sync {
     fn devices(&self) -> Result<Value, Failure>;
     fn set_connected(
@@ -448,6 +530,50 @@ impl Reminders for Unavailable {
     }
 }
 
+impl Extensions for Unavailable {
+    fn list(&self) -> Result<Vec<extensions::Package>, Failure> {
+        Err(self.failure())
+    }
+    fn search(&self, _query: &str, _deadline: Instant) -> Result<extensions::Found, Failure> {
+        Err(self.failure())
+    }
+    fn sync(
+        &self,
+        _caller: &str,
+        _deadline: Instant,
+        _authority: Authority<'_>,
+    ) -> Result<extensions::Synced, Failure> {
+        Err(self.failure())
+    }
+    fn install(
+        &self,
+        _source: &str,
+        _caller: &str,
+        _deadline: Instant,
+        _authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure> {
+        Err(self.failure())
+    }
+    fn update(
+        &self,
+        _name: &str,
+        _caller: &str,
+        _deadline: Instant,
+        _authority: Authority<'_>,
+    ) -> Result<extensions::Change, Failure> {
+        Err(self.failure())
+    }
+    fn remove(
+        &self,
+        _name: &str,
+        _caller: &str,
+        _deadline: Instant,
+        _authority: Authority<'_>,
+    ) -> Result<extensions::Package, Failure> {
+        Err(self.failure())
+    }
+}
+
 impl Bluetooth for Unavailable {
     fn devices(&self) -> Result<Value, Failure> {
         Err(self.failure())
@@ -487,6 +613,7 @@ pub struct Services {
     pub audio: Box<dyn Audio>,
     pub contacts: Box<dyn Contacts>,
     pub bluetooth: Box<dyn Bluetooth>,
+    pub extensions: Box<dyn Extensions>,
     pub reminders: Box<dyn Reminders>,
 }
 
@@ -508,6 +635,7 @@ impl Services {
             audio: Box::new(Unavailable("sound devices aren't available")),
             contacts: Box::new(Unavailable("contacts aren't available")),
             bluetooth: Box::new(Unavailable("Bluetooth devices aren't available")),
+            extensions: Box::new(Unavailable("installed extensions aren't available")),
             reminders: Box::new(Unavailable("reminders aren't available")),
         }
     }
@@ -838,6 +966,40 @@ pub(crate) mod fixture {
         fn get(&self, id: &str) -> Result<Value, Failure> {
             Ok(serde_json::to_value(self.0.get(id)?).unwrap())
         }
+    }
+
+    pub(crate) fn extensions() -> super::extensions::Service<super::extensions::Fixture> {
+        let package = |name: &str, version: &str| super::extensions::Package {
+            name: name.into(),
+            version: version.into(),
+            keyword: Some(name.into()),
+            source: format!("github:someone/{name}"),
+            commit: None,
+            state: super::extensions::State::Installed,
+            requested: Vec::new(),
+        };
+        let missing = |name: &str, version: &str| super::extensions::Package {
+            state: super::extensions::State::Missing,
+            ..package(name, version)
+        };
+        let found = super::extensions::Repository {
+            owner: "someone".into(),
+            repo: "word-count".into(),
+            source: "github:someone/word-count".into(),
+            description: Some("Counts words".into()),
+            stars: 3,
+            pushed: None,
+            default_branch: "main".into(),
+            package: None,
+            problem: Some("no package.json".into()),
+        };
+        super::extensions::Service::new(
+            super::extensions::Fixture::new(
+                vec![missing("notes", "1.0.0"), missing("weather", "1.0.0")],
+                vec![package("notes", "1.1.0"), package("word-count", "0.1.0")],
+            )
+            .with_found(vec![found]),
+        )
     }
 
     pub(crate) struct Apps(super::apps::Service<super::apps::Fixture>);

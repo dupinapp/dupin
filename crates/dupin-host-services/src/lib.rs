@@ -8,6 +8,7 @@ pub mod context;
 pub mod dictionary;
 pub mod effects;
 pub mod exec;
+pub mod extensions;
 pub mod files;
 pub mod reminders;
 mod service;

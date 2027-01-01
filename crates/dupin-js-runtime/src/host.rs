@@ -368,6 +368,27 @@ export const bluetooth = Object.freeze({
 	},
 });
 
+export const extensions = Object.freeze({
+	async list() {
+		return (await call('extensions.list', {})).packages;
+	},
+	async search(query) {
+		return (await call('extensions.search', { query })).found;
+	},
+	async sync() {
+		return (await call('extensions.sync', {})).synced;
+	},
+	async install(source) {
+		return (await call('extensions.install', { source })).change;
+	},
+	async update(name) {
+		return (await call('extensions.update', { name })).change;
+	},
+	async remove(name) {
+		return (await call('extensions.remove', { name })).removed;
+	},
+});
+
 export const context = Object.freeze({
 	async frontmost() {
 		return (await call('context.frontmost', {})).app;

@@ -1,0 +1,19 @@
+{
+	"name": "extension-manager",
+	"version": "0.1.0",
+	"private": true,
+	"dupin": {
+		"title": "Extensions",
+		"keyword": "ext",
+		"icon": "sf:puzzlepiece",
+		"main": "main.ts",
+		"emptyQuery": true,
+		"capabilities": {
+			"extensions": [
+				"read",
+				"install",
+				"remove"
+			]
+		}
+	}
+}

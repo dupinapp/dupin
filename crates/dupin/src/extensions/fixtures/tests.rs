@@ -1170,6 +1170,7 @@ fn every_example_with_fixtures_passes_them() {
             "colour",
             "date-time",
             "docker",
+            "extension-manager",
             "github-work",
             "identifiers",
             "menu-search",

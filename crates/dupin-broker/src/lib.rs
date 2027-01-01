@@ -27,8 +27,8 @@ pub use os_access::OsAccess;
 pub use request::Request;
 pub use scope::{
     AppsAccess, AudioAccess, BluetoothAccess, ClipboardAccess, ContactsAccess, ContextAccess, DeclaredPath,
-    FilesAccess, FilesKind, Method, Origin, OsPermission, PackageId, RemindersAccess, Revision, RowField,
-    RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess, displayable,
+    ExtensionsAccess, FilesAccess, FilesKind, Method, Origin, OsPermission, PackageId, RemindersAccess,
+    Revision, RowField, RowKind, Scope, ScopeKey, ScopeName, StorageOp, WindowsAccess, displayable,
 };
 pub use storage::StorageBounds;
 pub use store::{Base, Local, LocalStore, MemoryLocal, StoreError};

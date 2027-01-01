@@ -699,6 +699,13 @@ declare module 'dupin' {
 		 */
 		bluetooth?: ('read' | 'connect')[];
 		/**
+		 * `read` lists the extensions installed with `dupin ext install` and searches GitHub for
+		 * more; `install` installs one from GitHub or an https:// Git URL, updates one installed
+		 * and restores those whose files changed or went missing; `remove` removes one with its
+		 * grants and stored data. `install` and `remove` need an action the user chose.
+		 */
+		extensions?: ('read' | 'install' | 'remove')[];
+		/**
 		 * `read` lists the reminders not yet completed and those completed in the last
 		 * `completedDays` (0–366, 0 by default); `complete` marks one completed, from an action the
 		 * user chose. Both need macOS Reminders access.
@@ -1273,6 +1280,109 @@ declare module 'dupin' {
 		quit(app: AppTarget): Promise<AppOutcome | null>;
 		/** Needs `control`, and an action the user chose. */
 		forceQuit(app: AppTarget): Promise<AppOutcome | null>;
+	};
+
+	/** An extension installed with `dupin ext install`, as `dupin ext list` shows it. */
+	export interface InstalledExtension {
+		readonly name: string;
+		readonly version: string;
+		readonly keyword?: string | null;
+		/** Where it came from, such as `github:owner/repo`. */
+		readonly source: string;
+		/** The Git commit it was installed from. */
+		readonly commit?: string | null;
+		/** `missing` when its folder is gone; `modified` when its files changed since. */
+		readonly state: 'installed' | 'missing' | 'modified';
+		/** The scopes its manifest requests, which nobody has granted yet on install. */
+		readonly requested: string[];
+	}
+
+	/** What installing or updating did; `changed` is false when it was already up to date. */
+	export interface ExtensionChange {
+		readonly package: InstalledExtension;
+		readonly changed: boolean;
+		/** Scopes the new version requests that the old one didn't. */
+		readonly added: string[];
+		/** Scopes the old version requested that the new one doesn't. */
+		readonly removed: string[];
+	}
+
+	/** A package's manifest as a search read it from the repository's default branch. */
+	export interface FoundManifest {
+		readonly name: string;
+		readonly version: string;
+		readonly title: string;
+		readonly keyword?: string | null;
+		readonly shaders: string[];
+		/** The scopes it requests; installing grants none of them. */
+		readonly requested: string[];
+	}
+
+	/** A GitHub repository tagged `dupin-extension`. Nobody reviewed it. */
+	export interface FoundRepository {
+		readonly owner: string;
+		readonly repo: string;
+		/** `github:owner/repo`, ready for `extensions.install`. */
+		readonly source: string;
+		readonly description?: string | null;
+		readonly stars: number;
+		/** The day of the last push, such as `2026-10-01`. */
+		readonly pushed?: string | null;
+		readonly defaultBranch: string;
+		/** `null` when its `package.json` couldn't be read as a package; `problem` says why. */
+		readonly package?: FoundManifest | null;
+		readonly problem?: string | null;
+	}
+
+	/** What `dupin ext search` lists: at most 20 repositories, those with the most stars first. */
+	export interface FoundExtensions {
+		/** How many repositories GitHub matched, which may be more than it listed. */
+		readonly total: number;
+		/** GitHub stopped searching early, so some repositories may be missing. */
+		readonly incomplete: boolean;
+		readonly repositories: FoundRepository[];
+	}
+
+	/** What restoring did: one change for each package put back, and why any others weren't. */
+	export interface ExtensionsSync {
+		readonly restored: ExtensionChange[];
+		readonly failed: { readonly name: string; readonly message: string }[];
+	}
+
+	/**
+	 * `extensions` capability: what `dupin ext list`, `search`, `install`, `update`, `sync` and `remove` do. It
+	 * reaches only extensions installed with `dupin ext install`, never bundled ones or those
+	 * Home Manager installed, and never the calling package itself. Installing turns nothing on
+	 * and grants nothing; the user still does both in Settings. One deadline bounds the whole
+	 * call, lock wait and every fetch included, and fails with `timeout` when it runs out.
+	 */
+	export const extensions: {
+		/** Needs `read`; may run while the user types. */
+		list(): Promise<InstalledExtension[]>;
+		/**
+		 * Searches GitHub for repositories tagged `dupin-extension` that match `query`; an empty
+		 * query lists the most starred. Needs `read`. A search repeated within 10 minutes is
+		 * answered from the last one; extensions together may search GitHub 10 times a minute,
+		 * and fail with `rate-limited` past that. A search waits on the network, so run it from
+		 * an action rather than on every keystroke.
+		 */
+		search(query: string): Promise<FoundExtensions>;
+		/**
+		 * Restores every installed package whose folder is missing or whose files changed, from
+		 * the commit it was installed from, like `dupin ext sync`; the calling package is left
+		 * as it is. Needs `install`, and an action the user chose.
+		 */
+		sync(): Promise<ExtensionsSync>;
+		/**
+		 * Installs from `github:owner/repo[@ref]` or an https:// Git URL. Installing a package
+		 * already installed from the same source updates it. Needs `install`, and an action the
+		 * user chose.
+		 */
+		install(source: string): Promise<ExtensionChange>;
+		/** Updates one installed package to its newest version. Needs `install`, and an action the user chose. */
+		update(name: string): Promise<ExtensionChange>;
+		/** Removes one installed package, its grants and its stored data. Needs `remove`, and an action the user chose. */
+		remove(name: string): Promise<InstalledExtension>;
 	};
 
 	/** How a sound device connects to the Mac. */

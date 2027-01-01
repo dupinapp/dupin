@@ -367,36 +367,37 @@ The `dupin` crate's `extensions::overrides` test takes each package in `extensio
 
 The repository's [`examples/extensions`](../../examples/extensions) holds packages that don't ship with Dupin. Each one is a working extension that you can install as it is or copy, and CI replays its fixtures with `dupin ext test`, so a change to the SDK can't break one unnoticed.
 
-| Extension                                                     | Keyword     | What it does                                                                      |
-| ------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
-| [Processes](./processes.md)                                   | `proc`      | Lists running processes, and stops one.                                           |
-| [Ports](./ports.md)                                           | `port`      | Lists listening ports and what holds each.                                        |
-| [Repositories](./repo.md)                                     | `repo`      | Opens your Git repositories in an editor or terminal.                             |
-| [Window Management](./window-management.md)                   | `window`    | Moves and resizes the focused window.                                             |
-| [Window Switcher](../../examples/extensions/window-switcher/) | `win`       | Switches to an open window by its title or app.                                   |
-| [Menu Search](../../examples/extensions/menu-search/)         | `menu`      | Runs a menu command of the app you came from.                                     |
-| [Audio](../../examples/extensions/audio/)                     | `audio`     | Chooses the sound output and input, and sets the volume.                          |
-| [Bluetooth](../../examples/extensions/bluetooth/)             | `bt`        | Lists paired Bluetooth devices, and connects or disconnects one.                  |
-| [Shortcuts](../../examples/extensions/shortcuts/)             | `sc`        | Searches your macOS shortcuts, and runs one after confirmation.                   |
-| Reminders                                                     | `rem`       | Lists the reminders still to do, and completes one.                               |
-| Notes                                                         | `note`      | Keeps notes in a list, with a form to add and edit them.                          |
-| Word Count                                                    | `wc`        | Counts the words typed after its keyword.                                         |
-| [Date and Time](../../examples/extensions/date-time/)         | `dt`        | Converts dates, times and epoch numbers across UTC, local time, London and Tokyo. |
-| [Colour](../../examples/extensions/colour/)                   | `colour`    | Converts between HEX, RGB and OKLCH.                                              |
-| [Identifiers](../../examples/extensions/identifiers/)         | `uuid`      | Makes UUIDs and ULIDs for test data.                                              |
-| [Unicode](../../examples/extensions/unicode/)                 | `unicode`   | Shows the code points of text, invisible characters included.                     |
-| [GitHub Work](../../examples/extensions/github-work/)         | `ghw`       | Searches your open pull requests and issues, and shows checks on request.         |
-| [SSH Aliases](../../examples/extensions/ssh/)                 | `ssh`       | Copies host aliases, or opens a connection after confirmation.                    |
-| [Tailscale Devices](../../examples/extensions/tailscale/)     | `tailscale` | Copies peer names and addresses, or starts SSH after confirmation.                |
-| [Worktrees](../../examples/extensions/worktree/)              | `wt`        | Finds checked-out branches and linked worktrees of ghq repositories.              |
-| [Bookmarks](../../examples/extensions/bookmarks/)             | `bm`        | Searches a Chromium bookmarks file you choose.                                    |
-| [URL Router](../../examples/extensions/url-router/)           | `route`     | Opens an HTTP(S) link in Safari or a Chrome profile.                              |
-| [Browser Tabs](../../examples/extensions/browser-tabs/)       | `tabs`      | Searches normal Chrome and Brave tabs, and switches to one.                       |
-| [ccusage Daily](../../examples/extensions/ccusage/)           | `ccusage`   | Shows daily Claude Code token totals and estimated costs from ccusage.            |
-| [Docker Containers](../../examples/extensions/docker/)        | `docker`    | Lists local Docker containers, and starts or stops one after confirmation.        |
-| [T3 Code Threads](../../examples/extensions/t3/)              | `t3`        | Searches one project's T3 Code threads and copies or opens a thread link.         |
-| [Clipboard Queue](../../examples/extensions/clipboard-queue/) | `queue`     | Adds text on request and pastes entries in order.                                 |
-| [Text Tools](../../examples/extensions/text-tools/)           | `transform` | Formats JSON, transforms links or extracts matches from clipboard text.           |
+| Extension                                                         | Keyword     | What it does                                                                      |
+| ----------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
+| [Processes](./processes.md)                                       | `proc`      | Lists running processes, and stops one.                                           |
+| [Ports](./ports.md)                                               | `port`      | Lists listening ports and what holds each.                                        |
+| [Repositories](./repo.md)                                         | `repo`      | Opens your Git repositories in an editor or terminal.                             |
+| [Window Management](./window-management.md)                       | `window`    | Moves and resizes the focused window.                                             |
+| [Window Switcher](../../examples/extensions/window-switcher/)     | `win`       | Switches to an open window by its title or app.                                   |
+| [Menu Search](../../examples/extensions/menu-search/)             | `menu`      | Runs a menu command of the app you came from.                                     |
+| [Audio](../../examples/extensions/audio/)                         | `audio`     | Chooses the sound output and input, and sets the volume.                          |
+| [Bluetooth](../../examples/extensions/bluetooth/)                 | `bt`        | Lists paired Bluetooth devices, and connects or disconnects one.                  |
+| [Shortcuts](../../examples/extensions/shortcuts/)                 | `sc`        | Searches your macOS shortcuts, and runs one after confirmation.                   |
+| Reminders                                                         | `rem`       | Lists the reminders still to do, and completes one.                               |
+| Notes                                                             | `note`      | Keeps notes in a list, with a form to add and edit them.                          |
+| Word Count                                                        | `wc`        | Counts the words typed after its keyword.                                         |
+| [Date and Time](../../examples/extensions/date-time/)             | `dt`        | Converts dates, times and epoch numbers across UTC, local time, London and Tokyo. |
+| [Colour](../../examples/extensions/colour/)                       | `colour`    | Converts between HEX, RGB and OKLCH.                                              |
+| [Identifiers](../../examples/extensions/identifiers/)             | `uuid`      | Makes UUIDs and ULIDs for test data.                                              |
+| [Unicode](../../examples/extensions/unicode/)                     | `unicode`   | Shows the code points of text, invisible characters included.                     |
+| [GitHub Work](../../examples/extensions/github-work/)             | `ghw`       | Searches your open pull requests and issues, and shows checks on request.         |
+| [SSH Aliases](../../examples/extensions/ssh/)                     | `ssh`       | Copies host aliases, or opens a connection after confirmation.                    |
+| [Tailscale Devices](../../examples/extensions/tailscale/)         | `tailscale` | Copies peer names and addresses, or starts SSH after confirmation.                |
+| [Worktrees](../../examples/extensions/worktree/)                  | `wt`        | Finds checked-out branches and linked worktrees of ghq repositories.              |
+| [Bookmarks](../../examples/extensions/bookmarks/)                 | `bm`        | Searches a Chromium bookmarks file you choose.                                    |
+| [URL Router](../../examples/extensions/url-router/)               | `route`     | Opens an HTTP(S) link in Safari or a Chrome profile.                              |
+| [Browser Tabs](../../examples/extensions/browser-tabs/)           | `tabs`      | Searches normal Chrome and Brave tabs, and switches to one.                       |
+| [ccusage Daily](../../examples/extensions/ccusage/)               | `ccusage`   | Shows daily Claude Code token totals and estimated costs from ccusage.            |
+| [Docker Containers](../../examples/extensions/docker/)            | `docker`    | Lists local Docker containers, and starts or stops one after confirmation.        |
+| [T3 Code Threads](../../examples/extensions/t3/)                  | `t3`        | Searches one project's T3 Code threads and copies or opens a thread link.         |
+| [Clipboard Queue](../../examples/extensions/clipboard-queue/)     | `queue`     | Adds text on request and pastes entries in order.                                 |
+| [Text Tools](../../examples/extensions/text-tools/)               | `transform` | Formats JSON, transforms links or extracts matches from clipboard text.           |
+| [Extension Manager](../../examples/extensions/extension-manager/) | `ext`       | Lists, finds, installs, updates, restores and removes extensions.                 |
 
 To install one, clone the repository and install the package's folder, then turn on the extensions folder and the package in Settings → Extensions:
 

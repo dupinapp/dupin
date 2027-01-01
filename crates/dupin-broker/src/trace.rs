@@ -82,6 +82,7 @@ fn capability(request: &Request) -> String {
         Request::Audio(access) => ScopeKey::Audio(*access).to_string(),
         Request::Contacts(access) => ScopeKey::Contacts(*access).to_string(),
         Request::Bluetooth(access) => ScopeKey::Bluetooth(*access).to_string(),
+        Request::Extensions(access) => ScopeKey::Extensions(*access).to_string(),
         Request::RemindersRead { .. } => "reminders:read".into(),
         Request::RemindersComplete => "reminders:complete".into(),
         Request::Rows { kind, .. } => ScopeKey::Rows(*kind).to_string(),

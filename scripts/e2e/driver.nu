@@ -4,6 +4,7 @@ use ../e2e-file-fixtures.nu [prepare cleanup viewer-running]
 use image-extension-fixture.nu prepare-image-extension
 use permission-flow-fixture.nu prepare-permission-flow-extension
 use sectioned-list-extension-fixture.nu prepare-sectioned-list-extension
+use extension-manager-fixture.nu prepare-extension-manager
 use digit-word-start-extension-fixture.nu prepare-digit-word-start-extension
 use action-helpers-extension-fixture.nu prepare-action-helpers-extension
 use text-preference-extension-fixture.nu prepare-text-preference-extension
@@ -67,6 +68,7 @@ export def run-suite [
     }
     prepare-permission-flow-extension $out
     prepare-sectioned-list-extension $out
+    prepare-extension-manager $out
     prepare-digit-word-start-extension $out $binary
     prepare-action-helpers-extension $out
     prepare-handoff-extensions $out
@@ -110,6 +112,19 @@ export def run-suite [
     let runtime = $out | path join runtime
     mkdir $runtime
     ^chmod 700 $runtime
+    if not $recording {
+        let seeded = [word-count-js colour] | each {|example|
+            with-env {XDG_CONFIG_HOME: $config, XDG_DATA_HOME: $data} {
+                ^$binary ext install ($env.PWD | path join examples extensions $example) | complete
+            }
+        }
+        let unseeded = $seeded | where exit_code != 0
+        if ($unseeded | is-not-empty) {
+            error make {
+                msg: $"Could not install an example for the extensions stage: ($unseeded.0.stderr)"
+            }
+        }
+    }
     let cache = $out | path join cache
     let rates = $cache | path join dupin calculator
     mkdir $rates
