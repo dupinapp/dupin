@@ -14,6 +14,17 @@ default:
 hawk:
     ./scripts/hawk.nu
 
+linux-package arch:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test "$(uname -m)" = "$1"
+    cargo test --locked -p dupin-linux
+    cargo build --locked --release -p dupin-linux
+    target/release/dupin-linux --smoke
+    file="dupin-linux-$1.tar.gz"
+    tar -czf "$file" -C target/release dupin-linux -C "$PWD/crates/dupin-linux" README.md
+    sha256sum "$file" > "$file.sha256"
+
 build-all: build build-debug website::build
 
 build:

@@ -1,0 +1,59 @@
+window.dupin {
+	background: transparent;
+}
+.panel {
+	background: rgba(30, 30, 33, 0.97);
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	border-radius: 16px;
+	color: #f5f5f7;
+}
+.header {
+	min-height: 62px;
+	padding: 0 18px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+.header image,
+.query placeholder {
+	color: #b6b6be;
+}
+.query {
+	font-size: 20px;
+	color: #fafafa;
+	caret-color: #66adff;
+}
+.mode {
+	font-size: 13px;
+	font-weight: 600;
+	background: rgba(66, 141, 248, 0.17);
+	color: #86bbff;
+	padding: 5px 10px;
+	border-radius: 7px;
+}
+.results {
+	padding: 6px;
+}
+.result {
+	min-height: 50px;
+	padding: 0 12px;
+	border-radius: 8px;
+	font-size: 15px;
+	font-weight: 500;
+}
+.detail,
+.hint {
+	font-size: 12px;
+	color: #b7b7c0;
+	font-weight: 400;
+}
+.selected {
+	background: #4285eb;
+	color: white;
+}
+.selected .detail,
+.selected .hint {
+	color: #edf4ff;
+}
+.status {
+	padding: 12px 18px 20px;
+	color: #c4c4cb;
+}
