@@ -7,8 +7,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSEvent, NSEventType, NSResponder, NSView, NSWindowDelegate,
-    NSWindowDidResignKeyNotification,
+    NSApplication, NSApplicationDidBecomeActiveNotification, NSEvent, NSEventType, NSResponder, NSView,
+    NSWindowDelegate, NSWindowDidResignKeyNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL};
 use objc2_quick_look_ui::{QLPreviewItem, QLPreviewPanel, QLPreviewPanelDataSource, QLPreviewPanelDelegate};
@@ -55,6 +55,21 @@ define_class!(
             self.clear_item();
             let callback = &self.ivars().panel_resigned;
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(callback));
+        }
+
+        #[unsafe(method(appBecameActive:))]
+        fn app_became_active(&self, _notification: &NSNotification) {
+            self.stop_waiting_for_activation();
+            let Some(mtm) = MainThreadMarker::new() else {
+                return;
+            };
+            if let Some(panel) = shared_panel_if_created(mtm)
+                && panel.isVisible()
+                && current_controller_is(&panel, self)
+            {
+                panel.makeKeyWindow();
+                trace_preview(&format!("keyed after activation key={}", panel.isKeyWindow()));
+            }
         }
     }
 
@@ -135,6 +150,30 @@ impl PreviewController {
         let this = Self::alloc(mtm).set_ivars(state);
         // SAFETY: `PreviewController` uses NSResponder's normal initializer and ivars were set.
         unsafe { msg_send![super(this), init] }
+    }
+
+    fn wait_for_activation(&self) {
+        self.stop_waiting_for_activation();
+        // SAFETY: The observer is removed when it fires or when the previewer is dropped.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                self,
+                sel!(appBecameActive:),
+                Some(NSApplicationDidBecomeActiveNotification),
+                None,
+            );
+        }
+    }
+
+    fn stop_waiting_for_activation(&self) {
+        // SAFETY: Removing an observer that was never added is a no-op.
+        unsafe {
+            NSNotificationCenter::defaultCenter().removeObserver_name_object(
+                self,
+                Some(NSApplicationDidBecomeActiveNotification),
+                None,
+            );
+        }
     }
 
     fn clear_item(&self) {
@@ -218,6 +257,9 @@ impl Previewer {
         let owner = self.view.window();
         let owner_was_key = crate::window::view_is_key(&self.view);
         crate::window::activate();
+        if !NSApplication::sharedApplication(mtm).isActive() {
+            self.controller.wait_for_activation();
+        }
         panel.makeKeyAndOrderFront(None);
         if !current_controller_is(&panel, &self.controller) {
             if std::env::var_os("DUPIN_TRACE").is_some() {
@@ -333,6 +375,7 @@ impl Previewer {
 
     pub fn close(&self) {
         self.controller.clear_item();
+        self.controller.stop_waiting_for_activation();
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
@@ -348,6 +391,7 @@ impl Previewer {
 impl Drop for Previewer {
     fn drop(&mut self) {
         self.controller.clear_item();
+        self.controller.stop_waiting_for_activation();
         // SAFETY: The observer is removed before its retained controller is released.
         unsafe {
             NSNotificationCenter::defaultCenter().removeObserver_name_object(
