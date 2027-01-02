@@ -597,6 +597,7 @@ def select-files [out: path, found: closure] {
     'Dupin E2E clipboard baseline' | ^pbcopy
     press $out file-selection-copy return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    wait-condition 'the copied paths' { (^pbpaste) != 'Dupin E2E clipboard baseline' }
     let copied = ^pbpaste | lines
     if $copied != $files {
         error make {

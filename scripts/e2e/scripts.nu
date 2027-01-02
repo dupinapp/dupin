@@ -177,6 +177,7 @@ export def scripts-stage [out: path] {
         'Dupin E2E clipboard baseline' | ^pbcopy
         press $out scripts-inline-copy return | ignore
         wait-for-log --after $closed $log 'dupin-trace: panel closed '
+        wait-condition 'the copied script result' { (^pbpaste) != 'Dupin E2E clipboard baseline' }
         let copied = ^pbpaste
         $copied | save ($out | path join scripts-inline-copied.txt)
         if $copied != 'first | $HOME | *.rs' { error make {msg: 'Inline Enter did not copy the script result'} }

@@ -7,6 +7,7 @@ use driver.nu [
     press
     summon
     type-text
+    wait-condition
     wait-for-log
 ]
 use ../e2e-state.nu [has-match is-focused-query]
@@ -105,6 +106,7 @@ export def clipboard-merge-stage [out: path, cli: record] {
     let closed = log-count $log 'dupin-trace: panel closed '
     press $out clipboard-merge-retry-run return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    wait-condition 'the merged text' { (^pbpaste) != $second }
     let merged = ^pbpaste
     let expected = $"($first)\n($second)"
     if $merged != $expected {
