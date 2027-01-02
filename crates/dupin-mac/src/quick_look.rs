@@ -217,7 +217,6 @@ impl Previewer {
         unsafe { panel.updateController() };
         let owner = self.view.window();
         let owner_was_key = crate::window::view_is_key(&self.view);
-        crate::window::activate();
         panel.makeKeyAndOrderFront(None);
         if !current_controller_is(&panel, &self.controller) {
             if std::env::var_os("DUPIN_TRACE").is_some() {
