@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use rune::{El, Mods, PhysicalInput, PhysicalKeyCode, Shortcut, ShortcutError, col, icon, row, text};
+use rune::{El, Mods, PhysicalInput, PhysicalKeyCode, Shortcut, ShortcutError, Tx, col, icon, row, text};
 use rune_kit::{Kit, shortcut_error_message};
 use rune_theme_opencode::icons::CLOSE;
 
@@ -328,7 +328,7 @@ impl<'a> ShortcutKeycap<'a> {
         if !self.locked {
             let begin = access.clone();
             let key = self.key.clone();
-            keycap = keycap.on_press_tx(move |s: &mut Prefs, tx| {
+            keycap = keycap.on_press(move |s: &mut Prefs, tx: &mut Tx| {
                 tx.focus(&key, true);
                 begin(s).begin();
             });

@@ -254,6 +254,8 @@ impl Prefs {
 
     pub fn open_snapshots(&mut self) {
         self.show(Page::Snapshots);
+        #[cfg(target_os = "macos")]
+        dupin_mac::window::activate();
         self.me.open();
     }
 
@@ -898,7 +900,7 @@ mod tests {
 
     #[test]
     fn locked_general_controls_are_disabled() {
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
@@ -958,7 +960,7 @@ mod tests {
 
     #[test]
     fn the_keywords_page_lists_commands_and_edits_aliases_unless_locked() {
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let config = Config::parse(r#"{ "aliases": { "lookup": "dictionary", "d": "calendar" } }"#).unwrap();
         let current = Rc::new(RefCell::new(config));
@@ -1015,7 +1017,7 @@ mod tests {
     #[test]
     fn a_shortcut_recorded_for_a_command_is_written_as_a_binding_unless_locked() {
         use dupin_core::config::HotkeyTarget;
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let config = Config::parse(
             r#"{ "bindings": { "ctrl+alt+c": { "target": "app", "bundle_id": "com.apple.calculator" } } }"#,
@@ -1124,7 +1126,7 @@ mod tests {
     #[test]
     fn system_commands_web_searches_and_apps_record_shortcuts_too() {
         use dupin_core::config::{Address, HotkeyTarget};
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let config = Config::parse(
             r#"{ "bindings": { "alt+cmd+s": { "target": "dupin", "command": "system/sleep" } } }"#,
@@ -1300,7 +1302,7 @@ mod tests {
 
     #[test]
     fn the_snippets_page_lists_config_jsonc_snippets_read_only_and_adds_stored_ones() {
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let config = Config::parse(
             r#"{ "snippets": { "sig": { "name": "Email signature", "text": "Best wishes" } } }"#,
@@ -1343,7 +1345,7 @@ mod tests {
 
     #[test]
     fn clipboard_options_follow_the_history_switch_and_its_lock() {
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
@@ -1378,7 +1380,7 @@ mod tests {
 
     #[test]
     fn the_clipboard_shortcut_records_from_search_once_history_is_on_and_shows_in_keywords() {
-        use rune::accesskit::{Action, Role};
+        use rune::a11y::{Action, Role};
 
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
@@ -1484,7 +1486,7 @@ mod tests {
 
     #[test]
     fn clipboard_exclusions_can_be_edited_before_turning_history_on() {
-        use rune::accesskit::{Action, Role, Toggled};
+        use rune::a11y::{Action, Role, Toggled};
         let id = "com.apple.Passwords";
         let key = "clipboard-exclude-com.apple.Passwords";
         let mut config = Config::default();
@@ -1557,7 +1559,7 @@ mod tests {
     fn the_extensions_page_lists_each_extension_with_its_switch_and_problems() {
         use crate::extensions::packages::{Kind, Listed};
         use dupin_extension_bridge::{Bridge, Broker, Capabilities, PackageId, Revision, Services};
-        use rune::accesskit::Role;
+        use rune::a11y::Role;
 
         let current = Rc::new(RefCell::new(Config::default()));
         let settings = Arc::new(crate::settings::Service::new(Default::default(), |_| {}));
@@ -1628,7 +1630,7 @@ mod tests {
                 .nodes
                 .iter()
                 .find(|(_, node)| node.role() == Role::Switch && node.label() == Some(label))
-                .map(|(_, switch)| switch.toggled() == Some(rune::accesskit::Toggled::True))
+                .map(|(_, switch)| switch.toggled() == Some(rune::a11y::Toggled::True))
         };
         assert_eq!(switch(&runtime, "Extensions folder"), Some(false));
         assert_eq!(switch(&runtime, "Dupin"), Some(true));

@@ -8,7 +8,7 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSEvent, NSEventType, NSResponder, NSView, NSWindowDelegate,
-    NSWindowDidResignKeyNotification,
+    NSWindowDidResignKeyNotification, NSWindowStyleMask,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL};
 use objc2_quick_look_ui::{QLPreviewItem, QLPreviewPanel, QLPreviewPanelDataSource, QLPreviewPanelDelegate};
@@ -217,6 +217,7 @@ impl Previewer {
         unsafe { panel.updateController() };
         let owner = self.view.window();
         let owner_was_key = crate::window::view_is_key(&self.view);
+        panel.setStyleMask(panel.styleMask() | NSWindowStyleMask::NonactivatingPanel);
         panel.makeKeyAndOrderFront(None);
         if !current_controller_is(&panel, &self.controller) {
             if std::env::var_os("DUPIN_TRACE").is_some() {

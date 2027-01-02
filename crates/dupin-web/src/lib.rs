@@ -225,7 +225,7 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
                     clock,
                 )
                 .key(row_key(&session.layout_key(index)))
-                .on_press_tx(move |s: &mut Demo, tx| s.open(&id, tx))
+                .on_press(move |s: &mut Demo, tx: &mut Tx| s.open(&id, tx))
             })
             .collect::<Vec<_>>();
         parts.extend([

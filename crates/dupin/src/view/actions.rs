@@ -1,6 +1,6 @@
 use dupin_core::View;
 use rune::tok::type_;
-use rune::{Color, El, ScrollSpec, col, row, text};
+use rune::{Color, El, ScrollSpec, Tx, col, row, text};
 
 use crate::ui::{ActionStage, ApplicationState, Found, SEND_TO, Ui, legible};
 
@@ -87,7 +87,7 @@ fn back_label(label: &'static str, t: &ResolvedTheme) -> El {
     text(label)
         .font(t.font(type_::LABEL))
         .color(t.text_secondary)
-        .on_press_tx(|s: &mut Ui, tx| {
+        .on_press(|s: &mut Ui, tx: &mut Tx| {
             s.action_back(tx);
         })
 }
@@ -199,7 +199,9 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                                                     .font(t.font(type_::LABEL))
                                                     .color(t.text_secondary),
                                             )
-                                            .on_press_tx(move |s: &mut Ui, tx| s.pick_application(index, tx))
+                                            .on_press(move |s: &mut Ui, tx: &mut Tx| {
+                                                s.pick_application(index, tx)
+                                            })
                                     })
                                     .collect(),
                                 s.grows_up(),
@@ -223,7 +225,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                         let title =
                             matched_title(&actions[index].title, found, place == filter_selected, t, accent);
                         action_row(title, place, filter_selected, row_height, Tone::Plain, t, accent)
-                            .on_press_tx(move |s: &mut Ui, tx| s.pick_receiver(index, tx))
+                            .on_press(move |s: &mut Ui, tx: &mut Tx| s.pick_receiver(index, tx))
                     })
                     .collect(),
             );
@@ -310,7 +312,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
                         } else {
                             t.text
                         }))
-                        .on_press_tx(move |s: &mut Ui, tx| s.select_confirmation(index, tx))
+                        .on_press(move |s: &mut Ui, tx: &mut Tx| s.select_confirmation(index, tx))
                 });
             return col()
                 .key("confirmation")
@@ -344,7 +346,8 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
             if let Some(title) = screen.recording_title(index) {
                 let locked = screen.recording_locked();
                 let tone = if locked { Tone::Disabled } else { Tone::Plain };
-                let row = row(title, tone).on_press_tx(move |s: &mut Ui, tx| s.record_shortcut(index, tx));
+                let row =
+                    row(title, tone).on_press(move |s: &mut Ui, tx: &mut Tx| s.record_shortcut(index, tx));
                 return if locked {
                     row.disabled(true).layer_opacity(0.5)
                 } else {
@@ -353,10 +356,10 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
             }
             if let Some(title) = screen.collection_title(index) {
                 return row(title, Tone::Plain)
-                    .on_press_tx(move |s: &mut Ui, tx| s.pick_operation(index, tx));
+                    .on_press(move |s: &mut Ui, tx: &mut Tx| s.pick_operation(index, tx));
             }
             let Some(action) = screen.item.actions.get(index) else {
-                return row(SEND_TO, Tone::Plain).on_press_tx(Ui::show_receivers);
+                return row(SEND_TO, Tone::Plain).on_press(Ui::show_receivers);
             };
             let key = screen.key.clone();
             let id = action.id.clone();
@@ -365,7 +368,7 @@ pub(super) fn action_list(s: &Ui, t: &ResolvedTheme, accent: Color) -> El {
             } else {
                 Tone::Plain
             };
-            row(&action.title, tone).on_press_tx(move |s: &mut Ui, tx| s.pick_action(&key, &id, tx))
+            row(&action.title, tone).on_press(move |s: &mut Ui, tx: &mut Tx| s.pick_action(&key, &id, tx))
         })
         .collect();
     action_options("actions", s, row_height, t, rows)

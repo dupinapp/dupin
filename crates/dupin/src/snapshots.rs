@@ -484,7 +484,7 @@ fn detail(s: &Snapshots, k: &Kit) -> El {
                 )
                 .child(
                     button("Copy", rune_kit::ButtonVariant::Neutral, false, k)
-                        .on_press_tx(|p: &mut Prefs, tx: &mut Tx| p.snapshots.copy(tx)),
+                        .on_press(|p: &mut Prefs, tx: &mut Tx| p.snapshots.copy(tx)),
                 )
                 .child(
                     button("Delete…", rune_kit::ButtonVariant::Neutral, false, k)

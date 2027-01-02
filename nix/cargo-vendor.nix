@@ -1,8 +1,8 @@
 { craneLib }:
 let
   outputHashes = {
-    "git+https://github.com/anomalyco/rune?rev=a4dfd7be2aaf78828bad99f342fb1874fb2d7f18#a4dfd7be2aaf78828bad99f342fb1874fb2d7f18" =
-      "sha256-YMnGURfQFHgh7fIN6N+nc+72PdS7ScYGEpUEpoq8GWM=";
+    "git+https://github.com/anomalyco/rune?rev=fa5b145ac433f7a3b326f16fedc237e2bbf5a47f#fa5b145ac433f7a3b326f16fedc237e2bbf5a47f" =
+      "sha256-CKWU7UlPzKd25NJ50aJoPx8xtS2g6VZR2JUIk2a+uZQ=";
   };
   lockedGitSources = builtins.filter (source: builtins.substring 0 4 source == "git+") (
     map (package: package.source or "") (builtins.fromTOML (builtins.readFile ../Cargo.lock)).package
@@ -19,11 +19,4 @@ assert
 craneLib.vendorCargoDeps {
   cargoLock = ../Cargo.lock;
   inherit outputHashes;
-  overrideVendorGitCheckout =
-    _: drv:
-    drv.overrideAttrs (old: {
-      preInstall = (old.preInstall or "") + ''
-        find . -name Cargo.toml.orig -delete
-      '';
-    });
 }

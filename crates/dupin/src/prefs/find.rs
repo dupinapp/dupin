@@ -522,7 +522,7 @@ pub(super) fn field(s: &Prefs, k: &Kit, entries: &[ResultRow]) -> El {
                 .radius(k.radius.sm)
                 .hover(k.c.hover)
                 .child(text("×").font(k.ty.ui).color(k.c.text_muted).a11y_hidden())
-                .on_press_tx(Prefs::clear_settings_search)
+                .on_press(Prefs::clear_settings_search)
         }))
 }
 
@@ -589,7 +589,7 @@ pub(super) fn rows(s: &Prefs, k: &Kit, entries: Vec<ResultRow>) -> Vec<El> {
                         .font(k.ty.small)
                         .color(k.c.text_muted),
                 )
-                .on_press_tx(move |s: &mut Prefs, tx| s.reveal_search_result(&entry, tx));
+                .on_press(move |s: &mut Prefs, tx: &mut Tx| s.reveal_search_result(&entry, tx));
             if i == selected {
                 result = result.fill(k.c.layer_02).border(1.0, k.c.border_focus);
             }
@@ -812,7 +812,7 @@ mod tests {
                 .nodes
                 .iter()
                 .find(|(_, node)| {
-                    node.role() == rune::accesskit::Role::ListBoxOption && node.is_selected() == Some(true)
+                    node.role() == rune::a11y::Role::ListBoxOption && node.is_selected() == Some(true)
                 })
                 .expect("a settings result should be selected");
             assert_eq!(field.active_descendant(), Some(*id));

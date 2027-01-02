@@ -1,6 +1,6 @@
 use dupin_core::form::FieldKind;
 use rune::tok::type_;
-use rune::{Color, El, ScrollSpec, TextStyle, auto_grow, col, edit_access, el, row, text, text_input};
+use rune::{Color, El, ScrollSpec, TextStyle, Tx, auto_grow, col, edit_access, el, row, text, text_input};
 
 use crate::ui::{Draft, Entry, Ui, field_key};
 
@@ -146,7 +146,7 @@ fn field_control(
                 ),
         )
         .cursor(rune::Cursor::Pointer)
-        .on_press_tx(move |s: &mut Ui, tx| s.press_field(index, tx)),
+        .on_press(move |s: &mut Ui, tx: &mut Tx| s.press_field(index, tx)),
         (FieldKind::Select { options, .. }, Entry::Select(chosen)) => {
             let title = options.get(*chosen).map_or("", |(_, title)| title.as_str());
             frame(
@@ -171,7 +171,7 @@ fn field_control(
                     .child(text("‹ ›").font(t.font(type_::BODY)).color(t.text_secondary)),
             )
             .cursor(rune::Cursor::Pointer)
-            .on_press_tx(move |s: &mut Ui, tx| s.press_field(index, tx))
+            .on_press(move |s: &mut Ui, tx: &mut Tx| s.press_field(index, tx))
         }
         _ => el(),
     }

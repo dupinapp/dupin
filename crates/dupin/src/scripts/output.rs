@@ -209,7 +209,7 @@ pub fn view(s: &Output, cx: &mut Cx<Output>) -> El {
                         .on_press(Output::cancel),
                 )
                 .child(button("Run again").on_press(Output::repeat))
-                .child(button("Copy output").on_press_tx(|s: &mut Output, tx| s.copy(tx))),
+                .child(button("Copy output").on_press(|s: &mut Output, tx: &mut Tx| s.copy(tx))),
         );
         if let Some(notice) = dropped_notice(&run.output) {
             detail = detail.child(

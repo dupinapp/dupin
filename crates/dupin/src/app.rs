@@ -237,9 +237,7 @@ pub(crate) fn run() {
 
     rune::run_windows(move |_| {
         let options = WindowOptions::launcher_panel().macos(|native| native.corner_radius(radius));
-        let panel: rune::AnyWindowSpec = WindowSpec::from_app("panel", app)
-            .configured_options(options)
-            .into();
+        let panel: rune::AnyWindowSpec = WindowSpec::from_app("panel", app).options(options).into();
         let prefs: rune::AnyWindowSpec = {
             #[cfg(target_os = "macos")]
             {
@@ -248,30 +246,22 @@ pub(crate) fn run() {
                 let collection_behavior =
                     (Behavior::MoveToActiveSpace | Behavior::FullScreenAuxiliary).bits();
                 WindowSpec::from_app("prefs", prefs)
-                    .configured_options(
-                        WindowOptions {
-                            min_size: Some(prefs::MIN_SIZE),
-                            ..Default::default()
-                        }
-                        .macos(rune::MacWindowOptions::default().collection_behavior(collection_behavior)),
+                    .options(
+                        WindowOptions::default()
+                            .min_size(prefs::MIN_SIZE)
+                            .macos(|native| native.collection_behavior(collection_behavior)),
                     )
                     .into()
             }
             #[cfg(not(target_os = "macos"))]
             {
                 WindowSpec::from_app("prefs", prefs)
-                    .options(WindowOptions {
-                        min_size: Some(prefs::MIN_SIZE),
-                        ..Default::default()
-                    })
+                    .options(WindowOptions::default().min_size(prefs::MIN_SIZE))
                     .into()
             }
         };
         let scripts: rune::AnyWindowSpec = WindowSpec::from_app("scripts", scripts)
-            .options(WindowOptions {
-                min_size: Some((720.0, 420.0)),
-                ..Default::default()
-            })
+            .options(WindowOptions::default().min_size((720.0, 420.0)))
             .into();
         [panel, prefs, scripts]
     });

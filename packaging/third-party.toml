@@ -62,17 +62,50 @@ files = ["crates/dupin/src/prefs/shortcut.rs"]
 [[crate]]
 names = [
 	"rune",
+	"rune-a11y",
+	"rune-alloc",
+	"rune-codecs",
 	"rune-core",
+	"rune-cpu-boot",
+	"rune-deflate",
+	"rune-devtools",
 	"rune-edit",
+	"rune-el",
+	"rune-font",
 	"rune-gpu",
 	"rune-headless",
+	"rune-host",
 	"rune-image",
+	"rune-jpeg",
+	"rune-json",
 	"rune-kit",
-	"rune-media",
+	"rune-kit-core",
+	"rune-media-av",
+	"rune-media-surface",
 	"rune-notify",
+	"rune-objc",
+	"rune-paint",
+	"rune-present",
+	"rune-preview",
+	"rune-render-core",
+	"rune-render-fx",
+	"rune-runtime",
+	"rune-runtime-a11y",
+	"rune-runtime-paint",
+	"rune-shape",
+	"rune-shell",
 	"rune-spell",
-	"rune-taffy",
+	"rune-svg",
 	"rune-text",
+	"rune-text-fonts",
+	"rune-text-raster",
+	"rune-text-types",
+	"rune-transfer",
+	"rune-vector",
+	"rune-webp",
+	"rune-wgsl",
+	"rune-wgsl-gpu",
+	"rune-window",
 ]
 copyright = ["Copyright (c) 2026 Anomaly"]
 
@@ -81,12 +114,8 @@ names = ["rune-theme-opencode"]
 copyright = ["Copyright (c) 2026 Anomaly", "Copyright (c) 2025 opencode"]
 
 [[crate]]
-names = ["objc2", "objc2-encode", "objc2-foundation", "objc2-app-kit", "objc-sys", "block2"]
+names = ["objc2", "objc2-encode", "objc2-foundation", "block2"]
 copyright = ["Copyright (c) Steven Sheldon", "Copyright 2026 Mads Marquart"]
-
-[[crate]]
-names = ["dispatch"]
-copyright = ["Copyright (c) Steven Sheldon"]
 
 [[crate]]
 names = [
@@ -111,15 +140,11 @@ names = ["rquickjs-core"]
 copyright = ["Copyright (c) 2020 Mees Delzenne", "Copyright (c) 2025 Rquickjs Contributors"]
 
 [[crate]]
-names = ["taffy"]
-copyright = ["Copyright (c) 2018 Visly Inc.", "Copyright (c) 2026 Taffy Authors"]
-
-[[crate]]
 names = ["sha1_smol"]
 copyright = [
 	"Copyright (c) 2018, the respective contributors, as shown by the AUTHORS file of https://github.com/mitsuhiko/sha1-smol",
 ]
 
 [[crate]]
-names = ["dpi", "libm"]
+names = ["libm"]
 copyright = []

@@ -36,9 +36,54 @@ dupin-core = { workspace = true }
 dupin-mac = { workspace = true }
 dupin-panel = { workspace = true }
 libc = { workspace = true }
-rune = { workspace = true, features = ["accessibility", "metal-backend", "svg"] }
+rune = { workspace = true, features = [
+	"a11y-tree",
+	"aat",
+	"accessibility",
+	"animated",
+	"animated-icons",
+	"app-drag",
+	"autohint",
+	"bmp",
+	"cpu-boot",
+	"css-grid",
+	"desktop-shell",
+	"devtools",
+	"eager-scroll-cull",
+	"full-runtime",
+	"gif",
+	"headless",
+	"icc",
+	"ico",
+	"icons",
+	"jpeg",
+	"json",
+	"layer-effects",
+	"macos-media",
+	"macos-standard-menus",
+	"media",
+	"memory-inspect",
+	"metal-backend",
+	"metal-wgsl-compiler",
+	"partial-damage",
+	"pdf-preview",
+	"retained-paint",
+	"retained-region",
+	"spellcheck",
+	"svg",
+	"svg-raster",
+	"terminal-grid",
+	"text-edit",
+	"text-full",
+	"text-selection",
+	"tt-hinting",
+	"uber-shaders",
+	"virtual-list",
+	"webp",
+	"wgsl-compiler",
+] }
 rune-notify = { workspace = true }
-rune-kit = { workspace = true }
+rune-kit = { workspace = true, features = ["extra-widgets"] }
 rune-theme-opencode = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

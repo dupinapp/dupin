@@ -6,7 +6,7 @@ pub(crate) use dupin_panel::visible_rows;
 pub(super) use dupin_panel::{LIST_PAD, list_order, matched_text};
 use dupin_panel::{results_box, windowed_results};
 use rune::tok::type_;
-use rune::{Align, Color, El, GrowthSpec, ScrollSpec, TextStyle, col, el, row, text};
+use rune::{Align, Color, El, GrowthSpec, ScrollSpec, TextStyle, Tx, col, el, row, text};
 
 use crate::ui::{ICON_SIZE, Ui};
 
@@ -398,7 +398,7 @@ pub(super) fn card(
                 .color(accent)
                 .cursor(rune::Cursor::Pointer)
                 .hover(t.hover)
-                .on_press_tx(move |s: &mut Ui, tx| s.actions(&id, tx)),
+                .on_press(move |s: &mut Ui, tx: &mut Tx| s.actions(&id, tx)),
         );
     }
     if title.is_some() || item.has_actions() {
@@ -502,7 +502,7 @@ fn result_row(s: &Ui, item: &Item, index: usize, on: bool, gutter: bool, t: &Res
     dupin_panel::result_row(item, t, s.theme.row_height as f32, on, icon, accessories, || {
         crate::extensions::Clock::launcher().now_ms()
     })
-    .on_press_tx(move |s: &mut Ui, tx| s.open(&id, tx))
+    .on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx))
 }
 
 pub(super) fn item_icon(s: &Ui, icon: Option<&dupin_core::Icon>, gutter: bool, ink: Color) -> Option<El> {

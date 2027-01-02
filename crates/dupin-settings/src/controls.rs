@@ -44,11 +44,7 @@ pub fn menu_value<S: 'static>(
         .trigger(k)
         .max_w(VALUE_MAX_W)
         .mr(-8.0);
-    if locked {
-        trigger
-    } else {
-        trigger.on_press_tx(open)
-    }
+    if locked { trigger } else { trigger.on_press(open) }
 }
 
 pub fn value_button(k: &Kit, key: &str, label: &str, glyph: &'static Icon) -> El {
