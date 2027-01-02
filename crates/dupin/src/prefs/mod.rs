@@ -254,6 +254,8 @@ impl Prefs {
 
     pub fn open_snapshots(&mut self) {
         self.show(Page::Snapshots);
+        #[cfg(target_os = "macos")]
+        dupin_mac::window::activate();
         self.me.open();
     }
 

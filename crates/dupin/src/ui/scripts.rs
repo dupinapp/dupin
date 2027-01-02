@@ -64,6 +64,7 @@ impl Ui {
     pub(super) fn show_script_output(&self, id: crate::scripts::runner::RunId) {
         let runs = self.runner.snapshots();
         self.script_output.update(move |s, _| s.update(runs, Some(id)));
+        dupin_mac::window::activate();
         self.script_output.open();
     }
 
