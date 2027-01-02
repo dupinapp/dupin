@@ -22,7 +22,9 @@ dupin-backdrop = { path = "crates/dupin-backdrop" }
 dupin-settings = { path = "crates/dupin-settings" }
 dupin-sync = { path = "crates/dupin-sync" }
 
-rune = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f", default-features = false }
+rune = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f", default-features = false, features = [
+	"full-runtime",
+] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f", default-features = false }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f" }
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f" }
