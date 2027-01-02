@@ -8,6 +8,7 @@ use driver.nu [
     evidence
     summon
     type-text
+    wait-condition
     wait-focused-window
     wait-for-log
     wait-frontmost
@@ -43,6 +44,7 @@ export def calculator-stage [out: path] {
     'Dupin E2E clipboard baseline' | ^pbcopy
     press $out copy-grouped-integer return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    wait-condition 'the copied number' { (^pbpaste) != 'Dupin E2E clipboard baseline' }
     let copied = ^pbpaste
     if $copied != '1267650600228229401496703206377' {
         error make {msg: 'Copy number must keep the exact digits without commas'}
@@ -151,6 +153,7 @@ def currency-answer [
     'Dupin E2E clipboard baseline' | ^pbcopy
     press $out $'($name)-copy' return | ignore
     wait-for-log --after $closed $log 'dupin-trace: panel closed '
+    wait-condition 'the copied number' { (^pbpaste) != 'Dupin E2E clipboard baseline' }
     let copied = ^pbpaste
     if $copied != $number {
         error make {msg: $'For ($query), expected to copy ($number) but got ($copied)'}
