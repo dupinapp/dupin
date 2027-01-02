@@ -27,7 +27,12 @@ pub fn activate() {
     let Some(main) = MainThreadMarker::new() else {
         return;
     };
-    NSApplication::sharedApplication(main).activate();
+    let app = NSApplication::sharedApplication(main);
+    app.activate();
+    if !app.isActive() {
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
 }
 
 /// # Safety
